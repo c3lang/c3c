@@ -31,10 +31,10 @@ total.split(&parts);                                            // 21.66, 21.66,
 
 | | |
 |---|---|
-| construct | `decimal::from_int(int128)`, `from_raw(int128)`, `parse(String)` (exact), `parse_rounded(String, Rounding)`. All return `Decimal?` and take their generic parameters from the left-hand side. |
+| construct | `decimal::from_int(int128)`, `from_raw(int128)`, `parse(String)` (exact), `parse_rounded(String, DecimalRounding)`. All return `Decimal?` and take their generic parameters from the left-hand side. |
 | check | `is_valid()` (for values written to `raw` directly), `is_zero`, `is_negative`, `sign`, `frac_digits()`, `int_digits()` |
 | add/sub | `add`, `sub` → `Decimal?`; `wrapping_add/sub`; `sat_add/sub`; `+ - += -=` panic on overflow; unary `-`, `neg`, `abs` |
-| by integer | `mul_int(int128)` → `Decimal?` (exact); `wrapping_mul_int`, `sat_mul_int`; `div_int(int128, Rounding)` |
+| by integer | `mul_int(int128)` → `Decimal?` (exact); `wrapping_mul_int`, `sat_mul_int`; `div_int(int128, DecimalRounding)` |
 | by decimal | `mul(other, mode)` and `div(other, mode)`: `other` is any Decimal type and the result has the type of `self`. `mul_to($Target, other, mode)` and `div_to($Target, other, mode)` give a result of any Decimal type, rounded once. `wrapping_mul` / `sat_mul(other, mode)`. |
 | convert | `rescale($Target, mode)`; `round_to(int digits, mode)` (runtime digit count, same type); `round_to_step(step, mode)` (cash rounding, e.g. 0.05); `to_int(mode)` → `Raw?` |
 | split | `allocate(long[] ratios, Decimal[] out)` → `void?` (largest remainder); `split(Decimal[] out)` |
@@ -47,12 +47,12 @@ total.split(&parts);                                            // 21.66, 21.66,
 - `decimal::MALFORMED_DECIMAL`.
 - OVERFLOW takes precedence over INEXACT everywhere. Parse reports syntax errors first.
 
-**`Rounding` modes:**
+**`DecimalRounding` modes:**
 - `TO_ZERO`, `AWAY_FROM_ZERO`, `CEILING`, `FLOOR`
 - `HALF_EVEN`, `HALF_AWAY_FROM_ZERO`, `HALF_TO_ZERO`, `HALF_CEILING`, `HALF_FLOOR`
 - `EXACT`
 
-The names state the direction, because "HALF_UP" means different things in different libraries. The enum is called `Rounding` because `std::math` already has a float `RoundingMode`, and the two clashed in user code that imports both.
+The names state the direction, because "HALF_UP" means different things in different libraries. The enum is called `DecimalRounding` because `std::math` already has a float `RoundingMode`, and the two clashed in user code that imports both.
 
 ## Implementation notes
 

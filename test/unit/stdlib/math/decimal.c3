@@ -17,7 +17,7 @@ macro Money money(String s) => decimal::parse(s)!!;
 macro Small small(String s) => decimal::parse(s)!!;
 macro Whole whole(String s) => decimal::parse(s)!!;
 macro Big big(String s) => decimal::parse(s)!!;
-macro Small rsmall(String s, Rounding m) => decimal::parse_rounded(s, m)!!;
+macro Small rsmall(String s, DecimalRounding m) => decimal::parse_rounded(s, m)!!;
 
 fn void storage_type()
 {
@@ -114,7 +114,7 @@ fn void parse_rounded()
 	{
 		for (int m = 0; m < 9; m++)
 		{
-			Whole w = decimal::parse_rounded(s, Rounding::from_ordinal(m))!!;
+			Whole w = decimal::parse_rounded(s, DecimalRounding::from_ordinal(m))!!;
 			test::eq(str(w), expected[i][m]);
 		}
 	}
