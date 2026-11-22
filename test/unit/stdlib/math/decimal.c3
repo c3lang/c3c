@@ -1,15 +1,15 @@
 module decimal_test @test;
 import std::math::decimal, std::math;
 
-alias Money = Decimal{10, 2};
-alias Small = Decimal{3, 2};
+alias Money = Decimal{12, 2};
+alias Small = Decimal{5, 2};
 alias Whole = Decimal{3, 0};
-alias Rate = Decimal{1, 4};
-alias Frac = Decimal{0, 2};
-alias Big = Decimal{20, 18};
+alias Rate = Decimal{5, 4};
+alias Frac = Decimal{2, 2};
+alias Big = Decimal{38, 18};
 alias Int38 = Decimal{38, 0};
-alias Frac38 = Decimal{0, 38};
-alias Cents3 = Decimal{3, 3};
+alias Frac38 = Decimal{38, 38};
+alias Cents3 = Decimal{6, 3};
 
 macro str(d) => d.tto_string();
 
@@ -22,8 +22,8 @@ macro Small rsmall(String s, DecimalRoundingMode m) => decimal::parse_rounded(s,
 fn void storage_type()
 {
 	test::eq(Money::size, 8);
-	test::eq(Decimal{9, 9}::size, 8);
-	test::eq(Decimal{9, 10}::size, 16);
+	test::eq(Decimal{18, 9}::size, 8);
+	test::eq(Decimal{19, 10}::size, 16);
 	test::eq(Int38::size, 16);
 }
 
@@ -206,8 +206,8 @@ fn void compare()
 	assert(small("0").is_zero());
 	assert(small("-0.01").is_negative());
 	test::eq(small("1.5").hash(), small("1.50").hash());
-	test::eq(small("1").frac_digits(), 2);
-	test::eq(small("1").int_digits(), 3);
+	test::eq(small("1").scale(), 2);
+	test::eq(small("1").precision(), 5);
 }
 
 fn void mul_int()
@@ -255,16 +255,16 @@ fn void mul()
 
 fn void mul_to_rounds_once()
 {
-	Decimal{8, 4} price = decimal::parse("0.0165")!!;
-	Decimal{6, 3} qty = decimal::parse("0.300")!!;
+	Decimal{12, 4} price = decimal::parse("0.0165")!!;
+	Decimal{9, 3} qty = decimal::parse("0.300")!!;
 	// Two roundings: 0.00495 -> 0.0050 -> 0.01
 	test::eq(str(price.mul(qty, HALF_AWAY_FROM_ZERO)!!.rescale(Money, HALF_AWAY_FROM_ZERO)!!), "0.01");
 	// One rounding: 0.00495 -> 0.00
 	test::eq(str(price.mul_to(Money, qty, HALF_AWAY_FROM_ZERO)!!), "0.00");
 	// The target can have more digits than both operands.
-	test::eq(str(small("1.25").mul_to(Decimal{2, 6}, small("0.25"), EXACT)!!), "0.312500");
+	test::eq(str(small("1.25").mul_to(Decimal{8, 6}, small("0.25"), EXACT)!!), "0.312500");
 	// Intermediate wouldn't fit in self's type.
-	Decimal{4, 4} unit = decimal::parse("9999.9999")!!;
+	Decimal{8, 4} unit = decimal::parse("9999.9999")!!;
 	test::eq(str(unit.mul_to(Money, whole("999"), HALF_EVEN)!!), "9989999.90");
 }
 
@@ -275,7 +275,7 @@ fn void div()
 	test::eq(str(a.div(b, HALF_EVEN)!!), "0.33");
 	test::eq(str(a.div(b, CEILING)!!), "0.34");
 	test::eq(str((-a).div(b, CEILING)!!), "-0.33");
-	test::eq(str(a.div_to(Decimal{2, 8}, b, HALF_EVEN)!!), "0.33333333");
+	test::eq(str(a.div_to(Decimal{10, 8}, b, HALF_EVEN)!!), "0.33333333");
 	test::eq(str(money("2").div(b, HALF_EVEN)!!), "0.67");
 	test::eq(str(money("10").div((Rate){ 2500 }, EXACT)!!), "40.00");
 	Money? r;
@@ -321,7 +321,7 @@ fn void wide_arithmetic()
 fn void rescale()
 {
 	test::eq(str(small("12.34").rescale(Money, EXACT)!!), "12.34");
-	test::eq(str(small("12.34").rescale(Decimal{5, 6}, EXACT)!!), "12.340000");
+	test::eq(str(small("12.34").rescale(Decimal{11, 6}, EXACT)!!), "12.340000");
 	test::eq(str(small("12.35").rescale(Whole, HALF_EVEN)!!), "12");
 	test::eq(str(small("-12.50").rescale(Whole, HALF_EVEN)!!), "-12");
 	test::eq(str(small("-12.50").rescale(Whole, HALF_FLOOR)!!), "-13");
@@ -443,10 +443,10 @@ fn void parse_38_integer_digits()
 
 fn void overflow_before_inexact()
 {
-	Decimal{30, 8} a = decimal::from_raw(66856454911599800647535274999935952921)!!;
+	Decimal{38, 8} a = decimal::from_raw(66856454911599800647535274999935952921)!!;
 	Frac38 b = decimal::from_raw(-19416221454692046530822919841943076175)!!;
-	Decimal{2, 30}? r;
-	test::@error(r = a.div_to(Decimal{2, 30}, b, EXACT), math::OVERFLOW);
+	Decimal{32, 30}? r;
+	test::@error(r = a.div_to(Decimal{32, 30}, b, EXACT), math::OVERFLOW);
 	Small? s;
 	test::@error(s = small("999.99").mul(rsmall("1.01", EXACT).rescale(Rate, EXACT)!!, EXACT), math::OVERFLOW);
 	test::@error(s = small("0.05").mul(small("0.10"), EXACT), decimal::INEXACT);

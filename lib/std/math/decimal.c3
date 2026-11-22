@@ -4,10 +4,10 @@
 <*
  Fixed-point decimal numbers for money and other values that need exact decimal fractions.
 
- `Decimal{INT_DIGITS, FRAC_DIGITS}` has exactly FRAC_DIGITS digits after the decimal point and
- at most INT_DIGITS before it. `Decimal{3, 2}` holds -999.99 to 999.99. The value is stored as
- a scaled integer in `raw` (12.34 is stored as 1234): a `long` for up to 18 digits in total, an
- `int128` for up to 38.
+ `Decimal{PRECISION, SCALE}` follows SQL `DECIMAL(p, s)`: at most PRECISION digits in total, of
+ which exactly SCALE are after the decimal point, so `Decimal{5, 2}` holds -999.99 to 999.99.
+ The value is stored as a scaled integer in `raw` (12.34 is stored as 1234): a `long` for a
+ precision up to 18, an `int128` for up to 38.
 
  The range is symmetric, so negation never overflows. Operations that leave the range return
  `math::OVERFLOW`, which takes precedence over INEXACT when a result is both. Operations that
@@ -16,10 +16,10 @@
  floating point.
 
  ```
- alias Money = Decimal{10, 2};
+ alias Money = Decimal{12, 2};
  Money price = decimal::parse("19.99")!;
  Money total = price.mul_int(3)! + decimal::from_int(5)!;   // 64.97
- Decimal{1, 4} rate = decimal::parse("0.25")!;
+ Decimal{5, 4} rate = decimal::parse("0.25")!;
  Money vat = total.mul(rate, HALF_EVEN)!;                    // 16.24
  Money[3] parts;
  total.split(&parts);                                        // 21.66, 21.66, 21.65
@@ -59,44 +59,44 @@ enum DecimalRoundingMode
 }
 
 <*
- @require INT_DIGITS >= 0 && FRAC_DIGITS >= 0 : "Digit counts must not be negative"
- @require INT_DIGITS + FRAC_DIGITS >= 1 && INT_DIGITS + FRAC_DIGITS <= 38 : "A Decimal holds 1 to 38 digits in total"
+ @require PRECISION >= 1 && PRECISION <= 38 : "The precision must be 1 to 38 digits"
+ @require SCALE >= 0 && SCALE <= PRECISION : "The scale must be 0 to PRECISION digits"
 *>
-struct Decimal (Printable) <INT_DIGITS, FRAC_DIGITS>
+struct Decimal (Printable) <PRECISION, SCALE>
 {
-	<* The value times 10^FRAC_DIGITS. Writing it directly bypasses the range check, see `is_valid`. *>
+	<* The value times 10^SCALE. Writing it directly bypasses the range check, see `is_valid`. *>
 	Raw raw;
 }
 
 <* The storage type of a Decimal: `long` for up to 18 digits, otherwise `int128`. *>
-alias Raw <INT_DIGITS, FRAC_DIGITS> = $Typefrom(INT_DIGITS + FRAC_DIGITS <= 18 ? long::typeid : int128::typeid);
+alias Raw <PRECISION, SCALE> = $Typefrom(PRECISION <= 18 ? long::typeid : int128::typeid);
 
-const uint128 LIMIT <INT_DIGITS, FRAC_DIGITS> @private = POW10[INT_DIGITS + FRAC_DIGITS];
-const uint128 UNIT <INT_DIGITS, FRAC_DIGITS> @private = POW10[FRAC_DIGITS];
+const uint128 LIMIT <PRECISION, SCALE> @private = POW10[PRECISION];
+const uint128 UNIT <PRECISION, SCALE> @private = POW10[SCALE];
 
-const Decimal ZERO <INT_DIGITS, FRAC_DIGITS> = { 0 };
-<* The largest value, e.g. 999.99 for Decimal{3, 2} *>
-const Decimal MAX <INT_DIGITS, FRAC_DIGITS> = { (Raw)(LIMIT - 1) };
-<* The smallest value, e.g. -999.99 for Decimal{3, 2} *>
-const Decimal MIN <INT_DIGITS, FRAC_DIGITS> = { -(Raw)(LIMIT - 1) };
+const Decimal ZERO <PRECISION, SCALE> = { 0 };
+<* The largest value, e.g. 999.99 for Decimal{5, 2} *>
+const Decimal MAX <PRECISION, SCALE> = { (Raw)(LIMIT - 1) };
+<* The smallest value, e.g. -999.99 for Decimal{5, 2} *>
+const Decimal MIN <PRECISION, SCALE> = { -(Raw)(LIMIT - 1) };
 
 <*
  Create a Decimal from an integer.
 
  @return? math::OVERFLOW
 *>
-fn Decimal? from_int(int128 value) <INT_DIGITS, FRAC_DIGITS>
+fn Decimal? from_int(int128 value) <PRECISION, SCALE>
 {
 	bool negative = value < 0;
 	return finish(negative, mul128(abs128(value), UNIT))!;
 }
 
 <*
- Create a Decimal from its scaled integer representation, e.g. 1234 is 12.34 for Decimal{3, 2}.
+ Create a Decimal from its scaled integer representation, e.g. 1234 is 12.34 for Decimal{5, 2}.
 
  @return? math::OVERFLOW
 *>
-fn Decimal? from_raw(int128 raw) <INT_DIGITS, FRAC_DIGITS>
+fn Decimal? from_raw(int128 raw) <PRECISION, SCALE>
 {
 	return finish(raw < 0, wide(abs128(raw)))!;
 }
@@ -104,11 +104,11 @@ fn Decimal? from_raw(int128 raw) <INT_DIGITS, FRAC_DIGITS>
 <*
  Parse a decimal string exactly: an optional sign, at least one digit, and optionally a '.'
  followed by at least one digit. No whitespace, exponent, separator or leading '.' is accepted.
- Fraction digits beyond FRAC_DIGITS must be zeros.
+ Fraction digits beyond SCALE must be zeros.
 
  @return? MALFORMED_DECIMAL, math::OVERFLOW, INEXACT
 *>
-fn Decimal? parse(String s) <INT_DIGITS, FRAC_DIGITS> => parse_rounded(s, EXACT)!;
+fn Decimal? parse(String s) <PRECISION, SCALE> => parse_rounded(s, EXACT)!;
 
 <*
  Parse a decimal string like `parse`, rounding extra fraction digits with the given mode.
@@ -116,7 +116,7 @@ fn Decimal? parse(String s) <INT_DIGITS, FRAC_DIGITS> => parse_rounded(s, EXACT)
 
  @return? MALFORMED_DECIMAL, math::OVERFLOW, INEXACT
 *>
-fn Decimal? parse_rounded(String s, DecimalRoundingMode mode) <INT_DIGITS, FRAC_DIGITS>
+fn Decimal? parse_rounded(String s, DecimalRoundingMode mode) <PRECISION, SCALE>
 {
 	sz len = s.len;
 	sz i = 0;
@@ -146,15 +146,15 @@ fn Decimal? parse_rounded(String s, DecimalRoundingMode mode) <INT_DIGITS, FRAC_
 	{
 		uint128 digit = (uint128)(s[j] - '0');
 		if (mag == 0 && digit == 0) continue;
-		if (++significant > INT_DIGITS) return math::OVERFLOW~;
+		if (++significant > PRECISION - SCALE) return math::OVERFLOW~;
 		mag = mag * 10 + digit;
 	}
-	for (sz j = 0; j < FRAC_DIGITS; j++)
+	for (sz j = 0; j < SCALE; j++)
 	{
 		sz pos = frac_start + j;
 		mag = mag * 10 + (pos < frac_end ? (uint128)(s[pos] - '0') : 0);
 	}
-	sz dropped = frac_start + FRAC_DIGITS;
+	sz dropped = frac_start + SCALE;
 	if (dropped < frac_end)
 	{
 		// Encode the dropped digits as a fraction r/d of one unit, with d = 20: the first
@@ -181,10 +181,10 @@ fn Decimal? parse_rounded(String s, DecimalRoundingMode mode) <INT_DIGITS, FRAC_
 *>
 fn bool Decimal.is_valid(self) => abs128(self.raw) < LIMIT;
 
-<* The number of fraction digits of this type *>
-macro int Decimal.frac_digits(self) => FRAC_DIGITS;
-<* The maximum number of integer digits of this type *>
-macro int Decimal.int_digits(self) => INT_DIGITS;
+<* The number of digits after the decimal point *>
+macro int Decimal.scale(self) => SCALE;
+<* The maximum number of digits in total *>
+macro int Decimal.precision(self) => PRECISION;
 
 fn bool Decimal.is_zero(self) => self.raw == 0;
 fn bool Decimal.is_negative(self) => self.raw < 0;
@@ -296,7 +296,7 @@ macro Decimal? Decimal.mul(self, other, DecimalRoundingMode mode) => self.mul_to
 macro Decimal.mul_to(self, $Target, other, DecimalRoundingMode mode)
 {
 	bool negative = (self.raw < 0) != (other.raw < 0);
-	int shift = (($Target){}).frac_digits() - FRAC_DIGITS - other.frac_digits();
+	int shift = (($Target){}).scale() - SCALE - other.scale();
 	bool inexact;
 	Wide mag = mul_scaled(negative, abs128(self.raw), abs128(other.raw), shift, mode, &inexact)!;
 	return (($Target){}).finish_from(negative, mag, inexact);
@@ -311,7 +311,7 @@ macro Decimal.mul_to(self, $Target, other, DecimalRoundingMode mode)
 macro Decimal Decimal.sat_mul(self, other, DecimalRoundingMode mode)
 {
 	bool negative = (self.raw < 0) != (other.raw < 0);
-	return finish_saturating(negative, mul_scaled(negative, abs128(self.raw), abs128(other.raw), -other.frac_digits(), mode, &&(bool){})!!);
+	return finish_saturating(negative, mul_scaled(negative, abs128(self.raw), abs128(other.raw), -other.scale(), mode, &&(bool){})!!);
 }
 
 <*
@@ -333,7 +333,7 @@ macro Decimal? Decimal.div(self, other, DecimalRoundingMode mode) => self.div_to
 macro Decimal.div_to(self, $Target, other, DecimalRoundingMode mode)
 {
 	bool negative = (self.raw < 0) != (other.raw < 0);
-	int shift = (($Target){}).frac_digits() - FRAC_DIGITS + other.frac_digits();
+	int shift = (($Target){}).scale() - SCALE + other.scale();
 	bool inexact;
 	Wide mag = div_scaled(negative, abs128(self.raw), abs128(other.raw), shift, mode, &inexact)!;
 	return (($Target){}).finish_from(negative, mag, inexact);
@@ -349,7 +349,7 @@ macro Decimal.div_to(self, $Target, other, DecimalRoundingMode mode)
 macro Decimal.rescale(self, $Target, DecimalRoundingMode mode)
 {
 	bool negative = self.raw < 0;
-	int shift = (($Target){}).frac_digits() - FRAC_DIGITS;
+	int shift = (($Target){}).scale() - SCALE;
 	bool inexact;
 	Wide mag = mul_scaled(negative, abs128(self.raw), 1, shift, mode, &inexact)!;
 	return (($Target){}).finish_from(negative, mag, inexact);
@@ -359,13 +359,13 @@ macro Decimal.rescale(self, $Target, DecimalRoundingMode mode)
  Round to `digits` fraction digits, keeping the type: 12.345 rounded to 1 digit is 12.300.
  Use it when the number of digits is only known at runtime, e.g. per currency.
 
- @require digits >= 0 && digits <= FRAC_DIGITS : "Expected 0 to FRAC_DIGITS digits"
+ @require digits >= 0 && digits <= SCALE : "Expected 0 to SCALE digits"
  @return? math::OVERFLOW, INEXACT
 *>
 fn Decimal? Decimal.round_to(self, int digits, DecimalRoundingMode mode)
 {
 	bool negative = self.raw < 0;
-	uint128 step = POW10[FRAC_DIGITS - digits];
+	uint128 step = POW10[SCALE - digits];
 	bool inexact;
 	Wide steps = round_div(negative, wide(abs128(self.raw)), wide(step), mode, &inexact);
 	return finish(negative, mul128(steps.lo, step), inexact)!;
@@ -472,15 +472,15 @@ fn void Decimal.split(self, Decimal[] out)
 
 <*
  Format into `buffer` without allocating, returning the part used. The result always has exactly
- FRAC_DIGITS fraction digits, a leading "0" when there are no integer digits, and no exponent.
+ SCALE fraction digits, a leading "0" when there are no integer digits, and no exponent.
 *>
 fn String Decimal.to_buffer(self, char[FORMAT_MAX_LEN]* buffer)
 {
 	uint128 mag = abs128(self.raw);
 	sz pos = FORMAT_MAX_LEN;
-	for (int digits = 0; mag != 0 || digits <= FRAC_DIGITS; digits++)
+	for (int digits = 0; mag != 0 || digits <= SCALE; digits++)
 	{
-		if (digits == FRAC_DIGITS && digits > 0) (*buffer)[--pos] = '.';
+		if (digits == SCALE && digits > 0) (*buffer)[--pos] = '.';
 		(*buffer)[--pos] = (char)('0' + (int)(mag % 10));
 		mag /= 10;
 	}
@@ -505,7 +505,7 @@ fn Decimal? Decimal.finish_from(self, bool negative, Wide mag, bool inexact) => 
 
  @return? math::OVERFLOW, INEXACT
 *>
-fn Decimal? finish(bool negative, Wide mag, bool inexact = false) <INT_DIGITS, FRAC_DIGITS> @private
+fn Decimal? finish(bool negative, Wide mag, bool inexact = false) <PRECISION, SCALE> @private
 {
 	if (mag.hi != 0 || mag.lo >= LIMIT) return math::OVERFLOW~;
 	if (inexact) return INEXACT~;
@@ -513,7 +513,7 @@ fn Decimal? finish(bool negative, Wide mag, bool inexact = false) <INT_DIGITS, F
 	return { negative ? -value : value };
 }
 
-fn Decimal finish_saturating(bool negative, Wide mag) <INT_DIGITS, FRAC_DIGITS> @private
+fn Decimal finish_saturating(bool negative, Wide mag) <PRECISION, SCALE> @private
 {
 	Raw value = mag.hi != 0 || mag.lo >= LIMIT ? (Raw)(LIMIT - 1) : (Raw)mag.lo;
 	return { negative ? -value : value };

@@ -8,20 +8,20 @@ Branch `decimal`. Files:
 ## The type
 
 ```c3
-alias Money = Decimal{10, 2};          // -9999999999.99 ..= 9999999999.99
+alias Money = Decimal{12, 2};          // -9999999999.99 ..= 9999999999.99
 Money price = decimal::parse("19.99")!;
 Money total = price.mul_int(3)! + decimal::from_int(5)!;        // 64.97
-Decimal{1, 4} rate = decimal::parse("0.25")!;
+Decimal{5, 4} rate = decimal::parse("0.25")!;
 Money vat = total.mul(rate, HALF_EVEN)!;                        // 16.24
 Money[3] parts;
 total.split(&parts);                                            // 21.66, 21.66, 21.65
 ```
 
-- **Parameters:** `Decimal{INT_DIGITS, FRAC_DIGITS}` is a generic struct with value parameters.
-  - The contract requires each digit count to be at least 0, and the total to be 1 to 38.
-  - A bad instantiation gives the contract message, e.g. "A Decimal holds 1 to 38 digits in total".
-- **Storage:** the single field is `raw`, the value times 10^FRAC_DIGITS. Its type, `Raw`, is `long` for up to 18 digits in total and `int128` for 19–38.
-- **Range:** symmetric, |raw| <= 10^(INT+FRAC) - 1.
+- **Parameters:** `Decimal{PRECISION, SCALE}`, a generic struct with value parameters, with the same meaning as SQL `DECIMAL(p, s)`: PRECISION digits in total, SCALE of them after the point. `Decimal{5, 2}` holds -999.99 to 999.99, and `NUMERIC(12, 2)` is `Decimal{12, 2}`.
+  - The contract requires 1 <= PRECISION <= 38 and 0 <= SCALE <= PRECISION, as in SQL (no negative scale).
+  - A bad instantiation gives the contract message, e.g. "The precision must be 1 to 38 digits".
+- **Storage:** the single field is `raw`, the value times 10^SCALE. Its type, `Raw`, is `long` for a precision up to 18 and `int128` for 19–38.
+- **Range:** symmetric, |raw| <= 10^PRECISION - 1.
   - Negation and `abs` never overflow.
   - There is no -0 and no `long::min` special case.
 - **Constants:** `decimal::ZERO`, `MAX` and `MIN`, inferred from the left-hand side.
@@ -32,7 +32,7 @@ total.split(&parts);                                            // 21.66, 21.66,
 | | |
 |---|---|
 | construct | `decimal::from_int(int128)`, `from_raw(int128)`, `parse(String)` (exact), `parse_rounded(String, DecimalRoundingMode)`. All return `Decimal?` and take their generic parameters from the left-hand side. |
-| check | `is_valid()` (for values written to `raw` directly), `is_zero`, `is_negative`, `sign`, `frac_digits()`, `int_digits()` |
+| check | `is_valid()` (for values written to `raw` directly), `is_zero`, `is_negative`, `sign`, `precision()`, `scale()` |
 | add/sub | `add`, `sub` → `Decimal?`; `sat_add/sub`; `+ - += -=` panic on overflow; unary `-`, `neg`, `abs` |
 | by integer | `mul_int(int128)` → `Decimal?` (exact); `sat_mul_int`; `div_int(int128, DecimalRoundingMode)` |
 | by decimal | `mul(other, mode)` and `div(other, mode)`: `other` is any Decimal type and the result has the type of `self`. `mul_to($Target, other, mode)` and `div_to($Target, other, mode)` give a result of any Decimal type, rounded once. `sat_mul(other, mode)`. |
@@ -75,13 +75,13 @@ The names state the direction, because "HALF_UP" means different things in diffe
 
 ## Verification
 
-- **Unit tests:** 24 tests, passing at -O0 and -O3. They cover every rounding mode on ±x.5, ±x.4 and ±x.6, sticky digits, the 38-digit edges ({38,0} and {0,38}), all faults and their precedence, the wide division paths, the double-rounding example, and allocate edge cases.
+- **Unit tests:** 24 tests, passing at -O0 and -O3. They cover every rounding mode on ±x.5, ±x.4 and ±x.6, sticky digits, the 38-digit edges ({38,0} and {38,38}), all faults and their precedence, the wide division paths, the double-rounding example, and allocate edge cases.
 - **Full unit suite:** `compile-test unit -O1 -D SLOW_TESTS -D RUN_PROCESS_TESTS` gives 2258/2258.
 - **Differential fuzz:** not committed; it lives in my scratchpad.
   - A Python generator using exact `Fraction` arithmetic emits C3 test files covering 15 type shapes and every operation and mode.
   - 18 seeds × 2500 = 45,000 cases match after the fixes.
   - It found two real bugs:
-    1. Parsing a 39-digit integer part into `{38, x}` overflowed `uint128` before the range check. Fixed by counting significant digits.
+    1. Parsing a 39-digit integer part into a type with 38 integer digits overflowed `uint128` before the range check. Fixed by counting significant digits.
     2. The fault for a result that is both out of range and inexact depended on the code path. Fixed by giving OVERFLOW precedence.
   - The harness was checked with a deliberately corrupted expectation, which it caught.
 - **Speed (-O3, M-series):**
@@ -102,7 +102,7 @@ The names state the direction, because "HALF_UP" means different things in diffe
 - `sat_*` names, matching the integer `sat_add`.
 - `MALFORMED_DECIMAL`, matching string.c3.
 - `compare_to`, which the sort/compare builtins look for.
-- Target-typed `mul_to` / `div_to`: line price {8,4} × qty {6,3} → Money is rounded once. `mul` followed by `rescale` double-rounds: 0.0165 × 0.300 gives 0.01 instead of 0.00.
+- Target-typed `mul_to` / `div_to`: line price {12,4} × qty {9,3} → Money is rounded once. `mul` followed by `rescale` double-rounds: 0.0165 × 0.300 gives 0.01 instead of 0.00.
 - Dropping the wrapping variants.
 - `round_to_step` for cash rounding.
 - `is_valid`.
@@ -110,9 +110,9 @@ The names state the direction, because "HALF_UP" means different things in diffe
 - `to_buffer` without allocation.
 - Non-tie rows in the rounding docs.
 - `abort` on a negative ratio.
+- `{PRECISION, SCALE}` (SQL order) instead of the original `{INT_DIGITS, FRAC_DIGITS}`. SQL, Postgres, Oracle, SQL Server, Java `BigDecimal`, Arrow and Parquet all use precision/scale. COBOL's `PIC 9(3)V99` is the exception: it lists integer and fraction digits.
 
 **Kept, against reviewer advice, because they're your spec or your answers last night:**
-- `{INT_DIGITS, FRAC_DIGITS}` rather than SQL's `{precision, scale}`. Note `NUMERIC(10,2)` is `Decimal{8,2}`.
 - `add` returns an optional while `+` panics. The reviewer noted that in BigInt and DateTime, `add` is the operator's infallible twin.
 - The `allocate` name, which a reviewer said clashes with allocator vocabulary.
 - `DIVISION_BY_ZERO` as a fault rather than a contract.
