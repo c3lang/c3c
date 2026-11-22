@@ -17,7 +17,7 @@ macro Money money(String s) => decimal::parse(s)!!;
 macro Small small(String s) => decimal::parse(s)!!;
 macro Whole whole(String s) => decimal::parse(s)!!;
 macro Big big(String s) => decimal::parse(s)!!;
-macro Small rsmall(String s, DecimalRounding m) => decimal::parse_rounded(s, m)!!;
+macro Small rsmall(String s, DecimalRoundingMode m) => decimal::parse_rounded(s, m)!!;
 
 fn void storage_type()
 {
@@ -114,7 +114,7 @@ fn void parse_rounded()
 	{
 		for (int m = 0; m < 9; m++)
 		{
-			Whole w = decimal::parse_rounded(s, DecimalRounding::from_ordinal(m))!!;
+			Whole w = decimal::parse_rounded(s, DecimalRoundingMode::from_ordinal(m))!!;
 			test::eq(str(w), expected[i][m]);
 		}
 	}
@@ -184,25 +184,9 @@ fn void add_38_digits()
 	test::@error(r = min.sub(max), math::OVERFLOW);
 	test::eq(max.sat_add(max), max);
 	test::eq(min.sat_sub(max), min);
-	test::eq(max.wrapping_add(one), min);
-	test::eq(min.wrapping_sub(one), max);
-	test::eq(max.wrapping_add(max), -one);
-}
-
-fn void wrapping_is_modular()
-{
-	Whole max = decimal::MAX;
-	Whole min = decimal::MIN;
-	Whole one = whole("1");
-	test::eq(max.wrapping_add(one), min);
-	test::eq(min.wrapping_sub(one), max);
-	// Associative, unlike dropping high digits.
-	Whole a = max.wrapping_add(one).wrapping_add(-one);
-	Whole b = max.wrapping_add(one.wrapping_add(-one));
-	test::eq(a, b);
-	test::eq(str(whole("500").wrapping_mul_int(4)), "1");
-	test::eq(str(whole("-500").wrapping_mul_int(4)), "-1");
-	test::eq(str(whole("999").wrapping_mul_int(int128::max)), str(whole("999").wrapping_mul_int(int128::max % 1999)));
+	Int38 zero = decimal::ZERO;
+	test::eq(max.add(min)!!, zero);
+	test::eq(max.sub(one)!!.add(one)!!, max);
 }
 
 fn void compare()
@@ -267,8 +251,6 @@ fn void mul()
 	Small? s;
 	test::@error(s = small("100").mul(small("10"), HALF_EVEN), math::OVERFLOW);
 	test::eq(str(small("100").sat_mul(small("-10"), HALF_EVEN)), "-999.99");
-	test::eq(str(small("100").wrapping_mul(small("10"), HALF_EVEN)), "-999.99");
-	test::eq(str(small("100").wrapping_mul(small("10.01"), HALF_EVEN)), "-998.99");
 }
 
 fn void mul_to_rounds_once()

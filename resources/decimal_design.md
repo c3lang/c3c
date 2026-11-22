@@ -2,7 +2,7 @@
 
 Branch `decimal`. Files:
 - `lib/std/math/decimal.c3`: the module
-- `test/unit/stdlib/math/decimal.c3`: 25 tests
+- `test/unit/stdlib/math/decimal.c3`: 24 tests
 - `releasenotes.md`: one line
 
 ## The type
@@ -31,11 +31,11 @@ total.split(&parts);                                            // 21.66, 21.66,
 
 | | |
 |---|---|
-| construct | `decimal::from_int(int128)`, `from_raw(int128)`, `parse(String)` (exact), `parse_rounded(String, DecimalRounding)`. All return `Decimal?` and take their generic parameters from the left-hand side. |
+| construct | `decimal::from_int(int128)`, `from_raw(int128)`, `parse(String)` (exact), `parse_rounded(String, DecimalRoundingMode)`. All return `Decimal?` and take their generic parameters from the left-hand side. |
 | check | `is_valid()` (for values written to `raw` directly), `is_zero`, `is_negative`, `sign`, `frac_digits()`, `int_digits()` |
-| add/sub | `add`, `sub` → `Decimal?`; `wrapping_add/sub`; `sat_add/sub`; `+ - += -=` panic on overflow; unary `-`, `neg`, `abs` |
-| by integer | `mul_int(int128)` → `Decimal?` (exact); `wrapping_mul_int`, `sat_mul_int`; `div_int(int128, DecimalRounding)` |
-| by decimal | `mul(other, mode)` and `div(other, mode)`: `other` is any Decimal type and the result has the type of `self`. `mul_to($Target, other, mode)` and `div_to($Target, other, mode)` give a result of any Decimal type, rounded once. `wrapping_mul` / `sat_mul(other, mode)`. |
+| add/sub | `add`, `sub` → `Decimal?`; `sat_add/sub`; `+ - += -=` panic on overflow; unary `-`, `neg`, `abs` |
+| by integer | `mul_int(int128)` → `Decimal?` (exact); `sat_mul_int`; `div_int(int128, DecimalRoundingMode)` |
+| by decimal | `mul(other, mode)` and `div(other, mode)`: `other` is any Decimal type and the result has the type of `self`. `mul_to($Target, other, mode)` and `div_to($Target, other, mode)` give a result of any Decimal type, rounded once. `sat_mul(other, mode)`. |
 | convert | `rescale($Target, mode)`; `round_to(int digits, mode)` (runtime digit count, same type); `round_to_step(step, mode)` (cash rounding, e.g. 0.05); `to_int(mode)` → `Raw?` |
 | split | `allocate(long[] ratios, Decimal[] out)` → `void?` (largest remainder); `split(Decimal[] out)` |
 | format | `to_format` (Printable, `%s`); `to_string(allocator)`; `tto_string()`; `to_buffer(char[FORMAT_MAX_LEN]*)` without allocation |
@@ -47,12 +47,12 @@ total.split(&parts);                                            // 21.66, 21.66,
 - `decimal::MALFORMED_DECIMAL`.
 - OVERFLOW takes precedence over INEXACT everywhere. Parse reports syntax errors first.
 
-**`DecimalRounding` modes:**
+**`DecimalRoundingMode` modes:**
 - `TO_ZERO`, `AWAY_FROM_ZERO`, `CEILING`, `FLOOR`
 - `HALF_EVEN`, `HALF_AWAY_FROM_ZERO`, `HALF_TO_ZERO`, `HALF_CEILING`, `HALF_FLOOR`
 - `EXACT`
 
-The names state the direction, because "HALF_UP" means different things in different libraries. The enum is called `DecimalRounding` because `std::math` already has a float `RoundingMode`, and the two clashed in user code that imports both.
+The names state the direction, because "HALF_UP" means different things in different libraries. The enum is called `DecimalRoundingMode` because `std::math` already has a float `RoundingMode`, and the two clashed in user code that imports both.
 
 ## Implementation notes
 
@@ -66,9 +66,7 @@ The names state the direction, because "HALF_UP" means different things in diffe
   - otherwise bit-serial.
 - **Rounding:** `round_up` compares the remainder r with d − r, never 2r.
   - Parse encodes the dropped digits as r/20: twice the first dropped digit, plus 1 if any later digit is non-zero. So an input of any length rounds correctly in O(n).
-- **Wrapping:** modular over the 2·10^N − 1 values of the range, so `MAX + unit == MIN`, the same way two's complement wraps. This is a ring and associative.
-  - I first designed it as an odometer: drop the high digits and keep the sign. Both reviewers showed it isn't associative: for {3,0}, (999+1)−1 ≠ 999+(1−1).
-  - `wrapping_mul` rounds first, then wraps.
+- **No wrapping variants:** removed after review. Wrapping money has no use case; checked arithmetic and `sat_*` cover "fail" and "clamp".
 - **allocate:**
   - Each part is the floor of |total|·r/Σr, computed in 256 bits with Σr in `uint128`.
   - The leftover units go to the largest remainders, ties to the lowest index. This uses a `tmem` index sort.
@@ -77,7 +75,7 @@ The names state the direction, because "HALF_UP" means different things in diffe
 
 ## Verification
 
-- **Unit tests:** 25 tests, passing at -O0 and -O3. They cover every rounding mode on ±x.5, ±x.4 and ±x.6, sticky digits, the 38-digit edges ({38,0} and {0,38}), all faults and their precedence, the wide division paths, the double-rounding example, and allocate edge cases.
+- **Unit tests:** 24 tests, passing at -O0 and -O3. They cover every rounding mode on ±x.5, ±x.4 and ±x.6, sticky digits, the 38-digit edges ({38,0} and {0,38}), all faults and their precedence, the wide division paths, the double-rounding example, and allocate edge cases.
 - **Full unit suite:** `compile-test unit -O1 -D SLOW_TESTS -D RUN_PROCESS_TESTS` gives 2258/2258.
 - **Differential fuzz:** not committed; it lives in my scratchpad.
   - A Python generator using exact `Fraction` arithmetic emits C3 test files covering 15 type shapes and every operation and mode.
@@ -105,7 +103,7 @@ The names state the direction, because "HALF_UP" means different things in diffe
 - `MALFORMED_DECIMAL`, matching string.c3.
 - `compare_to`, which the sort/compare builtins look for.
 - Target-typed `mul_to` / `div_to`: line price {8,4} × qty {6,3} → Money is rounded once. `mul` followed by `rescale` double-rounds: 0.0165 × 0.300 gives 0.01 instead of 0.00.
-- Modular wrapping.
+- Dropping the wrapping variants.
 - `round_to_step` for cash rounding.
 - `is_valid`.
 - Explicit handling of 38-digit headroom.
@@ -120,7 +118,6 @@ The names state the direction, because "HALF_UP" means different things in diffe
 - `DIVISION_BY_ZERO` as a fault rather than a contract.
 - The required rounding mode, with no default.
 - No `*` and `/` operators.
-- Wrapping variants exist at all. Both reviewers said they have no use for money.
 
 ## Open questions for you
 

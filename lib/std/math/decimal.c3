@@ -11,7 +11,7 @@
 
  The range is symmetric, so negation never overflows. Operations that leave the range return
  `math::OVERFLOW`, which takes precedence over INEXACT when a result is both. Operations that
- need rounding take a `DecimalRounding` mode, and intermediates are computed exactly (up to 256 bits)
+ need rounding take a `DecimalRoundingMode` mode, and intermediates are computed exactly (up to 256 bits)
  so that a result is rounded only once. Parsing and formatting are exact and never go through
  floating point.
 
@@ -34,7 +34,7 @@ excuse { DIVISION_BY_ZERO, INEXACT, MALFORMED_DECIMAL }
  How a result is rounded when it has more fraction digits than the target.
  The examples round to whole numbers.
 *>
-enum DecimalRounding
+enum DecimalRoundingMode
 {
 	<* Truncate: 2.7 -> 2, -2.7 -> -2 *>
 	TO_ZERO,
@@ -116,7 +116,7 @@ fn Decimal? parse(String s) <INT_DIGITS, FRAC_DIGITS> => parse_rounded(s, EXACT)
 
  @return? MALFORMED_DECIMAL, math::OVERFLOW, INEXACT
 *>
-fn Decimal? parse_rounded(String s, DecimalRounding mode) <INT_DIGITS, FRAC_DIGITS>
+fn Decimal? parse_rounded(String s, DecimalRoundingMode mode) <INT_DIGITS, FRAC_DIGITS>
 {
 	sz len = s.len;
 	sz i = 0;
@@ -223,22 +223,6 @@ fn Decimal? Decimal.sub(self, Decimal other)
 	return finish(negative, wide(mag))!;
 }
 
-<* Add, wrapping around modulo the size of the range (see `wrapping_mul`). *>
-fn Decimal Decimal.wrapping_add(self, Decimal other)
-{
-	bool negative;
-	uint128 mag = add_signed(self.raw, other.raw, &negative);
-	return finish_wrapping(negative, wide(mag));
-}
-
-<* Subtract, wrapping around modulo the size of the range (see `wrapping_mul`). *>
-fn Decimal Decimal.wrapping_sub(self, Decimal other)
-{
-	bool negative;
-	uint128 mag = add_signed(self.raw, -(int128)other.raw, &negative);
-	return finish_wrapping(negative, wide(mag));
-}
-
 <* Add, clamping the result to MIN..MAX. *>
 fn Decimal Decimal.sat_add(self, Decimal other)
 {
@@ -271,13 +255,6 @@ fn Decimal? Decimal.mul_int(self, int128 n)
 	return finish(negative, mul128(abs128(self.raw), abs128(n)))!;
 }
 
-<* Multiply by an integer, wrapping around modulo the size of the range (see `wrapping_mul`). *>
-fn Decimal Decimal.wrapping_mul_int(self, int128 n)
-{
-	bool negative = (self.raw < 0) != (n < 0);
-	return finish_wrapping(negative, mul128(abs128(self.raw), abs128(n)));
-}
-
 <* Multiply by an integer, clamping the result to MIN..MAX. *>
 fn Decimal Decimal.sat_mul_int(self, int128 n)
 {
@@ -290,7 +267,7 @@ fn Decimal Decimal.sat_mul_int(self, int128 n)
 
  @return? INEXACT, DIVISION_BY_ZERO
 *>
-fn Decimal? Decimal.div_int(self, int128 n, DecimalRounding mode)
+fn Decimal? Decimal.div_int(self, int128 n, DecimalRoundingMode mode)
 {
 	if (n == 0) return DIVISION_BY_ZERO~;
 	bool negative = (self.raw < 0) != (n < 0);
@@ -305,7 +282,7 @@ fn Decimal? Decimal.div_int(self, int128 n, DecimalRounding mode)
  @require $Typeof(other)::is_generic(Decimal) : "Expected a Decimal"
  @return? math::OVERFLOW, INEXACT
 *>
-macro Decimal? Decimal.mul(self, other, DecimalRounding mode) => self.mul_to(Decimal, other, mode);
+macro Decimal? Decimal.mul(self, other, DecimalRoundingMode mode) => self.mul_to(Decimal, other, mode);
 
 <*
  Multiply by a Decimal of any type, giving a result of type $Target, rounded once with the given mode.
@@ -316,7 +293,7 @@ macro Decimal? Decimal.mul(self, other, DecimalRounding mode) => self.mul_to(Dec
  @require $Typeof(other)::is_generic(Decimal) : "Expected a Decimal"
  @return? math::OVERFLOW, INEXACT
 *>
-macro Decimal.mul_to(self, $Target, other, DecimalRounding mode)
+macro Decimal.mul_to(self, $Target, other, DecimalRoundingMode mode)
 {
 	bool negative = (self.raw < 0) != (other.raw < 0);
 	int shift = (($Target){}).frac_digits() - FRAC_DIGITS - other.frac_digits();
@@ -326,26 +303,12 @@ macro Decimal.mul_to(self, $Target, other, DecimalRounding mode)
 }
 
 <*
- Multiply like `mul`, then wrap the rounded result around modulo the size of the range: the values
- MIN..MAX form a ring of 2 * 10^(INT_DIGITS + FRAC_DIGITS) - 1 elements, so MAX + 0.01 = MIN for
- Decimal{3, 2}, just as two's complement integers wrap.
-
- @require $Typeof(other)::is_generic(Decimal) : "Expected a Decimal"
- @require mode != EXACT : "Wrapping operations can't fail"
-*>
-macro Decimal Decimal.wrapping_mul(self, other, DecimalRounding mode)
-{
-	bool negative = (self.raw < 0) != (other.raw < 0);
-	return finish_wrapping(negative, mul_scaled(negative, abs128(self.raw), abs128(other.raw), -other.frac_digits(), mode, &&(bool){})!!);
-}
-
-<*
  Multiply like `mul`, clamping the result to MIN..MAX.
 
  @require $Typeof(other)::is_generic(Decimal) : "Expected a Decimal"
  @require mode != EXACT : "Saturating operations can't fail"
 *>
-macro Decimal Decimal.sat_mul(self, other, DecimalRounding mode)
+macro Decimal Decimal.sat_mul(self, other, DecimalRoundingMode mode)
 {
 	bool negative = (self.raw < 0) != (other.raw < 0);
 	return finish_saturating(negative, mul_scaled(negative, abs128(self.raw), abs128(other.raw), -other.frac_digits(), mode, &&(bool){})!!);
@@ -357,7 +320,7 @@ macro Decimal Decimal.sat_mul(self, other, DecimalRounding mode)
  @require $Typeof(other)::is_generic(Decimal) : "Expected a Decimal"
  @return? math::OVERFLOW, INEXACT, DIVISION_BY_ZERO
 *>
-macro Decimal? Decimal.div(self, other, DecimalRounding mode) => self.div_to(Decimal, other, mode);
+macro Decimal? Decimal.div(self, other, DecimalRoundingMode mode) => self.div_to(Decimal, other, mode);
 
 <*
  Divide by a Decimal of any type, giving a result of type $Target, rounded once with the given mode.
@@ -367,7 +330,7 @@ macro Decimal? Decimal.div(self, other, DecimalRounding mode) => self.div_to(Dec
  @require $Typeof(other)::is_generic(Decimal) : "Expected a Decimal"
  @return? math::OVERFLOW, INEXACT, DIVISION_BY_ZERO
 *>
-macro Decimal.div_to(self, $Target, other, DecimalRounding mode)
+macro Decimal.div_to(self, $Target, other, DecimalRoundingMode mode)
 {
 	bool negative = (self.raw < 0) != (other.raw < 0);
 	int shift = (($Target){}).frac_digits() - FRAC_DIGITS + other.frac_digits();
@@ -383,7 +346,7 @@ macro Decimal.div_to(self, $Target, other, DecimalRounding mode)
  @require $Target::is_generic(Decimal) : "Expected a Decimal target type"
  @return? math::OVERFLOW, INEXACT
 *>
-macro Decimal.rescale(self, $Target, DecimalRounding mode)
+macro Decimal.rescale(self, $Target, DecimalRoundingMode mode)
 {
 	bool negative = self.raw < 0;
 	int shift = (($Target){}).frac_digits() - FRAC_DIGITS;
@@ -399,7 +362,7 @@ macro Decimal.rescale(self, $Target, DecimalRounding mode)
  @require digits >= 0 && digits <= FRAC_DIGITS : "Expected 0 to FRAC_DIGITS digits"
  @return? math::OVERFLOW, INEXACT
 *>
-fn Decimal? Decimal.round_to(self, int digits, DecimalRounding mode)
+fn Decimal? Decimal.round_to(self, int digits, DecimalRoundingMode mode)
 {
 	bool negative = self.raw < 0;
 	uint128 step = POW10[FRAC_DIGITS - digits];
@@ -413,7 +376,7 @@ fn Decimal? Decimal.round_to(self, int digits, DecimalRounding mode)
 
  @return? math::OVERFLOW, INEXACT, DIVISION_BY_ZERO
 *>
-fn Decimal? Decimal.round_to_step(self, Decimal step, DecimalRounding mode)
+fn Decimal? Decimal.round_to_step(self, Decimal step, DecimalRoundingMode mode)
 {
 	if (step.raw == 0) return DIVISION_BY_ZERO~;
 	bool negative = self.raw < 0;
@@ -428,7 +391,7 @@ fn Decimal? Decimal.round_to_step(self, Decimal step, DecimalRounding mode)
 
  @return? INEXACT
 *>
-fn Raw? Decimal.to_int(self, DecimalRounding mode)
+fn Raw? Decimal.to_int(self, DecimalRoundingMode mode)
 {
 	bool negative = self.raw < 0;
 	bool inexact;
@@ -554,20 +517,6 @@ fn Decimal finish_saturating(bool negative, Wide mag) <INT_DIGITS, FRAC_DIGITS> 
 {
 	Raw value = mag.hi != 0 || mag.lo >= LIMIT ? (Raw)(LIMIT - 1) : (Raw)mag.lo;
 	return { negative ? -value : value };
-}
-
-fn Decimal finish_wrapping(bool negative, Wide mag) <INT_DIGITS, FRAC_DIGITS> @private
-{
-	uint128 modulus = 2 * LIMIT - 1;
-	Wide rem;
-	divmod(mag, wide(modulus), &rem);
-	uint128 value = rem.lo;
-	if (value >= LIMIT)
-	{
-		value = modulus - value;
-		negative = !negative;
-	}
-	return finish(negative, wide(value))!!;
 }
 
 // ---- Non-generic internals
@@ -772,7 +721,7 @@ fn Wide divmod(Wide n, Wide d, Wide* rem) @private
  Decide whether a quotient with remainder `r` of divisor `d` rounds away from zero.
  EXACT truncates; callers report INEXACT for a non-zero remainder.
 *>
-fn bool round_up(DecimalRounding mode, bool negative, bool odd, Wide r, Wide d) @private
+fn bool round_up(DecimalRoundingMode mode, bool negative, bool odd, Wide r, Wide d) @private
 {
 	if (r.hi == 0 && r.lo == 0) return false;
 	switch (mode)
@@ -803,7 +752,7 @@ fn bool round_up(DecimalRounding mode, bool negative, bool odd, Wide r, Wide d) 
 
  @require d.hi != 0 || d.lo != 0
 *>
-fn Wide round_div(bool negative, Wide n, Wide d, DecimalRounding mode, bool* inexact) @private
+fn Wide round_div(bool negative, Wide n, Wide d, DecimalRoundingMode mode, bool* inexact) @private
 {
 	Wide rem;
 	Wide q = divmod(n, d, &rem);
@@ -822,7 +771,7 @@ fn Wide round_div(bool negative, Wide n, Wide d, DecimalRounding mode, bool* ine
  @require shift >= -76 && shift <= 38
  @return? math::OVERFLOW
 *>
-fn Wide? mul_scaled(bool negative, uint128 a, uint128 b, int shift, DecimalRounding mode, bool* inexact) @private
+fn Wide? mul_scaled(bool negative, uint128 a, uint128 b, int shift, DecimalRoundingMode mode, bool* inexact) @private
 {
 	Wide product = mul128(a, b);
 	*inexact = false;
@@ -836,7 +785,7 @@ fn Wide? mul_scaled(bool negative, uint128 a, uint128 b, int shift, DecimalRound
  @require shift >= -38 && shift <= 76
  @return? math::OVERFLOW, DIVISION_BY_ZERO
 *>
-fn Wide? div_scaled(bool negative, uint128 a, uint128 b, int shift, DecimalRounding mode, bool* inexact) @private
+fn Wide? div_scaled(bool negative, uint128 a, uint128 b, int shift, DecimalRoundingMode mode, bool* inexact) @private
 {
 	if (b == 0) return DIVISION_BY_ZERO~;
 	*inexact = false;

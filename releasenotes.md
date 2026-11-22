@@ -169,7 +169,7 @@
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
 - `String.tokenize` and `String.tokenize_all` with an empty split now return each character.
 - `quickselect` deprecated in favour of `sort::select_nth` which does not return an optional result.
-- New fixed-point decimal module `std::math::decimal` for money: `Decimal{INT_DIGITS, FRAC_DIGITS}` stored as a scaled `long` or `int128`, checked arithmetic with `wrapping_*` and `sat_*` variants, a required `DecimalRounding` mode for `mul`, `div` and `rescale`, `allocate` and `split` that never lose a unit, and exact `parse` and formatting.
+- New fixed-point decimal module `std::math::decimal` for money: `Decimal{INT_DIGITS, FRAC_DIGITS}` stored as a scaled `long` or `int128`, checked arithmetic with `sat_*` variants, a required `DecimalRoundingMode` mode for `mul`, `div` and `rescale`, `allocate` and `split` that never lose a unit, and exact `parse` and formatting.
 - New easings module `std::math::ease`, with functions mapping `t` in [0, 1] to [0, 1]: Penner's easings (adding `quart` and `quint`), `smoothstep`, `smootherstep`, CSS-style `steps` and `cubic_bezier`, and `@clamped` for inputs outside [0, 1].
 - `std::math::easing` deprecated in favour of `std::math::ease`.
 - `math::lerp` is now public, and `math::inverse_lerp` added.
