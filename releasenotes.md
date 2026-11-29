@@ -144,6 +144,12 @@
 - Constant folding of structs/unions would break in some cases with anonymous members.
 - The bytes after the active member of a constant union are now zero, as in C.
 - Fix corner cases with hex and decimal string->float parsing.
+- `&pp.a` or `pp.a = 4` with `Foo** pp`, auto-dereferenced twice.
+- `#x.a`, `#x[i]`, `&#x.a` and `#x.a = v` in a macro behaved differently from the written-out expression when `#x` was a subscript.
+- Taking the address of a single-element swizzle on an array element, like `&av[1].y`, crashed the compiler.
+- `&get2()[1][1]` with `get2()` returned a pointer into a temporary. It is now an error.
+- Slice assignment to an element of a type with `&[]`, like `l[1][0..1] = 9` on a `List{int[2]}`, was rejected.
+- Assigning to an element of a multi-element swizzle, like `v.zw[0] = 3` or `v.zw.y = 4` is now an error.
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.

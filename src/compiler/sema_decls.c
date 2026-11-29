@@ -1653,7 +1653,7 @@ static inline bool sema_analyse_type_alias(SemaContext *context, Decl *decl, boo
 		return true;
 	}
 	Expr *info = decl->type_alias_decl.type_expr;
-	if (!sema_analyse_expr(context, info)) return false;
+	if (!sema_analyse_expr(context, info, EVAL_PLAIN)) return false;
 	Type *type = NULL;
 	if (info->expr_kind == EXPR_TYPEINFO)
 	{
@@ -4077,7 +4077,7 @@ bool sema_analyse_optional_returns(SemaContext *context, Decl *contracts)
 		{
 			Expr *inner = expr->rethrow_expr.inner;
 			// Not an rvalue, so just analyse it.
-			if (!sema_analyse_expr(context, inner)) goto FAIL;
+			if (!sema_analyse_expr(context, inner, EVAL_PLAIN)) goto FAIL;
 			Decl *decl;
 			// Should be a function or a function typoe
 			switch (inner->expr_kind)
@@ -5157,7 +5157,7 @@ bool sema_analyse_var_decl_ct(SemaContext *context, Decl *decl, bool *check_defi
 			if ((init = decl->var.init_expr)) // NOLINT
 			{
 				// Try to fold any constant into an lvalue.
-				if (!sema_analyse_expr(context, init)) goto FAIL;
+				if (!sema_analyse_expr(context, init, EVAL_PLAIN)) goto FAIL;
 
 				if (init->expr_kind == EXPR_TYPEINFO)
 				{
@@ -5631,20 +5631,20 @@ static inline bool sema_analyse_alias(SemaContext *context, Decl *decl, bool *er
 			case COND_FALSE:
 				if (!is_const)
 				{
-					if (!sema_analyse_expr(context, then) || !check_valid_symbol_match(context, was_constant, then, decl)) return false;
+					if (!sema_analyse_expr(context, then, EVAL_PLAIN) || !check_valid_symbol_match(context, was_constant, then, decl)) return false;
 				}
 				expr = els;
 				break;
 			case COND_TRUE:
 				if (!is_const)
 				{
-					if (!sema_analyse_expr(context, els) || !check_valid_symbol_match(context, was_constant, els, decl)) return false;
+					if (!sema_analyse_expr(context, els, EVAL_PLAIN) || !check_valid_symbol_match(context, was_constant, els, decl)) return false;
 				}
 				expr = then;
 				break;
 		}
 	}
-	if (!sema_analyse_expr(context, expr)) return false;
+	if (!sema_analyse_expr(context, expr, EVAL_PLAIN)) return false;
 	if (!check_valid_symbol_match(context, was_constant, expr, decl)) return false;
 	Decl *symbol = expr->ident_expr;
 	while (true)

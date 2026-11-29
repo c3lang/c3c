@@ -957,8 +957,6 @@ typedef struct
 	ExprId expr;
 	SubscriptIndex index;
 	bool no_check;
-	bool ref;
-	bool prefer_ref;
 } ExprSubscript;
 
 typedef struct
@@ -1028,8 +1026,6 @@ typedef struct
 {
 	Expr *parent;
 	Expr *child;
-	bool is_lvalue;
-	bool is_ref;
 } ExprUnresolvedAccess;
 
 typedef struct DesignatorElement_
@@ -1089,7 +1085,6 @@ typedef struct
 typedef struct
 {
 	const char *identifier;
-	bool is_ref : 1;
 	bool is_rvalue : 1;
 } ExprIdentifierRaw;
 
@@ -1287,7 +1282,6 @@ typedef struct
 	Expr *inner;
 	SemaContext *context;
 	SourceLocId inline_at;
-	bool is_ref;
 } ExprOtherContext;
 
 typedef struct
