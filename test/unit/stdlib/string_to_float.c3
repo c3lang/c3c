@@ -39,3 +39,48 @@ fn void test_hex_float_rejects_trailing_garbage() @test
 	test::@error("0x1g".to_double(), string::MALFORMED_FLOAT);
 	test::@error("0x1.8z2".to_double(), string::MALFORMED_FLOAT);
 }
+
+fn void test_hex_float_zero() @test
+{
+	assert("0x0p+0".to_double()!! == 0.0);
+	assert("0x0.0p+0".to_double()!! == 0.0);
+	assert("0x00.00p+0".to_double()!! == 0.0);
+	assert("0x0.".to_double()!! == 0.0);
+	assert("0x0.0".to_double()!! == 0.0);
+	assert("0x0p+0".to_float()!! == 0.0f);
+	assert(1.0 / "0x0".to_double()!! == double::inf);
+	assert(1.0 / "-0x0".to_double()!! == -double::inf);
+	assert(1.0 / "-0x0.0".to_double()!! == -double::inf);
+	assert(1.0 / "-0x0p+0".to_double()!! == -double::inf);
+	assert(1.0f / "-0x0".to_float()!! == -float::inf);
+	test::@error("0x.".to_double(), string::MALFORMED_FLOAT);
+	test::@error("0x.p0".to_double(), string::MALFORMED_FLOAT);
+}
+
+fn void test_hex_float_without_exponent() @test
+{
+	assert("0x1".to_double()!! == 1.0);
+	assert("0x10".to_double()!! == 16.0);
+	assert("0x1.8".to_double()!! == 1.5);
+	assert("0x.8".to_double()!! == 0.5);
+	assert("0xA.8".to_float()!! == 10.5f);
+	assert("0x1.8p1".to_double()!! == 3.0);
+	assert("-0x1.8p-1".to_double()!! == -0.75);
+	test::@error("0x1q".to_double(), string::MALFORMED_FLOAT);
+	test::@error("0x1p".to_double(), string::MALFORMED_FLOAT);
+	test::@error("0x1.8.1".to_double(), string::MALFORMED_FLOAT);
+}
+
+fn void test_decimal_float_rejects_trailing_garbage() @test
+{
+	test::@error("1x".to_double(), string::MALFORMED_FLOAT);
+	test::@error("1.5q".to_double(), string::MALFORMED_FLOAT);
+	test::@error("0q".to_double(), string::MALFORMED_FLOAT);
+	test::@error("1e".to_double(), string::MALFORMED_FLOAT);
+	test::@error("1x".to_float(), string::MALFORMED_FLOAT);
+	test::@error("0.0p+0".to_double(), string::MALFORMED_FLOAT);
+	assert("1e2".to_double()!! == 100.0);
+	assert("1.5".to_double()!! == 1.5);
+	assert(1.0 / "-0".to_double()!! == -double::inf);
+	assert(1.0 / "-0.0e5".to_double()!! == -double::inf);
+}
