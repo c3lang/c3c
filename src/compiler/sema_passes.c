@@ -244,7 +244,7 @@ INLINE File *sema_load_file(CompilationUnit *unit, Expr *filename)
 	const char *error;
 	char *path;
 	char *name;
-	if (file_namesplit(unit->file->full_path, &name, &path))
+	if (file_path_is_relative(string) && file_namesplit(unit->file->full_path, &name, &path))
 	{
 		string = file_append_path(path, string);
 	}

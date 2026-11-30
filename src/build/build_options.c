@@ -141,6 +141,7 @@ static void usage(bool full)
 		print_opt("--safe=<yes|no>", "Turn safety (contracts, runtime bounds checking, null pointer checks etc) on or off.");
 		print_opt("--panic-msg=<yes|no>", "Turn panic message output on or off.");
 		print_opt("--infinite-loop-detect=<yes|no>", "Panic on empty infinite loops such as `for (;;) {}` in safe mode (default: no).");
+		print_opt("--static-analysis=<yes|no>", "Run static analysis, such as null pointer tracking (default: yes).");
 		print_opt("--optlevel=<option>", "Code optimization level: none, less, more, max.");
 		print_opt("--optsize=<option>", "Code size optimization: none, small, tiny.");
 		print_opt("--unroll-loops=<yes|no>", "Enable loop unrolling.");
@@ -150,8 +151,10 @@ static void usage(bool full)
 		print_opt("--function-sections=<yes|no>", "Place each function in its own section, so the linker can discard unused ones (no effect on Mach-O).");
 		print_opt("--data-sections=<yes|no>", "Place each global variable in its own section, so the linker can discard unused ones (no effect on Mach-O).");
 		print_opt("--single-module=<yes|no>", "Compile all modules together, enables more inlining.");
+		print_opt("--split-modules=<yes|no>", "Split large modules into several object files to compile them in parallel (default for -O0).");
 		print_opt("--show-backtrace=<yes|no>", "Show detailed backtrace on segfaults.");
 		print_opt("--lsp", "Emit data about errors suitable for a LSP.");
+		print_opt("--lsp2", "Like --lsp, with the length of each error's span after its column.");
 		print_opt("--warn-deadcode=<yes|no|error>", "Print warning on dead-code: yes, no, error.");
 		print_opt("--warn-recursivecontracts=<yes|no|error>", "Print warning on recursive contracts: yes, no, error.");
 		print_opt("--warn-methodvisibility=<yes|no|error>", "Print warning when methods have ignored visibility attributes.");
@@ -218,6 +221,7 @@ static void usage(bool full)
 		print_opt("--max-vector-size <number>", "Set the maximum vector bit size to allow (default: 4096).");
 		print_opt("--max-stack-object-size <number>", "Set the maximum size of a stack object in KB (default: 128).");
 		print_opt("--max-macro-iterations <number>", "Set the maximum number of iterations in a macro loop (default: 1048575).");
+		print_opt("--max-generic-instances <number>", "Set the maximum number of generic instances a single instantiation may create (default: 4096).");
 		print_opt("--stack-probe=<option>", "Set the stack argument probing mode: none, call (default), inline.");
 		print_opt("--stack-probe-size <number>", "Set the stack size threshold for argument probing in bytes (default: 4096).");
 		print_opt("--stack-protector=<option>", "Set the stack protection level: none, basic (default), strong, all.");
@@ -237,6 +241,8 @@ static void usage(bool full)
 		print_opt("--list-targets", "List all architectures the compiler supports.");
 		print_opt("--list-type-properties", "List all type properties.");
 		print_opt("--list-asm", "List all asm instructions for the current target.");
+		print_opt("--list-x86cpu-options", "List the CPU features each --x86cpu level adds.");
+		print_opt("--list-x86cpu-option=<option>", "List all CPU features of an --x86cpu level, one per line.");
 		PRINTF("");
 		print_opt("--print-output", "Print the object files created to stdout.");
 		print_opt("--print-input", "Print inputted C3 files to stdout.");
@@ -1356,9 +1362,19 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->panic_level = parse_opt_select(PanicLevel, argopt, on_off);
 				return;
 			}
+			if ((argopt = match_argopt("static-analysis"))) // NOLINT
+			{
+				options->static_analysis = parse_opt_select(StaticAnalysis, argopt, on_off);
+				return;
+			}
 			if ((argopt = match_argopt("single-module"))) // NOLINT
 			{
 				options->single_module = parse_opt_select(SingleModule, argopt, on_off);
+				return;
+			}
+			if ((argopt = match_argopt("split-modules"))) // NOLINT
+			{
+				options->split_modules = parse_opt_select(SplitModules, argopt, on_off);
 				return;
 			}
 			if ((argopt = match_argopt("linker"))) // NOLINT
@@ -1492,6 +1508,14 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->max_macro_iterations = size;
 				return;
 			}
+			if (match_longopt("max-generic-instances")) // NOLINT
+			{
+				int size = (at_end() || next_is_opt()) ? 0 : atoi(next_arg()); // NOLINT
+				if (size < 1) error_exit("Expected a valid positive integer for --max-generic-instances.");
+				if (size > MAX_GENERIC_INSTANCES) error_exit("Expected a valid positive integer <= %u for --max-generic-instances.", (unsigned)MAX_GENERIC_INSTANCES);
+				options->max_generic_instances = size;
+				return;
+			}
 			if (match_longopt("max-vector-size")) // NOLINT
 			{
 				int size = (at_end() || next_is_opt()) ? 0 : atoi(next_arg()); // NOLINT
@@ -1600,6 +1624,18 @@ static void parse_option(BuildOptions *options) // NOLINT
 			if (match_longopt("list-precedence"))
 			{
 				options->print_precedence = true;
+				options->command = COMMAND_PRINT_SYNTAX;
+				return;
+			}
+			if (match_longopt("list-x86cpu-options"))
+			{
+				options->print_x86cpu_options = true;
+				options->command = COMMAND_PRINT_SYNTAX;
+				return;
+			}
+			if ((argopt = match_argopt("list-x86cpu-option"))) // NOLINT
+			{
+				options->print_x86cpu_features = parse_opt_select(X86CpuSet, argopt, x86_cpu_set);
 				options->command = COMMAND_PRINT_SYNTAX;
 				return;
 			}
@@ -1887,9 +1923,9 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->run_dir = unchecked_dir(options, next_arg());
 				return;
 			}
-			if (match_longopt("lsp"))
+			if (match_longopt("lsp") || match_longopt("lsp2"))
 			{
-				options->lsp_mode = true;
+				options->lsp_mode = match_longopt("lsp2") ? 2 : 1;
 				options->strip_unused = STRIP_UNUSED_OFF;
 				options->test_mode = false;
 				options->build_benchmark = true;
@@ -2023,6 +2059,7 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.backend = BACKEND_C,
 #endif
 		.x86_vector_capability = X86VECTOR_DEFAULT,
+		.print_x86cpu_features = X86CPU_DEFAULT,
 		.win_64_simd = WIN64_SIMD_DEFAULT,
 		.win_debug = WIN_DEBUG_DEFAULT,
 		.fp_math = FP_DEFAULT,
@@ -2036,6 +2073,7 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.link_libc = LINK_LIBC_NOT_SET,
 		.custom_libc = CUSTOM_LIBC_NOT_SET,
 		.use_stdlib = USE_STDLIB_NOT_SET,
+		.static_analysis = STATIC_ANALYSIS_NOT_SET,
 		.arch_os_target_override = ARCH_OS_TARGET_DEFAULT,
 		.linker_type = LINKER_TYPE_NOT_SET,
 		.validation_level = VALIDATION_NOT_SET,
@@ -2044,6 +2082,7 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.stats_mode = STATS_NOT_SET,
 		.strip_unused = STRIP_UNUSED_NOT_SET,
 		.single_module = SINGLE_MODULE_NOT_SET,
+		.split_modules = SPLIT_MODULES_NOT_SET,
 		.sanitize_mode = SANITIZE_NOT_SET,
 		.unroll_loops = UNROLL_LOOPS_NOT_SET,
 		.merge_functions = MERGE_FUNCTIONS_NOT_SET,

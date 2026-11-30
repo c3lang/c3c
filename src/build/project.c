@@ -71,11 +71,13 @@ const char *project_default_keys[][2] = {
 		{"exec-dir", "The directory where 'exec' is run."},
 		{"show-backtrace", "Print backtrace on signals."},
 		{"single-module", "Compile all modules together, enables more inlining."},
+		{"split-modules", "Split large modules into several object files to compile them in parallel."},
 		{"slp-vectorize", "Force enable/disable SLP auto-vectorization."},
 		{"soft-float", "Output soft-float functions."},
 		{"stack-probe", "Set the stack argument probing mode: none, call (default), inline."},
 		{"stack-protector", "Set the stack protection level: none, basic (default), strong, all."},
 		{"sources", "Paths to project sources for all targets."},
+		{"static-analysis", "Run static analysis, such as null pointer tracking (default: true)."},
 		{"strip-unused", "Strip unused code and globals from the output. (default: true)"},
 		{"symtab", "Sets the preferred symtab size."},
 		{"target", "Compile for a particular architecture + OS target."},
@@ -178,12 +180,14 @@ const char* project_target_keys[][2] = {
 		{"exec-dir", "The directory where 'exec' is run."},
 		{"show-backtrace", "Print backtrace on signals."},
 		{"single-module", "Compile all modules together, enables more inlining."},
+		{"split-modules", "Split large modules into several object files to compile them in parallel."},
 		{"slp-vectorize", "Force enable/disable SLP auto-vectorization."},
 		{"soft-float", "Output soft-float functions."},
 		{"stack-probe", "Set the stack argument probing mode for this target: none, call (default), inline."},
 		{"stack-protector", "Set the stack protection level for this target: none, basic (default), strong, all."},
 		{"sources", "Additional paths to project sources for the target."},
 		{"sources-override", "Paths to project sources for this target, overriding global settings."},
+		{"static-analysis", "Run static analysis, such as null pointer tracking (default: true)."},
 		{"strip-unused", "Strip unused code and globals from the output. (default: true)"},
 		{"symtab", "Sets the preferred symtab size."},
 		{"target", "Compile for a particular architecture + OS target."},
@@ -426,6 +430,7 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 
 	// Single module
 	target->single_module = (SingleModule) get_valid_bool(context, json, "single-module", target->single_module);
+	target->split_modules = (SplitModules) get_valid_bool(context, json, "split-modules", target->split_modules);
 
 	// Memory environment for memory constrained environments.
 	MemoryEnvironment env = GET_SETTING(MemoryEnvironment, "memory-env", memory_environment, "one of 'normal', 'small', 'tiny' or 'none'.");
@@ -648,6 +653,9 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 	// use-stdlib
 	target->use_stdlib = (UseStdlib) get_valid_bool(context, json, "use-stdlib", target->use_stdlib);
 
+	// static-analysis
+	target->static_analysis = (StaticAnalysis) get_valid_bool(context, json, "static-analysis", target->static_analysis);
+
 	// emit-stdlib
 	target->emit_stdlib = (EmitStdlib) get_valid_bool(context, json, "emit-stdlib", target->emit_stdlib);
 
@@ -656,6 +664,7 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 
 	// single-module
 	target->single_module = (SingleModule) get_valid_bool(context, json, "single-module", target->single_module);
+	target->split_modules = (SplitModules) get_valid_bool(context, json, "split-modules", target->split_modules);
 
 	// Trap on wrap
 	target->feature.trap_on_wrap = get_valid_bool(context, json, "trap-on-wrap", target->feature.trap_on_wrap);

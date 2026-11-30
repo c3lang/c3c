@@ -290,6 +290,7 @@ typedef struct BuildOptions_
 	SafetyLevel safety_level;
 	PanicLevel panic_level;
 	SingleModule single_module;
+	SplitModules split_modules;
 	UnrollLoops unroll_loops;
 	MergeFunctions merge_functions;
 	InfiniteLoopDetect infinite_loop_detect;
@@ -300,7 +301,7 @@ typedef struct BuildOptions_
 	bool emit_llvm;
 	bool emit_asm;
 	bool test_mode;
-	bool lsp_mode;
+	int lsp_mode;
 	bool no_entry;
 	bool no_obj;
 	bool keep_object_files;
@@ -352,6 +353,7 @@ typedef struct BuildOptions_
 	FpOpt fp_math;
 	EmitStdlib emit_stdlib;
 	UseStdlib use_stdlib;
+	StaticAnalysis static_analysis;
 	CustomLibc custom_libc;
 	LinkLibc link_libc;
 	StripUnused strip_unused;
@@ -368,6 +370,7 @@ typedef struct BuildOptions_
 	uint32_t max_stack_object_size;
 	const char *cpu_flags;
 	uint32_t max_macro_iterations;
+	uint32_t max_generic_instances;
 	bool is_project;
 	bool print_keywords;
 	bool print_attributes;
@@ -377,6 +380,8 @@ typedef struct BuildOptions_
 	bool print_project_properties;
 	bool print_manifest_properties;
 	bool print_precedence;
+	bool print_x86cpu_options;
+	X86CpuSet print_x86cpu_features;
 	bool print_linking;
 	bool print_env;
 	bool print_asm;
@@ -464,7 +469,7 @@ typedef struct
 	bool generate_benchmark_runner;
 	bool generate_test_runner;
 	bool test_output;
-	bool lsp_output;
+	int lsp_output;
 	bool docgen;
 	bool docgen_json_out;
 	bool docgen_append;
@@ -500,8 +505,10 @@ typedef struct
 	MemoryEnvironment memory_environment;
 	SizeOptimizationLevel optsize;
 	SingleModule single_module;
+	SplitModules split_modules;
 	ValidationLevel validation_level;
 	UseStdlib use_stdlib;
+	StaticAnalysis static_analysis;
 	EmitStdlib emit_stdlib;
 	LinkLibc link_libc;
 	CustomLibc custom_libc;
@@ -527,6 +534,7 @@ typedef struct
 	int32_t max_vector_size;
 	int32_t max_stack_object_size;
 	int32_t max_macro_iterations;
+	int32_t max_generic_instances;
 	int32_t switchrange_max_size;
 	int32_t switchjump_max_size;
 	const char **args;
@@ -632,12 +640,14 @@ static BuildTarget default_build_target = {
 		.debug_info = DEBUG_INFO_NOT_SET,
 		.show_backtrace = SHOW_BACKTRACE_NOT_SET,
 		.use_stdlib = USE_STDLIB_NOT_SET,
+		.static_analysis = STATIC_ANALYSIS_NOT_SET,
 		.link_libc = LINK_LIBC_NOT_SET,
 		.emit_stdlib = EMIT_STDLIB_NOT_SET,
 		.custom_libc = CUSTOM_LIBC_NOT_SET,
 		.linker_type = LINKER_TYPE_NOT_SET,
 		.validation_level = VALIDATION_NOT_SET,
 		.single_module = SINGLE_MODULE_NOT_SET,
+		.split_modules = SPLIT_MODULES_NOT_SET,
 		.unroll_loops = UNROLL_LOOPS_NOT_SET,
 		.merge_functions = MERGE_FUNCTIONS_NOT_SET,
 		.infinite_loop_detect = INFINITE_LOOP_DETECT_NOT_SET,

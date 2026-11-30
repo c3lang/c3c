@@ -194,10 +194,12 @@ void update_build_target_with_opt_level(BuildTarget *target, OptimizationSetting
 	MergeFunctions merge_functions = MERGE_FUNCTIONS_OFF;
 	ShowBacktrace show_backtrace = SHOW_BACKTRACE_ON;
 	SingleModule single_module = SINGLE_MODULE_OFF;
+	SplitModules split_modules = SPLIT_MODULES_OFF;
 	FpOpt fp_opt = FP_STRICT;
 	switch (level)
 	{
 		case OPT_SETTING_O0:
+			split_modules = SPLIT_MODULES_ON;
 			break;
 		case OPT_SETTING_O1:
 			optlevel = OPTIMIZATION_MORE;
@@ -283,6 +285,7 @@ void update_build_target_with_opt_level(BuildTarget *target, OptimizationSetting
 	COPY_IF_DEFAULT(target->slp_vectorization, slp_vectorization);
 	COPY_IF_DEFAULT(target->loop_vectorization, vectorization);
 	COPY_IF_DEFAULT(target->single_module, single_module);
+	COPY_IF_DEFAULT(target->split_modules, split_modules);
 }
 
 static inline void update_warning(WarningLevel *level, WarningLevel new_level)
@@ -577,6 +580,7 @@ BUILD:
 	set_if_updated(target->optsize, options->optsize);
 	set_if_updated(target->optsetting, options->optsetting);
 	set_if_updated(target->single_module, options->single_module);
+	set_if_updated(target->split_modules, options->split_modules);
 	set_if_updated(target->unroll_loops, options->unroll_loops);
 	set_if_updated(target->merge_functions, options->merge_functions);
 	set_if_updated(target->infinite_loop_detect, options->infinite_loop_detect);
@@ -594,6 +598,7 @@ BUILD:
 	set_if_updated(target->arch_os_target, options->arch_os_target_override);
 	set_if_updated(target->reloc_model, options->reloc_model);
 	set_if_updated(target->use_stdlib, options->use_stdlib);
+	set_if_updated(target->static_analysis, options->static_analysis);
 	set_if_updated(target->link_libc, options->link_libc);
 	set_if_updated(target->custom_libc, options->custom_libc);
 	set_if_updated(target->emit_stdlib, options->emit_stdlib);
@@ -621,6 +626,7 @@ BUILD:
 	OVERRIDE_IF_SET(max_vector_size);
 	OVERRIDE_IF_SET(max_stack_object_size);
 	OVERRIDE_IF_SET(max_macro_iterations);
+	OVERRIDE_IF_SET(max_generic_instances);
 	OVERRIDE_IF_SET(win.def);
 	OVERRIDE_IF_SET(no_entry);
 	OVERRIDE_IF_SET(echo_prefix);
@@ -656,6 +662,7 @@ BUILD:
 	if (!target->max_vector_size) target->max_vector_size = DEFAULT_VECTOR_WIDTH;
 	if (!target->max_stack_object_size) target->max_stack_object_size = DEFAULT_STACK_OBJECT_SIZE;
 	if (!target->max_macro_iterations) target->max_macro_iterations = DEFAULT_MAX_MACRO_ITERATIONS;
+	if (!target->max_generic_instances) target->max_generic_instances = DEFAULT_MAX_GENERIC_INSTANCES;
 	if (target->quiet && !options->verbosity_level) options->verbosity_level = -1;
 
 	if (target->stack_probe == STACK_PROBE_NOT_SET) target->stack_probe = STACK_PROBE_CALL;
@@ -895,7 +902,7 @@ BUILD:
 	}
 	if (options->lsp_mode)
 	{
-		target->lsp_output = true;
+		target->lsp_output = options->lsp_mode;
 		target->emit_llvm = false;
 		target->emit_asm = false;
 		target->emit_object_files = false;
@@ -937,6 +944,10 @@ BUILD:
 	}
 	if (target->optsetting == OPT_SETTING_NOT_SET) target->optsetting = OPT_SETTING_O0;
 	update_build_target_with_opt_level(target, target->optsetting);
+	if (target->backend == BACKEND_C || target->single_module == SINGLE_MODULE_ON || target->type == TARGET_TYPE_STATIC_LIB)
+	{
+		target->split_modules = SPLIT_MODULES_OFF;
+	}
 	if (target->link_libc == LINK_LIBC_NOT_SET)
 	{
 		target->link_libc = libc_from_arch_os(target->arch_os_target);

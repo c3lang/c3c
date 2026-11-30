@@ -8,6 +8,7 @@ static inline bool sema_analyse_func(SemaContext *context, Decl *decl, bool *era
 static inline bool sema_analyse_macro(SemaContext *context, Decl *decl, bool *erase_decl);
 static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, TypeInfo *method_parent, Decl *decl);
 static inline bool sema_analyse_main_function(SemaContext *context, Decl *decl);
+static void sema_fixup_global_temps_after_generation(CompilationUnit *unit, int start, Decl *owner, bool writable);
 static inline bool sema_check_param_uniqueness_and_type(SemaContext *context, Decl **decls, Decl *current, int current_index);
 static inline bool sema_analyse_method(SemaContext *context, Decl *decl);
 static inline bool sema_is_valid_method_param(SemaContext *context, Decl *param, Type *parent_type, bool is_dynamic);
@@ -1652,7 +1653,7 @@ static inline bool sema_analyse_type_alias(SemaContext *context, Decl *decl, boo
 		return true;
 	}
 	Expr *info = decl->type_alias_decl.type_expr;
-	if (!sema_analyse_expr(context, info)) return false;
+	if (!sema_analyse_expr(context, info, EVAL_PLAIN)) return false;
 	Type *type = NULL;
 	if (info->expr_kind == EXPR_TYPEINFO)
 	{
@@ -1900,6 +1901,7 @@ static inline bool sema_analyse_enum(SemaContext *context, Decl *decl, bool *era
 		if (!sema_set_alignment(context, param->type, &param->alignment, true)) return false;
 		param->resolve_status = RESOLVE_DONE;
 	}
+	int taddr_start = vec_size(context->compilation_unit->generated_globals);
 	for (int i = 0; i < enums; i++)
 	{
 		Decl *enum_value = enum_values[i];
@@ -1931,10 +1933,26 @@ static inline bool sema_analyse_enum(SemaContext *context, Decl *decl, bool *era
 		}
 		enum_value->resolve_status = RESOLVE_DONE;
 	}
+	sema_fixup_global_temps_after_generation(context->compilation_unit, taddr_start, decl, false);
 	return success;
 ERR:
 	sema_decl_stack_restore(state);
 	return false;
+}
+
+static void sema_fixup_global_temps_after_generation(CompilationUnit *unit, int start, Decl *owner, bool writable)
+{
+	for (int i = start; i < vec_size(unit->generated_globals); i++)
+	{
+		Decl *var = unit->generated_globals[i];
+		if (var->name) continue;
+		scratch_buffer_set_extern_decl_name(owner, true);
+		scratch_buffer_printf(".$taddr%d", i - start);
+		var->name = var->extname = scratch_buffer_copy();
+		var->is_templated = owner->is_templated;
+		var->instance_id = owner->instance_id;
+		if (writable) var->var.kind = VARDECL_GLOBAL;
+	}
 }
 
 static bool sema_analyse_const_enum_constant_val(SemaContext *context, Decl *decl)
@@ -2038,6 +2056,7 @@ static inline bool sema_analyse_constset(SemaContext *context, Decl *decl, bool 
 		ASSERT(enum_value->decl_kind == DECL_ENUM_CONSTANT);
 	}
 	decl->resolve_status = RESOLVE_DONE;
+	int taddr_start = vec_size(context->compilation_unit->generated_globals);
 	for (int i = 0; i < enums; i++)
 	{
 		Decl *enum_value = enum_values[i];
@@ -2045,6 +2064,7 @@ static inline bool sema_analyse_constset(SemaContext *context, Decl *decl, bool 
 		if (!sema_analyse_const_enum_constant_val(context, enum_value)) return decl_poison(decl);
 		enum_value->resolve_status = RESOLVE_DONE;
 	}
+	sema_fixup_global_temps_after_generation(context->compilation_unit, taddr_start, decl, false);
 	return success;
 }
 
@@ -2101,6 +2121,14 @@ static bool sema_analyse_operator_common(SemaContext *context, Decl *method, Typ
 	return true;
 }
 
+bool sema_type_has_subscript_overloads(Type *type)
+{
+	type = type_no_optional(type)->canonical;
+	if (!type_may_have_sub_elements(type)) return false;
+	Decl *def = type->decl;
+	if (!def->method_table) return false;
+	return def->method_table->has_subscript_overloads;
+}
 
 Decl *sema_find_untyped_operator(Type *type, OperatorOverload operator_overload, Decl *skipped)
 {
@@ -4018,7 +4046,8 @@ bool sema_analyse_attributes(SemaContext *context, Decl *decl, Attr **attrs, Att
 	if (!sema_analyse_attributes_inner(context, &data, decl, attrs, domain, NULL, erase_decl)) return false;
 	if (*erase_decl) return true;
 	decl->resolved_attributes = true;
-	if (data.tags || data.deprecated || data.links || data.section || data.overload || data.wasm_module )
+	if (compiler.build.docgen) data.source = attrs;
+	if (data.tags || data.deprecated || data.links || data.section || data.overload || data.wasm_module || data.source)
 	{
 		ResolvedAttrData *copy = MALLOCS(ResolvedAttrData);
 		*copy = data;
@@ -4048,7 +4077,7 @@ bool sema_analyse_optional_returns(SemaContext *context, Decl *contracts)
 		{
 			Expr *inner = expr->rethrow_expr.inner;
 			// Not an rvalue, so just analyse it.
-			if (!sema_analyse_expr(context, inner)) goto FAIL;
+			if (!sema_analyse_expr(context, inner, EVAL_PLAIN)) goto FAIL;
 			Decl *decl;
 			// Should be a function or a function typoe
 			switch (inner->expr_kind)
@@ -5128,7 +5157,7 @@ bool sema_analyse_var_decl_ct(SemaContext *context, Decl *decl, bool *check_defi
 			if ((init = decl->var.init_expr)) // NOLINT
 			{
 				// Try to fold any constant into an lvalue.
-				if (!sema_analyse_expr(context, init)) goto FAIL;
+				if (!sema_analyse_expr(context, init, EVAL_PLAIN)) goto FAIL;
 
 				if (init->expr_kind == EXPR_TYPEINFO)
 				{
@@ -5445,6 +5474,7 @@ static bool sema_analyse_var_decl(SemaContext *context, Decl *decl, bool local, 
 
 		CallEnvKind env_kind = context->call_env.kind;
 		if (is_static) context->call_env.kind = CALL_ENV_FUNCTION_STATIC;
+		int taddr_start = vec_size(context->compilation_unit->generated_globals);
 		decl->in_init = true;
 
 		Decl *generic = declptrzero(type_find_generic(decl->type));
@@ -5459,6 +5489,7 @@ static bool sema_analyse_var_decl(SemaContext *context, Decl *decl, bool local, 
 		if (!success && check_defined) return false;
 		decl->in_init = false;
 		context->call_env.kind = env_kind;
+		sema_fixup_global_temps_after_generation(context->compilation_unit, taddr_start, decl, decl->var.kind != VARDECL_CONST);
 		if (infer_len)
 		{
 			if (!success) return decl_poison(decl);
@@ -5488,8 +5519,7 @@ static bool sema_analyse_var_decl(SemaContext *context, Decl *decl, bool local, 
 	// Patch the external name for local consts and static variables.
 	if ((decl->var.kind == VARDECL_CONST || is_static) && !decl->extname && context->call_env.kind == CALL_ENV_FUNCTION)
 	{
-		scratch_buffer_clear();
-		scratch_buffer_append(context->call_env.current_function->name);
+		scratch_buffer_set_extern_decl_name(context->call_env.current_function, true);
 		scratch_buffer_append_char('.');
 		scratch_buffer_append(decl->name);
 		decl->extname = scratch_buffer_copy();
@@ -5601,20 +5631,20 @@ static inline bool sema_analyse_alias(SemaContext *context, Decl *decl, bool *er
 			case COND_FALSE:
 				if (!is_const)
 				{
-					if (!sema_analyse_expr(context, then) || !check_valid_symbol_match(context, was_constant, then, decl)) return false;
+					if (!sema_analyse_expr(context, then, EVAL_PLAIN) || !check_valid_symbol_match(context, was_constant, then, decl)) return false;
 				}
 				expr = els;
 				break;
 			case COND_TRUE:
 				if (!is_const)
 				{
-					if (!sema_analyse_expr(context, els) || !check_valid_symbol_match(context, was_constant, els, decl)) return false;
+					if (!sema_analyse_expr(context, els, EVAL_PLAIN) || !check_valid_symbol_match(context, was_constant, els, decl)) return false;
 				}
 				expr = then;
 				break;
 		}
 	}
-	if (!sema_analyse_expr(context, expr)) return false;
+	if (!sema_analyse_expr(context, expr, EVAL_PLAIN)) return false;
 	if (!check_valid_symbol_match(context, was_constant, expr, decl)) return false;
 	Decl *symbol = expr->ident_expr;
 	while (true)

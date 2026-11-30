@@ -1495,6 +1495,8 @@ void print_syntax(BuildOptions *options)
 		puts("11. Ternary    | ? ???");
 		puts("12. Assign     | = *= /= %= -= += |= &= ^= <<= >>= +++=");
 	}
+	if (options->print_x86cpu_options) print_x86cpu_options();
+	if (options->print_x86cpu_features != X86CPU_DEFAULT) print_x86cpu_option(options->print_x86cpu_features);
 
 }
 

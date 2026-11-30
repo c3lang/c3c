@@ -24,6 +24,7 @@ void llvm_emit_compound_stmt(GenContext *c, Ast *ast)
 
 	// Emit the statement chain
 	llvm_emit_statement_chain(c, ast->compound_stmt.first_stmt);
+	if (ast->compound_stmt.end_loc && c->current_block) EMIT_SPAN(c, ast->compound_stmt.end_loc);
 
 	// Pop lexical scope.
 	DEBUG_POP_LEXICAL_SCOPE(c);
@@ -34,7 +35,7 @@ void llvm_emit_compound_stmt(GenContext *c, Ast *ast)
 void llvm_emit_local_static(GenContext *c, Decl *decl, BEValue *value)
 {
 	// In defers we might already have generated this variable.
-	if (decl->backend_ref)
+	if (llvm_decl_current_ref(decl))
 	{
 		llvm_value_set_decl(c, value, decl);
 		return;
@@ -45,13 +46,11 @@ void llvm_emit_local_static(GenContext *c, Decl *decl, BEValue *value)
 	c->builder = c->global_builder;
 
 	// Emit the global.
-	decl->backend_ref = llvm_add_global(c, "temp", decl->type, decl->alignment);
+	llvm_decl_set_ref(decl, llvm_add_global(c, "temp", decl->type, decl->alignment));
 	if (IS_OPTIONAL(decl))
 	{
 		LLVMTypeRef fault = llvm_get_type(c, type_fault);
-		scratch_buffer_append(c->cur_func.name);
-		scratch_buffer_append_char('.');
-		scratch_buffer_append(decl->name);
+		scratch_buffer_set_extern_decl_name(decl, true);
 		scratch_buffer_append(".f");
 		decl->var.optional_ref = llvm_add_global_raw(c, scratch_buffer_to_string(), fault, 0);
 	}
@@ -255,6 +254,7 @@ static inline void llvm_emit_return(GenContext *c, Ast *ast)
 			PUSH_DEFER_ERROR(error_out_ref.value);
 			llvm_emit_statement_chain(c, ast->return_stmt.cleanup_fail);
 			POP_DEFER_ERROR();
+			EMIT_LOC(c, ast);
 		}
 		llvm_emit_return_abi(c, NULL, &be_value);
 		return;
@@ -298,6 +298,7 @@ static inline void llvm_emit_return(GenContext *c, Ast *ast)
 			c->retval = return_value;
 		}
 		llvm_emit_statement_chain(c, ast->return_stmt.cleanup);
+		EMIT_LOC(c, ast);
 	}
 
 	if (llvm_get_current_block_if_in_use(c))
@@ -305,6 +306,7 @@ static inline void llvm_emit_return(GenContext *c, Ast *ast)
 		// Are we in an expression block?
 		if (!has_return_value)
 		{
+			EMIT_LOC(c, ast);
 			llvm_emit_return_implicit(c);
 		}
 		else
@@ -318,6 +320,7 @@ static inline void llvm_emit_return(GenContext *c, Ast *ast)
 		PUSH_DEFER_ERROR(error_out_ref.value);
 		llvm_emit_statement_chain(c, ast->return_stmt.cleanup_fail);
 		POP_DEFER_ERROR();
+		EMIT_LOC(c, ast);
 		llvm_emit_return_abi(c, NULL, &error_out_ref);
 	}
 }
@@ -365,6 +368,7 @@ static inline void llvm_emit_block_exit_return(GenContext *c, Ast *ast)
 	}
 
 	llvm_emit_statement_chain(c, cleanup);
+	EMIT_LOC(c, ast);
 
 CLEANUP_BLOCK:
 	if (err_cleanup_block)
@@ -374,6 +378,7 @@ CLEANUP_BLOCK:
 		PUSH_DEFER_ERROR(exit->block_error_var);
 		llvm_emit_statement_chain(c, err_cleanup);
 		POP_DEFER_ERROR();
+		EMIT_LOC(c, ast);
 		llvm_emit_jmp(c, exit->block_optional_exit);
 	}
 	else
@@ -398,6 +403,7 @@ CLEANUP_BLOCK:
  */
 static void llvm_emit_if_stmt(GenContext *c, Ast *ast)
 {
+	DEBUG_PUSH_LEXICAL_SCOPE(c, ast->loc);
 	// We need at least the exit block and the "then" block.
 	LLVMBasicBlockRef exit_block = llvm_basic_block_new(c, "if.exit");
 	LLVMBasicBlockRef then_block = exit_block;
@@ -438,6 +444,7 @@ static void llvm_emit_if_stmt(GenContext *c, Ast *ast)
 	// We might have encountered an ! if so, exit
 	if (!llvm_get_current_block_if_in_use(c))
 	{
+		DEBUG_POP_LEXICAL_SCOPE(c);
 		return;
 	}
 
@@ -492,6 +499,7 @@ static void llvm_emit_if_stmt(GenContext *c, Ast *ast)
 	{
 		llvm_emit_block(c, exit_block);
 	}
+	DEBUG_POP_LEXICAL_SCOPE(c);
 }
 
 typedef enum
@@ -1119,6 +1127,7 @@ void llvm_emit_switch(GenContext *c, Ast *ast)
 void llvm_emit_break(GenContext *c, Ast *ast)
 {
 	llvm_emit_statement_chain(c, ast->contbreak_stmt.defers);
+	EMIT_LOC(c, ast);
 	Ast *jump_target = astptr(ast->contbreak_stmt.ast);
 	LLVMBasicBlockRef jump;
 	switch (jump_target->ast_kind)
@@ -1143,6 +1152,7 @@ void llvm_emit_continue(GenContext *c, Ast *ast)
 {
 	ASSERT(ast->contbreak_stmt.is_resolved);
 	llvm_emit_statement_chain(c, ast->contbreak_stmt.defers);
+	EMIT_LOC(c, ast);
 	Ast *jump_target = astptr(ast->contbreak_stmt.ast);
 	LLVMBasicBlockRef jump;
 	switch (jump_target->ast_kind)
@@ -1167,6 +1177,7 @@ void gencontext_emit_next_stmt(GenContext *context, Ast *ast)
 	if (!ast->nextcase_stmt.is_expr)
 	{
 		llvm_emit_statement_chain(context, ast->nextcase_stmt.defer_id);
+		EMIT_LOC(context, ast);
 		llvm_emit_jmp(context, parent->switch_stmt.cases[ast->nextcase_stmt.case_number]->case_stmt.backend_block);
 		return;
 	}
@@ -1176,6 +1187,7 @@ void gencontext_emit_next_stmt(GenContext *context, Ast *ast)
 	if (parent->switch_stmt.flow.jump)
 	{
 		llvm_emit_statement_chain(context, ast->nextcase_stmt.defer_id);
+		EMIT_LOC(context, ast);
 		Ast **cases = parent->switch_stmt.cases;
 		int default_index = parent->switch_stmt.codegen.jump.default_index;
 		LLVMBasicBlockRef exit_block = parent->switch_stmt.codegen.exit_block;
@@ -1198,6 +1210,7 @@ void gencontext_emit_next_stmt(GenContext *context, Ast *ast)
 	}
 	llvm_store(context, parent->switch_stmt.codegen.retry.var, &be_value);
 	llvm_emit_statement_chain(context, ast->nextcase_stmt.defer_id);
+	EMIT_LOC(context, ast);
 	llvm_emit_jmp(context, parent->switch_stmt.codegen.retry.block);
 }
 
@@ -1577,54 +1590,12 @@ static BEValue llvm_panic_slot(GenContext *c, int index, Type *type, AlignSize a
 	return *slot;
 }
 
-INLINE bool llvm_is_small_integer_struct(GenContext *c, LLVMTypeRef strukt, unsigned member_count)
-{
-	if (member_count > 4) return false;
-	for (unsigned i = 0; i < member_count; i++)
-	{
-		LLVMTypeRef field_type = LLVMStructGetTypeAtIndex(strukt, i);
-		LLVMTypeKind kind = LLVMGetTypeKind(field_type);
-		if (kind != LLVMPointerTypeKind
-			&& (kind != LLVMIntegerTypeKind || field_type == c->bool_type)) return false;
-	}
-	return true;
-}
 static void llvm_store_split(GenContext *c, BEValue *dest, BEValue *value)
 {
-	LLVMValueRef val = value->value;
-	LLVMTypeRef type = LLVMTypeOf(val);
-	if (llvm_value_is_addr(value) || LLVMGetTypeKind(type) != LLVMStructTypeKind) goto FALLBACK;
-
-	// Structs can be explicitly stored element by element to make the isel work better.
-	unsigned count = LLVMCountStructElementTypes(type);
-	if (!llvm_is_small_integer_struct(c, type, count)) goto FALLBACK;
-	LLVMValueRef fields[4] = { NULL };
-	if (LLVMIsConstant(val))
+	if (llvm_value_is_addr(value) || !llvm_store_split_fields(c, dest->value, value->value, dest->alignment))
 	{
-		for (unsigned i = 0; i < count; i++) fields[i] = LLVMGetAggregateElement(val, i);
+		llvm_store(c, dest, value);
 	}
-	else
-	{
-		LLVMValueRef base = val;
-		while (LLVMIsAInsertValueInst(base))
-		{
-			if (LLVMGetNumIndices(base) != 1) goto FALLBACK;
-			unsigned index = LLVMGetIndices(base)[0];
-			if (!fields[index]) fields[index] = LLVMGetOperand(base, 1);
-			base = LLVMGetOperand(base, 0);
-		}
-		if (!LLVMIsUndef(base) && !LLVMIsPoison(base)) goto FALLBACK;
-	}
-	for (unsigned i = 0; i < count; i++)
-	{
-		if (!fields[i] || LLVMIsUndef(fields[i])) continue;
-		AlignSize alignment;
-		LLVMValueRef ptr = llvm_emit_struct_gep_raw(c, dest->value, type, (int)i, dest->alignment, &alignment);
-		llvm_store_to_ptr_raw_aligned(c, ptr, fields[i], alignment);
-	}
-	return;
-FALLBACK:
-	llvm_store(c, dest, value);
 }
 
 static void llvm_emit_panic_parameter(GenContext *c, LLVMValueRef *args, int *count, ABIArgInfo *info, int index, BEValue *value)

@@ -13,7 +13,7 @@ extern const char *llvm_version;
 #endif
 
 #define STATS_SCHEMA_VERSION 1
-#define STATS_MAX_PHASES 10
+#define STATS_MAX_PHASES 12
 #define STATS_NODES 5
 #define MB (1024.0 * 1024.0)
 
@@ -286,6 +286,7 @@ static void stats_report_phases(StatsReport *report)
 		phases[count++] = (StatsPhase) { "Semantic analysis", stats->sema_time - start, NULL };
 		if (stats->generic_time > 0) phases[count++] = (StatsPhase) { "Generic instantiation", stats->generic_time, "Semantic analysis" };
 		if (compiler.exec_time > 0) phases[count++] = (StatsPhase) { "$exec scripts", compiler.exec_time, "Semantic analysis" };
+		if (stats->static_analysis_time > 0) phases[count++] = (StatsPhase) { "Static analysis", stats->static_analysis_time, "Semantic analysis" };
 		start = stats->sema_time;
 	}
 	report->frontend_time = start;
@@ -425,6 +426,12 @@ static void stats_print_summary(StatsReport *report)
 		                                                          stats_duration(stats->codegen_thread_time)));
 		stats_print_info("Effective parallelism", str_printf("%.2f× of %d threads, %d tasks", stats->codegen_thread_time / report->codegen_wall_time,
 		                                                     stats->codegen_threads, stats->codegen_tasks));
+	}
+	if (compiler.build.split_modules == SPLIT_MODULES_ON)
+	{
+		stats_print_info("Split modules", stats->split_modules
+		                                  ? str_printf("%d, into %d parts, %d objects in total", stats->split_modules, stats->split_parts, stats->codegen_tasks)
+		                                  : str_printf("none, %d objects in total", stats->codegen_tasks));
 	}
 	stats_print_info("Arena memory", str_printf("%.1f MB, upper bound for the peak, LLVM excluded", (double)stats_arena_total(report) / MB));
 	StatsPhase *largest = NULL;
@@ -781,6 +788,7 @@ static void stats_write_json(StatsReport *report, FILE *file)
 	fprintf(file, ",\n  \"wall_time_ms\": %.3f", report->wall_time * 1000);
 	fprintf(file, ",\n  \"codegen_wall_ms\": %.3f,\n  \"codegen_thread_ms\": %.3f", report->codegen_wall_time * 1000, stats->codegen_thread_time * 1000);
 	fprintf(file, ",\n  \"codegen_tasks\": %d,\n  \"codegen_threads\": %d", stats->codegen_tasks, stats->codegen_threads);
+	fprintf(file, ",\n  \"split_modules\": %d,\n  \"split_parts\": %d", stats->split_modules, stats->split_parts);
 	fprintf(file, ",\n  \"source_files\": %d,\n  \"source_physical_lines\": %lld", stats->source_files, (long long)stats->source_lines);
 	fputs(",\n  \"phases\": [", file);
 	for (int i = 0; i < report->phase_count; i++)

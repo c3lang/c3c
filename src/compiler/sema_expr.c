@@ -50,10 +50,10 @@ typedef struct
 
 // Properties
 static inline BuiltinFunction builtin_by_name(const char *name);
-static inline bool sema_expr_analyse_subscript(SemaContext *context, Expr *expr, bool *failed_ref);
+static inline bool sema_expr_analyse_subscript(SemaContext *context, Expr *expr, EvalType eval, bool *failed_ref);
 static inline bool sema_expr_analyse_pointer_offset(SemaContext *context, Expr *expr);
 static inline bool sema_expr_analyse_slice(SemaContext *context, Expr *expr);
-static inline bool sema_expr_analyse_access(SemaContext *context, Expr *expr, bool *missing_ref);
+static inline bool sema_expr_analyse_access(SemaContext *context, Expr *expr, EvalType eval, bool *missing_ref);
 static inline bool sema_expr_analyse_compound_literal(SemaContext *context, Expr *expr, bool *no_match_ref);
 static inline bool sema_expr_analyse_builtin(SemaContext *context, Expr *expr, bool throw_error);
 static inline bool sema_expr_analyse_binary(SemaContext *context, Type *infer_type, Expr *expr, bool *failed_ref);
@@ -101,7 +101,7 @@ static bool sema_expr_analyse_comp(SemaContext *context, Expr *expr, Expr *left,
 static bool sema_expr_analyse_op_assign(SemaContext *context, Expr *expr, Expr *left, Expr *right, BinaryOp operator, bool *failed_ref);
 
 // -- unary
-static inline bool sema_expr_analyse_addr(SemaContext *context, Expr *expr, bool *failed_ref);
+static inline bool sema_expr_analyse_addr(SemaContext *context, Expr *expr, bool *failed_ref, bool assign);
 static inline bool sema_expr_analyse_neg_plus(SemaContext *context, Expr *expr, bool *failed_ref);
 static inline bool sema_expr_analyse_bit_not(SemaContext *context, Expr *expr, bool *failed_ref);
 static inline bool sema_expr_analyse_not(SemaContext *context, Expr *expr, bool *failed_ref);
@@ -162,7 +162,7 @@ static inline bool sema_call_check_contract_param_match(SemaContext *context, De
 static bool sema_call_analyse_body_expansion(SemaContext *macro_context, Expr *call, bool *no_match_ref);
 static bool sema_slice_index_is_in_range(SemaContext *context, Type *type, Expr *index_expr, bool end_index, bool from_end, bool *remove_from_end, bool *missing_ref);
 static Expr **sema_vasplat_insert(SemaContext *context, Expr **init_expressions, Expr *expr, int insert_point);
-static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr);
+static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr, EvalType eval);
 static inline bool sema_create_type_param_struct(SemaContext *context, Expr *expr, Decl *fn_decl);
 
 static Type *sema_expr_check_type_exists(SemaContext *context, TypeInfo *type_info);
@@ -199,6 +199,7 @@ static inline bool sema_expr_analyse_member_access(SemaContext *context, Expr *e
 static inline bool sema_expr_fold_to_member(Expr *expr, Expr *parent, Decl *member);
 static inline bool sema_expr_fold_to_index(Expr *expr, Expr *parent, SubscriptIndex index_expr);
 static inline bool sema_expr_fold_hash(SemaContext *context, Expr *expr);
+static bool sema_expr_is_temporary(Expr *expr);
 
 static inline void sema_expr_flatten_const_ident(Expr *expr);
 
@@ -383,27 +384,6 @@ Expr *sema_ct_eval_expr(SemaContext *context, CtEvalKind eval_kind, Expr *inner,
 	}
 	if (was_reflect) *was_reflect = false;
 	return sema_resolve_string_ident(context, inner, report_missing);
-}
-
-void expr_set_to_ref(Expr *expr)
-{
-	switch (expr->expr_kind)
-	{
-		case EXPR_ACCESS_UNRESOLVED:
-			expr->access_unresolved_expr.is_ref = true;
-			break;
-		case EXPR_SUBSCRIPT:
-			expr->subscript_expr.ref = true;
-			break;
-		case EXPR_HASH_IDENT:
-			expr->hash_ident_expr.is_ref = true;
-			break;
-		case EXPR_OTHER_CONTEXT:
-			expr->expr_other_context.is_ref = true;
-			break;
-		default:
-			break;
-	}
 }
 
 Expr *expr_access_inline_member(Expr *parent, Decl *parent_decl)
@@ -594,19 +574,55 @@ bool sema_expr_analyse_sprintf(SemaContext *context, Expr *expr, Expr *format_st
 }
 
 
-static bool expr_is_const_storage(Expr *expr)
+static bool expr_is_storage(Expr *expr)
+{
+	while (true)
+	{
+		switch (expr->expr_kind)
+		{
+			case EXPR_IDENTIFIER:
+				return expr->ident_expr->decl_kind == DECL_VAR;
+			case EXPR_UNARY:
+				return expr->unary_expr.operator == UNARYOP_DEREF;
+			case EXPR_BITACCESS:
+			case EXPR_ACCESS_RESOLVED:
+				expr = expr->access_resolved_expr.parent;
+				continue;
+			case EXPR_SUBSCRIPT:
+				expr = exprptr(expr->subscript_expr.expr);
+				switch (type_flatten(expr->type)->type_kind)
+				{
+					case TYPE_ARRAY:
+					case VECTORS:
+						continue;
+					default:
+						return true;
+				}
+			case EXPR_RECAST:
+			case EXPR_ADDR_CONVERSION:
+			case EXPR_RVALUE:
+				expr = expr->inner_expr;
+				continue;
+			default:
+				return false;
+		}
+	}
+}
+
+static bool expr_is_const_storage(Expr *expr, bool literal_is_const)
 {
 	while (true)
 	{
 		switch (expr->expr_kind)
 		{
 			case EXPR_CONST:
-				return true;
+				return literal_is_const;
 			case EXPR_IDENTIFIER:
 				return expr->ident_expr->decl_kind == DECL_VAR && expr->ident_expr->var.kind == VARDECL_CONST;
 			case EXPR_BITACCESS:
 			case EXPR_ACCESS_RESOLVED:
 				expr = expr->access_resolved_expr.parent;
+				if (type_flatten(expr->type)->type_kind == TYPE_ENUM) return true;
 				continue;
 			case EXPR_SUBSCRIPT:
 			case EXPR_SUBSCRIPT_ADDR:
@@ -632,6 +648,38 @@ static bool expr_is_const_storage(Expr *expr)
 				return false;
 		}
 	}
+}
+
+static bool expr_refers_to_const(Expr *expr)
+{
+	switch (expr->expr_kind)
+	{
+		case EXPR_CONST:
+			if (!expr_is_const_ref(expr)) return false;
+			return expr->const_expr.global_ref->decl_kind == DECL_VAR && expr->const_expr.global_ref->var.kind == VARDECL_CONST;
+		case EXPR_IDENTIFIER:
+		{
+			Decl *decl = expr->ident_expr;
+			if (decl->decl_kind != DECL_VAR || decl->var.kind != VARDECL_CONST || !decl->var.init_expr) return false;
+			return type_flatten(decl->type)->type_kind == TYPE_SLICE && expr_is_const(decl->var.init_expr) && !sema_type_has_subscript_overloads(decl->type);
+		}
+		case EXPR_PTR_ACCESS:
+			return expr_refers_to_const(expr->inner_expr);
+		case EXPR_UNARY:
+			if (expr->unary_expr.operator != UNARYOP_ADDR) return false;
+			expr = expr->unary_expr.expr;
+			if (expr->expr_kind == EXPR_UNARY && expr->unary_expr.operator == UNARYOP_DEREF) return expr_refers_to_const(expr->unary_expr.expr);
+			break;
+		case EXPR_SUBSCRIPT_ADDR:
+		case EXPR_SLICE:
+			break;
+		default:
+			return false;
+	}
+	if (expr_is_const(expr)) return false;
+	if (expr_is_const_storage(expr, true)) return true;
+	if (expr->expr_kind == EXPR_SLICE) return expr_refers_to_const(exprptr(expr->slice_expr.expr));
+	return expr->expr_kind == EXPR_SUBSCRIPT_ADDR && expr_refers_to_const(exprptr(expr->subscript_expr.expr));
 }
 
 static bool sema_binary_is_expr_lvalue(SemaContext *context, Expr *top_expr, Expr *expr, bool *failed_ref)
@@ -702,20 +750,38 @@ static bool sema_binary_is_expr_lvalue(SemaContext *context, Expr *top_expr, Exp
 			return true;
 		case EXPR_BITACCESS:
 		case EXPR_ACCESS_RESOLVED:
-			if (!sema_binary_is_expr_lvalue(context, top_expr, expr->access_resolved_expr.parent, failed_ref)) return false;
-			goto CHECK_OPTIONAL;
+		{
+			Decl *decl = expr->access_resolved_expr.ref;
+			switch (decl->decl_kind)
+			{
+				case DECL_MACRO:
+				case DECL_FUNC:
+					if (failed_ref) goto FAILED_REF;
+					RETURN_SEMA_ERROR(top_expr, "You cannot assign a value to %s.", decl_to_a_name(decl));
+				case DECL_VAR:
+					if (type_flatten(expr->access_resolved_expr.parent->type)->type_kind == TYPE_ENUM)
+					{
+						if (failed_ref) goto FAILED_REF;
+						RETURN_SEMA_ERROR(top_expr, "Associated enum values are constant and can't be assigned to.");
+					}
+					FALLTHROUGH;
+				default:
+					if (!sema_binary_is_expr_lvalue(context, top_expr, expr->access_resolved_expr.parent, failed_ref)) return false;
+					goto CHECK_OPTIONAL;
+			}
+		}
 		case EXPR_SUBSCRIPT:
 		case EXPR_SLICE:
-			if (expr_is_const_storage(expr))
+		{
+			Expr *parent = exprptr(expr->expr_kind == EXPR_SLICE ? expr->slice_expr.expr : expr->subscript_expr.expr);
+			if (expr_is_const_storage(expr, true) || (parent->expr_kind == EXPR_IDENTIFIER && expr_refers_to_const(parent)))
 			{
 				if (failed_ref) goto FAILED_REF;
 				RETURN_SEMA_ERROR(top_expr, "You cannot assign to an element of a constant.");
 			}
-			{
-				Expr *parent = exprptr(expr->expr_kind == EXPR_SLICE ? expr->slice_expr.expr : expr->subscript_expr.expr);
-				if (parent->type && (type_is_arraylike(type_flatten(parent->type)) || parent->expr_kind == EXPR_SLICE) && !sema_binary_is_expr_lvalue(context, top_expr, parent, failed_ref)) return false;
-			}
+			if (parent->type && (type_is_arraylike(type_flatten(parent->type)) || parent->expr_kind == EXPR_SLICE) && !sema_binary_is_expr_lvalue(context, top_expr, parent, failed_ref)) return false;
 			goto CHECK_OPTIONAL;
+		}
 		case EXPR_SUBSCRIPT_ASSIGN:
 			goto CHECK_OPTIONAL;
 		case EXPR_CONST:
@@ -943,6 +1009,7 @@ bool sema_expr_check_assign(SemaContext *context, Expr *expr, bool *failed_ref)
 	{
 		inner = exprptr(expr->subscript_expr.expr);
 		if (inner->expr_kind == EXPR_IDENTIFIER) decl_write(inner->ident_expr);
+		if (inner->expr_kind == EXPR_UNARY && inner->unary_expr.operator == UNARYOP_DEREF && type_is_arraylike(type_flatten(inner->type))) inner = inner->inner_expr;
 		goto CHECK_INNER;
 	}
 	if (expr->expr_kind == EXPR_BITACCESS || expr->expr_kind == EXPR_ACCESS_RESOLVED) expr = expr->access_resolved_expr.parent;
@@ -1781,7 +1848,7 @@ static bool sema_analyse_parameter(SemaContext *context, Expr *arg, Decl *param,
 			break;
 		case VARDECL_PARAM_CT_TYPE:
 			// $Foo
-			if (!sema_analyse_expr(context, arg)) RETURN_ERR_WITH_DEFINITION;
+			if (!sema_analyse_expr(context, arg, EVAL_PLAIN)) RETURN_ERR_WITH_DEFINITION;
 
 			if (arg->expr_kind == EXPR_TYPEINFO)
 			{
@@ -2010,9 +2077,18 @@ INLINE Expr **sema_splat_arraylike_insert(SemaContext *context, Expr **args, Exp
 
 static inline ArrayIndex sema_len_from_expr(Expr *expr)
 {
-	Type *type = type_flatten(expr->type);
+	CanonicalType *type = expr->type->canonical;
+RETRY:;
 	switch (type->type_kind)
 	{
+		case TYPE_OPTIONAL:
+			type = type->optional->canonical;
+			goto RETRY;
+		case TYPE_TYPEDEF:
+		case TYPE_CONSTSET:
+			if (sema_type_has_subscript_overloads(type)) return -1;
+			type = type_flatten(type);
+			goto RETRY;
 		case VECTORS:
 		case TYPE_ARRAY:
 			return (ArrayIndex)type->array.len;
@@ -2023,6 +2099,7 @@ static inline ArrayIndex sema_len_from_expr(Expr *expr)
 		default:
 			return -1;
 	}
+	if (expr->expr_kind == EXPR_IDENTIFIER && expr->ident_expr->decl_kind == DECL_VAR && expr->ident_expr->var.kind == VARDECL_CONST) expr = copy_expr_single(expr);
 	if (sema_cast_const(expr))
 	{
 		return sema_len_from_const(expr);
@@ -2166,7 +2243,8 @@ INLINE bool sema_call_evaluate_arguments(SemaContext *context, CalledDeclContext
 	ArrayIndex last_index = -1;
 	Expr *last_named_arg = INVALID_PTR; // NOLINT
 	Expr *last = NULL;
-	ArrayIndex needed = (ArrayIndex)func_param_count - (callee->struct_var ? 1 : 0);
+	bool has_vaarg_param = variadic != VARIADIC_NONE && vaarg_index < func_param_count;
+	ArrayIndex needed = (ArrayIndex)func_param_count - (callee->struct_var ? 1 : 0) - (has_vaarg_param ? 1 : 0);
 	// Do we need to store decls separately?
 	Decl ***macro_va_decl_ref_maybe = callee->macro && variadic == VARIADIC_RAW ? &callee->macro_va_decls : NULL;
 	for (int i = 0; i < num_args; i++)
@@ -2253,7 +2331,7 @@ SPLAT_NORMAL:;
 									  type_quoted_error_string(inner->type));
 			}
 			ArrayIndex len = is_struct ? 0 : sema_len_from_expr(inner);
-			if (!is_struct && len == -1) RETURN_SEMA_ERROR(arg, "Splat may not be used with raw varargs if the length is not known, but if you slice it to a constant length it will work (e.g '...val[:2]')");
+			if (!is_struct && len == -1) RETURN_SEMA_ERROR(arg, "Only a value with a length known at compile time can be splatted, but if you slice it to a constant length it will work (e.g. '...val[:2]').");
 			if (!is_struct && len == 0 && !expr_is_const(arg))
 			{
 				RETURN_SEMA_ERROR(arg, "A non-constant zero size splat cannot be used with raw varargs.");
@@ -2503,7 +2581,7 @@ SPLAT_NORMAL:;
 		if (!has_named || !param->name)
 		{
 			int missing = 1;
-			for (int j = i + 1; j < func_param_count; j++) if (!actual_args[j]) missing++;
+			for (int j = i + 1; j < func_param_count; j++) if (!actual_args[j] && (j != vaarg_index || !has_vaarg_param)) missing++;
 			int implicit_args = callee->struct_var ? 1 : 0;
 			if (vec_size(callee->params) == 1 + implicit_args)
 			{
@@ -2515,13 +2593,18 @@ SPLAT_NORMAL:;
 				}
 				RETURN_SEMA_FUNC_ERROR(callee->definition, call, "This call expected a parameter, did you forget it?");
 			}
-			if (variadic != VARIADIC_NONE && i > vaarg_index)
+			if (variadic != VARIADIC_NONE && i > vaarg_index && last)
 			{
 				print_error_after(sourcelocptr(last->loc), "Expected '%s: ...' after this argument.", param->name);
 				RETURN_NOTE_FUNC_DEFINITION;
 			}
 			if (num_args == implicit_args)
 			{
+				if (variadic != VARIADIC_NONE)
+				{
+					RETURN_SEMA_FUNC_ERROR(callee->definition, call, "'%s' expects at least %d parameter%s, but none were provided.",
+										   callee->name, missing, missing == 1 ? "" : "s");
+				}
 				if (missing != needed)
 				{
 					RETURN_SEMA_FUNC_ERROR(callee->definition, call, "'%s' expects %d-%lld parameters, but none were provided.",
@@ -2531,7 +2614,7 @@ SPLAT_NORMAL:;
 									   callee->name, (long long)needed);
 			}
 			if (!last) last = args[0];
-			int more_needed = (int)((ArrayIndex)func_param_count - i);
+			int more_needed = (int)((ArrayIndex)func_param_count - i) - (has_vaarg_param && i < vaarg_index ? 1 : 0);
 			if (missing != more_needed)
 			{
 				RETURN_SEMA_FUNC_ERROR(callee->definition, last,
@@ -2727,14 +2810,8 @@ static inline bool sema_call_check_contract_param_match(SemaContext *context, De
 	{
 		RETURN_SEMA_ERROR(expr, "You may not pass null to the '&' parameter.");
 	}
-	if (expr->expr_kind == EXPR_UNARY && expr->unary_expr.expr->expr_kind == EXPR_IDENTIFIER)
-	{
-		if (expr->unary_expr.expr->ident_expr->var.kind == VARDECL_CONST && param->var.out_param)
-		{
-			SEMA_ERROR(expr, "A const parameter may not be passed into a function or macro as an 'out' or 'inout' argument.");
-			return false;
-		}
-	}
+	
+	if (param->var.out_param && expr_refers_to_const(expr)) goto CONST_OUT_ERROR;
 
 	if (expr->expr_kind != EXPR_IDENTIFIER) return true;
 	Decl *ident = expr->ident_expr;
@@ -2748,6 +2825,8 @@ static inline bool sema_call_check_contract_param_match(SemaContext *context, De
 		RETURN_SEMA_ERROR(expr, "An 'in' parameter may not be passed into a function or macro as an 'out' or 'inout' argument.");
 	}
 	return true;
+CONST_OUT_ERROR:;
+	RETURN_SEMA_ERROR(expr, "A const parameter may not be passed into a function or macro as an 'out' or 'inout' argument.");
 }
 
 static inline bool sema_has_require(DeclId doc_id)
@@ -3532,7 +3611,6 @@ bool sema_expr_analyse_macro_call(SemaContext *context, Expr *call_expr, Expr *s
 		{
 			if (!result)
 			{
-				ASSERT(implicit_void_return);
 				expr_rewrite_const_null(call_expr, type_void);
 				goto EXIT;
 			}
@@ -3932,6 +4010,10 @@ static inline bool sema_expr_analyse_typecall(SemaContext *context, Expr *expr)
 {
 	Expr *tag = exprptr(expr->call_expr.function);
 	if (!sema_expand_vasplat_exprs(context, &expr->call_expr.arguments, NULL)) return false;
+	FOREACH(Expr *, arg, expr->call_expr.arguments)
+	{
+		if (expr_is_named_param(arg)) RETURN_SEMA_ERROR(arg, "Named arguments are not allowed in builtin calls.");
+	}
 	Decl *decl = tag->type_call_expr.type;
 	if (decl && !sema_analyse_decl(context, decl)) return false;
 	switch (tag->type_call_expr.property)
@@ -4099,9 +4181,9 @@ static inline bool sema_expr_analyse_call_expr_dispatch(SemaContext *context, Ex
 		case EXPR_UNRESOLVED_IDENTIFIER:
 			return sema_expr_analyse_identifier(context, NULL, expr, no_match_ref);
 		case EXPR_ACCESS_UNRESOLVED:
-			return sema_expr_analyse_access(context, expr, no_match_ref);
+			return sema_expr_analyse_access(context, expr, EVAL_PLAIN, no_match_ref);
 		default:
-			return sema_analyse_expr_dispatch(context, expr);
+			return sema_analyse_expr_dispatch(context, expr, EVAL_PLAIN);
 	}
 }
 static inline bool sema_expr_analyse_call_expr(SemaContext *context, Expr *expr, bool *no_match_ref)
@@ -4347,6 +4429,13 @@ static bool sema_expr_find_subscript_type_or_overload_for_subscript(SemaContext 
 	}
 	// Otherwise, see if we have an indexed type.
 	Expr *subscripted = lookup->subscripted;
+	Type *no_optional = type_no_optional(subscripted->type)->canonical;
+
+	// If there is a subscript overload it blocks further overloads.
+	if (sema_type_has_subscript_overloads(no_optional))
+	{
+		return false;
+	}
 	Type *inner_type = type_get_indexed_type(subscripted->type);
 	if (inner_type)
 	{
@@ -4354,9 +4443,9 @@ static bool sema_expr_find_subscript_type_or_overload_for_subscript(SemaContext 
 		lookup->overload_method = NULL;
 		return true;
 	}
-	if (type_is_substruct(subscripted->type))
+	if (type_is_substruct(no_optional))
 	{
-		Expr *embedded_struct = expr_access_inline_member(subscripted, subscripted->type->decl);
+		Expr *embedded_struct = expr_access_inline_member(subscripted, no_optional->decl);
 		lookup->subscripted = embedded_struct;
 		return sema_expr_find_subscript_type_or_overload_for_subscript(context, lookup);
 	}
@@ -4511,11 +4600,27 @@ static inline bool sema_expr_analyse_subscript_lvalue(SemaContext *context, Expr
 		case EXPR_UNARY:
 			subscripted->unary_expr.no_read = true;
 			goto DEFAULT;
+		case EXPR_HASH_IDENT:
+			if (!sema_expr_fold_hash(context, subscripted)) return false;
+			if (subscripted->expr_kind != EXPR_OTHER_CONTEXT) goto DEFAULT;
+			FALLTHROUGH;
+		case EXPR_OTHER_CONTEXT:
+		{
+			Expr *inner = subscripted->expr_other_context.inner;
+			while (inner->expr_kind == EXPR_OTHER_CONTEXT) inner = inner->expr_other_context.inner;
+			if (inner->expr_kind != EXPR_SUBSCRIPT) goto DEFAULT;
+			FALLTHROUGH;
+		}
 		case EXPR_SUBSCRIPT:
 		{
 			// Becomes `*(&subscript)`. The new nodes are copies, so if the subscript is already
 			// resolved, they are too and are never analysed: set their types here.
-			bool resolved = subscripted->resolve_status == RESOLVE_DONE;
+			bool resolved = subscripted->expr_kind == EXPR_SUBSCRIPT && subscripted->resolve_status == RESOLVE_DONE;
+			if (resolved && sema_expr_is_temporary(subscripted))
+			{
+				if (failed_ref) return *failed_ref = true, false;
+				RETURN_SEMA_ERROR(exprptr(subscripted->subscript_expr.expr), "An assignable expression, like a variable, was expected here.");
+			}
 			Type *type = subscripted->type;
 			Expr *inner = expr_copy(subscripted);
 			subscripted->expr_kind = EXPR_UNARY;
@@ -4525,15 +4630,29 @@ static inline bool sema_expr_analyse_subscript_lvalue(SemaContext *context, Expr
 			inner = expr_copy(subscripted);
 			subscripted->expr_kind = EXPR_UNARY;
 			subscripted->unary_expr = (ExprUnary) { .operator = UNARYOP_DEREF, .expr = inner, .no_read = true };
-			if (resolved) subscripted->type = type;
+			if (resolved)
+			{
+				subscripted->type = type;
+			}
+			else
+			{
+				inner->resolve_status = RESOLVE_RUNNING;
+				if (!sema_expr_analyse_addr(context, inner, failed_ref, true)) return expr_poison(inner);
+				inner->resolve_status = RESOLVE_DONE;
+			}
 			FALLTHROUGH;
 		}
 		default:
 DEFAULT:
-			if (!sema_analyse_expr(context, subscripted)) return false;
+			if (!sema_analyse_expr(context, subscripted, EVAL_ADDR)) return false;
 			break;
 	}
 
+	if (subscripted->expr_kind == EXPR_SWIZZLE)
+	{
+		if (failed_ref) return *failed_ref = true, false;
+		RETURN_SEMA_ERROR(subscripted, "An element of a multi-element swizzle can't be assigned to, assign to the vector element directly.");
+	}
 	if (!sema_expr_check_assign(context, expr, failed_ref)) return false;
 	if (!sema_may_subscript_or_access(context, subscripted, "cannot be subscripted", failed_ref)) return false;
 
@@ -4656,7 +4775,7 @@ static bool sema_may_subscript_or_access(SemaContext *context, Expr *expr, const
 	return true;
 }
 
-static inline bool sema_expr_analyse_subscript(SemaContext *context, Expr *expr, bool *failed_ref)
+static inline bool sema_expr_analyse_subscript(SemaContext *context, Expr *expr, EvalType eval, bool *failed_ref)
 {
 	ASSERT(expr->expr_kind == EXPR_SUBSCRIPT || expr->expr_kind == EXPR_SUBSCRIPT_ADDR);
 	bool is_eval_ref = expr->expr_kind == EXPR_SUBSCRIPT_ADDR;
@@ -4664,19 +4783,12 @@ static inline bool sema_expr_analyse_subscript(SemaContext *context, Expr *expr,
 	// Evaluate the expression to index.
 	Expr *subscripted = exprptr(expr->subscript_expr.expr);
 	bool deref = false;
-	if (subscripted->expr_kind == EXPR_SUBSCRIPT)
+	if (subscripted->expr_kind == EXPR_SUBSCRIPT && is_eval_ref && subscripted->resolve_status != RESOLVE_DONE)
 	{
-		if (is_eval_ref)
-		{
-			deref = true;
-			subscripted->expr_kind = EXPR_SUBSCRIPT_ADDR;
-		}
-		else
-		{
-			subscripted->subscript_expr.prefer_ref = true;
-		}
+		deref = true;
+		subscripted->expr_kind = EXPR_SUBSCRIPT_ADDR;
 	}
-	if (!sema_analyse_expr(context, subscripted)) return false;
+	if (!sema_analyse_expr(context, subscripted, EVAL_ADDR)) return false;
 	if (deref)
 	{
 		if (!sema_expr_rewrite_insert_deref(context, subscripted)) return false;
@@ -4690,13 +4802,13 @@ static inline bool sema_expr_analyse_subscript(SemaContext *context, Expr *expr,
 	Expr *index = exprptr(expr->subscript_expr.index.expr);
 
 	int64_t index_value;
-	OperatorOverload overload_type = (is_eval_ref || expr->subscript_expr.ref) ? OVERLOAD_ELEMENT_REF : OVERLOAD_ELEMENT_AT;
+	OperatorOverload overload_type = is_eval_ref ? OVERLOAD_ELEMENT_REF : OVERLOAD_ELEMENT_AT;
 
 	SubscriptLookup lookup = {
 		.operator_overload = overload_type,
 		.subscripted = subscripted,
 		.is_ref = is_eval_ref,
-		.try_get_ref = !is_eval_ref && expr->subscript_expr.prefer_ref,
+		.try_get_ref = !is_eval_ref && eval == EVAL_ADDR,
 	};
 	if (!sema_expr_resolve_subscript_index(context, &lookup, expr, index, &index_value, failed_ref)) return false;
 	bool should_deref = lookup.ref_succeded;
@@ -4724,7 +4836,6 @@ static inline bool sema_expr_analyse_subscript(SemaContext *context, Expr *expr,
 		return true;
 	}
 	if (!sema_cast_rvalue(context, subscripted, true)) return false;
-
 
 	bool start_from_end = expr->subscript_expr.index.start_from_end;
 	if (lookup.overload_method)
@@ -4792,7 +4903,7 @@ static inline bool sema_expr_analyse_subscript(SemaContext *context, Expr *expr,
 	}
 	else
 	{
-		if (sema_cast_const(index))
+		if ((!type_is_aggregate(subscript_type) || expr_is_const(current_expr)) && sema_cast_const(index))
 		{
 			if (!sema_check_array_index(context, index, false)) return false;
 			ASSERT_SPAN(index, expr_is_const_int(index));
@@ -5142,7 +5253,7 @@ static inline bool sema_expr_analyse_slice(SemaContext *context, Expr *expr)
 {
 	ASSERT_SPAN(expr, expr->expr_kind == EXPR_SLICE);
 	Expr *subscripted = exprptr(expr->slice_expr.expr);
-	if (!sema_analyse_expr(context, subscripted)) return false;
+	if (!sema_analyse_expr(context, subscripted, EVAL_ADDR)) return false;
 	if (!sema_may_subscript_or_access(context, subscripted, "cannot be sliced", NULL)) return false;
 
 	bool optional = IS_OPTIONAL(subscripted);
@@ -5168,7 +5279,7 @@ static inline bool sema_expr_analyse_slice(SemaContext *context, Expr *expr)
 	Range *range = &expr->slice_expr.range;
 	if (!sema_expr_analyse_range(context, range, length, env, type)) return false;
 	if (range->is_optional) optional = true;
-	if (sema_cast_const(subscripted) && range->range_type == RANGE_CONST_RANGE)
+	if (range->range_type == RANGE_CONST_RANGE && sema_cast_const(subscripted))
 	{
 		switch (subscripted->const_expr.const_kind)
 		{
@@ -6622,19 +6733,35 @@ static inline bool sema_expr_fold_to_index(Expr *expr, Expr *parent, SubscriptIn
 
 static inline ConstInitializer *sema_expr_fold_to_struct_member(ConstInitializer *init, Type *parent_type, Decl *member)
 {
-
 	Decl *struct_union_decl = type_flatten(parent_type)->decl;
 	switch (init->kind)
 	{
 		case CONST_INIT_UNION:
-			if (struct_union_decl->strukt.members[init->init_union.index] != member) return NULL;
+			if (struct_union_decl->strukt.members[init->init_union.index] != member)
+			{
+				return NULL;
+			}
 			return init->init_union.element;
 		case CONST_INIT_ZERO:
 		{
-			ConstInitializer *result = CALLOCS(ConstInitializer);
-			result->kind = CONST_INIT_ZERO;
-			result->type = member->type;
-			return result;
+			FOREACH(Decl *, m, struct_union_decl->strukt.members)
+			{
+				if (m == member)
+				{
+					ConstInitializer *result = CALLOCS(ConstInitializer);
+					result->kind = CONST_INIT_ZERO;
+					result->type = member->type;
+					return result;
+				}
+				if (!m->name)
+				{
+					ConstInitializer temp = { .kind = CONST_INIT_ZERO, m->type };
+					ConstInitializer *res = sema_expr_fold_to_struct_member(&temp, m->type, member);
+					ASSERT(res != &temp);
+					if (res) return res;
+				}
+			}
+			return NULL;
 		}
 		case CONST_INIT_STRUCT:
 			break;
@@ -6664,24 +6791,14 @@ static inline bool sema_expr_fold_to_member(Expr *expr, Expr *parent, Decl *memb
 {
 	ConstInitializer *init = parent->const_expr.initializer;
 	ConstInitializer *result;
-	switch (init->kind)
+	if (init->kind == CONST_INIT_ZERO)
 	{
-		case CONST_INIT_ZERO:
-			result = init;
-			goto EVAL;
-		case CONST_INIT_STRUCT:
-		case CONST_INIT_UNION:
-			result = sema_expr_fold_to_struct_member(init, parent->type, member);
-			if (!result) return false;
-			goto EVAL;
-		case CONST_INIT_VALUE:
-		case CONST_INIT_ARRAY:
-		case CONST_INIT_ARRAY_FULL:
-		case CONST_INIT_ARRAY_VALUE:
-			UNREACHABLE
+		if (member->type->type_kind == TYPE_FLEXIBLE_ARRAY) return false;
+		expr_rewrite_to_const_zero(expr, member->type);
+		return true;
 	}
-	UNREACHABLE
-EVAL:
+	result = sema_expr_fold_to_struct_member(init, parent->type, member);
+	if (!result) return false;
 	switch (result->kind)
 	{
 		case CONST_INIT_ZERO:
@@ -7043,15 +7160,14 @@ bool sema_check_swizzle_string(SemaContext *context, Expr *expr, const char *kw,
 	*is_overlapping_ref = is_overlapping;
 	return true;
 }
-static inline bool sema_expr_analyse_swizzle(SemaContext *context, Expr *expr, Expr *parent, Type *flat_type,
-                                             const char *kw, int len)
+static inline bool sema_expr_analyse_swizzle(SemaContext *context, Expr *expr, EvalType eval, Expr *parent, Type *flat_type,
+                                             const char *kw, int len, bool *missing_ref)
 {
 	int vec_len = flat_type->array.len;
 	Type *indexed_type = type_get_indexed_type(parent->type);
 	assert(indexed_type);
-	bool is_ref = expr->access_unresolved_expr.is_ref;
-	bool is_lvalue = expr->access_unresolved_expr.is_lvalue;
-	if (is_lvalue) is_ref = false;
+	bool is_ref = eval == EVAL_ADDR;
+	bool is_lvalue = eval == EVAL_ASSIGN;
 	ASSERT_SPAN(expr, len > 0);
 	bool is_overlapping = false;
 	int index;
@@ -7062,15 +7178,14 @@ static inline bool sema_expr_analyse_swizzle(SemaContext *context, Expr *expr, E
 		expr->subscript_expr = (ExprSubscript) {
 				.index.expr = exprid(expr_new_const_int(expr->loc, type_sz, index)),
 				.expr = exprid(parent),
-				.ref = is_ref
 		};
 		if (is_lvalue)
 		{
-			if (!sema_expr_analyse_subscript_lvalue(context, expr, NULL)) return false;
+			if (!sema_expr_analyse_subscript_lvalue(context, expr, missing_ref)) return false;
 		}
 		else
 		{
-			if (!sema_expr_analyse_subscript(context, expr, NULL)) return false;
+			if (!sema_expr_analyse_subscript(context, expr, EVAL_PLAIN, missing_ref)) return false;
 		}
 		expr->resolve_status = RESOLVE_DONE;
 		if (is_ref)
@@ -7143,7 +7258,7 @@ static bool sema_expr_analyse_type_property(SemaContext *context, Expr *expr, bo
 {
 	Expr *parent = expr->type_property_expr.type;
 	if (missing_ref) *missing_ref = false;
-	if (!sema_analyse_expr(context, parent)) return false;
+	if (!sema_analyse_expr(context, parent, EVAL_PLAIN)) return false;
 	Type *parent_type = parent->type_expr->type;
 	const char *name = expr->type_property_expr.property;
 	TypeProperty property = type_property_by_name(name);
@@ -7163,24 +7278,15 @@ static inline bool sema_kw_is_non_runtime_type_property(const char *kw)
 /**
  * Analyse "x.y"
  */
-static inline bool sema_expr_analyse_access(SemaContext *context, Expr *expr, bool *missing_ref)
+static inline bool sema_expr_analyse_access(SemaContext *context, Expr *expr, EvalType eval, bool *missing_ref)
 {
 	Expr *parent = expr->access_unresolved_expr.parent;
 	if (missing_ref) *missing_ref = false;
 
-	int times_to_deref = 1;
-	if (parent->expr_kind == EXPR_SUBSCRIPT && !parent->subscript_expr.ref)
-	{
-		parent->subscript_expr.prefer_ref = true;
-	}
-	else if (expr->access_unresolved_expr.is_ref)
-	{
-		times_to_deref = 2;
-		expr_set_to_ref(parent);
-	}
+	bool is_ref = eval == EVAL_ADDR || eval == EVAL_ASSIGN;
 
 	// 1. Resolve the left hand
-	if (!sema_analyse_expr(context, parent)) return false;
+	if (!sema_analyse_expr(context, parent, EVAL_ADDR)) return false;
 
 	// 2. The right hand side may be a @ident or ident
 	Expr *child = expr->access_unresolved_expr.child;
@@ -7267,9 +7373,8 @@ static inline bool sema_expr_analyse_access(SemaContext *context, Expr *expr, bo
 
 	// 7. Is this a pointer? If so we insert a deref.
 	underlying_type = type_no_optional(parent->type)->canonical;
-	while (times_to_deref > 0 && underlying_type->type_kind == TYPE_POINTER && underlying_type != type_voidptr)
+	if (underlying_type->type_kind == TYPE_POINTER && underlying_type != type_voidptr)
 	{
-		times_to_deref--;
 		if (!sema_cast_rvalue(context, parent, true)) return false;
 		if (!sema_expr_rewrite_insert_deref(context, expr->access_unresolved_expr.parent)) return false;
 		parent = expr->access_unresolved_expr.parent;
@@ -7302,17 +7407,29 @@ CHECK_DEEPER:
 	if (kw == kw_len)
 	{
 		ArrayIndex index = sema_len_from_expr(current_parent);
+
 		if (index > -1)
 		{
 			expr_rewrite_const_int(expr, type_sz, index);
 			return true;
 		}
-		if (flat_kind == TYPE_SLICE)
+		switch (flat_kind)
 		{
-			expr_rewrite_slice_len(expr, current_parent, type_sz);
-			return true;
+			case TYPE_SLICE:
+				if (!sema_type_has_subscript_overloads(type))
+				{
+					expr_rewrite_slice_len(expr, current_parent, type_sz);
+					return true;
+				}
+				break;
+			case TYPE_ARRAY:
+			case TYPE_VECTOR:
+			case TYPE_SIMD_VECTOR:
+				ASSERT(sema_type_has_subscript_overloads(type));
+				break;
+			default:
+				break;
 		}
-		assert(flat_kind != TYPE_ARRAY && !type_kind_is_real_vector(flat_kind));
 	}
 	if (flat_kind == TYPE_TYPEID)
 	{
@@ -7321,10 +7438,10 @@ CHECK_DEEPER:
 	}
 	if (type_kind_is_real_vector(flat_kind))
 	{
-		int len = strlen(kw);
+		int len = (int)strlen(kw);
 		if (sema_kw_is_swizzle(kw, len))
 		{
-			return sema_expr_analyse_swizzle(context, expr, current_parent, flat_type, kw, len);
+			return sema_expr_analyse_swizzle(context, expr, eval, current_parent, flat_type, kw, len, missing_ref);
 		}
 	}
 	// Hard coded ptr on slices and any
@@ -7343,6 +7460,11 @@ CHECK_DEEPER:
 	}
 	if (kw == kw_ordinal && flat_kind == TYPE_ENUM)
 	{
+		if (is_ref)
+		{
+			if (missing_ref) goto MISSING_REF;
+			RETURN_SEMA_ERROR(expr, "The ordinal is a value, it can't be assigned to or have its address taken.");
+		}
 		sema_expr_convert_enum_to_int(current_parent);
 		expr_replace(expr, current_parent);
 		return true;
@@ -7702,7 +7824,7 @@ bool sema_expand_vasplat_exprs(SemaContext *context, Expr ***exprs_ptr, Decl ***
 				if (len == -1)
 				{
 					RETURN_SEMA_ERROR(arg,
-						"Splat may not be used with if the length is not known, but if you slice it to a constant length it will work (e.g '...val[:2]')");
+						"Only a value with a length known at compile time can be splatted, but if you slice it to a constant length it will work (e.g. '...val[:2]').");
 				}
 				if (len == 0 && !expr_is_const(arg))
 				{
@@ -8012,13 +8134,11 @@ static bool sema_expr_fold_hash(SemaContext *context, Expr *expr)
 
 		ASSERT_SPAN(expr, decl->decl_kind == DECL_VAR);
 		DEBUG_LOG("Replacing expr (%p) with '%s' (%p) expression resolve: %d", (void*)expr, expr_kind_to_string(decl->var.init_expr->expr_kind), (void*)decl->var.init_expr, decl->var.init_expr->resolve_status);
-		bool is_ref = expr->hash_ident_expr.is_ref;
 		if (decl_is_defaulted_var(decl))
 		{
 			RETURN_SEMA_ERROR(expr, "The parameter '%s' was not provided by the caller.", decl->name);
 		}
 		expr_replace(expr, copy_expr_single(decl->var.init_expr));
-		if (is_ref) expr_set_to_ref(expr);
 	}
 	return expr_ok(expr);
 }
@@ -8357,7 +8477,7 @@ static bool sema_expr_analyse_op_assign(SemaContext *context, Expr *expr, Expr *
 			break;
 	}
 
-	if (left->type->type_kind == TYPE_FLEXIBLE_ARRAY)
+	if (left->type && left->type->type_kind == TYPE_FLEXIBLE_ARRAY)
 	{
 		RETURN_SEMA_ERROR(left, "You can't assign to a flexible array member, but you may index into it and mutate it that way.");
 	}
@@ -9543,7 +9663,7 @@ static bool sema_rewrite_slice_comparison(SemaContext *context, Expr *expr, Expr
 		Expr *rethrow = expr_new(EXPR_RETHROW, left->loc);
 		rethrow->rethrow_expr.inner = expr_var;
 		context->active_scope.flags |= SCOPE_COMPARISON;
-		if (!sema_analyse_expr(context, rethrow)) goto EXIT;
+		if (!sema_analyse_expr(context, rethrow, EVAL_PLAIN)) goto EXIT;
 		context->active_scope.flags &= ~SCOPE_COMPARISON;
 		left_var = ast_append_generated_local(&current, rethrow);
 	}
@@ -9553,7 +9673,7 @@ static bool sema_rewrite_slice_comparison(SemaContext *context, Expr *expr, Expr
 		Expr *rethrow = expr_new(EXPR_RETHROW, right->loc);
 		rethrow->rethrow_expr.inner = expr_var;
 		context->active_scope.flags |= SCOPE_COMPARISON;
-		if (!sema_analyse_expr(context, rethrow)) goto EXIT;
+		if (!sema_analyse_expr(context, rethrow, EVAL_PLAIN)) goto EXIT;
 		context->active_scope.flags &= ~SCOPE_COMPARISON;
 		right_var = ast_append_generated_local(&current, rethrow);
 	}
@@ -10021,7 +10141,8 @@ static bool sema_expr_is_temporary(Expr *expr)
 		case EXPR_CT_SUBSCRIPT:
 			return false;
 		case EXPR_UNARY:
-			return expr->unary_expr.operator != UNARYOP_DEREF;
+			if (expr->unary_expr.operator != UNARYOP_DEREF) return true;
+			return expr->unary_expr.expr->expr_kind == EXPR_SUBSCRIPT_ADDR && sema_expr_is_temporary(expr->unary_expr.expr);
 		case EXPR_ACCESS_RESOLVED:
 		{
 			Expr *parent = expr->access_resolved_expr.parent;
@@ -10047,7 +10168,7 @@ static bool sema_expr_is_temporary(Expr *expr)
  * Analyse &a
  * @return true if analysis succeeds.
  */
-static inline bool sema_expr_analyse_addr(SemaContext *context, Expr *expr, bool *failed_ref)
+static inline bool sema_expr_analyse_addr(SemaContext *context, Expr *expr, bool *failed_ref, bool assign)
 {
 RETRY:;
 	// 1. Evaluate the expression
@@ -10061,10 +10182,8 @@ RETRY:;
 		{
 			Expr *inner_c = inner->expr_other_context.inner;
 			SemaContext *c2 = inner->expr_other_context.context;
-			bool is_ref = inner->expr_other_context.is_ref = true;
 			expr_replace(inner, inner_c);
-			if (is_ref) expr_set_to_ref(inner);
-			return sema_expr_analyse_addr(c2, expr, failed_ref);
+			return sema_expr_analyse_addr(c2, expr, failed_ref, assign);
 		}
 		case EXPR_HASH_IDENT:
 			if (!sema_expr_fold_hash(context, inner)) return false;
@@ -10073,18 +10192,20 @@ RETRY:;
 			inner->expr_kind = EXPR_SUBSCRIPT_ADDR;
 			if (failed_ref)
 			{
-				if (!sema_expr_analyse_subscript(context, inner, failed_ref)) return false;
+				if (!sema_expr_analyse_subscript(context, inner, EVAL_PLAIN, failed_ref)) return false;
 			}
-			if (!sema_analyse_expr(context, inner)) return false;
+			if (!sema_analyse_expr(context, inner, EVAL_PLAIN)) return false;
 			if (inner->expr_kind == EXPR_SUBSCRIPT_ADDR && sema_expr_is_temporary(inner))
 			{
 				if (failed_ref) return *failed_ref = true, false;
-				RETURN_SEMA_ERROR(exprptr(inner->subscript_expr.expr), "To take the address of a temporary value, use '&&' instead of '&'.");
+				RETURN_SEMA_ERROR(exprptr(inner->subscript_expr.expr), assign ? "An assignable expression, like a variable, was expected here." : "To take the address of a temporary value, use '&&' instead of '&'.");
 			}
 			expr_replace(expr, inner);
 			return true;
 		case EXPR_ACCESS_UNRESOLVED:
-			inner->access_unresolved_expr.is_ref = true;
+			inner->resolve_status = RESOLVE_RUNNING;
+			if (!sema_expr_analyse_access(context, inner, EVAL_ADDR, failed_ref)) return expr_poison(inner);
+			inner->resolve_status = RESOLVE_DONE;
 			break;
 		case EXPR_CT_IDENT:
 			RETURN_SEMA_ERROR(expr, "It's not possible to take the address of a compile time value.");
@@ -10092,11 +10213,11 @@ RETRY:;
 			break;
 	}
 
-	if (!sema_analyse_expr(context, inner)) return false;
+	if (!sema_analyse_expr(context, inner, EVAL_PLAIN)) return false;
 	if (expr_is_deref(inner) && inner->unary_expr.expr->expr_kind == EXPR_SUBSCRIPT_ADDR && sema_expr_is_temporary(inner->unary_expr.expr))
 	{
 		if (failed_ref) return *failed_ref = true, false;
-		RETURN_SEMA_ERROR(exprptr(inner->unary_expr.expr->subscript_expr.expr), "To take the address of a temporary value, use '&&' instead of '&'.");
+		RETURN_SEMA_ERROR(exprptr(inner->unary_expr.expr->subscript_expr.expr), assign ? "An assignable expression, like a variable, was expected here." : "To take the address of a temporary value, use '&&' instead of '&'.");
 	}
 
 	RESOLVED:
@@ -10505,7 +10626,7 @@ static bool sema_analyse_assign_mutate_overloaded_subscript(SemaContext *context
 		default:
 			UNREACHABLE
 	}
-	if (!sema_analyse_expr(context, mutate)) return false;
+	if (!sema_analyse_expr(context, mutate, EVAL_PLAIN)) return false;
 	main->expr_kind = EXPR_EXPRESSION_LIST;
 	main->expression_list = NULL;
 	// temp = indexed
@@ -10607,6 +10728,34 @@ static inline bool sema_expr_analyse_taddr(SemaContext *context, Expr *expr, boo
 			}
 			RETURN_SEMA_ERROR(expr, "It is not possible to take the address from a value of type %s.",
 							  type_quoted_error_string(type));
+	}
+	if (context->call_env.kind != CALL_ENV_FUNCTION)
+	{
+		if (expr_is_const_storage(inner, false)) sema_cast_const(inner);
+		if (inner->expr_kind == EXPR_IDENTIFIER && inner->ident_expr->decl_kind == DECL_VAR && inner->ident_expr->var.kind == VARDECL_CONST && inner->ident_expr->var.init_expr)
+		{
+			expr_replace(inner, copy_expr_single(inner->ident_expr->var.init_expr));
+		}
+		// Generate global && temps.
+		if (!context->call_env.in_no_eval && (sema_cast_const(inner) || (expr_is_runtime_const(inner) && !expr_may_ref(inner))))
+		{
+			Decl *decl = decl_new_generated_var(type, VARDECL_CONST, expr->loc);
+			decl->var.init_expr = inner;
+			decl->var.is_addr = true;
+			decl->unit = context->compilation_unit;
+			decl->visibility = VISIBLE_LOCAL;
+			decl->resolve_status = RESOLVE_DONE;
+			vec_add(context->compilation_unit->generated_globals, decl);
+			expr_rewrite_const_ref(expr, decl);
+			expr->type = type_get_ptr_recurse(type);
+			return true;
+		}
+	}
+	else if (expr_is_storage(inner))
+	{
+		Decl *temp = decl_new_generated_var(type, VARDECL_LOCAL, inner->loc);
+		expr_rewrite_two(inner, expr_generate_decl(temp, expr_copy(inner)), expr_variable(temp));
+		if (!sema_analyse_expr_rvalue(context, inner)) return false;
 	}
 	// 2. The type is the resulting type of the expression.
 	expr->type = type_get_ptr_recurse(inner->type);
@@ -10898,7 +11047,7 @@ static inline bool sema_expr_analyse_unary(SemaContext *context, Expr *expr, boo
 		case UNARYOP_DEREF:
 			return sema_expr_analyse_deref(context, expr, failed_ref);
 		case UNARYOP_ADDR:
-			return sema_expr_analyse_addr(context, expr, failed_ref);
+			return sema_expr_analyse_addr(context, expr, failed_ref, false);
 		case UNARYOP_NEG:
 		case UNARYOP_PLUS:
 			return sema_expr_analyse_neg_plus(context, expr, failed_ref);
@@ -11682,6 +11831,7 @@ static inline bool sema_expr_analyse_lambda(SemaContext *context, Type *target_t
 		Decl *decl_cached = sema_find_cached_lambda(context, flat, decl, ct_lambda_parameters);
 		if (decl_cached)
 		{
+			if (!decl_ok(decl_cached)) return false;
 			expr->type = type_get_func_ptr(decl_cached->type);
 			expr_rewrite_const_ref(expr, decl_cached);
 			return true;
@@ -11798,11 +11948,14 @@ static inline bool sema_expr_analyse_lambda(SemaContext *context, Type *target_t
 		decl->resolve_status = RESOLVE_DONE;
 		SemaContext lambda_context;
 		sema_context_init(&lambda_context, context->unit);
-		if (sema_analyse_function_body(&lambda_context, decl, context->macro_call_depth))
-		{
-			vec_add(unit->lambdas, decl);
-		}
+		bool success = sema_analyse_function_body(&lambda_context, decl, context->macro_call_depth);
 		sema_context_destroy(&lambda_context);
+		if (!success)
+		{
+			if (multiple) vec_add(original->func_decl.generated_lambda, decl);
+			return decl_poison(decl);
+		}
+		vec_add(unit->lambdas, decl);
 	}
 
 	expr->type = type_get_func_ptr(decl->type);
@@ -11871,7 +12024,9 @@ RETRY:
 			expr_rewrite_const_int(expr, type_sz, vec_size(expr->const_expr.untyped_list));
 			return true;
 		case TYPE_TYPEDEF:
-			canonical = canonical->decl->distinct->type;
+		case TYPE_CONSTSET:
+			if (sema_type_has_subscript_overloads(canonical)) goto FAIL;
+			canonical = type_flatten(canonical);
 			goto RETRY;
 		case TYPE_ARRAY:
 		case VECTORS:
@@ -11881,7 +12036,7 @@ RETRY:
 			expr_rewrite_slice_len(expr, inner, type_sz);
 			return true;
 		case TYPE_STRUCT:
-			if (canonical->decl->is_substruct)
+			if (canonical->decl->is_substruct && !sema_type_has_subscript_overloads(canonical))
 			{
 				Expr *expr_access = expr_access_inline_member(copy_expr_single(expr), canonical->decl);
 				*expr = *expr_access;
@@ -11890,6 +12045,7 @@ RETRY:
 			}
 			FALLTHROUGH;
 		default:
+FAIL:
 			if (missing_ref)
 			{
 				*missing_ref = true;
@@ -11934,7 +12090,7 @@ static inline bool sema_expr_analyse_ct_defined(SemaContext *context, Expr *expr
 				}
 				break;
 			case EXPR_ACCESS_UNRESOLVED:
-				if (!sema_expr_analyse_access(active_context, main_expr, &failed))
+				if (!sema_expr_analyse_access(active_context, main_expr, EVAL_PLAIN, &failed))
 				{
 					if (!failed) goto FAIL;
 					success = false;
@@ -11965,9 +12121,7 @@ static inline bool sema_expr_analyse_ct_defined(SemaContext *context, Expr *expr
 						success = false;
 						break;
 					}
-					bool is_ref = main_expr->hash_ident_expr.is_ref;
 					main_expr = copy_expr_single(decl->var.init_expr);
-					if (is_ref) expr_set_to_ref(main_expr);
 					goto RETRY;
 				}
 				Decl *decl = sema_find_symbol(active_context, main_expr->hash_ident_expr.identifier);
@@ -12011,7 +12165,7 @@ static inline bool sema_expr_analyse_ct_defined(SemaContext *context, Expr *expr
 			}
 			case EXPR_SUBSCRIPT:
 			{
-				if (!sema_expr_analyse_subscript(active_context, main_expr, &failed))
+				if (!sema_expr_analyse_subscript(active_context, main_expr, EVAL_PLAIN, &failed))
 				{
 					if (!failed) goto FAIL;
 					success = false;
@@ -12321,7 +12475,7 @@ static inline bool sema_expr_analyse_ct_reflect(SemaContext *context, Expr *expr
 	Expr *inner = expr->inner_expr;
 	bool old_no_eval = context->call_env.in_no_eval;
 	context->call_env.in_no_eval = true;
-	bool success = sema_analyse_expr(context, inner);
+	bool success = sema_analyse_expr(context, inner, EVAL_PLAIN);
 	context->call_env.in_no_eval = old_no_eval;
 	if (!success) return false;
 	expr->const_expr = (ExprConst) { .reflection = inner, .const_kind = CONST_REFLECTION };
@@ -12406,7 +12560,7 @@ static inline bool sema_expr_analyse_compound_literal(SemaContext *context, Expr
 }
 
 
-static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr)
+static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr, EvalType eval)
 {
 	switch (expr->expr_kind)
 	{
@@ -12451,7 +12605,7 @@ static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr)
 			return sema_expr_analyse_iota_decl(context, expr);
 		case EXPR_TWO:
 			if (!sema_analyse_expr_rvalue(context, expr->two_expr.first)) return false;
-			if (!sema_analyse_expr(context, expr->two_expr.last)) return false;
+			if (!sema_analyse_expr(context, expr->two_expr.last, EVAL_PLAIN)) return false;
 			expr->type = expr->two_expr.last->type;
 			return true;
 		case EXPR_MAKE_ANY:
@@ -12482,7 +12636,7 @@ static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr)
 			if (expr->resolve_status == RESOLVE_DONE) return expr_ok(expr);
 			ContextSwitchState state = context_switch_state_push(context, new_context);
 			expr->resolve_status = RESOLVE_RUNNING;
-			bool success = sema_analyse_expr_dispatch(new_context, expr);
+			bool success = sema_analyse_expr_dispatch(new_context, expr, eval);
 			context_switch_stat_pop(new_context, state);
 			return success;
 		}
@@ -12542,7 +12696,7 @@ static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr)
 			return sema_expr_analyse_ct_feature(context, expr);
 		case EXPR_HASH_IDENT:
 			if (!sema_expr_fold_hash(context, expr)) return false;
-			return sema_analyse_expr(context, expr);
+			return sema_analyse_expr(context, expr, eval);
 		case EXPR_CT_IDENT:
 			return sema_expr_analyse_ct_identifier(context, expr);
 		case EXPR_OPTIONAL:
@@ -12576,7 +12730,7 @@ static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr)
 			return true;
 		case EXPR_CT_EVAL:
 			if (!sema_expr_resolve_ct_eval(context, expr)) return false;
-			return sema_analyse_expr_dispatch(context, expr);
+			return sema_analyse_expr_dispatch(context, expr, eval);
 		case EXPR_BINARY:
 			return sema_expr_analyse_binary(context, NULL, expr, NULL);
 		case EXPR_TERNARY:
@@ -12594,13 +12748,13 @@ static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr)
 			return sema_expr_analyse_call(context, expr, NULL);
 		case EXPR_SUBSCRIPT:
 		case EXPR_SUBSCRIPT_ADDR:
-			return sema_expr_analyse_subscript(context, expr, NULL);
+			return sema_expr_analyse_subscript(context, expr, eval, NULL);
 		case EXPR_BITACCESS:
 		case EXPR_SUBSCRIPT_ASSIGN:
 		case EXPR_ACCESS_RESOLVED:
 			UNREACHABLE
 		case EXPR_ACCESS_UNRESOLVED:
-			return sema_expr_analyse_access(context, expr, NULL);
+			return sema_expr_analyse_access(context, expr, EVAL_PLAIN, NULL);
 		case EXPR_INITIALIZER_LIST:
 		case EXPR_DESIGNATED_INITIALIZER_LIST:
 			return sema_expr_analyse_initializer_list(context, type_untypedlist, expr, NULL);
@@ -12771,8 +12925,27 @@ static inline bool sema_cast_rvalue(SemaContext *context, Expr *expr, bool mutat
 			// We may have kept FOO.x.y as a reference, fold it now if y is not an aggregate.
 			if (mutate)
 			{
-				sema_expr_flatten_const_ident(expr->access_resolved_expr.parent);
 				if (!sema_cast_rvalue(context, expr->access_resolved_expr.parent, mutate)) return false;
+				if (expr->resolve_status != RESOLVE_DONE || type_is_aggregate(expr->type)) return true;
+				Expr *root = expr;
+				while (true)
+				{
+					if (root->expr_kind == EXPR_ACCESS_RESOLVED)
+					{
+						root = root->access_resolved_expr.parent;
+						continue;
+					}
+					if (root->expr_kind == EXPR_SUBSCRIPT && expr_is_const(exprptr(root->subscript_expr.index.expr)))
+					{
+						root = exprptr(root->subscript_expr.expr);
+						continue;
+					}
+					break;
+				}
+				bool const_root = expr_is_const(root) || (root->expr_kind == EXPR_IDENTIFIER && root->ident_expr->decl_kind == DECL_VAR && root->ident_expr->var.kind == VARDECL_CONST);
+				if (!const_root) return true;
+				Expr *copy = copy_expr_single(expr);
+				if (sema_cast_const(copy)) expr_replace(expr, copy);
 			}
 			return true;
 		case EXPR_TYPEINFO:
@@ -12830,7 +13003,7 @@ static inline bool sema_cast_rvalue(SemaContext *context, Expr *expr, bool mutat
 
 bool sema_analyse_ct_expr(SemaContext *context, Expr *expr)
 {
-	if (!sema_analyse_expr(context, expr)) return false;
+	if (!sema_analyse_expr(context, expr, EVAL_PLAIN)) return false;
 	if (expr->expr_kind == EXPR_TYPEINFO)
 	{
 		Type *cond_val = expr->type_expr->type;
@@ -12847,9 +13020,16 @@ bool sema_analyse_ct_expr(SemaContext *context, Expr *expr)
 	return true;
 }
 
-bool sema_analyse_expr(SemaContext *context, Expr *expr)
+static inline bool sema_analyse_expr_resolve(SemaContext *context, Expr *expr, EvalType eval)
 {
-	RESOLVE(expr, sema_analyse_expr_dispatch(context, expr))
+	RESOLVE(expr, sema_analyse_expr_dispatch(context, expr, eval))
+}
+
+bool sema_analyse_expr(SemaContext *context, Expr *expr, EvalType eval)
+{
+	ASSERT(eval != EVAL_ASSIGN);
+	if (!sema_analyse_expr_resolve(context, expr, eval == EVAL_RVALUE ? EVAL_PLAIN : eval)) return false;
+	return eval != EVAL_RVALUE || sema_cast_rvalue(context, expr, true);
 }
 
 static inline bool sema_analyse_expr_lvalue_dispatch(SemaContext *context, Expr *expr, bool *failed_ref)
@@ -12887,10 +13067,10 @@ RETRY:
 			if (failed_ref) goto FAILED_REF;
 			RETURN_SEMA_ERROR(expr, "You cannot assign to a constant expression.");
 		case EXPR_GENERIC_IDENT:
-			if (!sema_analyse_expr_dispatch(context, expr)) return false;
+			if (!sema_analyse_expr_dispatch(context, expr, EVAL_PLAIN)) return false;
 			goto IDENT_CHECK;
 		case EXPR_UNRESOLVED_IDENTIFIER:
-			if (!sema_analyse_expr_dispatch(context, expr)) return false;
+			if (!sema_analyse_expr_dispatch(context, expr, EVAL_PLAIN)) return false;
 			goto RETRY;
 		case EXPR_IDENTIFIER:
 IDENT_CHECK:;
@@ -12932,7 +13112,7 @@ IDENT_CHECK:;
 		case EXPR_POISONED:
 			return false;
 		case EXPR_UNARY:
-			if (!sema_analyse_expr_dispatch(context, expr)) return false;
+			if (!sema_analyse_expr_dispatch(context, expr, EVAL_PLAIN)) return false;
 			if (expr->unary_expr.operator != UNARYOP_DEREF) break;
 			if (IS_OPTIONAL(expr))
 			{
@@ -12952,9 +13132,7 @@ IDENT_CHECK:;
 		case EXPR_SLICE:
 			return sema_expr_analyse_slice(context, expr);
 		case EXPR_ACCESS_UNRESOLVED:
-			expr->access_unresolved_expr.is_lvalue = true;
-			expr->access_unresolved_expr.is_ref = true;
-			return sema_expr_analyse_access(context, expr, failed_ref);
+			return sema_expr_analyse_access(context, expr, EVAL_ASSIGN, failed_ref);
 		case EXPR_ADDR_CONVERSION:
 		case EXPR_ASM:
 		case EXPR_BENCHMARK_HOOK:
@@ -13130,7 +13308,7 @@ ERROR_ARGS:
 
 bool sema_analyse_expr_rvalue(SemaContext *context, Expr *expr)
 {
-	return sema_analyse_expr(context, expr) && sema_cast_rvalue(context, expr, true);
+	return sema_analyse_expr(context, expr, EVAL_RVALUE);
 }
 
 bool sema_cast_const(Expr *expr)
@@ -13292,7 +13470,7 @@ RETRY:
 			}
 			FALLTHROUGH;
 		default:
-			if (!sema_analyse_expr_dispatch(context, expr)) return expr_poison(expr);
+			if (!sema_analyse_expr_dispatch(context, expr, EVAL_PLAIN)) return expr_poison(expr);
 			break;
 	}
 	if (!sema_cast_rvalue(context, expr, true)) return false;

@@ -1,0 +1,938 @@
+// Copyright (c) 2026 Christoffer Lerno. All rights reserved.
+// Use of this source code is governed by a LGPLv3.0
+// a copy of which can be found in the LICENSE file.
+
+#include "sema_internal.h"
+
+#define MAX_SLOTS 64
+#define BIT_SET(_x, _bit) (((_x) >> (_bit)) & 1)
+#define BOOLTOVAL(_x) ((_x) ? SA_POSITIVE : SA_ZERO)
+
+typedef uint64_t FlagSlot;
+typedef int SASlotId;
+
+typedef struct
+{
+	FlagSlot is_null;
+	FlagSlot not_null;
+	bool dead;
+} SAState;
+
+typedef struct
+{
+	bool bail;
+	DeclId slots[MAX_SLOTS];
+	int slot_count;
+	SAState state;
+	FlagSlot untracked; // Taken address, so no tracking.
+} SAContext;
+
+typedef enum
+{
+	SA_UNKNOWN,
+	SA_ZERO,
+	SA_POSITIVE,
+} SAValue;
+
+static void sa_analyse_functions(Decl **functions);
+static void sa_analyse_function(SAContext *c, Decl *func);
+static void sa_analyse_stmt(SAContext *c, Ast *stmt);
+static void sa_analyse_stmt_chain(SAContext *c, AstId ast_id);
+static void sa_analyse_expr_stmt(SAContext *c, Expr *expr);
+static void sa_analyse_return(SAContext *c, Ast *stmt);
+static void sa_analyse_block_exit(SAContext *c, Ast *stmt);
+static void sa_analyse_assert(SAContext *c, Ast *stmt);
+static void sa_analyse_if(SAContext *c, Ast *stmt);
+static void sa_analyse_for(SAContext *c, Ast *stmt);
+static void sa_analyse_switch(SAContext *c, Ast *stmt);
+static void sa_analyse_nextcase(SAContext *c, Ast *stmt);
+static void sa_analyse_break_continue(SAContext *c, Ast *stmt);
+static SAValue sa_analyse_declare(SAContext *c, Decl *decl);
+
+static SAValue sa_analyse_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_const_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_ident_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_expr_list(SAContext *c, Expr **exprs);
+static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_address_base(SAContext *c, Expr *expr);
+
+static bool sa_expr_is_null_const(Expr *expr);
+
+static void sa_narrow(SAContext *c, Expr *expr, bool truth);
+static void sa_narrow_nullable(SAContext *c, Expr *expr, SAValue nullability);
+
+INLINE bool sa_expr_is_simple(Expr *expr);
+INLINE SAValue sa_negate(SAValue value);
+
+static SAState sa_state_join(SAState a, SAState b);
+static SASlotId sa_allocate_slot(SAContext *c, Decl *decl);
+static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullability);
+static SASlotId sa_find_slot(SAContext *c, Decl *decl);
+static SASlotId sa_find_tracked_slot(SAContext *c, Decl *decl);
+
+void sema_static_analysis(void)
+{
+	FOREACH(Module *, module, compiler.context.module_list)
+	{
+		FOREACH(CompilationUnit *, unit, module->units)
+		{
+			sa_analyse_functions(unit->functions);
+			sa_analyse_functions(unit->methods);
+			sa_analyse_functions(unit->lambdas);
+		}
+	}
+}
+
+static void sa_analyse_functions(Decl **functions)
+{
+	SAContext context;
+	FOREACH(Decl *, func, functions)
+	{
+		if (func->decl_kind != DECL_FUNC || !func->func_decl.body || !func->is_body_checked) continue;
+		if (!func->is_live) continue;
+		sa_analyse_function(&context, func);
+	}
+}
+
+static void sa_analyse_function(SAContext *c, Decl *func)
+{
+	c->bail = false;
+	c->state = (SAState) { .dead = false };
+	c->untracked = 0;
+	c->slot_count = 0; // No slots in use
+
+	FOREACH(Decl *, param, func->func_decl.signature.params)
+	{
+		if (!param) continue;
+		SASlotId slot = sa_allocate_slot(c, param);
+		if (slot >= 0) sa_set_slot_nullability(c, slot, param->var.not_null ? SA_POSITIVE : SA_UNKNOWN);
+	}
+	Ast *body = astptr(func->func_decl.body);
+	ASSERT(body->ast_kind == AST_COMPOUND_STMT);
+	AstId next = body->compound_stmt.first_stmt;
+	while (next)
+	{
+		Ast *stmt = astptr(next);
+		next = stmt->next;
+		sa_analyse_stmt(c, stmt);
+		if (c->bail) break;
+	}
+}
+
+static void sa_analyse_stmt(SAContext *c, Ast *stmt)
+{
+	if (!stmt || c->bail) return;
+
+	switch (stmt->ast_kind)
+	{
+		case AST_DEFER_STMT:
+		case AST_NOP_STMT:
+			return;
+		case AST_CT_COMPOUND_STMT:
+			sa_analyse_stmt_chain(c, stmt->ct_compound_stmt);
+			return;
+		case AST_COMPOUND_STMT:
+			sa_analyse_stmt_chain(c, stmt->compound_stmt.first_stmt);
+			return;
+		case AST_EXPR_STMT:
+			sa_analyse_expr_stmt(c, stmt->expr_stmt);
+			return;
+		case AST_DECLARE_STMT:
+			sa_analyse_declare(c, stmt->declare_stmt);
+			return;
+		case AST_DECLS_STMT:
+		{
+			FOREACH(Decl *, decl, stmt->decls_stmt) sa_analyse_declare(c, decl);
+			return;
+		}
+		case AST_RETURN_STMT:
+			sa_analyse_return(c, stmt);
+			return;
+		case AST_BLOCK_EXIT_STMT:
+			sa_analyse_block_exit(c, stmt);
+			return;
+		case AST_ASSERT_STMT:
+			sa_analyse_assert(c, stmt);
+			return;
+		case AST_IF_STMT:
+			sa_analyse_if(c, stmt);
+			return;
+		case AST_FOR_STMT:
+			sa_analyse_for(c, stmt);
+			return;
+		case AST_SWITCH_STMT:
+			sa_analyse_switch(c, stmt);
+			return;
+		case AST_NEXTCASE_STMT:
+			sa_analyse_nextcase(c, stmt);
+			return;
+		case AST_BREAK_STMT:
+		case AST_CONTINUE_STMT:
+			sa_analyse_break_continue(c, stmt);
+			return;
+		case AST_CT_ASSERT:
+		case AST_CT_ECHO_STMT:
+		case AST_CT_ELSE_STMT:
+		case AST_CT_EXPAND_STMT:
+		case AST_CT_FOREACH_STMT:
+		case AST_CT_FOR_STMT:
+		case AST_CT_IF_STMT:
+		case AST_CT_SWITCH_STMT:
+		case AST_CT_TYPE_ASSIGN_STMT:
+		case AST_POISONED:
+		case AST_FOREACH_STMT:
+		case AST_CASE_STMT:
+		case AST_DEFAULT_STMT:
+			UNREACHABLE_VOID;
+		case AST_ASM_BLOCK_STMT:
+		case AST_ASM_LABEL:
+		case AST_ASM_STMT:
+			c->bail = true;
+			return;
+	}
+	UNREACHABLE_VOID;
+}
+
+static void sa_analyse_stmt_chain(SAContext *c, AstId ast_id)
+{
+	while (ast_id)
+	{
+		Ast *ast = astptr(ast_id);
+		sa_analyse_stmt(c, ast);
+		ast_id = ast->next;
+	}
+}
+
+static void sa_analyse_expr_stmt(SAContext *c, Expr *expr)
+{
+	sa_analyse_expr(c, expr);
+}
+
+static SAValue sa_analyse_declare(SAContext *c, Decl *decl)
+{
+	if (!decl || decl->decl_kind != DECL_VAR) return SA_UNKNOWN;
+	// Only handle locals, excluding tlocal and static.
+	if (decl->var.kind != VARDECL_LOCAL || decl->var.is_static || decl->var.is_threadlocal) return SA_UNKNOWN;
+	Expr *init = decl->var.init_expr;
+	if (init && IS_OPTIONAL(init))
+	{
+		// Skip optional
+		c->bail = true;
+		return SA_UNKNOWN;
+	}
+	SAValue state;
+	if (init)
+	{
+		state = sa_analyse_expr(c, init);
+	}
+	else
+	{
+		state = decl->var.no_init ? SA_UNKNOWN : SA_ZERO;
+	}
+	SASlotId slot = sa_allocate_slot(c, decl);
+	if (slot >= 0)
+	{
+		sa_set_slot_nullability(c, slot, state);
+	}
+	return state;
+}
+
+static void sa_analyse_return(SAContext *c, Ast *stmt)
+{
+	Expr *expr = stmt->return_stmt.expr;
+	if (expr && type_is_optional(expr->type))
+	{
+		c->bail = true;
+		return;
+	}
+	if (expr) sa_analyse_expr(c, expr);
+	sa_analyse_stmt_chain(c, stmt->return_stmt.cleanup);
+	c->state.dead = true;
+}
+
+static void sa_analyse_block_exit(SAContext *c, Ast *stmt)
+{
+	c->bail = true;
+}
+
+static void sa_analyse_assert(SAContext *c, Ast *stmt)
+{
+	Expr *expr = exprptr(stmt->assert_stmt.expr);
+	if (c->bail) return;
+	SAValue value = sa_analyse_expr(c, expr);
+	if (c->bail) return;
+	bool was_dead = c->state.dead;
+	if (sa_expr_is_simple(expr)) sa_narrow(c, expr, true);
+	if (value == SA_ZERO) c->state.dead = true;
+	if (was_dead || !c->state.dead || expr_is_const(expr)) return;
+	print_error_at(expr->loc, "This assertion is always false.");
+}
+
+static void sa_analyse_if(SAContext *c, Ast *stmt)
+{
+	if (stmt->if_stmt.flow.label)
+	{
+		c->bail = true;
+		return;
+	}
+	Expr *cond = exprptr(stmt->if_stmt.cond);
+	SAValue value = sa_analyse_expr(c, cond);
+	bool is_simple = sa_expr_is_simple(cond);
+	SAState stored = c->state;
+	if (is_simple) sa_narrow(c, cond, true);
+	if (value == SA_ZERO) c->state.dead = true;
+	sa_analyse_stmt(c, astptrzero(stmt->if_stmt.then_body));
+	SAState then_state = c->state;
+	c->state = stored;
+	if (is_simple) sa_narrow(c, cond, false);
+	if (value == SA_POSITIVE) c->state.dead = true;
+	sa_analyse_stmt(c, astptrzero(stmt->if_stmt.else_body));
+	c->state = sa_state_join(then_state, c->state);
+}
+
+static void sa_analyse_for(SAContext *c, Ast *stmt)
+{
+	c->bail = true;
+}
+static void sa_analyse_switch(SAContext *c, Ast *stmt)
+{
+	c->bail = true;
+}
+static void sa_analyse_nextcase(SAContext *c, Ast *stmt)
+{
+	c->bail = true;
+}
+static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
+{
+	c->bail = true;
+}
+
+static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value)
+{
+	if (lhs->expr_kind != EXPR_IDENTIFIER) return;
+	SASlotId slot = sa_allocate_slot(c, lhs->ident_expr);
+	if (slot >= 0 && !BIT_SET(c->untracked, slot)) sa_set_slot_nullability(c, slot, value);
+}
+
+static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullability)
+{
+	ASSERT(slot >= 0 && slot < MAX_SLOTS);
+	FlagSlot bit = 1ULL << slot;
+	switch (nullability)
+	{
+		case SA_POSITIVE:
+			c->state.not_null |= bit;
+			c->state.is_null &= ~bit;
+			return;
+		case SA_ZERO:
+			c->state.not_null &= ~bit;
+			c->state.is_null |= bit;
+			return;
+		case SA_UNKNOWN:
+			c->state.not_null &= ~bit;
+			c->state.is_null &= ~bit;
+			return;
+	}
+	UNREACHABLE_VOID;
+}
+
+static SASlotId sa_find_slot(SAContext *c, Decl *decl)
+{
+	DeclId id = declid(decl);
+	for (int i = 0; i < c->slot_count; i++)
+	{
+		if (c->slots[i] == id) return i;
+	}
+	return -1;
+}
+
+static SASlotId sa_find_tracked_slot(SAContext *c, Decl *decl)
+{
+	SASlotId slot = sa_find_slot(c, decl);
+	if (slot < 0 || BIT_SET(c->untracked, slot)) return -1;
+	return slot;
+}
+
+static SASlotId sa_allocate_slot(SAContext *c, Decl *decl)
+{
+	ASSERT(decl);
+	if (!decl || decl->decl_kind != DECL_VAR) return -1;
+	if ((decl->var.kind != VARDECL_LOCAL && decl->var.kind != VARDECL_PARAM) || decl->var.is_static || decl->var.is_threadlocal) return -1;
+	Type *type = decl->type;
+	if (!type || type_is_optional(type)) return -1;
+	TypeKind kind = type_flatten(type)->type_kind;
+	if (kind != TYPE_POINTER && kind != TYPE_BOOL) return -1;
+	DeclId id = declid(decl);
+	for (int i = 0; i < c->slot_count; i++)
+	{
+		if (c->slots[i] == id) return i;
+	}
+	if (c->slot_count == MAX_SLOTS) return -1;
+	c->slots[c->slot_count] = id;
+	return c->slot_count++;
+}
+
+static SAState sa_state_join(SAState a, SAState b)
+{
+	if (a.dead) return b;
+	if (b.dead) return a;
+	return (SAState){ .is_null = a.is_null & b.is_null, .not_null = a.not_null & b.not_null };
+}
+
+static SAValue sa_analyse_expr(SAContext *c, Expr *expr)
+{
+	if (!expr) return SA_UNKNOWN;
+RETRY:;
+	if (IS_OPTIONAL(expr))
+	{
+		c->bail = true;
+		return SA_UNKNOWN;
+	}
+	switch (expr->expr_kind)
+	{
+		case EXPR_NOP:
+			return SA_UNKNOWN;
+		case NON_RUNTIME_EXPR:
+		case UNRESOLVED_EXPRS:
+		case EXPR_SUBSCRIPT_ASSIGN:
+		case EXPR_OPERATOR_CHARS:
+			UNREACHABLE
+		case EXPR_CONST:
+			return sa_analyse_const_expr(c, expr);
+		case EXPR_CALL:
+			return sa_analyse_call_expr(c, expr);
+		case EXPR_BINARY:
+			return sa_analyse_binary_expr(c, expr);
+		case EXPR_IDENTIFIER:
+			return sa_analyse_ident_expr(c, expr);
+		case EXPR_COND:
+			return sa_analyse_expr_list(c, expr->cond_expr);
+		case EXPR_EXPRESSION_LIST:
+			return sa_analyse_expr_list(c, expr->expression_list);
+		case EXPR_UNARY:
+		case EXPR_POST_UNARY:
+			return sa_analyse_unary_expr(c, expr);
+		case EXPR_RVALUE:
+		case EXPR_RECAST:
+		case EXPR_DISCARD:
+			expr = expr->inner_expr;
+			goto RETRY;
+		case EXPR_TWO:
+			sa_analyse_expr(c, expr->two_expr.first);
+			expr = expr->two_expr.last;
+			goto RETRY;
+		case EXPR_INT_TO_BOOL:
+		{
+			SAValue inner = sa_analyse_expr(c, expr->int_to_bool_expr.inner);
+			if (inner == SA_UNKNOWN || !expr->int_to_bool_expr.negate) return inner;
+			return sa_negate(inner);
+		}
+		case EXPR_ACCESS_RESOLVED:
+		case EXPR_BITACCESS:
+			return sa_analyse_access_expr(c, expr);
+		case EXPR_DECL:
+			return sa_analyse_declare(c, expr->decl_expr);
+		case EXPR_MAKE_ANY:
+			sa_analyse_expr(c, expr->make_any_expr.inner);
+			sa_analyse_expr(c, expr->make_any_expr.typeid);
+			return SA_UNKNOWN;
+		case EXPR_ADDR_CONVERSION:
+		case EXPR_ASM:
+		case EXPR_BENCHMARK_HOOK:
+		case EXPR_BITASSIGN:
+		case EXPR_BUILTIN:
+		case EXPR_BUILTIN_ACCESS:
+		case EXPR_CATCH:
+		case EXPR_DEFAULT_ARG:
+		case EXPR_DESIGNATED_INITIALIZER_LIST:
+		case EXPR_DESIGNATOR:
+		case EXPR_ENUM_FROM_ORD:
+		case EXPR_EXT_TRUNC:
+		case EXPR_FLOAT_TO_INT:
+		case EXPR_FORCE_UNWRAP:
+		case EXPR_INITIALIZER_LIST:
+		case EXPR_INT_TO_FLOAT:
+		case EXPR_INT_TO_PTR:
+		case EXPR_LAMBDA:
+		case EXPR_LAST_FAULT:
+		case EXPR_MACRO_BLOCK:
+		case EXPR_MACRO_BODY_EXPANSION:
+		case EXPR_MAKE_SLICE:
+		case EXPR_MEMBER_GET:
+		case EXPR_MEMBER_SET:
+		case EXPR_NAMED_ARGUMENT:
+		case EXPR_NAMED_EVAL_ARGUMENT:
+		case EXPR_OPTIONAL:
+		case EXPR_POINTER_OFFSET:
+		case EXPR_PTR_ACCESS:
+		case EXPR_PTR_TO_INT:
+		case EXPR_RETHROW:
+		case EXPR_RETVAL:
+		case EXPR_SCALAR_TO_VECTOR:
+		case EXPR_SLICE:
+		case EXPR_SLICE_ASSIGN:
+		case EXPR_SLICE_COPY:
+		case EXPR_SLICE_LEN:
+		case EXPR_SLICE_TO_VEC_ARRAY:
+		case EXPR_SUBSCRIPT:
+		case EXPR_SUBSCRIPT_ADDR:
+		case EXPR_SWIZZLE:
+		case EXPR_TERNARY:
+		case EXPR_TEST_HOOK:
+		case EXPR_TRY:
+		case EXPR_TRY_UNWRAP_CHAIN:
+		case EXPR_TYPEID_INFO:
+		case EXPR_VECTOR_FROM_ARRAY:
+		case EXPR_VECTOR_TO_ARRAY:
+			c->bail = true;
+			return SA_UNKNOWN;
+	}
+	UNREACHABLE
+}
+
+static SAValue sa_analyse_const_expr(SAContext *c UNUSED, Expr *expr)
+{
+	switch (expr->const_expr.const_kind)
+	{
+		case CONST_POINTER:
+			return BOOLTOVAL(expr->const_expr.ptr);
+		case CONST_REF:
+			return SA_POSITIVE;
+		case CONST_BOOL:
+			return BOOLTOVAL(expr->const_expr.b);
+		default:
+			return SA_UNKNOWN;
+	}
+	UNREACHABLE
+}
+
+static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
+{
+	Expr *left = exprptr(expr->binary_expr.left);
+	Expr *right = exprptr(expr->binary_expr.right);
+	BinaryOp op = expr->binary_expr.operator;
+	switch (op)
+	{
+		case BINARYOP_ASSIGN:
+		{
+			SAValue value = sa_analyse_expr(c, right);
+			sa_analyse_expr(c, left);
+			sa_assign_slot(c, left, value);
+			return value;
+		}
+		case BINARYOP_AND:
+		case BINARYOP_OR:
+		{
+			SAValue lhs = sa_analyse_expr(c, left);
+			SAState after_left = c->state;
+			bool simple = sa_expr_is_simple(left);
+			bool right_runs_when = op == BINARYOP_AND;
+			SAValue decides = BOOLTOVAL(!right_runs_when);
+			if (simple) sa_narrow(c, left, right_runs_when);
+			if (lhs == decides) c->state.dead = true;
+			SAValue rhs = sa_analyse_expr(c, right);
+			SAState taken = c->state;
+			c->state = after_left;
+			if (simple) sa_narrow(c, left, !right_runs_when);
+			if (lhs == sa_negate(decides)) c->state.dead = true;
+			c->state = sa_state_join(taken, c->state);
+			if (lhs == decides || rhs == decides) return decides;
+			if (lhs == SA_UNKNOWN || rhs == SA_UNKNOWN) return SA_UNKNOWN;
+			return BOOLTOVAL(right_runs_when);
+		}
+		case BINARYOP_ELSE:
+			c->bail = true;
+			return SA_UNKNOWN;
+		default:
+		{
+			SAValue lhs = sa_analyse_expr(c, left);
+			SAValue rhs = sa_analyse_expr(c, right);
+			SAValue value = SA_UNKNOWN;
+			if (type_flatten(left->type)->type_kind == TYPE_BOOL)
+			{
+				bool l = lhs == SA_POSITIVE;
+				bool r = rhs == SA_POSITIVE;
+				bool known = lhs != SA_UNKNOWN && rhs != SA_UNKNOWN;
+				switch (op)
+				{
+					case BINARYOP_BIT_OR:
+					case BINARYOP_BIT_OR_ASSIGN:
+						if (l || r)
+						{
+							value = SA_POSITIVE;
+							break;
+						}
+						if (known) value = SA_ZERO;
+						break;
+					case BINARYOP_BIT_AND:
+					case BINARYOP_BIT_AND_ASSIGN:
+						if (lhs == SA_ZERO || rhs == SA_ZERO)
+						{
+							value = SA_ZERO;
+							break;
+						}
+						if (known) value = SA_POSITIVE;
+						break;
+					case BINARYOP_BIT_XOR:
+					case BINARYOP_BIT_XOR_ASSIGN:
+					case BINARYOP_NE:
+						if (known) value = BOOLTOVAL(l != r);
+						break;
+					case BINARYOP_EQ:
+						if (known) value = BOOLTOVAL(l == r);
+						break;
+					default:
+						break;
+				}
+			}
+			else if ((op == BINARYOP_EQ || op == BINARYOP_NE) && (lhs == SA_ZERO || rhs == SA_ZERO)
+				&& lhs != SA_UNKNOWN && rhs != SA_UNKNOWN)
+			{
+				value = BOOLTOVAL((lhs == rhs) == (op == BINARYOP_EQ));
+			}
+			if (op > BINARYOP_ASSIGN) sa_assign_slot(c, left, value);
+			return value;
+		}
+	}
+}
+
+static void sa_analyse_varargs(SAContext *c, Expr *expr)
+{
+	if (expr->call_expr.va_is_splat)
+	{
+		sa_analyse_expr(c, expr->call_expr.vasplat);
+		return;
+	}
+	sa_analyse_expr_list(c, expr->call_expr.varargs);
+}
+
+static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
+{
+	if (expr->call_expr.is_builtin || expr->call_expr.function_contracts)
+	{
+		c->bail = true;
+		return SA_UNKNOWN;
+	}
+	if (!expr->call_expr.is_func_ref) sa_analyse_expr(c, exprptr(expr->call_expr.function));
+	Decl *callee = expr->call_expr.is_func_ref ? declptr(expr->call_expr.func_ref) : NULL;
+	Decl **params = callee && callee->decl_kind == DECL_FUNC ? callee->func_decl.signature.params : NULL;
+	int param_count = vec_size(params);
+	SAValue values[MAX_PARAMS];
+	bool varargs_done = !expr->call_expr.varargs;
+	FOREACH_IDX(i, Expr *, arg, expr->call_expr.arguments)
+	{
+		if (!arg && !varargs_done)
+		{
+			sa_analyse_varargs(c, expr);
+			varargs_done = true;
+		}
+		SAValue v = sa_analyse_expr(c, arg);
+		if (i < MAX_PARAMS) values[i] = v;
+	}
+	if (!varargs_done) sa_analyse_varargs(c, expr);
+	if (c->bail) return SA_UNKNOWN;
+	FOREACH_IDX(j, Expr *, arg, expr->call_expr.arguments)
+	{
+		if (j >= param_count || j >= MAX_PARAMS || !params[j] || !params[j]->var.not_null) continue;
+		if (values[j] != SA_ZERO) continue;
+		if (c->state.dead) continue;
+		print_error_at(arg->loc, params[j]->var.self_addr
+			? "This method may not be called on a value known to be null."
+			: "This value is null, but the parameter must be non-null.");
+		sema_note_prev_at(params[j]->loc, "The definition is here.");
+	}
+	if (expr->call_expr.no_return) c->state.dead = true;
+	return SA_UNKNOWN;
+}
+
+static SAValue sa_analyse_ident_expr(SAContext *c, Expr *expr)
+{
+	SASlotId slot = sa_find_tracked_slot(c, expr->ident_expr);
+	if (slot < 0) return SA_UNKNOWN;
+	if (BIT_SET(c->state.is_null, slot)) return SA_ZERO;
+	if (BIT_SET(c->state.not_null, slot)) return SA_POSITIVE;
+	return SA_UNKNOWN;
+}
+
+static SAValue sa_analyse_expr_list(SAContext *c, Expr **exprs)
+{
+	SAValue value = SA_UNKNOWN;
+	FOREACH(Expr *, arg, exprs) value = sa_analyse_expr(c, arg);
+	return value;
+}
+
+static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
+{
+	Expr *inner = expr->unary_expr.expr;
+	switch (expr->unary_expr.operator)
+	{
+		case UNARYOP_ERROR:
+			UNREACHABLE;
+		case UNARYOP_NOT:
+			return sa_negate(sa_analyse_expr(c, inner));
+		case UNARYOP_NEG:
+		case UNARYOP_BITNEG:
+		case UNARYOP_PLUS:
+			sa_analyse_expr(c, inner);
+			return SA_UNKNOWN;
+		case UNARYOP_INC:
+		case UNARYOP_DEC:
+			sa_analyse_expr(c, inner);
+			sa_assign_slot(c, inner, SA_UNKNOWN);
+			return SA_UNKNOWN;
+		case UNARYOP_ADDR:
+			if (inner->expr_kind == EXPR_ACCESS_RESOLVED) return sa_analyse_address_base(c, inner);
+			if (inner->expr_kind == EXPR_UNARY && inner->unary_expr.operator == UNARYOP_DEREF)
+			{
+				return sa_analyse_expr(c, inner->unary_expr.expr);
+			}
+			if (inner->expr_kind == EXPR_IDENTIFIER)
+			{
+				SASlotId slot = sa_allocate_slot(c, inner->ident_expr);
+				if (slot >= 0) c->untracked |= 1ULL << slot;
+				return SA_POSITIVE;
+			}
+			FALLTHROUGH;
+		case UNARYOP_TADDR:
+			sa_analyse_expr(c, inner);
+			return SA_POSITIVE;
+		case UNARYOP_DEREF:
+			if (sa_analyse_expr(c, inner) == SA_ZERO && !c->bail && !c->state.dead)
+			{
+				print_error_at(expr->loc, "This would dereference a null pointer.");
+			}
+			return SA_UNKNOWN;
+	}
+	UNREACHABLE
+}
+
+static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr)
+{
+	Expr *parent = expr->access_resolved_expr.parent;
+	if (parent->expr_kind == EXPR_UNARY && parent->unary_expr.operator == UNARYOP_DEREF)
+	{
+		if (sa_analyse_expr(c, parent->unary_expr.expr) == SA_ZERO && !c->bail && !c->state.dead)
+		{
+			print_error_at(expr->loc, "This access would dereference a null pointer.");
+		}
+		return SA_UNKNOWN;
+	}
+	sa_analyse_expr(c, parent);
+	return SA_UNKNOWN;
+}
+
+static SAValue sa_analyse_address_base(SAContext *c, Expr *expr)
+{
+RETRY:;
+	if (expr->expr_kind == EXPR_ACCESS_RESOLVED)
+	{
+		Expr *parent = expr->access_resolved_expr.parent;
+		if (parent->expr_kind == EXPR_UNARY && parent->unary_expr.operator == UNARYOP_DEREF)
+		{
+			sa_analyse_expr(c, parent->unary_expr.expr);
+			return SA_UNKNOWN;
+		}
+		expr = parent;
+		goto RETRY;
+	}
+	sa_analyse_expr(c, expr);
+	return SA_POSITIVE;
+}
+
+INLINE Expr *sa_flatten_expr(Expr *expr)
+{
+	while (expr->expr_kind == EXPR_RVALUE || expr->expr_kind == EXPR_RECAST) expr = expr->inner_expr;
+	return expr;
+}
+
+static bool sa_expr_is_null_const(Expr *expr)
+{
+	expr = sa_flatten_expr(expr);
+	return expr_is_const_pointer(expr) && !expr->const_expr.ptr;
+}
+
+static bool sa_expr_is_simple_recursive(Expr *expr, int *budget)
+{
+	if (--*budget < 0) return false;
+RETRY:;
+	switch (expr->expr_kind)
+	{
+		case EXPR_IDENTIFIER:
+		case EXPR_CONST:
+			return true;
+		case EXPR_RVALUE:
+		case EXPR_RECAST:
+			expr = expr->inner_expr;
+			goto RETRY;
+		case EXPR_INT_TO_BOOL:
+			expr = expr->int_to_bool_expr.inner;
+			goto RETRY;
+		case EXPR_UNARY:
+			if (expr->unary_expr.operator != UNARYOP_NOT) return false;
+			expr = expr->unary_expr.expr;
+			goto RETRY;
+		case EXPR_BINARY:
+			switch (expr->binary_expr.operator)
+			{
+				case BINARYOP_AND:
+				case BINARYOP_OR:
+				case BINARYOP_EQ:
+				case BINARYOP_NE:
+				case BINARYOP_LT:
+				case BINARYOP_LE:
+				case BINARYOP_GT:
+				case BINARYOP_GE:
+					return sa_expr_is_simple_recursive(exprptr(expr->binary_expr.left), budget)
+						&& sa_expr_is_simple_recursive(exprptr(expr->binary_expr.right), budget);
+				default:
+					return false;
+			}
+		default:
+			return false;
+	}
+}
+
+INLINE SAValue sa_negate(SAValue value)
+{
+	switch (value)
+	{
+		case SA_ZERO: return SA_POSITIVE;
+		case SA_POSITIVE: return SA_ZERO;
+		case SA_UNKNOWN: return SA_UNKNOWN;
+	}
+	UNREACHABLE
+}
+
+
+INLINE bool sa_expr_is_simple(Expr *expr)
+{
+RETRY:;
+	switch (expr->expr_kind)
+	{
+		case EXPR_COND:
+			expr = VECLAST(expr->cond_expr);
+			goto RETRY;
+		case EXPR_TWO:
+			expr = expr->two_expr.last;
+			goto RETRY;
+		default:
+			break;
+	}
+	int budget = 16;
+	return sa_expr_is_simple_recursive(expr, &budget);
+}
+
+static void sa_narrow(SAContext *c, Expr *expr, bool truth)
+{
+	if (c->state.dead) return;
+RETRY:;
+	switch (expr->expr_kind)
+	{
+		case EXPR_CONST:
+			if (expr->const_expr.const_kind == CONST_BOOL && expr->const_expr.b != truth) c->state.dead = true;
+			return;
+		case EXPR_IDENTIFIER:
+			if (type_flatten(expr->type)->type_kind != TYPE_BOOL) return;
+			sa_narrow_nullable(c, expr, BOOLTOVAL(truth));
+			return;
+		case EXPR_RVALUE:
+		case EXPR_RECAST:
+			expr = expr->inner_expr;
+			goto RETRY;
+		case EXPR_COND:
+			expr = VECLAST(expr->cond_expr);
+			goto RETRY;
+		case EXPR_TWO:
+			expr = expr->two_expr.last;
+			goto RETRY;
+		case EXPR_INT_TO_BOOL:
+		{
+			Expr *inner = expr->int_to_bool_expr.inner;
+			if (type_flatten(inner->type)->type_kind != TYPE_POINTER) return;
+			bool non_null = truth != expr->int_to_bool_expr.negate;
+			sa_narrow_nullable(c, inner, BOOLTOVAL(non_null));
+			return;
+		}
+		case EXPR_UNARY:
+			if (expr->unary_expr.operator == UNARYOP_NOT)
+			{
+				expr = expr->unary_expr.expr;
+				truth = !truth;
+				goto RETRY;
+			}
+			return;
+		case EXPR_BINARY:
+		{
+			Expr *left = exprptr(expr->binary_expr.left);
+			Expr *right = exprptr(expr->binary_expr.right);
+			switch (expr->binary_expr.operator)
+			{
+				case BINARYOP_AND:
+					if (!truth) return;
+					sa_narrow(c, left, true);
+					sa_narrow(c, right, true);
+					return;
+				case BINARYOP_OR:
+					if (truth) return;
+					sa_narrow(c, left, false);
+					sa_narrow(c, right, false);
+					return;
+				case BINARYOP_EQ:
+				case BINARYOP_NE:
+				{
+					bool is_eq = (expr->binary_expr.operator == BINARYOP_EQ) == truth;
+					if (type_flatten(left->type)->type_kind == TYPE_BOOL)
+					{
+						Expr *other = left;
+						Expr *known_expr = sa_flatten_expr(right);
+						SAValue known = SA_UNKNOWN;
+						if (known_expr->expr_kind == EXPR_CONST || known_expr->expr_kind == EXPR_IDENTIFIER) known = sa_analyse_expr(c, known_expr);
+						if (known == SA_UNKNOWN)
+						{
+							other = right;
+							known_expr = sa_flatten_expr(left);
+							if (known_expr->expr_kind != EXPR_CONST && known_expr->expr_kind != EXPR_IDENTIFIER) return;
+							known = sa_analyse_expr(c, known_expr);
+							if (known == SA_UNKNOWN) return;
+						}
+						sa_narrow(c, other, (known == SA_POSITIVE) == is_eq);
+						return;
+					}
+					SAValue value = BOOLTOVAL(!is_eq);
+					if (sa_expr_is_null_const(right))
+					{
+						sa_narrow_nullable(c, left, value);
+						return;
+					}
+					if (sa_expr_is_null_const(left)) sa_narrow_nullable(c, right, value);
+					return;
+				}
+				default:
+					return;
+			}
+		}
+		default:
+			return;
+	}
+	UNREACHABLE_VOID
+}
+
+static void sa_narrow_nullable(SAContext *c, Expr *expr, SAValue nullability)
+{
+	expr = sa_flatten_expr(expr);
+	if (expr->expr_kind != EXPR_IDENTIFIER) return;
+	SASlotId slot = sa_find_tracked_slot(c, expr->ident_expr);
+	if (slot < 0) return;
+	SAValue current = sa_analyse_ident_expr(c, expr);
+	// Just continue if same
+	if (current == nullability) return;
+	// Path is dead if nullability is known to differ
+	if (current != SA_UNKNOWN)
+	{
+		c->state.dead = true;
+	}
+	sa_set_slot_nullability(c, slot, nullability);
+}
