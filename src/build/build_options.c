@@ -241,6 +241,8 @@ static void usage(bool full)
 		print_opt("--list-targets", "List all architectures the compiler supports.");
 		print_opt("--list-type-properties", "List all type properties.");
 		print_opt("--list-asm", "List all asm instructions for the current target.");
+		print_opt("--list-x86cpu-options", "List the CPU features each --x86cpu level adds.");
+		print_opt("--list-x86cpu-option=<option>", "List all CPU features of an --x86cpu level, one per line.");
 		PRINTF("");
 		print_opt("--print-output", "Print the object files created to stdout.");
 		print_opt("--print-input", "Print inputted C3 files to stdout.");
@@ -1625,6 +1627,18 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->command = COMMAND_PRINT_SYNTAX;
 				return;
 			}
+			if (match_longopt("list-x86cpu-options"))
+			{
+				options->print_x86cpu_options = true;
+				options->command = COMMAND_PRINT_SYNTAX;
+				return;
+			}
+			if ((argopt = match_argopt("list-x86cpu-option"))) // NOLINT
+			{
+				options->print_x86cpu_features = parse_opt_select(X86CpuSet, argopt, x86_cpu_set);
+				options->command = COMMAND_PRINT_SYNTAX;
+				return;
+			}
 			if (match_longopt("threads"))
 			{
 				if (at_end() || next_is_opt()) error_exit("error: --threads needs a valid integer 1 or higher.");
@@ -2045,6 +2059,7 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.backend = BACKEND_C,
 #endif
 		.x86_vector_capability = X86VECTOR_DEFAULT,
+		.print_x86cpu_features = X86CPU_DEFAULT,
 		.win_64_simd = WIN64_SIMD_DEFAULT,
 		.win_debug = WIN_DEBUG_DEFAULT,
 		.fp_math = FP_DEFAULT,

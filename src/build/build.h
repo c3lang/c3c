@@ -380,6 +380,8 @@ typedef struct BuildOptions_
 	bool print_project_properties;
 	bool print_manifest_properties;
 	bool print_precedence;
+	bool print_x86cpu_options;
+	X86CpuSet print_x86cpu_features;
 	bool print_linking;
 	bool print_env;
 	bool print_asm;

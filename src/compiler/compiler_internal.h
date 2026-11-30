@@ -2881,6 +2881,8 @@ const char *symtab_find(const char *symbol, uint32_t len, uint32_t fnv1hash, Tok
 void *llvm_target_machine_create(void);
 void codegen_setup_object_names(Module *module, const char **base_name, const char **ir_filename, const char **asm_filename, const char **object_filename, int part);
 void target_setup(BuildTarget *build_target);
+void print_x86cpu_options(void);
+void print_x86cpu_option(X86CpuSet set);
 int target_alloca_addr_space(void);
 bool os_is_apple(OsType os_type);
 bool os_supports_stacktrace(OsType os_type);
