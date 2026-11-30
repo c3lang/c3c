@@ -1,4 +1,4 @@
-#include "compiler_internal.h"
+#include "sema_internal.h"
 #include "../utils/json.h"
 #include "../build/build.h"
 #include <stdio.h>
@@ -28,6 +28,7 @@ typedef struct
 	FILE *file;
 	bool first_stack[JSON_MAX_DEPTH];
 	int depth;
+	CompilationUnit *unit;
 } JsonEmitter;
 
 static inline void json_init(JsonEmitter *e, FILE *file)
@@ -35,6 +36,7 @@ static inline void json_init(JsonEmitter *e, FILE *file)
 	e->file = file;
 	e->depth = 0;
 	e->first_stack[0] = true;
+	e->unit = NULL;
 }
 
 static inline void json_comma(JsonEmitter *e)
@@ -143,6 +145,7 @@ static void print_doc_type(JsonEmitter *e, Module *module, TypeInfo *type, bool 
 static void emit_params_json(JsonEmitter *e, Module *module, Decl **params);
 static bool emit_doc_comments(JsonEmitter *e, Decl *decl);
 static void emit_param_json(JsonEmitter *e, Module *module, Decl *p);
+static void emit_attrs(JsonEmitter *e, Decl *decl);
 
 static void truncate_scratch_buffer_middle(void)
 {
@@ -212,6 +215,9 @@ static void write_const_value_json(FILE *file, Expr *expr)
 	{
 		switch (expr->const_expr.const_kind)
 		{
+			case CONST_REF:
+				if (expr->const_expr.global_ref->decl_kind == DECL_VAR && expr->const_expr.global_ref->var.is_temp) break;
+				FALLTHROUGH;
 			case CONST_INTEGER:
 			case CONST_FLOAT:
 			case CONST_BOOL:
@@ -220,7 +226,6 @@ static void write_const_value_json(FILE *file, Expr *expr)
 			case CONST_FAULT:
 			case CONST_TYPEID:
 			case CONST_POINTER:
-			case CONST_REF:
 				scratch_buffer_clear();
 				expr_const_to_scratch_buffer(&expr->const_expr);
 				truncate_scratch_buffer_middle();
@@ -322,14 +327,7 @@ static void emit_param_json(JsonEmitter *e, Module *module, Decl *p)
 			json_write_prop_key(e, "default_value");
 			write_expr_source_json(e->file, p->var.init_expr);
 		}
-		if (p->is_maybe_unused || p->is_must_use || p->var.no_alias)
-		{
-			json_start_array_prop(e, "attributes");
-			if (p->is_maybe_unused) { json_comma(e); fputs("\"@unused\"", e->file); }
-			if (p->is_must_use)     { json_comma(e); fputs("\"@used\"", e->file); }
-			if (p->var.no_alias)     { json_comma(e); fputs("\"@noalias\"", e->file); }
-			json_end_array(e);
-		}
+		emit_attrs(e, p);
 		if (p->var.self_addr) json_write_prop_bool(e, "is_ref", true);
 		if (p->var.vararg)    json_write_prop_bool(e, "is_vararg", true);
 	}
@@ -621,7 +619,7 @@ RETRY2:
 		case TYPE_UNION:
 		case TYPE_ENUM:
 		case TYPE_BITSTRUCT:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_FUNC_RAW:
 		case TYPE_ALIAS:
 		case TYPE_MEMBER:
@@ -670,6 +668,7 @@ static void emit_doc_struct_members(JsonEmitter *e, Decl *decl)
 				json_write_prop_key(e, "bit_range");
 				fprintf(e->file, "[%u,%u]", p->var.start_bit, p->var.end_bit);
 			}
+			emit_attrs(e, p);
 			json_end_object(e);
 			continue;
 		}
@@ -679,6 +678,7 @@ static void emit_doc_struct_members(JsonEmitter *e, Decl *decl)
 		{
 			json_write_prop_string(e, "name", p->name);
 		}
+		emit_attrs(e, p);
 		json_start_array_prop(e, "members");
 		emit_doc_struct_members(e, p);
 		json_end_array(e);
@@ -728,7 +728,7 @@ static bool emit_doc_members_json(JsonEmitter *e, Module *module, Decl *decl)
 		emit_params_json(e, module, params);
 		return true;
 	}
-	if (decl->decl_kind == DECL_ENUM || decl->decl_kind == DECL_CONSTDEF)
+	if (decl->decl_kind == DECL_ENUM || decl->decl_kind == DECL_CONSTSET)
 	{
 		if (!vec_size(decl->enums.values)) return false;
 		json_start_array_prop(e, "members");
@@ -756,6 +756,7 @@ static bool emit_doc_members_json(JsonEmitter *e, Module *module, Decl *decl)
 				write_const_value_json(e->file, p->enum_constant.value);
 			}
 			emit_doc_comments(e, p);
+			emit_attrs(e, p);
 			json_end_object(e);
 		}
 		json_end_array(e);
@@ -795,10 +796,7 @@ static bool emit_doc_members_json(JsonEmitter *e, Module *module, Decl *decl)
 			}
 			json_end_array(e);
 
-			if (p->func_decl.attr_optional)
-			{
-				json_write_prop_bool(e, "is_optional", true);
-			}
+			emit_attrs(e, p);
 			json_end_object(e);
 		}
 		json_end_array(e);
@@ -807,93 +805,49 @@ static bool emit_doc_members_json(JsonEmitter *e, Module *module, Decl *decl)
 	return false;
 }
 
-static void emit_custom_attrs(JsonEmitter *e, Decl *decl)
+static Attr **decl_source_attrs(Decl *decl)
 {
-	if (!decl->resolved_attributes || !decl->attrs_resolved) return;
-	if (vec_size(decl->attrs_resolved->tags) == 0) return;
+	if (!decl->resolved_attributes) return decl->attributes;
+	return decl->attrs_resolved ? decl->attrs_resolved->source : NULL;
+}
 
-	json_start_array_prop(e, "custom_attrs");
-	FOREACH_IDX(i, Attr *, attr, decl->attrs_resolved->tags)
+static void emit_attrs(JsonEmitter *e, Decl *decl)
+{
+	Attr **attrs = decl_source_attrs(decl);
+	if (!vec_size(attrs)) return;
+	json_start_array_prop(e, "attributes");
+	FOREACH(Attr *, attr, attrs)
 	{
 		json_start_object(e);
-		json_write_prop_string(e, "name", attr->name);
-		if (vec_size(attr->exprs) > 0)
+		scratch_buffer_clear();
+		if (attr->path)
+		{
+			scratch_buffer_append(attr->path->module);
+			scratch_buffer_append("::");
+		}
+		scratch_buffer_append(attr->name);
+		json_write_prop_string(e, "name", scratch_buffer_to_string());
+		if (attr->is_custom && e->unit)
+		{
+			SemaContext context;
+			sema_context_init(&context, e->unit);
+			Decl *attr_decl = sema_find_path_symbol(&context, attr->name, attr->path);
+			sema_context_destroy(&context);
+			if (attr_decl && decl_ok(attr_decl) && attr_decl->decl_kind == DECL_ATTRIBUTE) emit_decl_uid_json(e, attr_decl);
+		}
+		if (attr->exprs)
 		{
 			json_start_array_prop(e, "args");
 			FOREACH(Expr *, ex, attr->exprs)
 			{
 				json_comma(e);
-				if (expr_is_const_string(ex))
-				{
-					json_write_string(e->file, ex->const_expr.bytes.ptr);
-				}
-				else
-				{
-					fputs("null", e->file);
-				}
+				write_expr_source_json(e->file, ex);
 			}
 			json_end_array(e);
 		}
 		json_end_object(e);
 	}
 	json_end_array(e);
-}
-
-static void emit_normal_attrs(JsonEmitter *e, Decl *decl)
-{
-	bool has_attrs = false;
-
-#define EMIT_ATTR(flag, name)                               \
-	if (flag)                                               \
-	{                                                       \
-		if (!has_attrs)                                     \
-		{                                                   \
-			json_start_array_prop(e, "attributes");         \
-			has_attrs = true;                               \
-		}                                                   \
-		json_comma(e);                                      \
-		json_write_string(e->file, "@" name);               \
-	}
-
-	EMIT_ATTR(decl->is_export, "export")
-	EMIT_ATTR(decl->is_weak, "weak")
-	EMIT_ATTR(decl->is_weak_link, "weaklink")
-	EMIT_ATTR(decl->is_maybe_unused, "unused")
-	EMIT_ATTR(decl->is_must_use, "nodiscard")
-	EMIT_ATTR(decl->will_reflect, "reflect")
-	EMIT_ATTR(decl->obfuscate, "obfuscate")
-	EMIT_ATTR(decl->is_dynamic, "dynamic")
-	EMIT_ATTR(decl->no_strip, "nostrip")
-	EMIT_ATTR(decl->attr_nopadding, "nopadding")
-	EMIT_ATTR(decl->attr_constinit, "constinit")
-	EMIT_ATTR(decl->attr_mustinit, "mustinit")
-
-	if (decl->decl_kind == DECL_STRUCT || decl->decl_kind == DECL_UNION)
-	{
-		EMIT_ATTR(decl->strukt.is_compact, "compact")
-		EMIT_ATTR(decl->strukt.is_packed, "packed")
-	}
-	if (decl->decl_kind == DECL_FUNC || decl->decl_kind == DECL_MACRO)
-	{
-		if (decl->decl_kind == DECL_FUNC)
-		{
-			EMIT_ATTR(decl->func_decl.attr_inline, "inline")
-			EMIT_ATTR(decl->func_decl.attr_noinline, "noinline")
-			EMIT_ATTR(decl->func_decl.attr_naked, "naked")
-			EMIT_ATTR(decl->func_decl.attr_benchmark, "benchmark")
-			EMIT_ATTR(decl->func_decl.attr_test, "test")
-			EMIT_ATTR(decl->func_decl.attr_winmain, "winmain")
-			EMIT_ATTR(decl->func_decl.attr_optional, "optional")
-			EMIT_ATTR(decl->func_decl.attr_init, "init")
-			EMIT_ATTR(decl->func_decl.attr_finalizer, "finalizer")
-		}
-		EMIT_ATTR(decl->func_decl.signature.attrs.noreturn, "noreturn")
-		EMIT_ATTR(decl->func_decl.signature.attrs.nodiscard, "nodiscard")
-		EMIT_ATTR(decl->func_decl.signature.attrs.always_const, "const")
-	}
-
-	if (has_attrs) json_end_array(e);
-#undef EMIT_ATTR
 }
 
 static Decl *get_contract_decl(DeclId id)
@@ -1022,6 +976,7 @@ static const char *get_decl_kind_name(Decl *decl)
 
 static void emit_decl_json(JsonEmitter *e, Module *module, Decl *decl, const char **generic_params)
 {
+	e->unit = decl->unit;
 	json_start_object(e);
 
 	json_write_prop_string(e, "name", decl->name);
@@ -1124,7 +1079,7 @@ static void emit_decl_json(JsonEmitter *e, Module *module, Decl *decl, const cha
 			base = decl->type_alias_decl.type_expr->type_expr;
 			goto PRINT_BASE;
 		case DECL_ENUM:
-		case DECL_CONSTDEF:
+		case DECL_CONSTSET:
 			base = decl->enums.type_info;
 			goto PRINT_BASE;
 		case DECL_BITSTRUCT:
@@ -1198,8 +1153,7 @@ static void emit_decl_json(JsonEmitter *e, Module *module, Decl *decl, const cha
 	}
 	emit_doc_members_json(e, module, decl);
 	emit_doc_comments(e, decl);
-	emit_custom_attrs(e, decl);
-	emit_normal_attrs(e, decl);
+	emit_attrs(e, decl);
 	json_end_object(e);
 }
 
@@ -1223,7 +1177,7 @@ static DocCategory get_category_for_decl(Decl *decl)
 		case DECL_TYPE_ALIAS:
 		case DECL_FAULT:
 		case DECL_INTERFACE:
-		case DECL_CONSTDEF:
+		case DECL_CONSTSET:
 			return DOC_CAT_TYPES;
 		case DECL_VAR:
 			return DOC_CAT_VARIABLES;
@@ -1249,10 +1203,11 @@ static bool emit_category_decls(JsonEmitter *e, Module *module, DocCategory cat)
 			FOREACH(Decl *, decl, list)
 			{
 				if (decl->is_templated || decl->decl_kind == DECL_GENERIC_INSTANCE) continue;
+				if (decl->decl_kind == DECL_VAR && decl->var.is_temp) continue;
 				if (get_category_for_decl(decl) != cat) continue;
 				found = true;
-				if (e) emit_decl_json(e, module, decl, NULL);
-				else return true;
+				if (!e) return true;
+				emit_decl_json(e, module, decl, NULL);
 			}
 		}
 
@@ -1269,8 +1224,8 @@ static bool emit_category_decls(JsonEmitter *e, Module *module, DocCategory cat)
 					if (decl->is_templated || decl->decl_kind == DECL_GENERIC_INSTANCE) continue;
 					if (get_category_for_decl(decl) != cat) continue;
 					found = true;
-					if (e) emit_decl_json(e, module, decl, (const char **)gdecl->generic_decl.parameters);
-					else return true;
+					if (!e) return true;
+					emit_decl_json(e, module, decl, (const char **)gdecl->generic_decl.parameters);
 				}
 			}
 		}
@@ -1335,9 +1290,7 @@ void compiler_docgen(BuildTarget *target)
 	FOREACH(Module *, module, all_modules)
 	{
 		if (target->emit_stdlib == EMIT_STDLIB_OFF &&
-			(module_is_stdlib(module) ||
-			 (module->name->len == 11 && strcmp(module->name->module, "compiler_rt") == 0) ||
-			 (module->name->len > 13 && memcmp(module->name->module, "compiler_rt::", 13) == 0))) continue;
+			(module_is_stdlib(module) || module->is_compiler_rt)) continue;
 
 		DeclId module_doc = 0;
 		int unit_count = vec_size(module->units);

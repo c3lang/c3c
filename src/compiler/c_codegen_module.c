@@ -37,6 +37,159 @@ bool c_is_file_global(Decl *decl)
 	return false;
 }
 
+static bool c_emit_const_lvalue(GenContext *c, Expr *expr);
+
+// The element `parent[index]` of c_emit_const_lvalue.
+static bool c_emit_const_element(GenContext *c, Expr *parent, SubscriptIndex index)
+{
+	Expr *index_expr = exprptr(index.expr);
+	Type *parent_type = type_flatten(parent->type);
+	if (parent_type->type_kind == TYPE_POINTER)
+	{
+		if (index.start_from_end) return false;
+		if (!c) return c_can_emit_static_initializer(parent) && c_can_emit_static_initializer(index_expr);
+		PRINT("((");
+		c_emit_const_init_expr(c, parent, parent->type);
+		PRINT(")[");
+		c_emit_const_init_expr(c, index_expr, index_expr->type);
+		PRINT("])");
+		return true;
+	}
+	if (!c_type_is_vec_or_arr(parent_type) || !expr_is_const_int(index_expr)) return false;
+	if (!c_emit_const_lvalue(c, parent)) return false;
+	unsigned long long i = index_expr->const_expr.ixx.i.low;
+	if (index.start_from_end) i = parent_type->array.len - i;
+	if (c) PRINTF(".ptr[%llu]", i);
+	return true;
+}
+
+// Emits the C lvalue of a global, or of a member, element or pointee inside one (`X.m1.ptr[2]`), usable in an
+// address constant. With `c` NULL it only reports whether there is one: check before emitting, as a failure may
+// follow partial output.
+static bool c_emit_const_lvalue(GenContext *c, Expr *expr)
+{
+	switch (expr->expr_kind)
+	{
+		case EXPR_IDENTIFIER:
+		case EXPR_DECL:
+		{
+			Decl *d = expr->expr_kind == EXPR_DECL ? expr->decl_expr : c_decl_unwrap(expr->ident_expr);
+			if (d->decl_kind != DECL_VAR || !(c_is_file_global(d) || d->var.is_static)) return false;
+			if (c) PRINT(c_decl_lvalue_str(c, d));
+			return true;
+		}
+		case EXPR_ACCESS_RESOLVED:
+		{
+			Expr *parent = expr->access_resolved_expr.parent;
+			Type *parent_type = type_flatten(parent->type);
+			if (parent_type->type_kind != TYPE_STRUCT && parent_type->type_kind != TYPE_UNION) return false;
+			int indices[MAX_MEMBER_PATH];
+			int depth = c_member_path(parent_type->decl, expr->access_resolved_expr.ref, indices);
+			if (!depth) return false;
+			if (!c_emit_const_lvalue(c, parent)) return false;
+			if (c) PRINT(c_member_path_str(parent_type->decl, indices, depth));
+			return true;
+		}
+		case EXPR_SUBSCRIPT:
+			return c_emit_const_element(c, exprptr(expr->subscript_expr.expr), expr->subscript_expr.index);
+		case EXPR_UNARY:
+		{
+			Expr *ptr = expr->unary_expr.expr;
+			if (expr->unary_expr.operator != UNARYOP_DEREF) return false;
+			if (!c) return c_can_emit_static_initializer(ptr);
+			PRINT("(*(");
+			c_emit_const_init_expr(c, ptr, ptr->type);
+			PRINT("))");
+			return true;
+		}
+		default:
+			return false;
+	}
+}
+
+// Whether the integer value of `expr` comes from an address (pointer to int conversions).
+static bool c_expr_is_address_int(Expr *expr)
+{
+	if (type_is_pointer_type(expr->type)) return true;
+	switch (expr->expr_kind)
+	{
+		case EXPR_PTR_TO_INT:
+			return true;
+		case EXPR_EXT_TRUNC:
+		case EXPR_RVALUE:
+			return c_expr_is_address_int(expr->inner_expr);
+		case EXPR_IDENTIFIER:
+		{
+			Decl *d = c_decl_unwrap(expr->ident_expr);
+			return d->decl_kind == DECL_VAR && d->var.kind == VARDECL_CONST && d->var.init_expr && c_expr_is_address_int(d->var.init_expr);
+		}
+		default:
+			return false;
+	}
+}
+
+static bool c_const_initializer_is_static(ConstInitializer *init);
+static bool c_const_init_bytes(ConstInitializer *init, uint8_t *bytes);
+
+// Whether member `index` of `type` can be initialized statically with `init`, or with `value` when `init` is NULL.
+// A member kept as bytes (c_member_is_bytes) only takes what c_const_init_bytes can write; otherwise the global is
+// initialized at runtime.
+static bool c_member_init_is_static(Type *type, ArrayIndex index, ConstInitializer *init, Expr *value)
+{
+	Type *flat   = type_flatten(type);
+	Decl *d      = flat->type_kind == TYPE_STRUCT || flat->type_kind == TYPE_UNION ? flat->decl : NULL;
+	Decl *member = d && index < vec_size(d->strukt.members) ? d->strukt.members[index] : NULL;
+	if (!member || !c_member_is_bytes(d, member))
+	{
+		return init ? c_const_initializer_is_static(init) : c_can_emit_static_initializer(value);
+	}
+	ConstInitializer wrapped = { .kind = CONST_INIT_VALUE, .type = type_flatten(member->type), .init_value = value };
+	uint8_t *bytes           = calloc((size_t)type_size(member->type) + 1, 1);
+	bool is_static           = c_const_init_bytes(init ? init : &wrapped, bytes);
+	free(bytes);
+	return is_static;
+}
+
+static bool c_const_initializer_is_static(ConstInitializer *init)
+{
+	switch (init->kind)
+	{
+		case CONST_INIT_ZERO:
+			return true;
+		case CONST_INIT_VALUE:
+			return c_can_emit_static_initializer(init->init_value);
+		case CONST_INIT_STRUCT:
+		{
+			FOREACH_IDX(i, ConstInitializer *, element, init->init_struct)
+			{
+				if (!c_member_init_is_static(init->type, i, element, NULL)) return false;
+			}
+			return true;
+		}
+		case CONST_INIT_UNION:
+			return c_member_init_is_static(init->type, init->init_union.index, init->init_union.element, NULL);
+		case CONST_INIT_ARRAY:
+		{
+			FOREACH(ConstInitializer *, element, init->init_array.elements)
+			{
+				if (!c_const_initializer_is_static(element)) return false;
+			}
+			return true;
+		}
+		case CONST_INIT_ARRAY_FULL:
+		{
+			FOREACH(ConstInitializer *, element, init->init_array_full)
+			{
+				if (!c_const_initializer_is_static(element)) return false;
+			}
+			return true;
+		}
+		case CONST_INIT_ARRAY_VALUE:
+			return c_const_initializer_is_static(init->init_array_value.element);
+	}
+	UNREACHABLE
+}
+
 bool c_can_emit_static_initializer(Expr *expr)
 {
 	if (!expr)
@@ -46,6 +199,9 @@ bool c_can_emit_static_initializer(Expr *expr)
 	switch (expr->expr_kind)
 	{
 		case EXPR_CONST:
+			// A constant initializer holds expressions (addresses among them) that C may not write statically.
+			if (expr->const_expr.const_kind == CONST_INITIALIZER) return c_const_initializer_is_static(expr->const_expr.initializer);
+			return true;
 		case EXPR_TYPEID:
 			return true;
 		case EXPR_INITIALIZER_LIST:
@@ -54,10 +210,7 @@ bool c_can_emit_static_initializer(Expr *expr)
 			int count       = vec_size(elements);
 			for (int i = 0; i < count; i++)
 			{
-				if (!c_can_emit_static_initializer(elements[i]))
-				{
-					return false;
-				}
+				if (!c_member_init_is_static(expr->type, i, NULL, elements[i])) return false;
 			}
 			return true;
 		}
@@ -71,13 +224,14 @@ bool c_can_emit_static_initializer(Expr *expr)
 			int count       = vec_size(elements);
 			for (int i = 0; i < count; i++)
 			{
-				if (elements[i]->expr_kind == EXPR_DESIGNATOR && elements[i]->designator_expr.value)
-				{
-					if (!c_can_emit_static_initializer(elements[i]->designator_expr.value))
-					{
-						return false;
-					}
-				}
+				Expr *des = elements[i];
+				if (des->expr_kind != EXPR_DESIGNATOR || !des->designator_expr.value) continue;
+				DesignatorElement **path = des->designator_expr.path;
+				Type *flat               = type_flatten(expr->type);
+				Decl *d                  = flat->type_kind == TYPE_STRUCT || flat->type_kind == TYPE_UNION ? flat->decl : NULL;
+				// Only a whole member kept as bytes can be written as bytes.
+				if (vec_size(path) > 1 && d && c_member_is_bytes(d, d->strukt.members[path[0]->index])) return false;
+				if (!c_member_init_is_static(expr->type, path[0]->index, NULL, des->designator_expr.value)) return false;
 			}
 			return true;
 		}
@@ -100,6 +254,7 @@ bool c_can_emit_static_initializer(Expr *expr)
 						return true;
 					}
 				}
+				if (c_emit_const_lvalue(NULL, inner)) return true;
 				return c_can_emit_static_initializer(inner);
 			}
 			if (uop == UNARYOP_NEG || uop == UNARYOP_BITNEG || uop == UNARYOP_NOT)
@@ -111,6 +266,8 @@ bool c_can_emit_static_initializer(Expr *expr)
 		case EXPR_BINARY:
 			return c_can_emit_static_initializer(exprptr(expr->binary_expr.left)) &&
 			       c_can_emit_static_initializer(exprptr(expr->binary_expr.right));
+		case EXPR_SUBSCRIPT_ADDR:
+			return c_emit_const_element(NULL, exprptr(expr->subscript_expr.expr), expr->subscript_expr.index);
 		case EXPR_IDENTIFIER:
 		{
 			Decl *d = c_decl_unwrap(expr->ident_expr);
@@ -126,16 +283,35 @@ bool c_can_emit_static_initializer(Expr *expr)
 			{
 				return c_can_emit_static_initializer(d->var.init_expr);
 			}
+			if (c_is_file_global(d))
+			{
+				return true;
+			}
 			return false;
 		}
+		case EXPR_DECL:
+		{
+			Decl *d = expr->decl_expr;
+			if (!d) return false;
+			if (d->decl_kind == DECL_FUNC || d->decl_kind == DECL_ENUM_CONSTANT || d->decl_kind == DECL_FAULT) return true;
+			if (c_is_file_global(d)) return true;
+			if (d->var.init_expr) return c_can_emit_static_initializer(d->var.init_expr);
+			return false;
+		}
+		case EXPR_PTR_TO_INT:
+		case EXPR_EXT_TRUNC:
+			// C has no constant for an address narrowed to a smaller integer (LLVM's ptrtoint to i32 is a link-time one).
+			if (c_expr_is_address_int(expr->inner_expr) && type_size(expr->type) < type_size(type_uptr)) return false;
+			return c_can_emit_static_initializer(expr->inner_expr);
 		case EXPR_RECAST:
 		case EXPR_ADDR_CONVERSION:
 		case EXPR_RVALUE:
 		case EXPR_INT_TO_PTR:
-		case EXPR_PTR_TO_INT:
 		case EXPR_INT_TO_FLOAT:
 		case EXPR_FLOAT_TO_INT:
-		case EXPR_EXT_TRUNC:
+		case EXPR_SCALAR_TO_VECTOR:
+		case EXPR_VECTOR_FROM_ARRAY:
+		case EXPR_VECTOR_TO_ARRAY:
 			return c_can_emit_static_initializer(expr->inner_expr);
 		case EXPR_TWO:
 			return c_can_emit_static_initializer(expr->two_expr.last);
@@ -202,7 +378,7 @@ static void c_emit_const_bitstruct_initializer(GenContext *c, ConstInitializer *
 			Decl **members = decl ? decl->strukt.members : NULL;
 			int m_count    = vec_size(members);
 			int init_count = vec_size(init->init_struct);
-			bool rev       = c_is_bitstruct_big_endian(decl);
+			bool rev       = bitstruct_is_big_endian(decl);
 			for (int i = 0; i < m_count && i < init_count; i++)
 			{
 				ConstInitializer *val = init->init_struct[i];
@@ -211,8 +387,8 @@ static void c_emit_const_bitstruct_initializer(GenContext *c, ConstInitializer *
 					continue;
 				}
 				uint64_t v = c_get_const_init_val(val);
-				int start_bit = 0, end_bit = 0;
-				c_get_bitstruct_member_bits(members[i], &start_bit, &end_bit);
+				int start_bit = (int)members[i]->var.start_bit;
+				int end_bit   = (int)members[i]->var.end_bit;
 				c_bit_set_bytes_internal(bytes, start_bit, end_bit, rev, v);
 			}
 		}
@@ -244,8 +420,8 @@ static void c_emit_const_bitstruct_initializer(GenContext *c, ConstInitializer *
 				continue;
 			}
 			uint64_t v = c_get_const_init_val(val);
-			int start_bit = 0, end_bit = 0;
-			c_get_bitstruct_member_bits(members[i], &start_bit, &end_bit);
+			int start_bit = (int)members[i]->var.start_bit;
+			int end_bit   = (int)members[i]->var.end_bit;
 			int bit_size = end_bit - start_bit + 1;
 			if (bit_size <= 0)
 			{
@@ -260,23 +436,245 @@ static void c_emit_const_bitstruct_initializer(GenContext *c, ConstInitializer *
 	{
 		total = c_get_const_init_val(init);
 	}
-	if (c_is_bitstruct_requires_byteswap(decl))
+	if (bitstruct_requires_byteswap(decl))
 	{
-		TypeSize sz = type_size(flat_container);
-		if (sz == 2)
-		{
-			total = c_bswap16((uint16_t)total);
-		}
-		else if (sz == 4)
-		{
-			total = c_bswap32((uint32_t)total);
-		}
-		else if (sz == 8)
-		{
-			total = c_bswap64((uint64_t)total);
-		}
+		uint64_t swapped = 0;
+		for (TypeSize i = 0; i < type_size(flat_container); i++) swapped = (swapped << 8) | ((total >> (i * 8)) & 0xFF);
+		total = swapped;
 	}
 	PRINTF("0x%" PRIx64 "ULL", total);
+}
+
+// Writes `size` bytes of `v` in the target's byte order.
+static void c_put_int_bytes(uint8_t *bytes, Int128 v, ByteSize size)
+{
+	for (ByteSize i = 0; i < size; i++)
+	{
+		uint8_t byte = (uint8_t)((i < 8 ? v.low : v.high) >> ((i % 8) * 8));
+		bytes[compiler.platform.big_endian ? size - 1 - i : i] = byte;
+	}
+}
+
+// Writes the constant `init` as the target stores it, for a member kept as bytes (c_member_is_bytes). False for what
+// has no bytes before linking, like an address, and for bitstructs.
+static bool c_const_init_bytes(ConstInitializer *init, uint8_t *bytes)
+{
+	if (!init) return true;
+	Type *type = type_flatten(init->type);
+	switch (init->kind)
+	{
+		case CONST_INIT_ZERO:
+			return true;
+		case CONST_INIT_STRUCT:
+		{
+			if (type->type_kind == TYPE_BITSTRUCT) return false;
+			Decl **members = type->decl->strukt.members;
+			FOREACH_IDX(i, ConstInitializer *, element, init->init_struct)
+			{
+				if (!c_const_init_bytes(element, bytes + members[i]->offset)) return false;
+			}
+			return true;
+		}
+		case CONST_INIT_UNION:
+			return c_const_init_bytes(init->init_union.element, bytes);
+		case CONST_INIT_ARRAY:
+		case CONST_INIT_ARRAY_FULL:
+		{
+			ByteSize stride = type_size(type->array.base);
+			ConstInitializer **elements = init->kind == CONST_INIT_ARRAY ? init->init_array.elements : init->init_array_full;
+			FOREACH_IDX(i, ConstInitializer *, element, elements)
+			{
+				ArrayIndex index = i;
+				if (element->kind == CONST_INIT_ARRAY_VALUE)
+				{
+					index   = element->init_array_value.index;
+					element = element->init_array_value.element;
+				}
+				if (!c_const_init_bytes(element, bytes + stride * index)) return false;
+			}
+			return true;
+		}
+		case CONST_INIT_ARRAY_VALUE:
+			return c_const_init_bytes(init->init_array_value.element, bytes + type_size(init->init_array_value.element->type) * init->init_array_value.index);
+		case CONST_INIT_VALUE:
+		{
+			Expr *expr = init->init_value;
+			if (expr->expr_kind != EXPR_CONST) return false;
+			ExprConst *ec  = &expr->const_expr;
+			ByteSize size  = type_size(type);
+			switch (ec->const_kind)
+			{
+				case CONST_INTEGER:
+					c_put_int_bytes(bytes, ec->ixx.i, size);
+					return true;
+				case CONST_BOOL:
+					bytes[0] = ec->b;
+					return true;
+				case CONST_ENUM:
+					c_put_int_bytes(bytes, (Int128){ 0, (uint64_t)ec->enum_val->enum_constant.inner_ordinal }, size);
+					return true;
+				case CONST_POINTER:
+					c_put_int_bytes(bytes, (Int128){ 0, ec->ptr }, size);
+					return true;
+				case CONST_FLOAT:
+				{
+					if (type->type_kind == TYPE_F128) return false;
+					c_put_int_bytes(bytes, (Int128){ 0, c_float_const_bits(type, ec->fxx.f) }, size);
+					return true;
+				}
+				case CONST_BYTES:
+				case CONST_STRING:
+					if (type->type_kind != TYPE_ARRAY && type->type_kind != TYPE_VECTOR) return false;
+					memcpy(bytes, ec->bytes.ptr, (size_t)(ec->bytes.len < size ? ec->bytes.len : size));
+					return true;
+				case CONST_INITIALIZER:
+					return c_const_init_bytes(ec->initializer, bytes);
+				default:
+					return false;
+			}
+		}
+	}
+	UNREACHABLE
+}
+
+// The initializer of `member`, kept as bytes, from `init`.
+static void c_emit_const_bytes(GenContext *c, ConstInitializer *init, Decl *member)
+{
+	ByteSize size  = type_size(member->type);
+	uint8_t *bytes = calloc(size ? size : 1, 1);
+	if (!c_const_init_bytes(init, bytes))
+	{
+		// Static initializers are plain data here (c_member_init_is_static), others c_emit_const_stores.
+		error_exit("C backend: no bytes for the initializer of '%s'.", member->name ? member->name : "(anonymous)");
+	}
+	PRINT("{ ");
+	for (ByteSize i = 0; i < size; i++) PRINTF(i ? ", 0x%02X" : "0x%02X", bytes[i]);
+	PRINT(" }");
+	free(bytes);
+}
+
+// `value` as the static initializer of member `index` of `d`, or of `fallback` when `d` has no such member.
+static void c_emit_const_member_init(GenContext *c, Decl *d, int index, Expr *value, Type *fallback)
+{
+	Decl *member = d && index < vec_size(d->strukt.members) ? d->strukt.members[index] : NULL;
+	if (!member || !c_member_is_bytes(d, member))
+	{
+		c_emit_const_init_expr(c, value, member ? member->type : fallback);
+		return;
+	}
+	ConstInitializer init = { .kind = CONST_INIT_VALUE, .type = type_flatten(member->type), .init_value = value };
+	c_emit_const_bytes(c, &init, member);
+}
+
+// Whether member `index` of `d` keeps `init` as bytes c_const_init_bytes can't write, like an address, at any depth.
+static bool c_const_member_needs_stores(Decl *d, ArrayIndex index, ConstInitializer *init)
+{
+	if (!c_member_is_bytes(d, d->strukt.members[index])) return c_const_init_needs_stores(init);
+	return !c_member_init_is_static(d->type, index, init, NULL);
+}
+
+// Whether C has no single initializer for `init`, as a member kept as bytes holds what c_const_init_bytes can't
+// write. Such a constant is built by c_emit_const_stores.
+bool c_const_init_needs_stores(ConstInitializer *init)
+{
+	if (!init) return false;
+	Type *flat = type_flatten(init->type);
+	switch (init->kind)
+	{
+		case CONST_INIT_ZERO:
+			return false;
+		case CONST_INIT_STRUCT:
+			if (flat->type_kind == TYPE_BITSTRUCT) return false;
+			FOREACH_IDX(i, ConstInitializer *, element, init->init_struct)
+			{
+				if (c_const_member_needs_stores(flat->decl, i, element)) return true;
+			}
+			return false;
+		case CONST_INIT_UNION:
+			return c_const_member_needs_stores(flat->decl, init->init_union.index, init->init_union.element);
+		case CONST_INIT_ARRAY:
+		case CONST_INIT_ARRAY_FULL:
+		{
+			ConstInitializer **elements = init->kind == CONST_INIT_ARRAY ? init->init_array.elements : init->init_array_full;
+			FOREACH(ConstInitializer *, element, elements)
+			{
+				if (c_const_init_needs_stores(element)) return true;
+			}
+			return false;
+		}
+		case CONST_INIT_ARRAY_VALUE:
+			return c_const_init_needs_stores(init->init_array_value.element);
+		case CONST_INIT_VALUE:
+		{
+			Expr *expr = init->init_value;
+			return expr->expr_kind == EXPR_CONST && expr->const_expr.const_kind == CONST_INITIALIZER &&
+			       c_const_init_needs_stores(expr->const_expr.initializer);
+		}
+	}
+	UNREACHABLE
+}
+
+// Stores the constant `init` into the zeroed C lvalue `lvalue`, member by member where c_const_init_needs_stores.
+void c_emit_const_stores(GenContext *c, const char *lvalue, ConstInitializer *init)
+{
+	if (!c_const_init_needs_stores(init))
+	{
+		PRINTF("%s = (%s)", lvalue, c_type_name(c, init->type));
+		c_emit_const_initializer_rec(c, init);
+		PRINT(";\n");
+		return;
+	}
+	Type *flat = type_flatten(init->type);
+	switch (init->kind)
+	{
+		case CONST_INIT_STRUCT:
+		case CONST_INIT_UNION:
+		{
+			bool is_union             = init->kind == CONST_INIT_UNION;
+			ConstInitializer **values = is_union ? &init->init_union.element : init->init_struct;
+			int count                 = is_union ? 1 : vec_size(init->init_struct);
+			for (int i = 0; i < count; i++)
+			{
+				int index        = is_union ? (int)init->init_union.index : i;
+				Decl *member     = flat->decl->strukt.members[index];
+				const char *field = str_printf("%s.%s", lvalue, c_member_name(flat->decl, index));
+				if (type_flatten(member->type)->type_kind == TYPE_FLEXIBLE_ARRAY) continue;
+				if (!c_member_is_bytes(flat->decl, member))
+				{
+					c_emit_const_stores(c, field, values[i]);
+					continue;
+				}
+				// The value is built in a variable of its type and copied in.
+				const char *mtn = c_type_name(c, member->type);
+				int copy        = c_create_variable(c);
+				PRINTF("%s ___var_%d;\n__c3_memset(&___var_%d, 0, sizeof(%s));\n", mtn, copy, copy, mtn);
+				c_emit_const_stores(c, str_printf("___var_%d", copy), values[i]);
+				PRINTF("__c3_memcpy(&%s, &___var_%d, sizeof(%s));\n", field, copy, mtn);
+			}
+			return;
+		}
+		case CONST_INIT_ARRAY:
+		case CONST_INIT_ARRAY_FULL:
+		{
+			ConstInitializer **elements = init->kind == CONST_INIT_ARRAY ? init->init_array.elements : init->init_array_full;
+			FOREACH_IDX(i, ConstInitializer *, element, elements)
+			{
+				ArrayIndex index = i;
+				if (element->kind == CONST_INIT_ARRAY_VALUE)
+				{
+					index   = element->init_array_value.index;
+					element = element->init_array_value.element;
+				}
+				c_emit_const_stores(c, str_printf("%s.ptr[%lld]", lvalue, (long long)index), element);
+			}
+			return;
+		}
+		case CONST_INIT_VALUE:
+			c_emit_const_stores(c, lvalue, init->init_value->const_expr.initializer);
+			return;
+		default:
+			UNREACHABLE_VOID
+	}
 }
 
 void c_emit_const_initializer_rec(GenContext *c, ConstInitializer *init)
@@ -305,8 +703,8 @@ void c_emit_const_initializer_rec(GenContext *c, ConstInitializer *init)
 		{
 			Type *elem_t                = flat->array.base ? c_safe_type_lower(flat->array.base) : type_char;
 			ConstInitializer **elements = init->kind == CONST_INIT_ARRAY_FULL ? init->init_array_full : init->init_array.elements;
-			int el_count                = vec_size(elements);
-			int len                     = init->kind == CONST_INIT_ARRAY_FULL ? el_count : (int)init->type->array.len;
+			int el_count                = (init->kind == CONST_INIT_ARRAY_FULL) ? (int)init->type->array.len : vec_size(elements);
+			int len                     = el_count;
 			PRINTF("{ .ptr = (%s[])", c_type_name(c, elem_t));
 			PRINT("{ ");
 			for (int i = 0; i < el_count; i++)
@@ -344,11 +742,22 @@ void c_emit_const_initializer_rec(GenContext *c, ConstInitializer *init)
 		{
 			PRINT("{ ");
 			int count = vec_size(init->init_struct);
+			// A packed struct has padding fields between its members.
+			bool designated = c_struct_is_packed(type_flatten(init->type)->decl);
 			for (int i = 0; i < count; i++)
 			{
+				// C has no initializer for a flexible array member.
+				if (type_flatten(init->init_struct[i]->type)->type_kind == TYPE_FLEXIBLE_ARRAY) continue;
 				if (i > 0)
 				{
 					PRINT(", ");
+				}
+				if (designated) PRINTF(".%s = ", c_member_name(type_flatten(init->type)->decl, i));
+				Decl *member = type_flatten(init->type)->decl->strukt.members[i];
+				if (designated && c_member_is_bytes(type_flatten(init->type)->decl, member))
+				{
+					c_emit_const_bytes(c, init->init_struct[i], member);
+					continue;
 				}
 				c_emit_const_initializer_rec(c, init->init_struct[i]);
 			}
@@ -357,8 +766,17 @@ void c_emit_const_initializer_rec(GenContext *c, ConstInitializer *init)
 		}
 		case CONST_INIT_UNION:
 		{
-			PRINTF("{ .m%d = ", (int)init->init_union.index);
-			c_emit_const_initializer_rec(c, init->init_union.element);
+			Decl *union_decl = type_flatten(init->type)->decl;
+			PRINTF("{ .%s = ", c_member_name(union_decl, (int)init->init_union.index));
+			Decl *member     = union_decl->strukt.members[init->init_union.index];
+			if (c_member_is_bytes(union_decl, member))
+			{
+				c_emit_const_bytes(c, init->init_union.element, member);
+			}
+			else
+			{
+				c_emit_const_initializer_rec(c, init->init_union.element);
+			}
 			PRINT(" }");
 			return;
 		}
@@ -367,7 +785,7 @@ void c_emit_const_initializer_rec(GenContext *c, ConstInitializer *init)
 		{
 			PRINT("{ { ");
 			ConstInitializer **elements = init->kind == CONST_INIT_ARRAY_FULL ? init->init_array_full : init->init_array.elements;
-			int count                   = vec_size(elements);
+			int count                   = (init->kind == CONST_INIT_ARRAY_FULL) ? (int)init->type->array.len : vec_size(elements);
 			for (int i = 0; i < count; i++)
 			{
 				if (i > 0)
@@ -397,12 +815,12 @@ void c_emit_const_float_literal(GenContext *c, double f)
 {
 	if (isnan(f))
 	{
-		PRINT("(0.0 / 0.0)");
+		PRINT(signbit(f) ? "(-__c3_nan)" : "__c3_nan");
 		return;
 	}
 	if (isinf(f))
 	{
-		PRINT(f < 0 ? "(-1.0 / 0.0)" : "(1.0 / 0.0)");
+		PRINT(f < 0 ? "(-__c3_inf)" : "(__c3_inf)");
 		return;
 	}
 	if (f == 0.0 && signbit(f))
@@ -415,42 +833,10 @@ void c_emit_const_float_literal(GenContext *c, double f)
 
 void c_emit_const_int_literal(GenContext *c, const ExprConst *ec, Type *type)
 {
-	TypeKind tkind = type ? type->type_kind : TYPE_VOID;
-	if (tkind == TYPE_U128)
+	if (type && c_type_is_int128(type))
 	{
-		if (ec->ixx.i.high != 0)
-		{
-			PRINTF("(((__c3_uint128)%" PRIu64 "ULL << 64) | ((__c3_uint128)%" PRIu64 "ULL))",
-			       ec->ixx.i.high, ec->ixx.i.low);
-		}
-		else
-		{
-			PRINTF("((__c3_uint128)%" PRIu64 "ULL)", ec->ixx.i.low);
-		}
-		return;
-	}
-	if (tkind == TYPE_I128)
-	{
-		if (ec->ixx.i.high == 0)
-		{
-			PRINTF("((__c3_int128)(__c3_uint128)%" PRIu64 "ULL)", ec->ixx.i.low);
-		}
-		else if (ec->ixx.i.high == UINT64_MAX && (int64_t)ec->ixx.i.low < 0)
-		{
-			if ((int64_t)ec->ixx.i.low == INT64_MIN)
-			{
-				PRINT("((__c3_int128)(-9223372036854775807LL - 1LL))");
-			}
-			else
-			{
-				PRINTF("((__c3_int128)%" PRId64 "LL)", (int64_t)ec->ixx.i.low);
-			}
-		}
-		else
-		{
-			PRINTF("((__c3_int128)(((__c3_uint128)%" PRIu64 "ULL << 64) | ((__c3_uint128)%" PRIu64 "ULL)))",
-			       ec->ixx.i.high, ec->ixx.i.low);
-		}
+		// A braced list for a struct: only valid in an initializer.
+		PRINTF("__C3_%c128_INIT(0x%" PRIx64 "ULL, 0x%" PRIx64 "ULL)", type_is_signed(type) ? 'I' : 'U', ec->ixx.i.high, ec->ixx.i.low);
 		return;
 	}
 	if (type && type_is_unsigned(type))
@@ -476,7 +862,7 @@ void c_emit_const_int_literal(GenContext *c, const ExprConst *ec, Type *type)
 
 void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 {
-	type              = (type && is_valid_type_ptr(type)) ? c_safe_type_lower(type) : type_void;
+	type              = c_safe_type_lower(type);
 	const char *tname = c_type_name(c, type);
 	if (!expr)
 	{
@@ -490,12 +876,12 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 		{
 			t = type_void;
 		}
-		PRINTF("(c3typeid_t)&%s", c_typeid_name(t));
+		PRINTF("(c3typeid_t)&%s", c_typeid_ref(c, t));
 		return;
 	}
 	if (expr->expr_kind == EXPR_MAKE_ANY)
 	{
-		PRINT("(__c3_any__){ .ptr = ");
+		PRINT("{ .ptr = ");
 		if (expr->make_any_expr.inner)
 		{
 			PRINT("(void*)(");
@@ -520,7 +906,7 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 	}
 	if (expr->expr_kind == EXPR_MAKE_SLICE)
 	{
-		PRINTF("(%s){ .ptr = ", tname);
+		PRINT("{ .ptr = ");
 		if (expr->make_slice_expr.ptr)
 		{
 			PRINT("(void*)(");
@@ -534,6 +920,14 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 		PRINTF(", .len = %llu }", (unsigned long long)expr->make_slice_expr.len);
 		return;
 	}
+	if (expr->expr_kind == EXPR_SUBSCRIPT_ADDR)
+	{
+		Expr *parent = exprptr(expr->subscript_expr.expr);
+		ASSERT(c_emit_const_element(NULL, parent, expr->subscript_expr.index));
+		PRINTF("(%s)&", tname);
+		c_emit_const_element(c, parent, expr->subscript_expr.index);
+		return;
+	}
 	if (expr->expr_kind == EXPR_UNARY)
 	{
 		UnaryOp uop = expr->unary_expr.operator;
@@ -545,16 +939,18 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 				Decl *d = (inner->expr_kind == EXPR_DECL) ? inner->decl_expr : c_decl_unwrap(inner->ident_expr);
 				if (d && (d->decl_kind == DECL_FUNC || c_is_file_global(d)))
 				{
-					c_emit_global_decl(c, d);
-					PRINTF("(%s)&%s", tname, c_get_decl_name(d));
+					PRINTF("(%s)&%s", tname, c_decl_ref(c, d));
 					return;
 				}
 			}
-			Type *inner_t = (inner && inner->type && is_valid_type_ptr(inner->type)) ? c_safe_type_lower(inner->type) : type_void;
-			if (inner_t->type_kind == TYPE_VOID)
+			if (c_emit_const_lvalue(NULL, inner))
 			{
-				inner_t = type_int;
+				PRINTF("(%s)&", tname);
+				c_emit_const_lvalue(c, inner);
+				return;
 			}
+			Type *inner_t = (inner) ? c_safe_type_lower(inner->type) : type_void;
+			ASSERT(inner_t->type_kind != TYPE_VOID);
 			if (c_type_is_aggregate(inner_t))
 			{
 				PRINTF("(%s)&((%s)", tname, c_type_name(c, inner_t));
@@ -609,7 +1005,7 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 		{
 			if (d->decl_kind == DECL_FUNC)
 			{
-				PRINTF("(%s)&%s", tname, c_get_decl_name(d));
+				PRINTF("(%s)&%s", tname, c_decl_ref(c, d));
 				return;
 			}
 			if (d->decl_kind == DECL_ENUM_CONSTANT)
@@ -619,7 +1015,7 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 			}
 			if (d->decl_kind == DECL_FAULT)
 			{
-				const char *fsym = c_fault_symbol_name(d);
+				const char *fsym = c_fault_ref(c, d);
 				PRINTF("(c3fault_t)%s", fsym);
 				return;
 			}
@@ -634,7 +1030,7 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 				Type *dt = c_decl_type(d);
 				if (type->type_kind == TYPE_SLICE && dt && c_type_is_vec_or_arr(dt))
 				{
-					PRINTF("(%s){ .ptr = (void*)%s.ptr, .len = %llu }", tname, c_get_decl_name(d), (unsigned long long)dt->array.len);
+					PRINTF("{ .ptr = (void*)%s.ptr, .len = %llu }", c_get_decl_name(d), (unsigned long long)dt->array.len);
 					return;
 				}
 				PRINTF("%s", c_get_decl_name(d));
@@ -671,6 +1067,25 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 		c_emit_const_init_expr(c, expr->two_expr.last, type);
 		return;
 	}
+	if (expr->expr_kind == EXPR_VECTOR_FROM_ARRAY || expr->expr_kind == EXPR_VECTOR_TO_ARRAY)
+	{
+		c_emit_const_init_expr(c, expr->inner_expr, type);
+		return;
+	}
+	if (expr->expr_kind == EXPR_SCALAR_TO_VECTOR)
+	{
+		Type *target_type = (type && type->type_kind != TYPE_VOID) ? type : expr->type;
+		ArrayIndex len = target_type->array.len;
+		Type *elem_t = target_type->array.base;
+		PRINT("{ { ");
+		for (int i = 0; i < len; i++)
+		{
+			if (i > 0) PRINT(", ");
+			c_emit_const_init_expr(c, expr->inner_expr, elem_t);
+		}
+		PRINT(" } }");
+		return;
+	}
 	if (expr->expr_kind == EXPR_INITIALIZER_LIST)
 	{
 		Type *elem_t    = (type && type->type_kind == TYPE_SLICE && type->array.base) ? c_safe_type_lower(type->array.base) : type_char;
@@ -693,8 +1108,7 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 		}
 		if (type && type->type_kind == TYPE_STRUCT)
 		{
-			Decl *d        = type->decl;
-			Decl **members = d ? d->strukt.members : NULL;
+			Decl *d = type->decl;
 			PRINT("{ ");
 			for (int i = 0; i < count; i++)
 			{
@@ -702,8 +1116,9 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 				{
 					PRINT(", ");
 				}
-				Type *mt = (members && i < vec_size(members)) ? members[i]->type : elem_t;
-				c_emit_const_init_expr(c, elements[i], mt);
+				// A packed struct has padding fields between its members.
+				if (d && c_struct_is_packed(d)) PRINTF(".%s = ", c_member_name(d, i));
+				c_emit_const_member_init(c, d, i, elements[i], elem_t);
 			}
 			PRINT(" }");
 			return;
@@ -722,9 +1137,7 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 	}
 	if (expr->expr_kind == EXPR_DESIGNATED_INITIALIZER_LIST)
 	{
-		Decl *d          = (type && is_valid_type_ptr(type)) ? type->decl : NULL;
-		Decl **members   = d ? d->strukt.members : NULL;
-		int member_count = vec_size(members);
+		Decl *d          = type->decl;
 		Expr **elements  = expr->designated_init.list;
 		PRINT("{ ");
 		int des_count = vec_size(elements);
@@ -738,9 +1151,8 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 					PRINT(", ");
 				}
 				DesignatorElement *de = des->designator_expr.path[0];
-				Type *mt              = (members && de->index < member_count) ? members[de->index]->type : NULL;
-				PRINTF(".m%d = ", (int)de->index);
-				c_emit_const_init_expr(c, des->designator_expr.value, mt);
+				PRINTF(".%s = ", c_member_name(d, (int)de->index));
+				c_emit_const_member_init(c, d, (int)de->index, des->designator_expr.value, NULL);
 			}
 		}
 		PRINT(" }");
@@ -757,13 +1169,19 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 				{
 					tval = type_void;
 				}
-				PRINTF("(c3typeid_t)&%s", c_typeid_name(tval));
+				PRINTF("(c3typeid_t)&%s", c_typeid_ref(c, tval));
 				return;
 			}
 			case CONST_INTEGER:
 				c_emit_const_int_literal(c, &expr->const_expr, type);
 				return;
 			case CONST_FLOAT:
+				if (c_type_is_half(type))
+				{
+					// A braced list for a struct: only valid in an initializer.
+					PRINTF("{ 0x%04X }", (unsigned)c_float_const_bits(type, expr->const_expr.fxx.f));
+					return;
+				}
 				c_emit_const_float_literal(c, expr->const_expr.fxx.f);
 				return;
 			case CONST_BOOL:
@@ -809,13 +1227,9 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 			{
 				Decl *d = expr->const_expr.global_ref;
 				d       = c_decl_unwrap(d);
-				if (d && d->decl_kind == DECL_FUNC)
+				if (d->decl_kind == DECL_FUNC || c_is_file_global(d))
 				{
-					PRINTF("(%s)&%s", tname, c_get_decl_name(d));
-				}
-				else if (c_is_file_global(d))
-				{
-					PRINTF("(%s)&%s", tname, c_get_decl_name(d));
+					PRINTF("(%s)&%s", tname, c_decl_ref(c, d));
 				}
 				else
 				{
@@ -830,7 +1244,7 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 			case CONST_FAULT:
 				if (expr->const_expr.fault)
 				{
-					const char *fsym = c_fault_symbol_name(expr->const_expr.fault);
+					const char *fsym = c_fault_ref(c, expr->const_expr.fault);
 					PRINTF("(c3fault_t)%s", fsym);
 				}
 				else
@@ -854,47 +1268,28 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 						c_emit_const_init_expr(c, s_init->init_value, type);
 						return;
 					}
-					Type *elem_t                = type->array.base ? c_safe_type_lower(type->array.base) : type_char;
-					ConstInitializer **elements = NULL;
-					int count                   = 0;
-					if (s_init->kind == CONST_INIT_ARRAY_FULL)
+					Type *elem_t = c_safe_type_lower(type->array.base);
+					bool full = s_init->kind == CONST_INIT_ARRAY_FULL;
+					ConstInitializer **elements = full ? s_init->init_array_full : s_init->init_array.elements;
+					int len = (int)type_lowering(s_init->type)->array.len;
+					PRINTF("{ .ptr = (%s[%d])", c_type_name(c, elem_t), len);
+					PRINT("{ ");
+					FOREACH_IDX (i, ConstInitializer*, init, elements)
 					{
-						elements = s_init->init_array_full;
-						count    = vec_size(elements);
-					}
-					else if (s_init->kind == CONST_INIT_ARRAY)
-					{
-						elements = s_init->init_array.elements;
-						count    = (int)s_init->type->array.len;
-					}
-					else if (s_init->kind == CONST_INIT_STRUCT)
-					{
-						elements = s_init->init_struct;
-						count    = vec_size(elements);
-					}
-					if (elements)
-					{
-						int el_count = vec_size(elements);
-						PRINTF("{ .ptr = (%s[])", c_type_name(c, elem_t));
-						PRINT("{ ");
-						for (int i = 0; i < el_count; i++)
+						if (i) PRINT(", ");
+						if (full)
 						{
-							if (i > 0)
-							{
-								PRINT(", ");
-							}
-							if (s_init->kind == CONST_INIT_ARRAY && elements[i]->kind == CONST_INIT_ARRAY_VALUE)
-							{
-								c_emit_const_initializer_rec(c, elements[i]->init_array_value.element);
-							}
-							else
-							{
-								c_emit_const_initializer_rec(c, elements[i]);
-							}
+							c_emit_const_initializer_rec(c, init);
 						}
-						PRINTF(" }, .len = %d }", count);
-						return;
+						else
+						{
+							ASSERT(init->kind == CONST_INIT_ARRAY_VALUE);
+							PRINTF("[%lld] = ", (long long)init->init_array_value.index);
+							c_emit_const_initializer_rec(c, init->init_array_value.element);
+						}
 					}
+					PRINTF(" }, .len = %d }", len);
+					return;
 				}
 				if (s_init)
 				{
@@ -913,26 +1308,37 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 	PRINTF("%s", c_type_zero_literal(type));
 }
 
-static const char *c_get_align_attr_str(Decl *decl, Type *type)
+// A C3 constant is `const` in C unless C cannot write its initializer statically: it is then assigned at startup.
+static bool c_global_is_c_const(Decl *var)
 {
-	AlignSize align = decl ? decl->alignment : 0;
-	if (!align && decl && is_valid_type_ptr(decl->type) && c_type_is_resolved(decl->type))
-	{
-		align = type_alloca_alignment(decl->type);
-	}
-	if (!align && type && is_valid_type_ptr(type) && c_type_is_resolved(type))
-	{
-		align = type_alloca_alignment(type);
-	}
-	if (align < 16 && c_get_type_size(type) >= 16)
-	{
-		align = 16;
-	}
-	AlignSize abi_align = (c_type_is_resolved(type)) ? type_abi_alignment(type) : 1;
-	return (align > abi_align) ? str_printf("__c3_aligned(%u) ", (unsigned)align) : "";
+	return var->var.kind == VARDECL_CONST && (!var->var.init_expr || c_can_emit_static_initializer(var->var.init_expr));
 }
 
+static void c_emit_global_decl_here(GenContext *c, Decl *var);
+static void c_emit_global_def_here(GenContext *c, Decl *var);
+static void c_emit_global_fault_def(GenContext *c, Decl *var, const char *linkage);
+
 void c_emit_global_decl(GenContext *c, Decl *var)
+{
+	ByteBuffer *prev = c_decl_stream_enter(c, c->decl_buffer);
+	c_emit_global_decl_here(c, var);
+	c->buffer = prev;
+}
+
+void c_emit_enum_assoc_decl(GenContext *c, Decl *enum_decl, Decl *param)
+{
+	const char *arr_name = c_get_enum_assoc_name(enum_decl, param);
+	if (htable_get(&c->emitted_global_decls, (void *)arr_name)) return;
+	htable_set(&c->emitted_global_decls, (void *)arr_name, (void *)1);
+	ByteBuffer *prev = c_decl_stream_enter(c, c->decl_buffer);
+	ASSERT(param->type);
+	Type *ptype      = c_safe_type_lower(param->type);
+	c_emit_type_forward_decl(c, ptype);
+	PRINTF("extern const %s %s[%d];\n", c_type_name(c, ptype), arr_name, vec_size(enum_decl->enums.values));
+	c->buffer = prev;
+}
+
+static void c_emit_global_decl_here(GenContext *c, Decl *var)
 {
 	if (!var || var->replacement || var->is_template)
 	{
@@ -949,19 +1355,28 @@ void c_emit_global_decl(GenContext *c, Decl *var)
 	{
 		return;
 	}
+	htable_set(&c->emitted_global_decls, (void *)vname, (void *)1);
 
-	Type *var_type = c_decl_type(var);
-	if (!var_type || var_type->type_kind == TYPE_VOID)
+	bool is_internal = c_global_is_internal(var);
+	// A static declaration elsewhere would define a second copy.
+	ASSERT(!is_internal || !c->current_module || var->unit->module == c->current_module);
+	// C has no declaration of a static thread local that isn't its definition.
+	if (is_internal && var->var.is_threadlocal)
 	{
-		var_type = type_voidptr;
+		c_emit_global_def_here(c, var);
+		c_emit_global_fault_def(c, var, "static ");
+		return;
 	}
 
-	htable_set(&c->emitted_global_decls, (void *)vname, (void *)1);
+	Type *var_type = c_decl_type(var);
+	ASSERT(var_type && var_type->type_kind != TYPE_VOID);
+
 	c_emit_type_forward_decl(c, var_type);
 	const char *tname     = c_type_name(c, var_type);
-	const char *align_str = c_get_align_attr_str(var, var_type);
-	PRINT("extern ");
-	if (var->var.kind == VARDECL_CONST)
+	const char *align_str = c_align_attr_str(var, var_type);
+	PRINT(c_decl_export_attrs(var, false));
+	PRINT(is_internal ? "static " : "extern ");
+	if (c_global_is_c_const(var))
 	{
 		PRINT("const ");
 	}
@@ -970,13 +1385,16 @@ void c_emit_global_decl(GenContext *c, Decl *var)
 		PRINT("__c3_thread_local ");
 	}
 	PRINTF("%s%s %s", align_str, tname, vname);
-	const char *asm_name = c_get_decl_asm_name(var);
-	if (asm_name && (strncmp(asm_name, "__atomic_", 9) == 0 || strncmp(asm_name, "__builtin_", 10) == 0))
+	if (c_decl_needs_asm_label(var))
 	{
-		PRINTF(" __asm__(\"%s\")", asm_name);
+		PRINTF(" __asm__(\"%s\")", c_get_decl_asm_name(var));
 	}
 	PRINT(";\n");
-	if (IS_OPTIONAL(var))
+	if (is_internal)
+	{
+		c_emit_global_fault_def(c, var, "static ");
+	}
+	else if (IS_OPTIONAL(var))
 	{
 		PRINTF("extern __c3_thread_local c3fault_t %s__f;\n", vname);
 	}
@@ -993,29 +1411,60 @@ void c_emit_global_def(GenContext *c, Decl *var)
 	{
 		return;
 	}
-	if (var->is_extern)
+	if (var->is_extern || (c_global_is_internal(var) && var->var.is_threadlocal))
 	{
 		c_emit_global_decl(c, var);
 		return;
 	}
+	c_emit_global_def_here(c, var);
+}
 
+static void c_emit_global_fault_def(GenContext *c, Decl *var, const char *linkage)
+{
+	if (!IS_OPTIONAL(var)) return;
+	PRINTF("%s__c3_thread_local c3fault_t %s__f = NULL;\n", linkage, c_get_decl_name(var));
+}
+
+static void c_emit_global_def_here(GenContext *c, Decl *var)
+{
 	const char *vname = c_get_decl_name(var);
 	if (htable_get(&c->emitted_global_defs, (void *)vname))
 	{
 		return;
 	}
+	htable_set(&c->emitted_global_defs, (void *)vname, (void *)1);
 
 	Type *var_type = c_decl_type(var);
-	if (!var_type || var_type->type_kind == TYPE_VOID)
-	{
-		var_type = type_voidptr;
-	}
+	ASSERT(var_type && var_type->type_kind != TYPE_VOID);
 
-	htable_set(&c->emitted_global_defs, (void *)vname, (void *)1);
+	// The initializer may declare what it references, so it is rendered first.
+	ByteBuffer init_buf;
+	byte_buffer_init(&init_buf, 0);
+	ByteBuffer *prev = c->buffer;
+	c->buffer        = &init_buf;
+	if (var->var.init_expr && c_can_emit_static_initializer(var->var.init_expr))
+	{
+		c_emit_const_init_expr(c, var->var.init_expr, var_type);
+	}
+	else
+	{
+		PRINT("{0}");
+	}
+	c->buffer = prev;
+
 	c_emit_type_forward_decl(c, var_type);
 	const char *tname     = c_type_name(c, var_type);
-	const char *align_str = c_get_align_attr_str(var, var_type);
-	if (var->var.kind == VARDECL_CONST)
+	const char *align_str = c_align_attr_str(var, var_type);
+	bool is_internal      = c_global_is_internal(var);
+	bool is_weak          = !is_internal && decl_should_weaken(var);
+	PRINT(c_decl_export_attrs(var, true));
+	if (var->attrs_resolved && var->attrs_resolved->section)
+	{
+		PRINTF("__C3_SECTION_VAR(\"%s\") ", var->attrs_resolved->section);
+	}
+	if (is_internal) PRINT("static ");
+	if (is_weak) PRINT("__c3_linkonce ");
+	if (c_global_is_c_const(var))
 	{
 		PRINT("const ");
 	}
@@ -1023,21 +1472,17 @@ void c_emit_global_def(GenContext *c, Decl *var)
 	{
 		PRINT("__c3_thread_local ");
 	}
-	PRINTF("%s%s %s", align_str, tname, vname);
-	if (var->var.init_expr && c_can_emit_static_initializer(var->var.init_expr))
+	PRINTF("%s%s %s = ", align_str, tname, vname);
+	c_write_bytes(c, init_buf.bytes.ptr, init_buf.write_idx);
+	PRINT(";\n");
+	byte_buffer_free(&init_buf);
+	if (is_internal)
 	{
-		PRINT(" = ");
-		c_emit_const_init_expr(c, var->var.init_expr, var_type);
-		PRINT(";\n");
+		// Defines the fault slot: C has no declaration of a static thread local.
+		c_emit_global_decl(c, var);
+		return;
 	}
-	else
-	{
-		PRINT(" = {0};\n");
-	}
-	if (IS_OPTIONAL(var))
-	{
-		PRINTF("__c3_thread_local c3fault_t %s__f = NULL;\n", vname);
-	}
+	c_emit_global_fault_def(c, var, is_weak ? "__c3_linkonce " : "");
 }
 
 typedef struct
@@ -1055,7 +1500,8 @@ static void c_find_dyn_impl_visitor(GenContext *c, Decl *m, void *ud)
 	{
 		return;
 	}
-	if (m->func_decl.attr_interface_method)
+	// As in LLVM, only `@dynamic` methods can be reached through dynamic dispatch.
+	if (m->func_decl.attr_interface_method || !m->func_decl.attr_dynamic)
 	{
 		return;
 	}
@@ -1065,10 +1511,6 @@ static void c_find_dyn_impl_visitor(GenContext *c, Decl *m, void *ud)
 		return;
 	}
 	Type *target_type = c_get_method_target_type(m);
-	if (!target_type || !is_valid_type_ptr(target_type))
-	{
-		return;
-	}
 	if (strcmp(m->name, dyn_fn->name) != 0)
 	{
 		return;
@@ -1104,6 +1546,11 @@ static void c_find_dyn_impl_visitor(GenContext *c, Decl *m, void *ud)
 	{
 		return;
 	}
+	// The lowered types drop the optional, which changes how the function returns.
+	if (c_signature_ret(m_sig).optional != c_signature_ret(dyn_sig).optional)
+	{
+		return;
+	}
 
 	for (int p_i = 1; p_i < dyn_param_count; p_i++)
 	{
@@ -1125,7 +1572,17 @@ static void c_find_dyn_impl_visitor(GenContext *c, Decl *m, void *ud)
 	vec_add(*(search->out_impls), m);
 }
 
+static void c_emit_dynamic_dispatcher_here(GenContext *c, Decl *dyn_fn);
+
 void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn)
+{
+	ByteBuffer *prev = c->buffer;
+	if (c->dispatch_buffer) c->buffer = c->dispatch_buffer;
+	c_emit_dynamic_dispatcher_here(c, dyn_fn);
+	c->buffer = prev;
+}
+
+static void c_emit_dynamic_dispatcher_here(GenContext *c, Decl *dyn_fn)
 {
 	if (!dyn_fn || !dyn_fn->name)
 	{
@@ -1147,7 +1604,10 @@ void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn)
 
 	Decl **impls             = NULL;
 	DynamicImplSearch search = {.dyn_fn = dyn_fn, .out_impls = &impls};
+	// The method may be called through an interface inheriting from an unused one.
+	c->traverse_unused_interfaces = true;
 	c_traverse_all_modules(c, c_find_dyn_impl_visitor, &search);
+	c->traverse_unused_interfaces = false;
 
 	FOREACH(Decl *, impl, impls)
 	{
@@ -1176,7 +1636,7 @@ void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn)
 		const char *impl_fn_name = c_get_decl_name(impl);
 		if (target_type)
 		{
-			const char *tsym = c_typeid_name(target_type);
+			const char *tsym = c_typeid_ref(c, target_type);
 			PRINTF("\t\tif (___t == (c3typeid_t)&%s) { return (void *)&%s; }\n", tsym, impl_fn_name);
 		}
 	}
@@ -1193,25 +1653,21 @@ void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn)
 	PRINTF("}\n\n");
 
 	Signature *sig = &dyn_fn->func_decl.signature;
-	Type *rtype    = typeget(sig->rtype);
-	if (!rtype)
+	CRet ret       = c_signature_ret(sig);
+	// An optional value is written through ___ret_out, forwarded in front of self.
+	const char *ret_kw  = (ret.optional || ret.value) ? "return " : "";
+	const char *ret_out = (ret.optional && ret.value) ? "___ret_out, " : "";
+	int param_count    = vec_size(sig->params);
+	const char **names = NULL;
+	// The arguments forwarded after self: zero sized parameters are not passed.
+	const char *args = "";
+	for (int i = 0; i < param_count; i++)
 	{
-		rtype = type_void;
+		vec_add(names, i ? str_printf("___p%d", i) : "___self");
+		Type *ptype = c_decl_type(sig->params[i]);
+		if (i && !(c_type_is_resolved(ptype) && type_size(ptype) == 0)) args = str_printf("%s, ___p%d", args, i);
 	}
-	rtype = c_safe_type_lower(rtype);
-	c_emit_type_forward_decl(c, rtype);
-	const char *ret_tname = c_type_name(c, rtype);
-
-	PRINTF("static inline %s %s(__c3_any__ ___self", ret_tname, disp_name);
-	int param_count = vec_size(sig->params);
-	for (int i = 1; i < param_count; i++)
-	{
-		Decl *p     = sig->params[i];
-		Type *ptype = c_decl_type(p);
-		c_emit_type_forward_decl(c, ptype);
-		PRINTF(", %s ___p%d", c_type_name(c, ptype), i);
-	}
-	PRINTF(") {\n");
+	PRINTF("static inline %s {\n", c_signature_str(c, sig, disp_name, (CSigOpts){ .names = names, .self_type = type_any }));
 
 	for (int pass = 0; pass < 2; pass++)
 	{
@@ -1226,16 +1682,16 @@ void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn)
 			Signature *m_sig  = &impl->func_decl.signature;
 			Decl *first_p     = (m_sig->params && vec_size(m_sig->params) > 0) ? m_sig->params[0] : NULL;
 			Type *first_ptype = first_p ? c_decl_type(first_p) : NULL;
-			if (first_ptype && is_valid_type_ptr(first_ptype))
+			if (first_ptype)
 			{
 				c_emit_type_forward_decl(c, first_ptype);
 			}
-			bool pass_by_val     = first_ptype && !type_is_pointer(first_ptype);
+			bool pass_by_val     = first_ptype && !type_is_pointer(first_ptype) && !c_param_by_ref(first_ptype);
 			const char *self_arg = pass_by_val
 			                           ? str_printf("*(%s*)___self.ptr", c_type_name(c, first_ptype))
-			                           : str_printf("(%s)___self.ptr", c_type_name(c, first_ptype));
+			                           : str_printf(c_param_by_ref(first_ptype) ? "(%s*)___self.ptr" : "(%s)___self.ptr", c_type_name(c, first_ptype));
 
-			const char *tsym         = c_typeid_name(target_type);
+			const char *tsym         = c_typeid_ref(c, target_type);
 			const char *impl_fn_name = c_get_decl_name(impl);
 			if (pass == 0)
 			{
@@ -1245,16 +1701,8 @@ void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn)
 			{
 				PRINTF("\tif (__c3_type_matches((c3typeid_t)___self.typeid, (c3typeid_t)&%s)) {\n", tsym);
 			}
-			PRINTF("\t\t%s%s(%s", (rtype->type_kind != TYPE_VOID) ? "return " : "", impl_fn_name, self_arg);
-			for (int i = 1; i < param_count; i++)
-			{
-				PRINTF(", ___p%d", i);
-			}
-			PRINTF(");\n");
-			if (rtype->type_kind == TYPE_VOID)
-			{
-				PRINTF("\t\treturn;\n");
-			}
+			PRINTF("\t\t%s%s(%s%s%s);\n", ret_kw, impl_fn_name, ret_out, self_arg, args);
+			if (!ret_kw[0]) PRINT("\t\treturn;\n");
 			PRINTF("\t}\n");
 		}
 	}
@@ -1264,7 +1712,7 @@ void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn)
 		Signature *def_sig = &def_method->func_decl.signature;
 		Decl *first_dp     = (def_sig->params && vec_size(def_sig->params) > 0) ? def_sig->params[0] : NULL;
 		Type *first_dptype = first_dp ? c_decl_type(first_dp) : NULL;
-		if (first_dptype && is_valid_type_ptr(first_dptype))
+		if (first_dptype)
 		{
 			c_emit_type_forward_decl(c, first_dptype);
 		}
@@ -1277,449 +1725,160 @@ void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn)
 		                                                                           : "(void*)___self.ptr"));
 
 		const char *def_fn_name = c_get_decl_name(def_method);
-		PRINTF("\t%s%s(%s", (rtype->type_kind != TYPE_VOID) ? "return " : "", def_fn_name, def_self_arg);
-		for (int i = 1; i < param_count; i++)
-		{
-			PRINTF(", ___p%d", i);
-		}
-		PRINTF(");\n");
-		if (rtype->type_kind == TYPE_VOID)
-		{
-			PRINTF("\treturn;\n");
-		}
+		PRINTF("\t%s%s(%s%s%s);\n", ret_kw, def_fn_name, ret_out, def_self_arg, args);
+		if (!ret_kw[0]) PRINT("\treturn;\n");
 	}
 	else
 	{
-		PRINTF("\t__c3_abort();\n");
-		if (rtype->type_kind != TYPE_VOID)
+		// Unreachable: the call checks first (c_emit_call_expr), with its location.
+		const char *saved_name = c->cur_func_name;
+		c->cur_func_name       = dyn_fn->name;
+		c_emit_panic_fn(c, PANIC_FN_NO_METHOD, dyn_fn->loc, &dyn_fn->name, NULL);
+		c->cur_func_name = saved_name;
+		if (ret.optional)
 		{
-			PRINTF("\treturn (%s)%s;\n", ret_tname, c_type_zero_literal(rtype));
+			PRINT("\treturn NULL;\n");
+		}
+		else if (ret.value)
+		{
+			PRINTF("\treturn (%s)%s;\n", c_type_name(c, ret.value), c_type_zero_literal(ret.value));
 		}
 	}
 	PRINTF("}\n\n");
 }
 
-static void c_collect_and_emit_bitstructs(FILE *f, HTable *emitted, Decl *d)
+#include "c_runtime_header.h"
+
+// The parent (inline base) and inner (pointee, element, ...) types a typeid refers to; NULL when the kind has none.
+static void c_get_runtime_type_dependencies(Type *t, Type **out_parent, Type **out_inner)
 {
-	if (!d || d->is_template || d->replacement)
+	Type *parent = NULL;
+	if (t->type_kind == TYPE_TYPEDEF)
 	{
-		return;
+		parent = t->decl->distinct->type;
 	}
-	if (d->decl_kind == DECL_BITSTRUCT)
+	else if (t->type_kind == TYPE_CONSTSET && t->decl->is_substruct)
 	{
-		if (!d->strukt.container_type || !is_valid_type_ptr(d->strukt.container_type->type))
-		{
-			return;
-		}
-		const char *bname = c_get_decl_name(d);
-		if (!htable_get(emitted, (void *)bname))
-		{
-			htable_set(emitted, (void *)bname, (void *)1);
-			c_emit_bitstruct_accessors_to_file(f, d);
-		}
+		parent = t->decl->enums.type_info->type;
 	}
-	if (decl_has_members(d) && d->strukt.members)
+	else if (t->type_kind == TYPE_STRUCT && t->decl->is_substruct)
 	{
-		FOREACH(Decl *, m, d->strukt.members)
-		{
-			c_collect_and_emit_bitstructs(f, emitted, m);
-		}
+		parent = t->decl->strukt.members[0]->type;
 	}
+
+	Type *inner = NULL;
+	switch (t->type_kind)
+	{
+		case TYPE_POINTER:
+			inner = t->pointer;
+			break;
+		case TYPE_SLICE:
+		case TYPE_ARRAY:
+		case TYPE_VECTOR:
+		case TYPE_SIMD_VECTOR:
+			inner = t->array.base;
+			break;
+		case TYPE_ENUM:
+		case TYPE_CONSTSET:
+			inner = enum_inner_type(t);
+			break;
+		case TYPE_TYPEDEF:
+			inner = t->decl->distinct->type;
+			break;
+		case TYPE_BITSTRUCT:
+			inner = t->decl->strukt.container_type->type;
+			break;
+		case TYPE_OPTIONAL:
+			inner = t->optional;
+			break;
+		default:
+			break;
+	}
+
+	if (out_parent) *out_parent = parent;
+	if (out_inner) *out_inner = inner;
 }
 
-static const char c_runtime_header_boilerplate[] =
-    "/* Generated by C3 Compiler */\n"
-    "#ifndef __C3_RUNTIME_H__\n"
-    "#define __C3_RUNTIME_H__\n\n"
-    "#if defined(__clang__)\n"
-    "#pragma clang diagnostic ignored \"-Wunknown-warning-option\"\n"
-    "#elif defined(__GNUC__)\n"
-    "#pragma GCC diagnostic ignored \"-Wbuiltin-declaration-mismatch\"\n"
-    "#endif\n\n"
-    "#include <stdint.h>\n"
-    "#include <stddef.h>\n"
-    "#include <stdbool.h>\n"
-    "#if defined(_MSC_VER)\n"
-    "#define __c3_thread_local __declspec(thread)\n"
-    "#else\n"
-    "#define __c3_thread_local __thread\n"
-    "#endif\n\n"
-    "#if defined(__GNUC__) || defined(__clang__)\n"
-    "#define __c3_aligned(n) __attribute__((aligned(n)))\n"
-    "#define __c3_packed     __attribute__((packed))\n"
-    "#elif defined(_MSC_VER)\n"
-    "#define __c3_aligned(n) __declspec(align(n))\n"
-    "#define __c3_packed\n"
-    "#else\n"
-    "#define __c3_aligned(n)\n"
-    "#define __c3_packed\n"
-    "#endif\n\n"
-    "#define __c3_memcpy   __builtin_memcpy\n"
-    "#define __c3_memset   __builtin_memset\n"
-    "#define __c3_memmove  __builtin_memmove\n"
-    "#define __c3_memcmp   __builtin_memcmp\n"
-    "#define __c3_fmod     __builtin_fmod\n\n"
-    "#if defined(__TINYC__)\n"
-    "extern double round(double);\n"
-    "extern double copysign(double, double);\n"
-    "extern double fmod(double, double);\n"
-    "extern double fabs(double);\n"
-    "extern double floor(double);\n"
-    "extern double ceil(double);\n"
-    "extern double trunc(double);\n"
-    "extern double rint(double);\n"
-    "extern double nearbyint(double);\n"
-    "extern long lrint(double);\n"
-    "extern long lround(double);\n"
-    "extern double sqrt(double);\n"
-    "extern double sin(double);\n"
-    "extern double cos(double);\n"
-    "extern double tan(double);\n"
-    "extern double asin(double);\n"
-    "extern double acos(double);\n"
-    "extern double atan(double);\n"
-    "extern double sinh(double);\n"
-    "extern double cosh(double);\n"
-    "extern double tanh(double);\n"
-    "extern double exp(double);\n"
-    "extern double exp2(double);\n"
-    "extern double log(double);\n"
-    "extern double log2(double);\n"
-    "extern double log10(double);\n"
-    "extern double pow(double, double);\n"
-    "extern double fma(double, double, double);\n"
-    "#define __builtin_round       round\n"
-    "#define __builtin_copysign    copysign\n"
-    "#define __builtin_fmod        fmod\n"
-    "#define __builtin_fabs        fabs\n"
-    "#define __builtin_floor       floor\n"
-    "#define __builtin_ceil        ceil\n"
-    "#define __builtin_trunc       trunc\n"
-    "#define __builtin_rint        rint\n"
-    "#define __builtin_nearbyint   nearbyint\n"
-    "#define __builtin_lrint       lrint\n"
-    "#define __builtin_lround      lround\n"
-    "#define __builtin_sqrt        sqrt\n"
-    "#define __builtin_sin         sin\n"
-    "#define __builtin_cos         cos\n"
-    "#define __builtin_tan         tan\n"
-    "#define __builtin_asin        asin\n"
-    "#define __builtin_acos        acos\n"
-    "#define __builtin_atan        atan\n"
-    "#define __builtin_sinh        sinh\n"
-    "#define __builtin_cosh        cosh\n"
-    "#define __builtin_tanh        tanh\n"
-    "#define __builtin_exp         exp\n"
-    "#define __builtin_exp2        exp2\n"
-    "#define __builtin_exp10(x)    pow(10.0, (x))\n"
-    "#define __builtin_log         log\n"
-    "#define __builtin_log2        log2\n"
-    "#define __builtin_log10       log10\n"
-    "#define __builtin_pow         pow\n"
-    "#define __builtin_fma         fma\n"
-    "#define __builtin_prefetch(addr, ...) ((void)0)\n"
-    "static inline int __c3_tcc_clz64(uint64_t x) {\n"
-    "\tif (x == 0) return 64;\n"
-    "\tint n = 0;\n"
-    "\tif ((x >> 32) == 0) { n += 32; x <<= 32; }\n"
-    "\tif ((x >> 48) == 0) { n += 16; x <<= 16; }\n"
-    "\tif ((x >> 56) == 0) { n += 8;  x <<= 8;  }\n"
-    "\tif ((x >> 60) == 0) { n += 4;  x <<= 4;  }\n"
-    "\tif ((x >> 62) == 0) { n += 2;  x <<= 2;  }\n"
-    "\tif ((x >> 63) == 0) { n += 1; }\n"
-    "\treturn n;\n"
-    "}\n"
-    "#define __builtin_clzll __c3_tcc_clz64\n"
-    "#define __builtin_clzl  __c3_tcc_clz64\n"
-    "#define __builtin_clz(x) (__c3_tcc_clz64(x) - 32)\n"
-    "static inline int __c3_tcc_ctz64(uint64_t x) {\n"
-    "\tif (x == 0) return 64;\n"
-    "\tint n = 0;\n"
-    "\tif ((x & 0xFFFFFFFFULL) == 0) { n += 32; x >>= 32; }\n"
-    "\tif ((x & 0x0000FFFFULL) == 0) { n += 16; x >>= 16; }\n"
-    "\tif ((x & 0x000000FFULL) == 0) { n += 8;  x >>= 8;  }\n"
-    "\tif ((x & 0x0000000FULL) == 0) { n += 4;  x >>= 4;  }\n"
-    "\tif ((x & 0x00000003ULL) == 0) { n += 2;  x >>= 2;  }\n"
-    "\tif ((x & 0x00000001ULL) == 0) { n += 1; }\n"
-    "\treturn n;\n"
-    "}\n"
-    "#define __builtin_ctzll __c3_tcc_ctz64\n"
-    "#define __builtin_ctzl  __c3_tcc_ctz64\n"
-    "#define __builtin_ctz   __c3_tcc_ctz64\n"
-    "static inline int __c3_tcc_popcount64(uint64_t x) {\n"
-    "\tx = x - ((x >> 1) & 0x5555555555555555ULL);\n"
-    "\tx = (x & 0x3333333333333333ULL) + ((x >> 2) & 0x3333333333333333ULL);\n"
-    "\tx = (x + (x >> 4)) & 0x0F0F0F0F0F0F0F0FULL;\n"
-    "\treturn (int)((x * 0x0101010101010101ULL) >> 56);\n"
-    "}\n"
-    "#define __builtin_popcountll __c3_tcc_popcount64\n"
-    "#define __builtin_popcountl  __c3_tcc_popcount64\n"
-    "#define __builtin_popcount   __c3_tcc_popcount64\n"
-    "static inline uint16_t __c3_tcc_bswap16(uint16_t x) { return (uint16_t)((x << 8) | (x >> 8)); }\n"
-    "static inline uint32_t __c3_tcc_bswap32(uint32_t x) {\n"
-    "\treturn ((x << 24) & 0xff000000u) | ((x << 8) & 0x00ff0000u) | ((x >> 8) & 0x0000ff00u) | ((x >> 24) & 0x000000ffu);\n"
-    "}\n"
-    "static inline uint64_t __c3_tcc_bswap64(uint64_t x) {\n"
-    "\treturn ((x << 56) & 0xff00000000000000ull) | ((x << 40) & 0x00ff000000000000ull) |\n"
-    "\t       ((x << 24) & 0x0000ff0000000000ull) | ((x << 8)  & 0x000000ff00000000ull) |\n"
-    "\t       ((x >> 8)  & 0x00000000ff000000ull) | ((x >> 24) & 0x0000000000ff0000ull) |\n"
-    "\t       ((x >> 40) & 0x000000000000ff00ull) | ((x >> 56) & 0x00000000000000ffull);\n"
-    "}\n"
-    "#define __builtin_bswap16 __c3_tcc_bswap16\n"
-    "#define __builtin_bswap32 __c3_tcc_bswap32\n"
-    "#define __builtin_bswap64 __c3_tcc_bswap64\n"
-    "#define __c3_abort()  (*(volatile int*)0 = 0)\n"
-    "#ifndef __ATOMIC_SEQ_CST\n"
-    "#define __ATOMIC_RELAXED 0\n"
-    "#define __ATOMIC_CONSUME 1\n"
-    "#define __ATOMIC_ACQUIRE 2\n"
-    "#define __ATOMIC_RELEASE 3\n"
-    "#define __ATOMIC_ACQ_REL 4\n"
-    "#define __ATOMIC_SEQ_CST 5\n"
-    "#endif\n"
-    "#define __atomic_load_n(ptr, memorder) (*(ptr))\n"
-    "#define __atomic_store_n(ptr, val, memorder) (*(ptr) = (val))\n"
-    "#define __atomic_thread_fence(memorder) ((void)0)\n"
-    "static inline uint64_t __c3_tcc_atomic_fetch_add(void *ptr, uint64_t val, int size) {\n"
-    "#if defined(__x86_64__)\n"
-    "\tif (size == 1) { uint8_t r = (uint8_t)val; __asm__ __volatile__(\"lock xaddb %0, %1\" : \"+r\"(r), \"+m\"(*(uint8_t*)ptr) : : \"memory\"); return r; }\n"
-    "\tif (size == 2) { uint16_t r = (uint16_t)val; __asm__ __volatile__(\"lock xaddw %0, %1\" : \"+r\"(r), \"+m\"(*(uint16_t*)ptr) : : \"memory\"); return r; }\n"
-    "\tif (size == 4) { uint32_t r = (uint32_t)val; __asm__ __volatile__(\"lock xaddl %0, %1\" : \"+r\"(r), \"+m\"(*(uint32_t*)ptr) : : \"memory\"); return r; }\n"
-    "\tif (size == 8) { uint64_t r = (uint64_t)val; __asm__ __volatile__(\"lock xaddq %0, %1\" : \"+r\"(r), \"+m\"(*(uint64_t*)ptr) : : \"memory\"); return r; }\n"
-    "#endif\n"
-    "\tuint64_t old = (size == 8) ? *(uint64_t*)ptr : ((size == 4) ? *(uint32_t*)ptr : ((size == 2) ? *(uint16_t*)ptr : *(uint8_t*)ptr));\n"
-    "\tif (size == 8) *(uint64_t*)ptr += val;\n"
-    "\telse if (size == 4) *(uint32_t*)ptr += (uint32_t)val;\n"
-    "\telse if (size == 2) *(uint16_t*)ptr += (uint16_t)val;\n"
-    "\telse *(uint8_t*)ptr += (uint8_t)val;\n"
-    "\treturn old;\n"
-    "}\n"
-    "#define __atomic_fetch_add(ptr, val, memorder) __c3_tcc_atomic_fetch_add((void*)(ptr), (uint64_t)(val), sizeof(*(ptr)))\n"
-    "static inline uint64_t __c3_tcc_atomic_fetch_sub(void *ptr, uint64_t val, int size) {\n"
-    "\treturn __c3_tcc_atomic_fetch_add(ptr, (uint64_t)(-(int64_t)val), size);\n"
-    "}\n"
-    "#define __atomic_fetch_sub(ptr, val, memorder) __c3_tcc_atomic_fetch_sub((void*)(ptr), (uint64_t)(val), sizeof(*(ptr)))\n"
-    "static inline uint64_t __c3_tcc_atomic_exchange_n(void *ptr, uint64_t val, int size) {\n"
-    "#if defined(__x86_64__)\n"
-    "\tif (size == 1) { uint8_t r = (uint8_t)val; __asm__ __volatile__(\"xchgb %0, %1\" : \"+r\"(r), \"+m\"(*(uint8_t*)ptr) : : \"memory\"); return r; }\n"
-    "\tif (size == 2) { uint16_t r = (uint16_t)val; __asm__ __volatile__(\"xchgw %0, %1\" : \"+r\"(r), \"+m\"(*(uint16_t*)ptr) : : \"memory\"); return r; }\n"
-    "\tif (size == 4) { uint32_t r = (uint32_t)val; __asm__ __volatile__(\"xchgl %0, %1\" : \"+r\"(r), \"+m\"(*(uint32_t*)ptr) : : \"memory\"); return r; }\n"
-    "\tif (size == 8) { uint64_t r = (uint64_t)val; __asm__ __volatile__(\"xchgq %0, %1\" : \"+r\"(r), \"+m\"(*(uint64_t*)ptr) : : \"memory\"); return r; }\n"
-    "#endif\n"
-    "\tuint64_t old = (size == 8) ? *(uint64_t*)ptr : ((size == 4) ? *(uint32_t*)ptr : ((size == 2) ? *(uint16_t*)ptr : *(uint8_t*)ptr));\n"
-    "\tif (size == 8) *(uint64_t*)ptr = val;\n"
-    "\telse if (size == 4) *(uint32_t*)ptr = (uint32_t)val;\n"
-    "\telse if (size == 2) *(uint16_t*)ptr = (uint16_t)val;\n"
-    "\telse *(uint8_t*)ptr = (uint8_t)val;\n"
-    "\treturn old;\n"
-    "}\n"
-    "#define __atomic_exchange_n(ptr, val, memorder) __c3_tcc_atomic_exchange_n((void*)(ptr), (uint64_t)(val), sizeof(*(ptr)))\n"
-    "static inline bool __c3_tcc_atomic_compare_exchange_n(void *ptr, void *expected, uint64_t desired, int size) {\n"
-    "#if defined(__x86_64__)\n"
-    "\tbool success;\n"
-    "\tif (size == 1) {\n"
-    "\t\tuint8_t exp = *(uint8_t*)expected;\n"
-    "\t\t__asm__ __volatile__(\"lock cmpxchgb %2, %1; sete %0\" : \"=q\"(success), \"+m\"(*(uint8_t*)ptr), \"+r\"((uint8_t)desired), \"+a\"(exp) : : \"memory\");\n"
-    "\t\tif (!success) *(uint8_t*)expected = exp;\n"
-    "\t\treturn success;\n"
-    "\t}\n"
-    "\tif (size == 2) {\n"
-    "\t\tuint16_t exp = *(uint16_t*)expected;\n"
-    "\t\t__asm__ __volatile__(\"lock cmpxchgw %2, %1; sete %0\" : \"=q\"(success), \"+m\"(*(uint16_t*)ptr), \"+r\"((uint16_t)desired), \"+a\"(exp) : : \"memory\");\n"
-    "\t\tif (!success) *(uint16_t*)expected = exp;\n"
-    "\t\treturn success;\n"
-    "\t}\n"
-    "\tif (size == 4) {\n"
-    "\t\tuint32_t exp = *(uint32_t*)expected;\n"
-    "\t\t__asm__ __volatile__(\"lock cmpxchgl %2, %1; sete %0\" : \"=q\"(success), \"+m\"(*(uint32_t*)ptr), \"+r\"((uint32_t)desired), \"+a\"(exp) : : \"memory\");\n"
-    "\t\tif (!success) *(uint32_t*)expected = exp;\n"
-    "\t\treturn success;\n"
-    "\t}\n"
-    "\tif (size == 8) {\n"
-    "\t\tuint64_t exp = *(uint64_t*)expected;\n"
-    "\t\t__asm__ __volatile__(\"lock cmpxchgq %2, %1; sete %0\" : \"=q\"(success), \"+m\"(*(uint64_t*)ptr), \"+r\"(desired), \"+a\"(exp) : : \"memory\");\n"
-    "\t\tif (!success) *(uint64_t*)expected = exp;\n"
-    "\t\treturn success;\n"
-    "\t}\n"
-    "#endif\n"
-    "\tuint64_t cur = (size == 8) ? *(uint64_t*)ptr : ((size == 4) ? *(uint32_t*)ptr : ((size == 2) ? *(uint16_t*)ptr : *(uint8_t*)ptr));\n"
-    "\tuint64_t exp = (size == 8) ? *(uint64_t*)expected : ((size == 4) ? *(uint32_t*)expected : ((size == 2) ? *(uint16_t*)expected : *(uint8_t*)expected));\n"
-    "\tif (cur == exp) {\n"
-    "\t\tif (size == 8) *(uint64_t*)ptr = desired;\n"
-    "\t\telse if (size == 4) *(uint32_t*)ptr = (uint32_t)desired;\n"
-    "\t\telse if (size == 2) *(uint16_t*)ptr = (uint16_t)desired;\n"
-    "\t\telse *(uint8_t*)ptr = (uint8_t)desired;\n"
-    "\t\treturn true;\n"
-    "\t} else {\n"
-    "\t\tif (size == 8) *(uint64_t*)expected = cur;\n"
-    "\t\telse if (size == 4) *(uint32_t*)expected = (uint32_t)cur;\n"
-    "\t\telse if (size == 2) *(uint16_t*)expected = (uint16_t)cur;\n"
-    "\t\telse *(uint8_t*)expected = (uint8_t)cur;\n"
-    "\t\treturn false;\n"
-    "\t}\n"
-    "}\n"
-    "#define __atomic_compare_exchange_n(ptr, exp, des, weak, succ, fail) __c3_tcc_atomic_compare_exchange_n((void*)(ptr), (void*)(exp), (uint64_t)(des), sizeof(*(ptr)))\n"
-    "static inline bool __c3_tcc_add_overflow(uint64_t a, uint64_t b, void *res, int size, bool is_signed) {\n"
-    "\tif (size == 8) {\n"
-    "\t\tif (is_signed) {\n"
-    "\t\t\tint64_t sa = (int64_t)a, sb = (int64_t)b;\n"
-    "\t\t\tint64_t r = (int64_t)((uint64_t)sa + (uint64_t)sb);\n"
-    "\t\t\t*(int64_t*)res = r;\n"
-    "\t\t\treturn (sa > 0 && sb > 0 && r < sa) || (sa < 0 && sb < 0 && r > sa);\n"
-    "\t\t} else {\n"
-    "\t\t\tuint64_t r = a + b;\n"
-    "\t\t\t*(uint64_t*)res = r;\n"
-    "\t\t\treturn r < a;\n"
-    "\t\t}\n"
-    "\t}\n"
-    "\tif (is_signed) {\n"
-    "\t\tint64_t sa = (size == 4) ? (int64_t)(int32_t)a : ((size == 2) ? (int64_t)(int16_t)a : (int64_t)(int8_t)a);\n"
-    "\t\tint64_t sb = (size == 4) ? (int64_t)(int32_t)b : ((size == 2) ? (int64_t)(int16_t)b : (int64_t)(int8_t)b);\n"
-    "\t\tint64_t r = sa + sb;\n"
-    "\t\tint64_t min = (size == 4) ? INT32_MIN : ((size == 2) ? INT16_MIN : INT8_MIN);\n"
-    "\t\tint64_t max = (size == 4) ? INT32_MAX : ((size == 2) ? INT16_MAX : INT8_MAX);\n"
-    "\t\tif (size == 4) *(int32_t*)res = (int32_t)r;\n"
-    "\t\telse if (size == 2) *(int16_t*)res = (int16_t)r;\n"
-    "\t\telse *(int8_t*)res = (int8_t)r;\n"
-    "\t\treturn r < min || r > max;\n"
-    "\t} else {\n"
-    "\t\tuint64_t r = a + b;\n"
-    "\t\tuint64_t max = (size == 4) ? UINT32_MAX : ((size == 2) ? UINT16_MAX : UINT8_MAX);\n"
-    "\t\tif (size == 4) *(uint32_t*)res = (uint32_t)r;\n"
-    "\t\telse if (size == 2) *(uint16_t*)res = (uint16_t)r;\n"
-    "\t\telse *(uint8_t*)res = (uint8_t)r;\n"
-    "\t\treturn r > max;\n"
-    "\t}\n"
-    "}\n"
-    "#define __builtin_add_overflow(a, b, res) __c3_tcc_add_overflow((uint64_t)(a), (uint64_t)(b), (void*)(res), sizeof(*(res)), ((__typeof__(*(res)))-1 < 0))\n"
-    "static inline bool __c3_tcc_sub_overflow(uint64_t a, uint64_t b, void *res, int size, bool is_signed) {\n"
-    "\tif (size == 8) {\n"
-    "\t\tif (is_signed) {\n"
-    "\t\t\tint64_t sa = (int64_t)a, sb = (int64_t)b;\n"
-    "\t\t\tint64_t r = (int64_t)((uint64_t)sa - (uint64_t)sb);\n"
-    "\t\t\t*(int64_t*)res = r;\n"
-    "\t\t\treturn (sb > 0 && sa < INT64_MIN + sb) || (sb < 0 && sa > INT64_MAX + sb);\n"
-    "\t\t} else {\n"
-    "\t\t\t*(uint64_t*)res = a - b;\n"
-    "\t\t\treturn a < b;\n"
-    "\t\t}\n"
-    "\t}\n"
-    "\tif (is_signed) {\n"
-    "\t\tint64_t sa = (size == 4) ? (int64_t)(int32_t)a : ((size == 2) ? (int64_t)(int16_t)a : (int64_t)(int8_t)a);\n"
-    "\t\tint64_t sb = (size == 4) ? (int64_t)(int32_t)b : ((size == 2) ? (int64_t)(int16_t)b : (int64_t)(int8_t)b);\n"
-    "\t\tint64_t r = sa - sb;\n"
-    "\t\tint64_t min = (size == 4) ? INT32_MIN : ((size == 2) ? INT16_MIN : INT8_MIN);\n"
-    "\t\tint64_t max = (size == 4) ? INT32_MAX : ((size == 2) ? INT16_MAX : INT8_MAX);\n"
-    "\t\tif (size == 4) *(int32_t*)res = (int32_t)r;\n"
-    "\t\telse if (size == 2) *(int16_t*)res = (int16_t)r;\n"
-    "\t\telse *(int8_t*)res = (int8_t)r;\n"
-    "\t\treturn r < min || r > max;\n"
-    "\t} else {\n"
-    "\t\tuint64_t r = a - b;\n"
-    "\t\treturn a < b;\n"
-    "\t}\n"
-    "}\n"
-    "#define __builtin_sub_overflow(a, b, res) __c3_tcc_sub_overflow((uint64_t)(a), (uint64_t)(b), (void*)(res), sizeof(*(res)), ((__typeof__(*(res)))-1 < 0))\n"
-    "static inline bool __c3_tcc_mul_overflow(uint64_t a, uint64_t b, void *res, int size, bool is_signed) {\n"
-    "\tif (size == 8) {\n"
-    "\t\tif (is_signed) {\n"
-    "\t\t\tint64_t sa = (int64_t)a, sb = (int64_t)b;\n"
-    "\t\t\tint64_t r = (int64_t)((uint64_t)sa * (uint64_t)sb);\n"
-    "\t\t\t*(int64_t*)res = r;\n"
-    "\t\t\tif (sa == 0 || sb == 0) return false;\n"
-    "\t\t\tif (sa == -1 && sb == INT64_MIN) return true;\n"
-    "\t\t\tif (sb == -1 && sa == INT64_MIN) return true;\n"
-    "\t\t\treturn (r / sa) != sb;\n"
-    "\t\t} else {\n"
-    "\t\t\tuint64_t r = a * b;\n"
-    "\t\t\t*(uint64_t*)res = r;\n"
-    "\t\t\treturn a != 0 && (r / a) != b;\n"
-    "\t\t}\n"
-    "\t}\n"
-    "\tif (is_signed) {\n"
-    "\t\tint64_t sa = (size == 4) ? (int64_t)(int32_t)a : ((size == 2) ? (int64_t)(int16_t)a : (int64_t)(int8_t)a);\n"
-    "\t\tint64_t sb = (size == 4) ? (int64_t)(int32_t)b : ((size == 2) ? (int64_t)(int16_t)b : (int64_t)(int8_t)b);\n"
-    "\t\tint64_t r = sa * sb;\n"
-    "\t\tint64_t min = (size == 4) ? INT32_MIN : ((size == 2) ? INT16_MIN : INT8_MIN);\n"
-    "\t\tint64_t max = (size == 4) ? INT32_MAX : ((size == 2) ? INT16_MAX : INT8_MAX);\n"
-    "\t\tif (size == 4) *(int32_t*)res = (int32_t)r;\n"
-    "\t\telse if (size == 2) *(int16_t*)res = (int16_t)r;\n"
-    "\t\telse *(int8_t*)res = (int8_t)r;\n"
-    "\t\treturn r < min || r > max;\n"
-    "\t} else {\n"
-    "\t\tuint64_t r = a * b;\n"
-    "\t\tuint64_t max = (size == 4) ? UINT32_MAX : ((size == 2) ? UINT16_MAX : UINT8_MAX);\n"
-    "\t\tif (size == 4) *(uint32_t*)res = (uint32_t)r;\n"
-    "\t\telse if (size == 2) *(uint16_t*)res = (uint16_t)r;\n"
-    "\t\telse *(uint8_t*)res = (uint8_t)r;\n"
-    "\t\treturn r > max;\n"
-    "\t}\n"
-    "}\n"
-    "#define __builtin_mul_overflow(a, b, res) __c3_tcc_mul_overflow((uint64_t)(a), (uint64_t)(b), (void*)(res), sizeof(*(res)), ((__typeof__(*(res)))-1 < 0))\n"
-    "#else\n"
-    "#define __c3_abort    __builtin_trap\n"
-    "#endif\n\n"
-    "#define __C3_SLICE_EQ(a, b) \\\n"
-    "\t(((a).len == (b).len) && ((a).len == 0 || (a).ptr == (b).ptr || __c3_memcmp((a).ptr, (b).ptr, (a).len * sizeof(*(a).ptr)) == 0))\n"
-    "#define __C3_SLICE_NE(a, b) (!__C3_SLICE_EQ(a, b))\n\n"
-    "typedef struct {\n\tconst char *ptr;\n\tsize_t len;\n} c3string_t;\n\n"
-    "typedef struct c3type_info__ {\n"
-    "\tuint8_t kind;\n\tconst struct c3type_info__ *parentof;\n\tvoid *dtable;\n\tsize_t size;\n\tconst struct c3type_info__ *inner;\n\tsize_t len;\n\tconst char *name;\n\tconst c3string_t *names;\n} c3type_info_t;\n\n"
-    "typedef const c3type_info_t* c3typeid_t;\n"
-    "typedef void* c3fault_t;\n"
-    "extern __c3_thread_local c3fault_t __c3_current_fault;\n"
-    "typedef struct { void* ptr; c3typeid_t typeid; } __c3_any__;\n\n"
-    "#if !defined(_WIN32) && !defined(_WIN64)\n"
-    "extern long syscall(long number, ...);\n"
-    "#endif\n\n"
-    "#if defined(__TINYC__)\n"
-    "typedef uint64_t __c3_uint128;\n"
-    "typedef int64_t __c3_int128;\n"
-    "#elif defined(__SIZEOF_INT128__) || (defined(__clang__) && !defined(_MSC_VER)) || (defined(__GNUC__) && defined(__x86_64__))\n"
-    "typedef unsigned __int128 __c3_uint128;\n"
-    "typedef __int128 __c3_int128;\n"
-    "#else\n"
-    "typedef uint64_t __c3_uint128;\n"
-    "typedef int64_t __c3_int128;\n"
-    "#endif\n\n"
-    "static inline bool __c3_type_matches(c3typeid_t self_type, c3typeid_t target_type) {\n"
-    "\tif (!self_type || !target_type) { return false; }\n"
-    "\tfor (c3typeid_t t = self_type; t != NULL; t = t->parentof) {\n"
-    "\t\tif (t == target_type) { return true; }\n"
-    "\t}\n"
-    "\treturn false;\n"
-    "}\n\n"
-    "void __c3_init_runtime(void);\n\n";
+static void c_add_runtime_type_dep(HTable *emitted_types, Type ***all_types, Type *dep)
+{
+	if (!dep) return;
+	// A typeid referenced by an emitted typeid must exist even when sema did not mark the type live.
+	if (!c_type_is_resolved(dep) || !c_type_has_typeid(dep)) return;
+	dep = c_unwrap_alias(dep);
+	const char *sym = c_typeid_name(dep);
+	if (strcmp(sym, "__c3_typeid_void") == 0) return;
+	if (!htable_get(emitted_types, (void *)sym))
+	{
+		htable_set(emitted_types, (void *)sym, (void *)1);
+		vec_add(*all_types, dep);
+	}
+}
 
 static Type **c_collect_runtime_types(HTable *emitted_types)
 {
 	htable_init(emitted_types, 4096);
 	Type **all_types = NULL;
 
-	int type_count = vec_size(compiler.context.type);
-	for (int i = 0; i < type_count; i++)
+	if (strip_unused() && c_needed_typeids_vec)
 	{
-		Type *t = compiler.context.type[i];
-		if (!c_type_needs_emission(t))
+		// Recorded typeids are referenced by emitted code, so liveness must not filter them.
+		FOREACH(Type *, t, c_needed_typeids_vec)
 		{
-			continue;
-		}
-		t = c_unwrap_alias(t);
-		if (!c_type_is_resolved(t))
-		{
-			continue;
-		}
-		if (t->type_kind == TYPE_OPTIONAL && (!t->optional || t->optional->type_kind == TYPE_VOID || t->optional->type_kind == TYPE_WILDCARD))
-		{
-			continue;
-		}
-		const char *tsym = c_typeid_name(t);
-		if (!htable_get(emitted_types, (void *)tsym))
-		{
-			htable_set(emitted_types, (void *)tsym, (void *)1);
-			vec_add(all_types, t);
+			if (!c_type_is_resolved(t) || !c_type_has_typeid(t))
+			{
+				continue;
+			}
+			t = c_unwrap_alias(t);
+			const char *tsym = c_typeid_name(t);
+			if (!htable_get(emitted_types, (void *)tsym))
+			{
+				htable_set(emitted_types, (void *)tsym, (void *)1);
+				vec_add(all_types, t);
+			}
 		}
 	}
+	else
+	{
+		int type_count = vec_size(compiler.context.type);
+		for (int i = 0; i < type_count; i++)
+		{
+			Type *t = compiler.context.type[i];
+			if (!c_type_is_resolved(t) || !c_type_has_typeid(t) || (strip_unused() && !t->is_live))
+			{
+				continue;
+			}
+			if (strip_unused() && !t->is_live)
+			{
+				continue;
+			}
+			t = c_unwrap_alias(t);
+			if (!c_type_is_resolved(t))
+			{
+				continue;
+			}
+			if (t->type_kind == TYPE_OPTIONAL && (!t->optional || t->optional->type_kind == TYPE_VOID || t->optional->type_kind == TYPE_WILDCARD))
+			{
+				continue;
+			}
+			const char *tsym = c_typeid_name(t);
+			if (!htable_get(emitted_types, (void *)tsym))
+			{
+				htable_set(emitted_types, (void *)tsym, (void *)1);
+				vec_add(all_types, t);
+			}
+		}
+	}
+
+	for (int i = 0; i < vec_size(all_types); i++)
+	{
+		Type *t = all_types[i];
+		Type *parent = NULL;
+		Type *inner  = NULL;
+		c_get_runtime_type_dependencies(t, &parent, &inner);
+		c_add_runtime_type_dep(emitted_types, &all_types, parent);
+		c_add_runtime_type_dep(emitted_types, &all_types, inner);
+	}
+
 	return all_types;
 }
 
@@ -1732,100 +1891,62 @@ void c_emit_runtime_header(const char *dir)
 		error_exit("Failed to open output runtime header '%s'.", header_path);
 	}
 
-	fputs(c_runtime_header_boilerplate, f);
+	// The runtime header is target neutral text; the target's 128-bit integer alignment comes from C3's layout.
+	fprintf(f, "#define __C3_INT128_ALIGN %d\n", (int)type_abi_alignment(type_i128));
+	if (compiler.platform.big_endian) fputs("#define __C3_BIG_ENDIAN 1\n", f);
+	fwrite(c_runtime_header_boilerplate, 1, c_runtime_header_boilerplate_len, f);
 
-	HTable emitted_types;
-	Type **all_types = c_collect_runtime_types(&emitted_types);
-
-	fputs("extern const c3type_info_t __c3_typeid_void;\n", f);
-	FOREACH(Type *, t, all_types)
+	// float128 has no C form of its size yet.
+	Type *scalars[] = { type_bool, type_ichar, type_short, type_int, type_long, type_i128, type_float16, type_bfloat, type_float, type_double, type_voidptr };
+	for (size_t i = 0; i < ELEMENTLEN(scalars); i++)
 	{
-		const char *sym = c_typeid_name(t);
-		if (strcmp(sym, "__c3_typeid_void") == 0)
-		{
-			continue;
-		}
-		fprintf(f, "extern const c3type_info_t %s;\n", sym);
+		Type *t          = scalars[i];
+		const char *name = c_type_name(NULL, t);
+		const char *id   = c_sanitize_name(name);
+		fprintf(f, "__C3_ASSERT_LAYOUT(sizeof(%s) == %d, %s_size);\n", name, (int)type_size(t), id);
+		fprintf(f, "__C3_ASSERT_LAYOUT(__C3_ALIGNOF(%s) == %d, %s_align);\n", name, (int)type_abi_alignment(t), id);
 	}
+	fprintf(f, "__C3_ASSERT_LAYOUT(sizeof(int) == %d, c_int_size);\n", (int)type_size(type_cint));
+	fprintf(f, "__C3_ASSERT_LAYOUT(sizeof(long) == %d, c_long_size);\n\n", compiler.platform.width_c_long / 8);
+
+	// The C compiler must build for the target, as C3 chose the stdlib's platform code and every layout for it.
+	const char *arch = NULL;
+	switch (compiler.platform.arch)
+	{
+		case ARCH_TYPE_X86: arch = "defined(__i386__) || defined(_M_IX86)"; break;
+		case ARCH_TYPE_X86_64: arch = "defined(__x86_64__) || defined(_M_X64)"; break;
+		case ARCH_TYPE_AARCH64: arch = "defined(__aarch64__) || defined(_M_ARM64)"; break;
+		case ARCH_TYPE_ARM:
+		case ARCH_TYPE_THUMB: arch = "defined(__arm__) || defined(_M_ARM)"; break;
+		case ARCH_TYPE_RISCV32: arch = "defined(__riscv) && __riscv_xlen == 32"; break;
+		case ARCH_TYPE_RISCV64: arch = "defined(__riscv) && __riscv_xlen == 64"; break;
+		case ARCH_TYPE_WASM32: arch = "defined(__wasm32__)"; break;
+		case ARCH_TYPE_WASM64: arch = "defined(__wasm64__)"; break;
+		case ARCH_TYPE_XTENSA: arch = "defined(__XTENSA__) || defined(__xtensa__)"; break;
+		case ARCH_TYPE_AVR: arch = "defined(__AVR__)"; break;
+		default: break;
+	}
+	const char *os = NULL;
+	switch (compiler.platform.os)
+	{
+		case OS_TYPE_LINUX: os = "defined(__linux__)"; break;
+		case OS_TYPE_ANDROID: os = "defined(__ANDROID__)"; break;
+		case OS_TYPE_WIN32: os = "defined(_WIN32)"; break;
+		case OS_DARWIN_TYPES: os = "defined(__APPLE__)"; break;
+		case OS_TYPE_FREEBSD: os = "defined(__FreeBSD__)"; break;
+		case OS_TYPE_NETBSD: os = "defined(__NetBSD__)"; break;
+		case OS_TYPE_OPENBSD: os = "defined(__OpenBSD__)"; break;
+		case OS_TYPE_EMSCRIPTEN: os = "defined(__EMSCRIPTEN__)"; break;
+		case OS_TYPE_WASI: os = "defined(__wasi__)"; break;
+		default: break;
+	}
+	if (arch) fprintf(f, "#if !(%s)\n#error \"C3: the C compiler doesn't build for the target's architecture (%s)\"\n#endif\n", arch, compiler.platform.target_triple);
+	if (os) fprintf(f, "#if !(%s)\n#error \"C3: the C compiler doesn't build for the target's OS (%s)\"\n#endif\n", os, compiler.platform.target_triple);
 	fputs("\n", f);
 
-	HTable emitted_bs;
-	htable_init(&emitted_bs, 256);
-	int type_count = vec_size(compiler.context.type);
-	for (int i = 0; i < type_count; i++)
-	{
-		Type *t = compiler.context.type[i];
-		if (!t || !is_valid_type_ptr(t) || t->type_kind != TYPE_BITSTRUCT || !t->decl)
-		{
-			continue;
-		}
-		Decl *d = t->decl;
-		if (d->is_template || d->replacement)
-		{
-			continue;
-		}
-		if (!d->strukt.container_type || !is_valid_type_ptr(d->strukt.container_type->type))
-		{
-			continue;
-		}
-		const char *bname = c_get_decl_name(d);
-		if (htable_get(&emitted_bs, (void *)bname))
-		{
-			continue;
-		}
-		htable_set(&emitted_bs, (void *)bname, (void *)1);
-		c_emit_bitstruct_accessors_to_file(f, d);
-	}
-	FOREACH(Module *, mod, compiler.context.module_list)
-	{
-		if (!mod)
-		{
-			continue;
-		}
-		FOREACH(CompilationUnit *, unit, mod->units)
-		{
-			if (!unit)
-			{
-				continue;
-			}
-			FOREACH(Decl *, d, unit->types)
-			{
-				c_collect_and_emit_bitstructs(f, &emitted_bs, d);
-			}
-		}
-	}
+	// Program specific declarations go in the files using them, keeping this header constant.
+	fputs("extern const c3type_info_t __c3_typeid_void;\n\n", f);
 
-	HTable emitted_faults;
-	htable_init(&emitted_faults, 1024);
-	FOREACH(Module *, mod, compiler.context.module_list)
-	{
-		if (!mod)
-		{
-			continue;
-		}
-		FOREACH(CompilationUnit *, unit, mod->units)
-		{
-			if (!unit)
-			{
-				continue;
-			}
-			FOREACH(Decl *, d, unit->faults)
-			{
-				if (!d || d->decl_kind != DECL_FAULT)
-				{
-					continue;
-				}
-				const char *sym = c_fault_symbol_name(d);
-				if (htable_get(&emitted_faults, (void *)sym))
-				{
-					continue;
-				}
-				htable_set(&emitted_faults, (void *)sym, (void *)1);
-				fprintf(f, "extern const char %s[];\n", sym);
-			}
-		}
-	}
-	fputs("\n#endif /* __C3_RUNTIME_H__ */\n", f);
 	fclose(f);
 }
 
@@ -1850,12 +1971,19 @@ GenContext *c_emit_runtime_c(const char *dir)
 
 	fputs("/* Generated by C3 Compiler */\n", f);
 	fputs("#include \"__c3_runtime.h\"\n\n", f);
-	fputs("__c3_thread_local c3fault_t __c3_current_fault = NULL;\n\n", f);
 	fputs("#if defined(__TINYC__)\nvoid *__dso_handle = (void *)&__dso_handle;\n#endif\n\n", f);
-	fputs("const c3type_info_t __c3_typeid_void = { .kind = 0, .parentof = NULL, .dtable = NULL, .size = 0, .inner = NULL, .len = 0, .name = \"void\", .names = NULL };\n", f);
+	fputs("__c3_linkonce const c3type_info_t __c3_typeid_void = { .kind = 0, .parentof = NULL, .dtable = NULL, .size = 0, .inner = NULL, .len = 0, .name = \"void\", .names = NULL };\n", f);
 
 	HTable emitted_types;
 	Type **all_types = c_collect_runtime_types(&emitted_types);
+
+	// parentof and inner refer to each other.
+	FOREACH(Type *, t, all_types)
+	{
+		const char *sym = c_typeid_name(t);
+		if (strcmp(sym, "__c3_typeid_void") == 0) continue;
+		fprintf(f, "extern const c3type_info_t %s;\n", sym);
+	}
 
 	FOREACH(Type *, t, all_types)
 	{
@@ -1864,62 +1992,20 @@ GenContext *c_emit_runtime_c(const char *dir)
 		{
 			continue;
 		}
-		int kind               = c_get_type_introspection_kind(t);
-		const char *parent_sym = "NULL";
-		if (t->type_kind == TYPE_TYPEDEF && t->decl && t->decl->distinct && is_valid_type_ptr(t->decl->distinct->type))
-		{
-			parent_sym = str_printf("&%s", c_typeid_name(t->decl->distinct->type));
-		}
-		else if (t->type_kind == TYPE_CONSTDEF && t->decl && t->decl->is_substruct && t->decl->enums.type_info && is_valid_type_ptr(t->decl->enums.type_info->type))
-		{
-			parent_sym = str_printf("&%s", c_typeid_name(t->decl->enums.type_info->type));
-		}
-		else if (t->type_kind == TYPE_STRUCT && t->decl && t->decl->is_substruct && t->decl->strukt.members && vec_size(t->decl->strukt.members) > 0)
-		{
-			Decl *first_m = t->decl->strukt.members[0];
-			if (first_m && is_valid_type_ptr(first_m->type))
-			{
-				parent_sym = str_printf("&%s", c_typeid_name(first_m->type));
-			}
-		}
-
-		size_t sz             = c_get_type_size(t);
-		const char *inner_sym = "NULL";
-		if (t->type_kind == TYPE_POINTER && t->pointer && is_valid_type_ptr(t->pointer))
-		{
-			inner_sym = str_printf("&%s", c_typeid_name(t->pointer));
-		}
-		else if ((t->type_kind == TYPE_SLICE || c_type_is_vec_or_arr(t)) && t->array.base && is_valid_type_ptr(t->array.base))
-		{
-			inner_sym = str_printf("&%s", c_typeid_name(t->array.base));
-		}
-		else if ((t->type_kind == TYPE_ENUM || t->type_kind == TYPE_CONSTDEF) && t->decl)
-		{
-			Type *it = enum_inner_type(t);
-			if (it && is_valid_type_ptr(it))
-			{
-				inner_sym = str_printf("&%s", c_typeid_name(it));
-			}
-		}
-		else if (t->type_kind == TYPE_TYPEDEF && t->decl && t->decl->distinct && is_valid_type_ptr(t->decl->distinct->type))
-		{
-			inner_sym = str_printf("&%s", c_typeid_name(t->decl->distinct->type));
-		}
-		else if (t->type_kind == TYPE_BITSTRUCT && t->decl && t->decl->strukt.container_type && is_valid_type_ptr(t->decl->strukt.container_type->type))
-		{
-			inner_sym = str_printf("&%s", c_typeid_name(t->decl->strukt.container_type->type));
-		}
-		else if (t->type_kind == TYPE_OPTIONAL && t->optional && is_valid_type_ptr(t->optional))
-		{
-			inner_sym = str_printf("&%s", c_typeid_name(t->optional));
-		}
+		int kind               = type_get_introspection_kind(c_unwrap_alias(t)->type_kind);
+		Type *parent_type = NULL;
+		Type *inner_type  = NULL;
+		c_get_runtime_type_dependencies(t, &parent_type, &inner_type);
+		const char *parent_sym = parent_type ? str_printf("&%s", c_typeid_name(parent_type)) : "NULL";
+		const char *inner_sym  = inner_type  ? str_printf("&%s", c_typeid_name(inner_type))  : "NULL";
+		size_t sz              = c_get_type_size(t);
 
 		size_t len = 0;
 		if (c_type_is_vec_or_arr(t))
 		{
 			len = (size_t)t->array.len;
 		}
-		else if ((t->type_kind == TYPE_ENUM || t->type_kind == TYPE_CONSTDEF) && t->decl && t->decl->enums.values)
+		else if ((t->type_kind == TYPE_ENUM || t->type_kind == TYPE_CONSTSET) && t->decl && t->decl->enums.values)
 		{
 			len = (size_t)vec_size(t->decl->enums.values);
 		}
@@ -1931,7 +2017,7 @@ GenContext *c_emit_runtime_c(const char *dir)
 
 		if (val_count > 0)
 		{
-			fprintf(f, "const c3type_info_t %s = { .kind = %d, .parentof = (const struct c3type_info__ *)%s, .dtable = NULL, .size = %zu, .inner = (const struct c3type_info__ *)%s, .len = %zu, .name = \"%s\", .names = (const c3string_t[]){ ",
+			fprintf(f, "__c3_linkonce const c3type_info_t %s = { .kind = %d, .parentof = (const struct c3type_info__ *)%s, .dtable = NULL, .size = %zu, .inner = (const struct c3type_info__ *)%s, .len = %zu, .name = \"%s\", .names = (const c3string_t[]){ ",
 			        sym, kind, parent_sym, sz, inner_sym, len, name_str);
 			FOREACH_IDX(i, Decl *, ev, t->decl->enums.values)
 			{
@@ -1946,7 +2032,7 @@ GenContext *c_emit_runtime_c(const char *dir)
 		}
 		else
 		{
-			fprintf(f, "const c3type_info_t %s = { .kind = %d, .parentof = (const struct c3type_info__ *)%s, .dtable = NULL, .size = %zu, .inner = (const struct c3type_info__ *)%s, .len = %zu, .name = \"%s\", .names = NULL };\n",
+			fprintf(f, "__c3_linkonce const c3type_info_t %s = { .kind = %d, .parentof = (const struct c3type_info__ *)%s, .dtable = NULL, .size = %zu, .inner = (const struct c3type_info__ *)%s, .len = %zu, .name = \"%s\", .names = NULL };\n",
 			        sym, kind, parent_sym, sz, inner_sym, len, name_str);
 		}
 	}
@@ -1967,7 +2053,7 @@ GenContext *c_emit_runtime_c(const char *dir)
 			}
 			FOREACH(Decl *, d, unit->faults)
 			{
-				if (!d || d->decl_kind != DECL_FAULT)
+				if (!d || d->decl_kind != DECL_FAULT || (strip_unused() && !d->is_live))
 				{
 					continue;
 				}
@@ -1997,11 +2083,12 @@ GenContext *c_emit_runtime_c(const char *dir)
 				const char *new_name = (strlen(&module_name[last]) > 0)
 				                           ? str_printf("%s::%s", &module_name[last], d->name ? d->name : "fault")
 				                           : (d->name ? d->name : "fault");
-				fprintf(f, "const char %s[] = \"%s\";\n", sym, new_name);
+				fprintf(f, "__c3_linkonce const char %s[] = \"%s\";\n", sym, new_name);
 			}
 		}
 	}
 	fputs("\n", f);
+	c->c_file_size = (size_t)ftell(f);
 	fclose(f);
 	return c;
 }

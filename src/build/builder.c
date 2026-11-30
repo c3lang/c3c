@@ -117,6 +117,7 @@ bool command_accepts_files(CompilerCommand command)
 		case COMMAND_COMPILE_RUN:
 		case COMMAND_DYNAMIC_LIB:
 		case COMMAND_STATIC_LIB:
+		case COMMAND_SOURCE_LIB:
 		case COMMAND_COMPILE_BENCHMARK:
 		case COMMAND_COMPILE_TEST:
 		case COMMAND_UNIT_TEST:
@@ -133,6 +134,9 @@ bool command_accepts_files(CompilerCommand command)
 		case COMMAND_BENCHMARK:
 		case COMMAND_TEST:
 		case COMMAND_VENDOR_FETCH:
+		case COMMAND_FETCH:
+		case COMMAND_FETCH_INFO:
+		case COMMAND_FETCH_LIST:
 		case COMMAND_PROJECT:
 		case COMMAND_FETCH_SDK:
 			return false;
@@ -155,6 +159,7 @@ bool command_passes_args(CompilerCommand command)
 		case COMMAND_COMPILE_ONLY:
 		case COMMAND_DYNAMIC_LIB:
 		case COMMAND_STATIC_LIB:
+		case COMMAND_SOURCE_LIB:
 		case COMMAND_COMPILE_BENCHMARK:
 		case COMMAND_COMPILE_TEST:
 		case COMMAND_UNIT_TEST:
@@ -166,6 +171,9 @@ bool command_passes_args(CompilerCommand command)
 		case COMMAND_DIST:
 		case COMMAND_PRINT_SYNTAX:
 		case COMMAND_VENDOR_FETCH:
+		case COMMAND_FETCH:
+		case COMMAND_FETCH_INFO:
+		case COMMAND_FETCH_LIST:
 		case COMMAND_PROJECT:
 		case COMMAND_FETCH_SDK:
 			return false;
@@ -186,10 +194,12 @@ void update_build_target_with_opt_level(BuildTarget *target, OptimizationSetting
 	MergeFunctions merge_functions = MERGE_FUNCTIONS_OFF;
 	ShowBacktrace show_backtrace = SHOW_BACKTRACE_ON;
 	SingleModule single_module = SINGLE_MODULE_OFF;
+	SplitModules split_modules = SPLIT_MODULES_OFF;
 	FpOpt fp_opt = FP_STRICT;
 	switch (level)
 	{
 		case OPT_SETTING_O0:
+			split_modules = SPLIT_MODULES_ON;
 			break;
 		case OPT_SETTING_O1:
 			optlevel = OPTIMIZATION_MORE;
@@ -271,9 +281,11 @@ void update_build_target_with_opt_level(BuildTarget *target, OptimizationSetting
 	COPY_IF_DEFAULT(target->feature.fp_math, fp_opt);
 	COPY_IF_DEFAULT(target->unroll_loops, unroll_loops);
 	COPY_IF_DEFAULT(target->merge_functions, merge_functions);
+	COPY_IF_DEFAULT(target->infinite_loop_detect, INFINITE_LOOP_DETECT_OFF);
 	COPY_IF_DEFAULT(target->slp_vectorization, slp_vectorization);
 	COPY_IF_DEFAULT(target->loop_vectorization, vectorization);
 	COPY_IF_DEFAULT(target->single_module, single_module);
+	COPY_IF_DEFAULT(target->split_modules, split_modules);
 }
 
 static inline void update_warning(WarningLevel *level, WarningLevel new_level)
@@ -374,6 +386,8 @@ static void update_build_target_from_options(BuildTarget *target, BuildOptions *
 					error_exit("The '%s' target is a test target and not compatible with the benchmark command.", target->name);
 				case TARGET_TYPE_PREPARE:
 					error_exit("The '%s' target is a prepare target and not compatible with the benchmark command.", target->name);
+				case TARGET_TYPE_SOURCE_LIB:
+					error_exit("The '%s' target is a source library target and not compatible with the benchmark command.", target->name);
 			}
 BENCHMARK:
 		case COMMAND_COMPILE_BENCHMARK:
@@ -410,6 +424,8 @@ BENCHMARK:
 					error_exit("The '%s' target is a benchmark target and not compatible with the test command.", target->name);
 				case TARGET_TYPE_PREPARE:
 					error_exit("The '%s' target is a prepare target and not compatible with the test command.", target->name);
+				case TARGET_TYPE_SOURCE_LIB:
+					error_exit("The '%s' target is a source library target and not compatible with the test command.", target->name);
 			}
 		case COMMAND_COMPILE_TEST:
 TEST:
@@ -452,6 +468,7 @@ TEST:
 					break;
 				case TARGET_TYPE_STATIC_LIB:
 				case TARGET_TYPE_DYNAMIC_LIB:
+				case TARGET_TYPE_SOURCE_LIB:
 					error_exit("'%s' is a library target and cannot be run.", target->name);
 				case TARGET_TYPE_OBJECT_FILES:
 					error_exit("'%s' is an object file target and cannot be run.", target->name);
@@ -479,6 +496,9 @@ TEST:
 		case COMMAND_STATIC_LIB:
 			target->type = TARGET_TYPE_STATIC_LIB;
 			break;
+		case COMMAND_SOURCE_LIB:
+			target->type = TARGET_TYPE_SOURCE_LIB;
+			break;
 		case COMMAND_BUILD:
 		case COMMAND_DIST:
 BUILD:
@@ -503,6 +523,9 @@ BUILD:
 		case COMMAND_PRINT_SYNTAX:
 		case COMMAND_PROJECT:
 		case COMMAND_FETCH_SDK:
+		case COMMAND_FETCH:
+		case COMMAND_FETCH_INFO:
+		case COMMAND_FETCH_LIST:
 		case COMMAND_DOCGEN:
 			target->run_after_compile = false;
 			break;
@@ -524,7 +547,6 @@ BUILD:
 
 	target->backend = options->backend;
 
-	target->print_large_functions = options->print_large_functions;
 	// Remove feature flags
 	FOREACH(const char *, remove_feature, options->removed_feature_names)
 	{
@@ -558,8 +580,10 @@ BUILD:
 	set_if_updated(target->optsize, options->optsize);
 	set_if_updated(target->optsetting, options->optsetting);
 	set_if_updated(target->single_module, options->single_module);
+	set_if_updated(target->split_modules, options->split_modules);
 	set_if_updated(target->unroll_loops, options->unroll_loops);
 	set_if_updated(target->merge_functions, options->merge_functions);
+	set_if_updated(target->infinite_loop_detect, options->infinite_loop_detect);
 	set_if_updated(target->data_sections, options->data_sections);
 	set_if_updated(target->function_sections, options->function_sections);
 	set_if_updated(target->loop_vectorization, options->loop_vectorization);
@@ -574,6 +598,7 @@ BUILD:
 	set_if_updated(target->arch_os_target, options->arch_os_target_override);
 	set_if_updated(target->reloc_model, options->reloc_model);
 	set_if_updated(target->use_stdlib, options->use_stdlib);
+	set_if_updated(target->static_analysis, options->static_analysis);
 	set_if_updated(target->link_libc, options->link_libc);
 	set_if_updated(target->custom_libc, options->custom_libc);
 	set_if_updated(target->emit_stdlib, options->emit_stdlib);
@@ -592,13 +617,16 @@ BUILD:
 	set_if_updated(target->stack_protector, options->stack_protector);
 
 	OVERRIDE_IF_SET(output_dir);
+	OVERRIDE_IF_SET(no_compress);
 	OVERRIDE_IF_SET(panicfn);
 	OVERRIDE_IF_SET(testfn);
+	OVERRIDE_IF_SET(compiler_rt_module);
 	OVERRIDE_IF_SET(benchfn);
 	OVERRIDE_IF_SET(symtab_size);
 	OVERRIDE_IF_SET(max_vector_size);
 	OVERRIDE_IF_SET(max_stack_object_size);
 	OVERRIDE_IF_SET(max_macro_iterations);
+	OVERRIDE_IF_SET(max_generic_instances);
 	OVERRIDE_IF_SET(win.def);
 	OVERRIDE_IF_SET(no_entry);
 	OVERRIDE_IF_SET(echo_prefix);
@@ -634,6 +662,7 @@ BUILD:
 	if (!target->max_vector_size) target->max_vector_size = DEFAULT_VECTOR_WIDTH;
 	if (!target->max_stack_object_size) target->max_stack_object_size = DEFAULT_STACK_OBJECT_SIZE;
 	if (!target->max_macro_iterations) target->max_macro_iterations = DEFAULT_MAX_MACRO_ITERATIONS;
+	if (!target->max_generic_instances) target->max_generic_instances = DEFAULT_MAX_GENERIC_INSTANCES;
 	if (target->quiet && !options->verbosity_level) options->verbosity_level = -1;
 
 	if (target->stack_probe == STACK_PROBE_NOT_SET) target->stack_probe = STACK_PROBE_CALL;
@@ -714,7 +743,15 @@ BUILD:
 	target->emit_llvm = options->emit_llvm;
 	target->build_threads = options->build_threads;
 	target->emit_asm = options->emit_asm;
-	target->print_stats = options->verbosity_level >= 2;
+	target->stats = options->stats_mode != STATS_NOT_SET ? options->stats_mode : (options->verbosity_level >= 2 ? STATS_SUMMARY : STATS_NONE);
+	if (options->stats_file)
+	{
+		if (options->stats_mode != STATS_NOT_SET && options->stats_mode != STATS_JSON) error_exit("--stats-file can only be used with --stats=json.");
+		target->stats = STATS_JSON;
+		target->stats_file = options->stats_file;
+	}
+	target->collect_stats = target->stats != STATS_NONE;
+	target->collect_stats_lists = target->stats == STATS_FULL || target->stats == STATS_JSON;
 
 #if defined(__linux__) && __linux__
 	static bool libc_detected = false;
@@ -863,16 +900,9 @@ BUILD:
 			target->output_ast = true;
 			break;
 	}
-	if (options->benchmark_mode)
-	{
-		target->benchmark_output = true;
-		target->emit_llvm = false;
-		target->emit_asm = false;
-		target->emit_object_files = false;
-	}
 	if (options->lsp_mode)
 	{
-		target->lsp_output = true;
+		target->lsp_output = options->lsp_mode;
 		target->emit_llvm = false;
 		target->emit_asm = false;
 		target->emit_object_files = false;
@@ -887,6 +917,17 @@ BUILD:
 	if (options->no_obj)
 	{
 		target->emit_object_files = false;
+	}
+	if (target->backend == BACKEND_C)
+	{
+		if (target->emit_llvm)
+		{
+			error_exit("'--emit-llvm' is not supported with the C backend.");
+		}
+		if (target->emit_asm)
+		{
+			error_exit("'--emit-asm' is not supported with the C backend.");
+		}
 	}
 	if (options->output_name && target->emit_object_files
 		&& target->single_module != SINGLE_MODULE_ON && target->type == TARGET_TYPE_OBJECT_FILES)
@@ -903,6 +944,10 @@ BUILD:
 	}
 	if (target->optsetting == OPT_SETTING_NOT_SET) target->optsetting = OPT_SETTING_O0;
 	update_build_target_with_opt_level(target, target->optsetting);
+	if (target->backend == BACKEND_C || target->single_module == SINGLE_MODULE_ON || target->type == TARGET_TYPE_STATIC_LIB)
+	{
+		target->split_modules = SPLIT_MODULES_OFF;
+	}
 	if (target->link_libc == LINK_LIBC_NOT_SET)
 	{
 		target->link_libc = libc_from_arch_os(target->arch_os_target);
@@ -937,7 +982,12 @@ void init_build_target(BuildTarget *target, BuildOptions *options)
 	}
 
 
-	*target = *project_select_target(filename, project, options->target_select, options->command);
+	BuildTarget *selected = project_select_target(filename, project, options->target_select, options->command);
+	if (selected->env_expand_error) error_exit("%s", selected->env_expand_error);
+	*target = *selected;
+	// The dependencies are built by separate invocations, which must not build them again, and 'clean' leaves them alone.
+	bool build_dependencies = !options->no_deps && options->command != COMMAND_CLEAN;
+	target->depends_on = build_dependencies ? project_dependency_order(filename, project, selected) : NULL;
 
 	if (project_path) target->project_dir = str_dup(project_path);
 	update_build_target_from_options(target, options);

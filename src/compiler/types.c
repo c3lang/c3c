@@ -140,12 +140,18 @@ void type_append_name_to_scratch(Type *type)
 		case TYPE_POISONED:
 		case TYPE_ALIAS:
 			UNREACHABLE_VOID;
-		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
 		case TYPE_STRUCT:
 		case TYPE_UNION:
-		case TYPE_TYPEDEF:
 		case TYPE_BITSTRUCT:
+			if (!type->decl->name)
+			{
+				scratch_buffer_append(type->name);
+				break;
+			}
+			FALLTHROUGH;
+		case TYPE_ENUM:
+		case TYPE_CONSTSET:
+		case TYPE_TYPEDEF:
 		case TYPE_INTERFACE:
 			scratch_buffer_append(type->decl->name);
 			break;
@@ -276,7 +282,7 @@ const char *type_to_error_string(Type *type)
 		case TYPE_WILDCARD:
 			return type->name;
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_ALIAS:
 		case TYPE_STRUCT:
 		case TYPE_UNION:
@@ -344,7 +350,7 @@ static const char *type_to_error_string_with_path(Type *type)
 		case TYPE_WILDCARD:
 			return type->name;
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_ALIAS:
 		case TYPE_STRUCT:
 		case TYPE_UNION:
@@ -436,7 +442,7 @@ TypeSize type_size(Type *type)
 		case TYPE_ALIAS:
 			return type->size = type_size(type->canonical);
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 			ASSERT(type->decl->enums.type_info->resolve_status == RESOLVE_DONE);
 			return type->size = type_size(enum_inner_type(type)->canonical);
 		case TYPE_STRUCT:
@@ -532,7 +538,6 @@ Type *type_is_must_init(Type *type)
 			type = type->optional;
 			goto RETRY;
 		case TYPE_ARRAY:
-		case TYPE_SLICE:
 		case TYPE_FLEXIBLE_ARRAY:
 		case TYPE_INFERRED_ARRAY:
 		case ALL_VECTORS:
@@ -588,7 +593,7 @@ bool type_is_aggregate(Type *type)
 		case TYPE_TYPEID:
 		case TYPE_POINTER:
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_FUNC_PTR:
 		case TYPE_FUNC_RAW:
 		case VECTORS:
@@ -633,7 +638,7 @@ bool type_is_ordered(Type *type)
 		case TYPE_POINTER:
 		case TYPE_BOOL:
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 			return true;
 		case TYPE_ALIAS:
 			type = type->canonical;
@@ -675,7 +680,7 @@ bool type_is_comparable(Type *type)
 			type = type->array.base;
 			goto RETRY;
 		case TYPE_TYPEDEF:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 			type = type_inline(type);
 			goto RETRY;
 		case TYPE_BOOL:
@@ -696,7 +701,17 @@ bool type_is_comparable(Type *type)
 	UNREACHABLE
 }
 
+static void append_extern_decl_name_no_clear(Decl *decl)
+{
+	scratch_buffer_set_extern_decl_name(decl, false);
+}
+
 void type_mangle_introspect_name_to_buffer(Type *type)
+{
+	type_mangle_introspect_name_with(type, append_extern_decl_name_no_clear);
+}
+
+void type_mangle_introspect_name_with(Type *type, void (*append_decl_name)(Decl *))
 {
 	switch (type->type_kind)
 	{
@@ -704,6 +719,7 @@ void type_mangle_introspect_name_to_buffer(Type *type)
 			UNREACHABLE_VOID
 		case TYPE_UNTYPEDLIST:
 			scratch_buffer_append("ul$");
+			return;
 		case TYPE_ANY:
 			scratch_buffer_append("any$");
 			return;
@@ -717,19 +733,19 @@ void type_mangle_introspect_name_to_buffer(Type *type)
 			return;
 		case TYPE_POINTER:
 			scratch_buffer_append("p$");
-			type_mangle_introspect_name_to_buffer(type->pointer);
+			type_mangle_introspect_name_with(type->pointer, append_decl_name);
 			return;
 		case TYPE_SLICE:
 			scratch_buffer_append("sa$");
-			type_mangle_introspect_name_to_buffer(type->array.base);
+			type_mangle_introspect_name_with(type->array.base, append_decl_name);
 			return;
 		case TYPE_FLEXIBLE_ARRAY:
 			scratch_buffer_append("a0$");
-			type_mangle_introspect_name_to_buffer(type->array.base);
+			type_mangle_introspect_name_with(type->array.base, append_decl_name);
 			return;
 		case TYPE_OPTIONAL:
 			scratch_buffer_append("f$");
-			type_mangle_introspect_name_to_buffer(type->optional);
+			type_mangle_introspect_name_with(type->optional, append_decl_name);
 			return;
 		case TYPE_SIMD_VECTOR:
 			scratch_buffer_append("si");
@@ -738,13 +754,13 @@ void type_mangle_introspect_name_to_buffer(Type *type)
 			scratch_buffer_append_char('v');
 			scratch_buffer_append_unsigned_int(type->array.len);
 			scratch_buffer_append_char('$');
-			type_mangle_introspect_name_to_buffer(type->array.base);
+			type_mangle_introspect_name_with(type->array.base, append_decl_name);
 			return;
 		case TYPE_ARRAY:
 			scratch_buffer_append_char('a');
 			scratch_buffer_append_unsigned_int(type->array.len);
 			scratch_buffer_append_char('$');
-			type_mangle_introspect_name_to_buffer(type->array.base);
+			type_mangle_introspect_name_with(type->array.base, append_decl_name);
 			return;
 		case TYPE_FUNC_PTR:
 			type = type->pointer;
@@ -781,16 +797,16 @@ void type_mangle_introspect_name_to_buffer(Type *type)
 			}
 			return;
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_STRUCT:
 		case TYPE_UNION:
 		case TYPE_BITSTRUCT:
 		case TYPE_TYPEDEF:
 		case TYPE_INTERFACE:
-			scratch_buffer_set_extern_decl_name(type->decl, false);
+			append_decl_name(type->decl);
 			return;
 		case TYPE_ALIAS:
-			type_mangle_introspect_name_to_buffer(type->canonical);
+			type_mangle_introspect_name_with(type->canonical, append_decl_name);
 			return;
 	}
 	UNREACHABLE_VOID
@@ -866,7 +882,7 @@ INLINE AlignSize type_alignment_(Type *type, bool alloca)
 			type = type->canonical;
 			goto RETRY;
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 			type = enum_inner_type(type)->canonical;
 			goto RETRY;
 		case TYPE_STRUCT:
@@ -899,6 +915,36 @@ INLINE AlignSize type_alignment_(Type *type, bool alloca)
 			return alignment_slice;
 	}
 	UNREACHABLE
+}
+
+static bool _type_contains_padded_union(Type *type, bool in_union_rep)
+{
+	type = type_flatten(type);
+	switch (type->type_kind)
+	{
+		case TYPE_STRUCT:
+		{
+			ByteSize offset = 0;
+			FOREACH(Decl *, member, type->decl->strukt.members)
+			{
+				if (in_union_rep && member->offset > offset + member->padding) return true;
+				if (_type_contains_padded_union(member->type, in_union_rep)) return true;
+				offset = member->offset + type_size(member->type);
+			}
+			return in_union_rep && type_size(type) > offset + type->decl->strukt.padding;
+		}
+		case TYPE_UNION:
+			return _type_contains_padded_union(type->decl->strukt.members[type->decl->strukt.union_rep]->type, true);
+		case TYPE_ARRAY:
+			return _type_contains_padded_union(type->array.base, in_union_rep);
+		default:
+			return false;
+	}
+}
+
+bool type_contains_padded_union(Type *type)
+{
+	return _type_contains_padded_union(type, false);
 }
 
 AlignSize type_abi_alignment(Type *type)
@@ -1249,7 +1295,7 @@ Type *type_get_indexed_type(Type *type)
 		case TYPE_FLEXIBLE_ARRAY:
 		case VECTORS:
 			return type->array.base;
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 			type = enum_inner_type(type);
 			goto RETRY;
 		case TYPE_TYPEDEF:
@@ -1273,7 +1319,7 @@ static Type *type_create_array(Type *element_type, ArrayIndex len, TypeKind kind
 	{
 		create_type_cache(element_type);
 	}
-	int entries = (int)vec_size(element_type->type_cache);
+	int entries = vec_size(element_type->type_cache);
 	for (int i = ARRAY_OFFSET; i < entries; i++)
 	{
 		Type *ptr_vec = element_type->type_cache[i];
@@ -1372,7 +1418,7 @@ bool type_is_valid_for_array(Type *type)
 		case TYPE_TYPEID:
 		case TYPE_POINTER:
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_FUNC_PTR:
 		case TYPE_FUNC_RAW:
 		case TYPE_STRUCT:
@@ -1658,7 +1704,7 @@ bool type_is_scalar(Type *type)
 		case TYPE_POINTER:
 		case TYPE_FUNC_PTR:
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_ANYFAULT:
 			return true;
 		case TYPE_BITSTRUCT:
@@ -1684,7 +1730,7 @@ Type *type_find_parent_type(Type *type)
 	Decl *decl;
 	switch (type->type_kind)
 	{
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 			decl = type->decl;
 			return decl->is_substruct ? decl->enums.type_info->type : NULL;
 		case TYPE_TYPEDEF:
@@ -1925,7 +1971,7 @@ bool type_may_have_method(Type *type)
 		case TYPE_UNION:
 		case TYPE_STRUCT:
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_BITSTRUCT:
 		case ALL_FLOATS:
 		case ALL_INTS:
@@ -1967,7 +2013,7 @@ bool type_may_have_sub_elements(Type *type)
 		case TYPE_STRUCT:
 		case TYPE_ENUM:
 		case TYPE_BITSTRUCT:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_INTERFACE:
 			return true;
 		default:
@@ -2045,7 +2091,7 @@ static inline Type *type_find_max_ptr_type(SemaContext *context, Type *type, Typ
 	// Slice and vararray can implicitly convert to a pointer.
 	if (other->type_kind == TYPE_SLICE)
 	{
-		Type *max_type = type_find_max_type(context, type->pointer, other->pointer, false, false);
+		Type *max_type = type_find_max_type(context, type->pointer, other->pointer, NULL, NULL);
 		if (!max_type || max_type == poisoned_type) return max_type;
 		return type_get_ptr(max_type);
 	}
@@ -2079,7 +2125,7 @@ static inline Type *type_find_max_ptr_type(SemaContext *context, Type *type, Typ
 	{
 		return other;
 	}
-	Type *max_type = type_find_max_type(context, pointer_type, other_pointer_type, false, false);
+	Type *max_type = type_find_max_type(context, pointer_type, other_pointer_type, NULL, NULL);
 	if (!max_type || max_type == poisoned_type) return max_type;
 	return type_get_ptr(max_type);
 }
@@ -2173,7 +2219,7 @@ RETRY_DISTINCT:
 			return NULL;
 		case ALL_INTS:
 		{
-			// If Foo + 1, then we allow this if Foo is a distinct type or constdef that has
+			// If Foo + 1, then we allow this if Foo is a distinct type or constset that has
 			// integer or float as the base type.
 			if (first && type_is_distinct_like(other) && type_underlying_is_numeric(other) && expr_is_const(first)) return other;
 			// See if we can flatten it.
@@ -2187,7 +2233,7 @@ RETRY_DISTINCT:
 		}
 		case ALL_FLOATS:
 		{
-			// If Foo + 1.0, then we allow this if Foo is a distinct type or constdef that has
+			// If Foo + 1.0, then we allow this if Foo is a distinct type or constset that has
 			// float as the base type.
 			if (first && type_is_distinct_like(other) && type_underlying_is_numeric(other) && expr_is_const(first)) return other;
 			// See if we can flatten it.
@@ -2273,7 +2319,7 @@ RETRY_DISTINCT:
 			if (other->pointer->function.prototype->raw_type != type->pointer->function.prototype->raw_type) return NULL;
 			return type;
 		case TYPE_TYPEDEF:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 			if (type_is_distinct_like(other))
 			{
 				return type_find_max_distinct_type(type, other);
@@ -2391,8 +2437,8 @@ int type_get_introspection_kind(TypeKind kind)
 			return INTROSPECT_TYPE_POINTER;
 		case TYPE_ENUM:
 			return INTROSPECT_TYPE_ENUM;
-		case TYPE_CONSTDEF:
-			return INTROSPECT_TYPE_CONSTDEF;
+		case TYPE_CONSTSET:
+			return INTROSPECT_TYPE_CONSTSET;
 		case TYPE_FUNC_PTR:
 			return INTROSPECT_TYPE_FUNC;
 		case TYPE_STRUCT:
@@ -2451,7 +2497,7 @@ Module *type_base_module(Type *type)
 		case TYPE_FUNC_RAW:
 			return type->function.decl ? type->function.decl->unit->module : NULL;
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_STRUCT:
 		case TYPE_UNION:
 		case TYPE_BITSTRUCT:

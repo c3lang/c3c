@@ -244,7 +244,7 @@ fn Type getValue(Blob blob)
 @"$ct.test.Foo" = linkonce global %.introspect { i8 10, i64 0, ptr null, i64 8, i64 0, i64 2, [0 x i64] zeroinitializer }, align 8
 @"$ct.int" = linkonce global %.introspect { i8 2, i64 0, ptr null, i64 4, i64 0, i64 0, [0 x i64] zeroinitializer }, align 8
 @"$ct.test.MyEnum" = linkonce global { i8, i64, ptr, i64, i64, i64, [3 x %"char[]"] } { i8 8, i64 0, ptr null, i64 4, i64 ptrtoint (ptr @"$ct.int" to i64), i64 3, [3 x %"char[]"] [%"char[]" { ptr @.enum.HELO, i64 4 }, %"char[]" { ptr @.enum.WORLD, i64 5 }, %"char[]" { ptr @.enum.BYE, i64 3 }] }, align 8
-@test_static.x = internal unnamed_addr global i32 1, align 4
+@test.test_static.x = internal unnamed_addr global i32 1, align 4
 
 define void @test.Foo2.printme(ptr %0) #0 {
 entry:
@@ -273,12 +273,12 @@ entry:
 
 define i32 @test.test_static() #0 {
 entry:
-  %0 = load i32, ptr @test_static.x, align 4
+  %0 = load i32, ptr @test.test_static.x, align 4
   %add = add i32 %0, 1
-  store i32 %add, ptr @test_static.x, align 4
-  %1 = load i32, ptr @test_static.x, align 4
+  store i32 %add, ptr @test.test_static.x, align 4
+  %1 = load i32, ptr @test.test_static.x, align 4
   %2 = call i32 (ptr, ...) @printf(ptr @.str.1, i32 %1)
-  %3 = load i32, ptr @test_static.x, align 4
+  %3 = load i32, ptr @test.test_static.x, align 4
   ret i32 %3
 }
 
@@ -287,9 +287,9 @@ entry:
   %de = alloca [3 x i32], align 4
   %c = alloca %Bobo, align 4
   %indirectarg = alloca %Bobo, align 8
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %de, ptr align 4 @.__const, i32 12, i1 false)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %c, ptr align 8 %1, i32 20, i1 false)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 8 %indirectarg, ptr align 4 %c, i32 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %de, ptr align 4 @.__const, i64 12, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %c, ptr align 8 %1, i64 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %indirectarg, ptr align 4 %c, i64 20, i1 false)
   %2 = call i32 @test.helo(double 1.000000e+00, ptr byval(%Bobo) align 8 %indirectarg)
   ret i32 1
 }
@@ -427,10 +427,10 @@ loop.cond:                                        ; preds = %loop.body, %entry
 
 loop.body:                                        ; preds = %loop.cond
   %5 = load i32, ptr %i, align 4
-  %sext = sext i32 %5 to i64
-  %6 = call i32 @"std.collections.linkedlist.LinkedList$int$.get"(ptr %list, i64 %sext)
-  %7 = load i32, ptr %i, align 4
-  %8 = call i32 (ptr, ...) @printf(ptr @.str.2, i32 %7, i32 %6)
+  %6 = load i32, ptr %i, align 4
+  %sext = sext i32 %6 to i64
+  %7 = call i32 @"std.collections.linkedlist.LinkedList$int$.get"(ptr %list, i64 %sext)
+  %8 = call i32 (ptr, ...) @printf(ptr @.str.2, i32 %5, i32 %7)
   %9 = load i32, ptr %i, align 4
   %add = add i32 %9, 1
   store i32 %add, ptr %i, align 4
@@ -459,10 +459,10 @@ loop.cond2:                                       ; preds = %loop.body5, %loop.e
 
 loop.body5:                                       ; preds = %loop.cond2
   %14 = load i32, ptr %i1, align 4
-  %sext6 = sext i32 %14 to i64
-  %15 = call i32 @"std.collections.list.List$int$.get"(ptr %array, i64 %sext6) #3
-  %16 = load i32, ptr %i1, align 4
-  %17 = call i32 (ptr, ...) @printf(ptr @.str.5, i32 %16, i32 %15)
+  %15 = load i32, ptr %i1, align 4
+  %sext6 = sext i32 %15 to i64
+  %16 = call i32 @"std.collections.list.List$int$.get"(ptr %array, i64 %sext6) #3
+  %17 = call i32 (ptr, ...) @printf(ptr @.str.5, i32 %14, i32 %16)
   %18 = load i32, ptr %i1, align 4
   %add7 = add i32 %18, 1
   store i32 %add7, ptr %i1, align 4
@@ -470,8 +470,8 @@ loop.body5:                                       ; preds = %loop.cond2
 
 loop.exit8:                                       ; preds = %loop.cond2
   call void @"std.collections.list.List$int$.free"(ptr %array)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %a, ptr align 4 @.__const.6, i32 4, i1 false)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 8 %b, ptr align 8 @.__const.7, i32 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a, ptr align 4 @.__const.6, i64 4, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %b, ptr align 8 @.__const.7, i64 8, i1 false)
   %19 = load i32, ptr %a, align 4
   %20 = call i32 @"test2.getValue$int$"(i32 %19)
   %21 = call i32 (ptr, ...) @printf(ptr @.str.8, i32 %20)
@@ -487,7 +487,7 @@ loop.exit8:                                       ; preds = %loop.cond2
   %ptradd = getelementptr inbounds i8, ptr %ddx, i64 4
   store i32 0, ptr %ptradd, align 4
   store i32 3, ptr %fro, align 4
-  call void @llvm.memcpy.p0.p0.i32(ptr align 16 %x, ptr align 16 @.__const.12, i32 16, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x, ptr align 16 @.__const.12, i64 16, i1 false)
   %29 = load i32, ptr %fro, align 4
   %30 = insertvalue %"int[]" undef, ptr %x, 0
   %31 = insertvalue %"int[]" %30, i64 4, 1
@@ -500,7 +500,7 @@ loop.exit8:                                       ; preds = %loop.cond2
   %36 = insertvalue %"int[]" undef, ptr %x, 0
   %37 = insertvalue %"int[]" %36, i64 4, 1
   store %"int[]" %37, ptr %z, align 8
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %de, ptr align 4 @.__const.15, i32 12, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %de, ptr align 4 @.__const.15, i64 12, i1 false)
   %38 = insertvalue %"int[]" undef, ptr %x, 0
   %39 = insertvalue %"int[]" %38, i64 4, 1
   %40 = call i32 @test.sum_us(ptr %x, i64 4)

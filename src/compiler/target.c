@@ -32,7 +32,8 @@ static void cpu_features_add_feature_single(CpuFeatures *cpu_features, int featu
 static void cpu_features_set_to_features(CpuFeatures enabled_features, CpuFeatures cpu_defaults, const bool *skip, const char *list[], int last);
 static void update_cpu_features(const char *features, CpuFeatures *cpu_features, const char **feature_names, int feature_count);
 
-const CpuFeatures cpu_feature_zero = { { 0, 0} };
+const CpuFeatures cpu_feature_zero = { { 0 } };
+static_assert(X86_FEATURE_LAST < CPU_FEATURE_WORDS * 64, "Too many x86 features for CpuFeatures");
 
 static const char *wasm_feature_name[] = {
 	[WASM_FEAT_BULK_MEMORY] = "bulk-memory",
@@ -369,8 +370,8 @@ static bool os_target_signed_c_char_type(OsType os, ArchType arch)
 
 static inline void target_setup_aarch64_abi(void)
 {
-	compiler.platform.aarch.is_darwin = os_is_apple(compiler.platform.os);
-	compiler.platform.aarch.is_win32 = compiler.platform.os == OS_TYPE_WIN32;
+	compiler.platform.aarch64.is_darwin_pcs = os_is_apple(compiler.platform.os);
+	compiler.platform.aarch64.is_aapcs = !compiler.platform.aarch64.is_darwin_pcs && compiler.platform.os != OS_TYPE_WIN32;
 	compiler.platform.abi = ABI_AARCH64;
 	// TODO improve Aarch64 functionality support.
 	CpuFeatures features = cpu_feature_zero;
@@ -513,14 +514,7 @@ static inline void target_setup_x86_abi(BuildTarget *target)
 
 static void cpu_features_add_feature_single(CpuFeatures *cpu_features, int feature)
 {
-	if (feature < 64)
-	{
-		cpu_features->bits[0] |= 1ULL << feature;
-	}
-	else
-	{
-		cpu_features->bits[1] |= 1ULL << (feature - 64);
-	}
+	cpu_features->bits[feature / 64] |= 1ULL << (feature % 64);
 }
 
 
@@ -535,11 +529,7 @@ static X86Feature x86feature_from_slice(StringSlice slice)
 
 static bool cpu_features_contains(CpuFeatures *cpu_features, int feature)
 {
-	if (feature < 64)
-	{
-		return !!((cpu_features->bits[0]) & (1ULL << feature));
-	}
-	return !!((cpu_features->bits[1]) & (1ULL << (feature - 64)));
+	return !!(cpu_features->bits[feature / 64] & (1ULL << (feature % 64)));
 }
 
 static CpuFeatures x86_features_from_cpu(X86CpuSet set)
@@ -610,7 +600,7 @@ static void cpu_features_set_to_features(CpuFeatures enabled_features, CpuFeatur
 		scratch_buffer_append(list[i]);
 		scratch_buffer_append_char(',');
 	}
-	if (scratch_buffer.len > 0) scratch_buffer_delete(1);
+	if (scratch_buffer_len()) scratch_buffer_delete(1);
 	compiler.platform.features = scratch_buffer_copy();
 }
 
@@ -831,14 +821,7 @@ static void x86_features_add_feature(CpuFeatures *cpu_features, X86Feature featu
 
 static void cpu_features_remove_feature(CpuFeatures *cpu_features, int feature)
 {
-	if (feature < 64)
-	{
-		cpu_features->bits[0] &= ~(1ULL << feature);
-	}
-	else
-	{
-		cpu_features->bits[1] &= ~(1ULL << (feature - 64));
-	}
+	cpu_features->bits[feature / 64] &= ~(1ULL << (feature % 64));
 }
 
 static void x64features_limit_from_capability(CpuFeatures *cpu_features, X86VectorCapability capability)
@@ -1059,10 +1042,56 @@ static void x86features_from_cpu(CpuFeatures *cpu_features, X86CpuSet cpu_set)
 	UNREACHABLE_VOID
 }
 
+void print_x86cpu_options(void)
+{
+	for (X86CpuSet set = X86CPU_AVX512; set >= X86CPU_BASELINE; set--)
+	{
+		CpuFeatures features;
+		CpuFeatures below = cpu_feature_zero;
+		x86features_from_cpu(&features, set);
+		printf("%-8s =", x86_cpu_set[set]);
+		if (set > X86CPU_BASELINE)
+		{
+			x86features_from_cpu(&below, set - 1);
+			printf(" [%s] +", x86_cpu_set[set - 1]);
+		}
+		for (int i = 0; i <= X86_FEATURE_LAST; i++)
+		{
+			if (cpu_features_contains(&features, i) && !cpu_features_contains(&below, i)) printf(" %s", x86_feature_name[i]);
+		}
+		puts("");
+	}
+}
+
+static int feature_name_cmp(const void *a, const void *b)
+{
+	return strcmp(*(const char **)a, *(const char **)b);
+}
+
+void print_x86cpu_option(X86CpuSet set)
+{
+#if !defined(__x86_64__) && !defined(_M_X64)
+	if (set == X86CPU_NATIVE) error_exit("'native' is only available on an x86-64 host.");
+#endif
+	CpuFeatures features;
+	x86features_from_cpu(&features, set);
+	const char *names[X86_FEATURE_LAST + 1];
+	int count = 0;
+	for (int i = 0; i <= X86_FEATURE_LAST; i++)
+	{
+		if (cpu_features_contains(&features, i)) names[count++] = x86_feature_name[i];
+	}
+	qsort(names, count, sizeof(const char *), feature_name_cmp);
+	for (int i = 0; i < count; i++) puts(names[i]);
+}
+
 static inline bool cpu_has_all_features(CpuFeatures *feature_to_test, CpuFeatures *features_to_match)
 {
-	return (feature_to_test->bits[0] & features_to_match->bits[0]) == features_to_match->bits[0]
-		&& (feature_to_test->bits[1] & features_to_match->bits[1]) == features_to_match->bits[1];
+	for (int i = 0; i < CPU_FEATURE_WORDS; i++)
+	{
+		if ((feature_to_test->bits[i] & features_to_match->bits[i]) != features_to_match->bits[i]) return false;
+	}
+	return true;
 }
 
 static X86CpuSet x64_cpu_default(void)

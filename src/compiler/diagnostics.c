@@ -122,11 +122,12 @@ static void print_error_type_at(SourceLoc *location, const char *message, PrintT
 		eprintf("|");
 		eprint_escaped_string(file->full_path);
 		eprintf("|%d|%d|", location->row, location->col);
+		if (compiler.build.lsp_output >= 2) eprintf("%d|", location->length);
 		eprint_escaped_string(message);
 		eprintf("\n");
 		return;
 	}
-	if (compiler.build.test_output || compiler.build.benchmark_output)
+	if (compiler.build.test_output)
 	{
 		switch (print_type)
 		{

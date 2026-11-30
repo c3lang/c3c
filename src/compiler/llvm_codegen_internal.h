@@ -10,11 +10,14 @@
 #include <llvm-c/Target.h>
 #include <llvm-c/DebugInfo.h>
 #include "dwarf.h"
+
 #include "c3_llvm.h"
 #define SLICE_MAX_UNROLL 4
 
 extern const char *varargslots_name;
 extern const char *temp_name;
+
+#define PANIC_SLOT_COUNT 11
 
 typedef enum
 {
@@ -51,6 +54,7 @@ typedef struct
 {
 	bool enable_stacktrace;
 	bool emit_expr_loc;
+	LLVMMetadataRef frozen_loc;
 	int runtime_version;
 	LLVMDIBuilderRef builder;
 
@@ -76,6 +80,17 @@ typedef struct OptionalCatch_
 	LLVMBasicBlockRef block;
 } OptionalCatch;
 
+// The slice checks, in the order they are reported.
+typedef enum
+{
+	SLICE_CHECK_START_GT_LEN = 1 << 0,
+	SLICE_CHECK_START_NEGATIVE = 1 << 1,
+	SLICE_CHECK_LEN_NEGATIVE = 1 << 2,
+	SLICE_CHECK_LEN_END = 1 << 3,
+	SLICE_CHECK_RANGE_NEGATIVE = 1 << 4,
+	SLICE_CHECK_RANGE_END = 1 << 5,
+} SliceCheck;
+
 
 #define NO_CATCH (OptionalCatch) { NULL, NULL }
 typedef struct GenContext_
@@ -83,6 +98,7 @@ typedef struct GenContext_
 	bool shared_context;
 	bool in_init_ref;
 	bool emitting_load_store_check;
+	bool failed;
 	LLVMModuleRef module;
 	LLVMBuilderRef global_builder;
 	LLVMTargetMachineRef machine;
@@ -91,6 +107,7 @@ typedef struct GenContext_
 	LLVMValueRef *constructors;
 	LLVMValueRef *destructors;
 	LLVMValueRef *no_strip;
+	LLVMValueRef *compiler_used;
 	ReusableConstant *reusable_constants;
 	const char *ir_filename;
 	const char *object_filename;
@@ -102,6 +119,7 @@ typedef struct GenContext_
 	LLVMTypeRef atexit_type;
 	LLVMTypeRef fault_type;
 	LLVMTypeRef size_type;
+	LLVMTypeRef selector_type;
 	LLVMTypeRef typeid_type;
 	LLVMTypeRef dtable_type;
 	LLVMTypeRef ptr_type;
@@ -109,7 +127,6 @@ typedef struct GenContext_
 	LLVMTypeRef xtor_entry_type;
 	LLVMTypeRef xtor_func_type;
 	Decl *panic_var;
-	Decl *panicf;
 	struct
 	{
 		LLVMValueRef ref;
@@ -141,6 +158,9 @@ typedef struct GenContext_
 		LLVMBasicBlockRef current_block;
 		// The panic blocks to emit at the end.
 		LLVMBasicBlockRef *panic_blocks;
+		// Stack slots shared by the panic calls in panic_slots_func.
+		LLVMValueRef panic_slots_func;
+		BEValue panic_slots[PANIC_SLOT_COUNT];
 		// Debug data
 		DebugContext debug;
 	};
@@ -154,6 +174,10 @@ typedef struct GenContext_
 	LLVMValueRef memcmp_function;
 	LLVMTypeRef memcmp_function_type;
 	unsigned module_size;
+	StatsEntry *timing;
+	bool split_aggregates;
+	int code_split_part;
+	int code_split_total_count;
 } GenContext;
 
 // LLVM Intrinsics
@@ -276,6 +300,7 @@ typedef struct
 {
 	unsigned afn;             // allow approximate functions
 	unsigned align;           // align
+	unsigned alignstack;      // alignstack (param)
 	unsigned alwaysinline;    // Force inlining
 	unsigned arcp;            // allow reciprocal
 	unsigned byval;           // ByVal (param)
@@ -289,6 +314,7 @@ typedef struct
 	unsigned nnan;            // no nans
 	unsigned noalias;         // noalias (pointer)
 	unsigned noinline;        // No function inlining
+	unsigned nomerge;         // Calls may not be merged
 	unsigned noredzone;       // No redzone for function
 	unsigned noreturn;        // No function return
 	unsigned nounwind;        // No exceptions
@@ -317,6 +343,18 @@ extern LLVMAttributes attribute_id;
 // LLVM Attributes
 
 void gencontext_begin_module(GenContext *c);
+int llvm_split_module(Module *module, int64_t cost, int64_t share, Decl ***bodies_ref);
+int64_t llvm_split_calculate_module_shares(Module **modules, int module_count, int64_t **costs_ref);
+
+extern uint16_t llvm_generation;
+INLINE void *llvm_set_backend_type(Type *type, void *value) { type->backend_type_gen = llvm_generation; return type->backend_type = value; }
+INLINE void *llvm_set_backend_typeid(Type *type, void *value) { type->backend_typeid_gen = llvm_generation; return type->backend_typeid = value; }
+INLINE void *llvm_set_backend_debug_type(Type *type, void *value) { type->backend_debug_gen = llvm_generation; return type->backend_debug_type = value; }
+INLINE void *llvm_get_cached_backend_type(Type *type) { return type->backend_type_gen == llvm_generation ? type->backend_type : NULL; }
+INLINE void *llvm_get_cached_backend_typeid(Type *type) { return type->backend_typeid_gen == llvm_generation ? type->backend_typeid : NULL; }
+INLINE void *llvm_get_cached_backend_debug_type(Type *type) { return type->backend_debug_gen == llvm_generation ? type->backend_debug_type : NULL; }
+INLINE LLVMValueRef llvm_decl_set_ref(Decl *decl, LLVMValueRef ref) { decl->backend_gen = llvm_generation; return decl->backend_ref = ref; }
+INLINE LLVMValueRef llvm_decl_current_ref(Decl *decl) { return decl->backend_gen == llvm_generation ? decl->backend_ref : NULL; }
 void gencontext_init_file_emit(GenContext *c, CompilationUnit *unit);
 void gencontext_end_file_emit(GenContext *c, CompilationUnit *ast);
 void gencontext_end_module(GenContext *context);
@@ -328,12 +366,16 @@ LLVMAttributeRef LLVMCreateTypeAttribute(LLVMContextRef C, unsigned KindID,
 #endif
 
 LLVMBuilderRef llvm_create_builder(GenContext *c);
+LLVMValueRef llvm_get_ref(GenContext *c, Decl *decl);
 
-static inline LLVMValueRef decl_optional_ref(Decl *decl)
+static inline LLVMValueRef decl_optional_ref(GenContext *c, Decl *decl)
 {
 	ASSERT(decl->decl_kind == DECL_VAR);
-	if (decl->var.kind == VARDECL_UNWRAPPED) return decl_optional_ref(decl->var.alias);
+	if (decl->var.kind == VARDECL_UNWRAPPED) return decl_optional_ref(c, decl->var.alias);
 	if (decl->type->type_kind != TYPE_OPTIONAL) return NULL;
+
+	// A global may not be declared in this module yet, this creates its fault slot.
+	llvm_get_ref(c, decl);
 	return decl->var.optional_ref;
 }
 
@@ -387,7 +429,6 @@ void llvm_attribute_add_type(GenContext *c, LLVMValueRef value_to_add_attribute_
 void llvm_attribute_add_int(GenContext *c, LLVMValueRef value_to_add_attribute_to, unsigned attribute, uint64_t val, int index);
 
 // -- Linking --
-void llvm_set_selector_linkage(GenContext *c, LLVMValueRef selector);
 void llvm_set_linkonce(GenContext *c, LLVMValueRef global);
 void llvm_set_comdat(GenContext *c, LLVMValueRef global);
 void llvm_set_private_declaration(LLVMValueRef alloc);
@@ -474,6 +515,8 @@ LLVMValueRef llvm_load_value_store(GenContext *c, BEValue *value);
 
 // -- Store ---
 LLVMValueRef llvm_store(GenContext *c, BEValue *destination, BEValue *value);
+LLVMValueRef llvm_store_single(GenContext *c, BEValue *destination, BEValue *value);
+LLVMValueRef llvm_store_split_fields(GenContext *c, LLVMValueRef pointer, LLVMValueRef value, AlignSize alignment);
 LLVMValueRef llvm_store_zero(GenContext *c, BEValue *ref);
 void llvm_store_no_fault(GenContext *c, BEValue *ref);
 INLINE LLVMValueRef llvm_store_raw(GenContext *c, BEValue *destination, LLVMValueRef raw_value);
@@ -483,6 +526,8 @@ INLINE LLVMValueRef llvm_store_to_ptr(GenContext *c, LLVMValueRef destination, B
 INLINE LLVMValueRef llvm_store_to_ptr_raw(GenContext *c, LLVMValueRef pointer, LLVMValueRef value, Type *type);
 LLVMValueRef llvm_store_to_ptr_aligned(GenContext *c, LLVMValueRef destination, BEValue *value, AlignSize alignment);
 LLVMValueRef llvm_store_to_ptr_raw_aligned(GenContext *c, LLVMValueRef pointer, LLVMValueRef value, AlignSize alignment);
+LLVMValueRef llvm_store_to_ptr_raw_aligned_single(GenContext *c, LLVMValueRef pointer, LLVMValueRef value, AlignSize alignment);
+LLVMValueRef llvm_store_to_ptr_aligned_single(GenContext *c, LLVMValueRef destination, BEValue *value, AlignSize alignment);
 void llvm_store_to_ptr_zero(GenContext *context, LLVMValueRef pointer, Type *type);
 TypeSize llvm_store_size(GenContext *c, LLVMTypeRef type);
 TypeSize llvm_alloc_size(GenContext *c, LLVMTypeRef type);
@@ -539,7 +584,7 @@ void llvm_emit_raw_call(GenContext *c, BEValue *result_value, FunctionPrototype 
 void llvm_emit_parameter(GenContext *c, LLVMValueRef *args, int *arg_count_ref, ABIArgInfo *info, BEValue *be_value);
 
 // -- Dynamic interface --
-LLVMValueRef llvm_get_selector(GenContext *c, const char *name);
+LLVMValueRef llvm_get_selector_hash(GenContext *c, const char *name);
 
 // -- C3 Lowering --
 void llvm_emit_expr_global_value(GenContext *c, BEValue *value, Expr *expr);
@@ -550,11 +595,16 @@ LLVMValueRef llvm_emit_expr_to_rvalue(GenContext *c, Expr *expr);
 LLVMValueRef llvm_emit_exprid_to_rvalue(GenContext *c, ExprId expr_id);
 void llvm_emit_ignored_expr(GenContext *c, Expr *expr);
 void llvm_emit_stmt(GenContext *c, Ast *ast);
-void llvm_emit_panic_on_true(GenContext *c, LLVMValueRef value, const char *panic_name, SourceLocId loc,
-							 const char *fmt, BEValue *value_1, BEValue *value_2);
-void llvm_emit_panic_if_true(GenContext *c, BEValue *value, const char *panic_name, SourceLocId loc, const char *fmt, BEValue *value_1,
-							 BEValue *value_2);
-void llvm_emit_panic(GenContext *c, const char *message, SourceLocId loc, const char *fmt, BEValue *varargs);
+void llvm_emit_panic_on_true(GenContext *c, LLVMValueRef value, PanicFunction id, SourceLocId loc, const char *text, BEValue *value_1, BEValue *value_2);
+void llvm_emit_panic_if_true(GenContext *c, BEValue *value, PanicFunction id, SourceLocId loc, const char *text, BEValue *value_1, BEValue *value_2);
+void llvm_emit_panic(GenContext *c, PanicFunction id, SourceLocId loc, const char **texts, BEValue *values);
+INLINE bool llvm_panic_functions_available(GenContext *c)
+{
+	return !no_panic() && c->panic_var && panic_use_format() && !llvm_is_global_eval(c) && c->current_block;
+}
+void llvm_emit_panic_function_check(GenContext *c, LLVMValueRef failed, PanicFunction id, Type *type, SourceLocId loc, const char *text, LLVMValueRef *values);
+LLVMValueRef llvm_get_panic_function(GenContext *c, PanicFunction id, Type **types);
+void llvm_emit_panic_function_body(GenContext *c, PanicFunction id, Type **types, LLVMValueRef func);
 void llvm_emit_unreachable(GenContext *c);
 void llvm_emit_assume_true(GenContext *c, BEValue *assume_true);
 LLVMValueRef llvm_emit_expect_raw(GenContext *c, LLVMValueRef expect_true);
@@ -565,6 +615,7 @@ void llvm_emit_slice_pointer(GenContext *c, BEValue *slice, BEValue *pointer);
 void llvm_emit_compound_stmt(GenContext *c, Ast *ast);
 LLVMValueRef llvm_emit_const_bitstruct(GenContext *c, ConstInitializer *initializer);
 void llvm_emit_function_body(GenContext *c, Decl *decl);
+void llvm_stats_record_function(Decl *decl, int instructions, double ir_gen_time);
 void llvm_emit_dynamic_functions(GenContext *c, Decl **funcs);
 BEValue llvm_emit_assign_expr(GenContext *c, BEValue *ref, Expr *ref_expr, Expr *expr, LLVMValueRef optional, bool is_init);
 INLINE void llvm_emit_exprid(GenContext *c, BEValue *value, ExprId expr);
@@ -572,7 +623,6 @@ INLINE void llvm_emit_statement_chain(GenContext *c, AstId current);
 void llvm_emit_initialize_reference_temporary_const(GenContext *c, BEValue *ref, ConstInitializer *initializer);
 INLINE bool llvm_emit_rvalue_id_in_block(GenContext *c, BEValue *value, ExprId expr_id) { return llvm_emit_rvalue_in_block(c, value, exprptr(expr_id)); }
 
-LLVMValueRef llvm_get_ref(GenContext *c, Decl *decl);
 LLVMValueRef llvm_emit_call_intrinsic(GenContext *c, unsigned intrinsic, LLVMTypeRef *types, int type_count, LLVMValueRef *values, int arg_count);
 void llvm_emit_local_var_alloca(GenContext *c, Decl *decl);
 void llvm_emit_local_decl(GenContext *c, Decl *decl, BEValue *value);
@@ -598,9 +648,11 @@ LLVMMetadataRef llvm_get_debug_file(GenContext *c, FileId file_id);
 	c__->debug.block_stack = &new_scope; } } while (0)
 #define DEBUG_POP_LEXICAL_SCOPE(c__) do { c__->debug.block_stack = old_scope; } while (0)
 INLINE bool llvm_use_debug(GenContext *context);
+INLINE bool llvm_use_debug_variables(GenContext *context);
 DebugScope llvm_debug_create_lexical_scope(GenContext *context, SourceLocId location);
 LLVMMetadataRef llvm_debug_current_scope(GenContext *context);
 void llvm_emit_debug_function(GenContext *c, Decl *decl);
+void llvm_emit_debug_artificial_function(GenContext *c, LLVMValueRef function);
 void llvm_emit_debug_location(GenContext *c, SourceLocId location);
 LLVMMetadataRef llvm_create_debug_location(GenContext *c, SourceLocId location);
 void llvm_emit_debug_parameter(GenContext *c, Decl *parameter, int index, LLVMMetadataRef scope);
@@ -618,7 +670,6 @@ void llvm_emit_debug_local_var(GenContext *c, Decl *var);
 
 LLVMAtomicOrdering llvm_atomic_ordering(Atomicity atomicity);
 
-bool module_should_weaken(Module *module);
 
 // Implementations
 

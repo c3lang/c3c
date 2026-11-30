@@ -3,6 +3,7 @@
 // a copy of which can be found in the LICENSE file.
 
 #include "sema_internal.h"
+#include <math.h>
 
 static inline bool sema_analyse_asm_stmt(SemaContext *context, Ast *stmt);
 static inline bool sema_analyse_assert_stmt(SemaContext *context, Ast *statement);
@@ -28,7 +29,7 @@ static inline bool sema_defer_has_try_or_catch(AstId defer_top, AstId defer_bott
 static inline bool sema_analyse_block_exit_stmt(SemaContext *context, Ast *statement);
 static inline bool sema_analyse_defer_stmt_body(SemaContext *context, Ast *statement);
 static inline bool sema_analyse_for_cond(SemaContext *context, ExprId *cond_ref, bool *infinite);
-static inline bool assert_create_from_contract(SemaContext *context, Expr *directive, AstId **asserts, SourceLocId evaluation_location, SourceLocId* arg_loc_map);
+static inline bool assert_create_from_contract(SemaContext *context, Expr *directive, bool is_ensure, AstId **asserts, SourceLocId evaluation_location, SourceLocId* arg_loc_map);
 static bool sema_analyse_asm_string_stmt(SemaContext *context, Ast *stmt);
 static void sema_unwrappable_from_catch_in_else(SemaContext *c, Expr *cond);
 static inline bool sema_analyse_try_unwrap(SemaContext *context, Expr *expr);
@@ -43,10 +44,10 @@ static inline bool sema_analyse_then_overwrite(SemaContext *context, Ast *statem
 static inline bool sema_analyse_catch_unwrap(SemaContext *context, Expr *expr);
 static inline bool sema_analyse_compound_statement_no_scope(SemaContext *context, Ast *compound_statement);
 static inline bool sema_check_type_case(SemaContext *context, Ast *case_stmt, Ast **cases, int index);
-static inline bool sema_check_value_case(SemaContext *context, Type *switch_type, Ast *case_stmt, Ast **cases,
+static inline bool sema_check_value_case(SemaContext *context, Type *switch_type, Decl *overload_var, Ast *case_stmt, Ast **cases,
                                          int index, bool *if_chained, bool *max_ranged, int64_t *actual_cases_ref,
 										 Int *low, Int *high);
-static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, SourceLocId expr_loc, CanonicalType *switch_type, Ast **cases);
+static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, SourceLocId expr_loc, CanonicalType *switch_type, Decl *overload_var, Ast **cases);
 
 static inline bool sema_analyse_statement_inner(SemaContext *context, Ast *statement);
 static bool sema_analyse_ensure(SemaContext *context, Expr *directive);
@@ -211,10 +212,10 @@ static inline bool sema_analyse_assert_stmt(SemaContext *context, Ast *statement
 			if (!message_expr)
 			{
 				scratch_buffer_clear();
-				scratch_buffer_append("Assert \"");
 				loc_to_scratch(expr->loc);
-				scratch_buffer_append("\" failed.");
-				message_expr = expr_new_const_string(expr->loc, scratch_buffer_copy());
+				statement->assert_stmt.panic_function = PANIC_FN_ASSERT;
+				statement->assert_stmt.panic_text[0] = scratch_buffer_copy();
+				message_expr = expr_new_const_string(expr->loc, str_printf(panic_fn_desc[PANIC_FN_ASSERT].format, statement->assert_stmt.panic_text[0]));
 				statement->assert_stmt.message = exprid(message_expr);
 			}
 			return true;
@@ -434,13 +435,26 @@ static void sema_unwrappable_from_catch_in_else(SemaContext *c, Expr *cond)
 
 // --- Sema analyse stmts
 
+static PanicFunction contract_panic_function(Expr *contract, bool is_ensure)
+{
+	if (contract->contract_expr.comment) return is_ensure ? PANIC_FN_ENSURE_MESSAGE : PANIC_FN_REQUIRE_MESSAGE;
+	return is_ensure ? PANIC_FN_ENSURE : PANIC_FN_REQUIRE;
+}
+
+const char *contract_to_message(Expr *contract, bool is_ensure)
+{
+	return str_printf(panic_fn_desc[contract_panic_function(contract, is_ensure)].format, contract->contract_expr.expr_string, contract->contract_expr.comment);
+}
+
 /**
  * Turn a "require" or "ensure" into a contract in the callee.
  */
-static inline bool assert_create_from_contract(SemaContext *context, Expr *directive, AstId **asserts, SourceLocId evaluation_location, SourceLocId* arg_loc_map)
+static inline bool assert_create_from_contract(SemaContext *context, Expr *directive, bool is_ensure, AstId **asserts, SourceLocId evaluation_location, SourceLocId* arg_loc_map)
 {
 	Expr *declexpr = directive->contract_expr.decl_exprs;
 	ASSERT(declexpr->expr_kind == EXPR_EXPRESSION_LIST);
+	const char *comment = contract_to_message(directive, is_ensure);
+	PanicFunction panic_function = contract_panic_function(directive, is_ensure);
 	FOREACH(Expr *, expr, declexpr->expression_list)
 	{
 		if (expr->expr_kind == EXPR_DECL) RETURN_SEMA_ERROR(expr, "Only expressions are allowed in contracts.");
@@ -451,12 +465,14 @@ static inline bool assert_create_from_contract(SemaContext *context, Expr *direc
 		{
 			expr->loc = arg_loc_map[directive->contract_expr.param.index];
 		}
-		const char *comment = directive->contract_expr.comment;
-		if (!comment) comment = directive->contract_expr.expr_string;
 		if (expr_is_const_bool(expr))
 		{
 			if (expr->const_expr.b) continue;
+			// With an evaluation location the error is at the call site, outside any generic instance.
+			Decl *generic_instance = context->generic_instance;
+			if (evaluation_location) context->generic_instance = NULL;
 			sema_error_at(context, expr->loc, "%s", comment);
+			context->generic_instance = generic_instance;
 			return false;
 		}
 
@@ -465,6 +481,9 @@ static inline bool assert_create_from_contract(SemaContext *context, Expr *direc
 		assert->assert_stmt.expr = exprid(expr);
 		Expr *comment_expr = expr_new_const_string(assert->loc, comment);
 		assert->assert_stmt.message = exprid(comment_expr);
+		assert->assert_stmt.panic_function = panic_function;
+		assert->assert_stmt.panic_text[0] = directive->contract_expr.expr_string;
+		assert->assert_stmt.panic_text[1] = directive->contract_expr.comment;
 		ast_append(asserts, assert);
 	}
 	return true;
@@ -584,9 +603,7 @@ static bool sema_analyse_macro_constant_ensures(SemaContext *context, Expr *ret_
 				// Skipping non-const.
 				if (result == COND_MISSING) continue;
 				if (result == COND_TRUE) continue;
-				const char *comment = directive->contract_expr.comment;
-				if (!comment) comment = directive->contract_expr.expr_string;
-				SEMA_ERROR(ret_expr, "%s", comment);
+				SEMA_ERROR(ret_expr, "%s", contract_to_message(directive, true));
 				success = false;
 				goto END;
 			}
@@ -788,7 +805,7 @@ static inline bool sema_analyse_return_stmt(SemaContext *context, Ast *statement
 			bool success;
 			SCOPE_START_WITH_FLAGS(SCOPE_ENSURE, statement->loc);
 			{
-				success = assert_create_from_contract(context, copy_expr_single(ensure), &append_id, statement->loc, NULL);
+				success = assert_create_from_contract(context, copy_expr_single(ensure), true, &append_id, statement->loc, NULL);
 			}
 			SCOPE_END;
 			if (!success) return false;
@@ -1266,7 +1283,7 @@ static inline bool sema_analyse_cond(SemaContext *context, Expr *expr, CondType 
 static inline bool sema_analyse_ct_type_assign_stmt(SemaContext *context, Ast *statement)
 {
 	Expr *right = statement->ct_type_assign_stmt.type_expr;
-	if (!sema_analyse_expr(context, right)) return false;
+	if (!sema_analyse_expr(context, right, EVAL_PLAIN)) return false;
 	if (right->expr_kind == EXPR_TYPEINFO)
 	{
 		expr_rewrite_const_typeid(right, right->type_expr->type);
@@ -1405,7 +1422,7 @@ static inline bool sema_analyse_for_cond(SemaContext *context, ExprId *cond_ref,
 	// If this is const true, then set this to infinite and remove the expression.
 	if (result == COND_TRUE)
 	{
-		if (cond->expr_kind != EXPR_COND || vec_size(cond->cond_expr) == 1)
+		if (cond->expr_kind != EXPR_COND || (vec_size(cond->cond_expr) == 1 && cond->cond_expr[0]->expr_kind != EXPR_DECL))
 		{
 			cond = NULL;
 		}
@@ -1425,10 +1442,6 @@ static inline bool sema_analyse_for_stmt(SemaContext *context, Ast *statement)
 
 	Ast *body = astptr(statement->for_stmt.body);
 	ASSERT(body);
-	if (body->ast_kind == AST_DEFER_STMT)
-	{
-		RETURN_SEMA_ERROR(body, "Looping over a raw 'defer' is not allowed, was this a mistake?");
-	}
 	bool do_loop = statement->for_stmt.flow.skip_first;
 	if (body->ast_kind != AST_COMPOUND_STMT && do_loop)
 	{
@@ -1461,6 +1474,11 @@ static inline bool sema_analyse_for_stmt(SemaContext *context, Ast *statement)
 			success = sema_analyse_statement(context, body);
 			statement->for_stmt.flow.no_exit = context->active_scope.end_jump.active;
 			POP_BREAKCONT();
+			if (success && context->active_scope.defer_last != context->active_scope.defer_start)
+			{
+				SEMA_ERROR(body, "Looping over a raw 'defer' is not allowed, was this a mistake?");
+				success = false;
+			}
 
 			// End for body scope
 			context_pop_defers_and_replace_ast(context, body);
@@ -1513,6 +1531,25 @@ static inline bool sema_analyse_for_stmt(SemaContext *context, Ast *statement)
 	return success;
 }
 
+static bool sema_foreach_param_contract(SemaContext *context, Expr *enumerator, Decl *var, bool value_by_ref)
+{
+	if (enumerator->expr_kind == EXPR_UNARY && enumerator->unary_expr.operator == UNARYOP_DEREF) enumerator = enumerator->unary_expr.expr;
+	if (enumerator->expr_kind != EXPR_IDENTIFIER) return true;
+	Decl *decl = enumerator->ident_expr;
+	if (decl->decl_kind != DECL_VAR) return true;
+	if (value_by_ref)
+	{
+		var->var.in_param = decl->var.in_param;
+		var->var.out_param = decl->var.out_param;
+		return true;
+	}
+	if (decl->var.out_param && !decl->var.in_param)
+	{
+		RETURN_SEMA_ERROR(enumerator, "'out' parameters may not be read.");
+	}
+	return true;
+}
+
 /**
  * foreach_stmt ::= foreach
  * @param context
@@ -1545,10 +1582,16 @@ static inline bool sema_analyse_foreach_stmt(SemaContext *context, Ast *statemen
 			default: RETURN_SEMA_ERROR(var, "%s is not a valid type for '%s', only runtime types with a known size may be used.", type_quoted_error_string(variable_type_info->type), var->name);
 		}
 	}
+	if (value_by_ref && enumerator->expr_kind == EXPR_UNARY && enumerator->unary_expr.operator == UNARYOP_DEREF)
+	{
+		Expr *pointer = enumerator->unary_expr.expr;
+		if (!sema_analyse_expr_rvalue(context, pointer)) return false;
+		Type *flat = type_flatten(pointer->type);
+		enumerator->unary_expr.no_read = flat->type_kind == TYPE_POINTER && type_is_arraylike(type_flatten(flat->pointer));
+	}
 	// Conditional scope start
 	SCOPE_START(statement->loc)
 	{
-
 		// In the case of foreach (int x : { 1, 2, 3 }) we will infer the int[] type, so pick out the number of elements.
 		Type *inferred_type = variable_type_info ? type_get_inferred_array(type_no_optional(variable_type_info->type)) : NULL;
 
@@ -1610,12 +1653,13 @@ static inline bool sema_analyse_foreach_stmt(SemaContext *context, Ast *statemen
 	{
 		RETURN_SEMA_ERROR(enumerator, "It is not possible to enumerate over a flexible array member.", type_quoted_error_string(enumerator->type));
 	}
+
 	// Check that we can even index this expression, this will dig into the flattened type.
 	Type *value_type = type_get_indexed_type(enumerator->type);
 
 	// However, if we have something distinct, that flattens to a pointer, we should never take the
 	// the underlying pointee type.
-	if (canonical->type_kind == TYPE_TYPEDEF && type_flatten(canonical)->type_kind == TYPE_POINTER)
+	if (type_is_distinct_like(canonical) && type_flatten(canonical)->type_kind == TYPE_POINTER)
 	{
 		value_type = NULL;
 	}
@@ -1628,9 +1672,10 @@ static inline bool sema_analyse_foreach_stmt(SemaContext *context, Ast *statemen
 	Type *index_type = type_sz;
 	bool is_enum_iterator = false;
 	bool need_deref = false;
+
 	// Now we lower the foreach...
-	// If we can't find a value, or this is distinct, then we assume there is an overload.
-	if (!value_type || canonical->type_kind == TYPE_TYPEDEF)
+	// If we can't find a value, or it has a subscript overload we assume it has an overload
+	if (!value_type || sema_type_has_subscript_overloads(canonical))
 	{
 		// Get the overload for .len
 		len = sema_find_untyped_operator(enumerator->type, OVERLOAD_LEN, NULL);
@@ -1642,16 +1687,17 @@ static inline bool sema_analyse_foreach_stmt(SemaContext *context, Ast *statemen
 		// If we don't have .len, or there is neither by val nor by ref
 		if (!len || (!by_val && !by_ref))
 		{
-			// If we found an underlying type we can iterate over, use that.
-			if (value_type) goto SKIP_OVERLOAD;
-
-			// Otherwise this is an error.
-			RETURN_SEMA_ERROR(enumerator, "It's not possible to enumerate an expression of type %s.", type_quoted_error_string(original_type));
+			if (!sema_type_has_subscript_overloads(canonical))
+			{
+				RETURN_SEMA_ERROR(enumerator, "It's not possible to enumerate an expression of type %s.", type_quoted_error_string(original_type));
+			}
+			RETURN_SEMA_ERROR(enumerator, "%s can't be used with 'foreach', since it has no %s.", type_quoted_error_string(original_type),
+			                  len ? "'@operator([])' or '@operator(&[])'" : "'@operator(len)'");
 		}
 		// If we want the value "by ref" and there isn't a &[], then this is an error.
 		if (!by_ref && value_by_ref)
 		{
-			RETURN_SEMA_ERROR(enumerator, "%s does not support 'foreach' by reference, but you iterate by value.", type_quoted_error_string(enumerator->type));
+			RETURN_SEMA_ERROR(enumerator, "%s has no '@operator(&[])', so 'foreach' can only iterate it by value.", type_quoted_error_string(enumerator->type));
 		}
 
 		// If there was an error in either of those declarations,
@@ -1688,8 +1734,6 @@ static inline bool sema_analyse_foreach_stmt(SemaContext *context, Ast *statemen
 			value_type = value_type->pointer;
 		}
 	}
-
-SKIP_OVERLOAD:;
 
 	// Get the type of the variable, if available (e.g. foreach (Foo x : y) has a type
 	TypeInfo *type_info = vartype(var);
@@ -1741,58 +1785,55 @@ SKIP_OVERLOAD:;
 		}
 	}
 
-
-	// We either have "foreach (x : some_var)" or "foreach (x : some_call())"
-	// So we grab the former by address (implicit &) and the latter as the value.
-	// Generate the temp as needed.
 	ASSERT(enumerator->resolve_status == RESOLVE_DONE);
+	Decl *temp;
 	bool is_addr = false;
-	Decl *temp = NULL;
-	if (enumerator->expr_kind == EXPR_IDENTIFIER)
-	{
-		decl_write(enumerator->ident_expr);
-		temp = enumerator->ident_expr;
-	}
-	else
-	{
-		if (expr_may_ref(enumerator))
-		{
-			is_addr = true;
-			expr_insert_addr(enumerator);
-		}
-		// Store either "Foo* __enum$ = &some_var;" or "Foo __enum$ = some_call()"
-		temp = decl_new_generated_var(enumerator->type, VARDECL_LOCAL, enumerator->loc);
-		vec_add(expressions, expr_generate_decl(temp, enumerator));
-	}
-
-	// Create @__enum$.len() or @(*__enum$).len()
-	Expr *enum_val = expr_variable(temp);
-	enum_val->loc = enumerator->loc;
-	if (is_addr && !sema_expr_rewrite_insert_deref(context, enum_val)) return false;
-	Type *enumerator_type = type_flatten(enum_val->type);
-	Expr *len_call;
+	Expr *len_call = NULL;
 	ArrayIndex array_len = 0;
-	if (len)
+	Type *flat = type_flatten(enumerator->type);
+	if (!len && !sema_foreach_param_contract(context, enumerator, var, value_by_ref)) return false;
+	if (!len && flat->type_kind == TYPE_SLICE)
 	{
-		len_call = expr_new(EXPR_CALL, enumerator->loc);
-		if (!sema_insert_method_call(context, len_call, len, enum_val, NULL, false)) return false;
+		// Foo[] __slice$ = s; Foo* __enum$ = __slice$.ptr;
+		Decl *slice = decl_new_generated_var(enumerator->type, VARDECL_LOCAL, enumerator->loc);
+		vec_add(expressions, expr_generate_decl(slice, enumerator));
+		Expr *ptr = expr_new_expr(EXPR_PTR_ACCESS, enumerator);
+		expr_rewrite_ptr_access(ptr, expr_variable(slice), type_get_ptr(flat->array.base));
+		temp = decl_new_generated_var(ptr->type, VARDECL_LOCAL, enumerator->loc);
+		vec_add(expressions, expr_generate_decl(temp, ptr));
+		len_call = expr_new_expr(EXPR_SLICE_LEN, enumerator);
+		expr_rewrite_slice_len(len_call, expr_variable(slice), type_sz);
 	}
 	else
 	{
-		switch (enumerator_type->type_kind)
+		// Store either "Foo* __enum$ = &some_var;" or "Foo __enum$ = some_call()"
+		if (enumerator->expr_kind == EXPR_IDENTIFIER)
 		{
-			case TYPE_ARRAY:
-			case VECTORS:
-				array_len = enumerator_type->array.len;
-				len_call = NULL;
-				break;
-			case TYPE_SLICE:
-				if (!sema_analyse_expr_rvalue(context, enum_val)) return false;
-				len_call = expr_new_expr(EXPR_SLICE_LEN, enumerator);
-				expr_rewrite_slice_len(len_call, enum_val, type_sz);
-				break;
-			default:
-				UNREACHABLE
+			decl_write(enumerator->ident_expr);
+			temp = enumerator->ident_expr;
+		}
+		else
+		{
+			if (expr_may_ref(enumerator))
+			{
+				is_addr = true;
+				expr_insert_addr(enumerator);
+			}
+			temp = decl_new_generated_var(enumerator->type, VARDECL_LOCAL, enumerator->loc);
+			vec_add(expressions, expr_generate_decl(temp, enumerator));
+		}
+		// Create @__enum$.len() or @(*__enum$).len()
+		Expr *enum_val = expr_variable(temp);
+		enum_val->loc = enumerator->loc;
+		if (is_addr && !sema_expr_rewrite_insert_deref(context, enum_val)) return false;
+		if (len)
+		{
+			len_call = expr_new(EXPR_CALL, enumerator->loc);
+			if (!sema_insert_method_call(context, len_call, len, enum_val, NULL, false)) return false;
+		}
+		else
+		{
+			array_len = flat->array.len;
 		}
 	}
 	bool is_single_pass = array_len == 1;
@@ -1876,7 +1917,7 @@ SKIP_OVERLOAD:;
 	if (is_reverse)
 	{
 		// Create __idx$ > 0
-		Expr *rhs = expr_new_const_int(enumerator->loc, index_type, 0);
+		Expr *rhs = expr_new_const_int(enumerator->loc, actual_index_type, 0);
 		cond = expr_new_binary(idx_decl->loc, expr_variable(idx_decl), rhs, BINARYOP_GT);
 
 		// Create --__idx$
@@ -1935,7 +1976,7 @@ SKIP_OVERLOAD:;
 	value_declare_ast->declare_stmt = var;
 
 	Expr *subscript = expr_new(EXPR_SUBSCRIPT, var->loc);
-	enum_val = expr_variable(temp);
+	Expr *enum_val = expr_variable(temp);
 	enum_val->loc = enumerator->loc;
 	if (is_addr && !sema_expr_rewrite_insert_deref(context, enum_val)) return false;
 	subscript->subscript_expr.expr = exprid(enum_val);
@@ -1945,6 +1986,7 @@ SKIP_OVERLOAD:;
 		expr_rewrite_enum_from_ord(index_expr, index_type);
 	}
 	subscript->subscript_expr.index.expr = exprid(index_expr);
+	subscript->subscript_expr.no_check = !len;
 	if (value_by_ref || need_deref)
 	{
 		Expr *addr = expr_new(EXPR_UNARY, subscript->loc);
@@ -1965,6 +2007,7 @@ SKIP_OVERLOAD:;
 	ast_append(&succ, body_ast);
 	Ast *compound_stmt = new_ast(AST_COMPOUND_STMT, body_ast->loc);
 	compound_stmt->compound_stmt.first_stmt = first_stmt;
+	compound_stmt->compound_stmt.is_loop_body = true;
 	FlowCommon flow = statement->foreach_stmt.flow;
 	flow.skip_first = is_single_pass;
 	statement->for_stmt = (AstForStmt){ .init = exprid(init_expr),
@@ -1997,10 +2040,6 @@ static inline bool sema_analyse_if_stmt(SemaContext *context, Ast *statement)
 
 	Expr *cond = exprptr(statement->if_stmt.cond);
 	Ast *then = astptr(statement->if_stmt.then_body);
-	if (then->ast_kind == AST_DEFER_STMT)
-	{
-		RETURN_SEMA_ERROR(then, "An 'if' statement may not be followed by a raw 'defer' statement, this looks like a mistake.");
-	}
 	AstId else_id = statement->if_stmt.else_body;
 	Ast *else_body = else_id ? astptr(else_id) : NULL;
 	CondResult result = COND_MISSING;
@@ -2036,6 +2075,16 @@ static inline bool sema_analyse_if_stmt(SemaContext *context, Ast *statement)
 						   "An 'else' must use '{ }' even around a single statement.");
 				success = false;
 			}
+			if (success && else_body->ast_kind == AST_IF_STMT)
+			{
+				// Without an 'else' of its own the inner if-statement would accept a single statement.
+				Ast *else_then = astptr(else_body->if_stmt.then_body);
+				if (ast_ok(else_then) && else_then->ast_kind != AST_COMPOUND_STMT)
+				{
+					SEMA_ERROR(else_then, "An 'else if' must use '{ }' even around a single statement.");
+					success = false;
+				}
+			}
 		}
 		if (!sema_check_for_dead_code(context, then))
 		{
@@ -2046,6 +2095,12 @@ static inline bool sema_analyse_if_stmt(SemaContext *context, Ast *statement)
 		{
 			if (result == COND_FALSE) context->active_scope.is_dead = true;
 			success = success && sema_analyse_statement(context, then);
+			if (context->active_scope.defer_last != context->active_scope.defer_start)
+			{
+				if (success) SEMA_ERROR(then, "An 'if' statement may not be followed by a raw 'defer' statement, this looks like a mistake.");
+				context->active_scope.defer_last = context->active_scope.defer_start;
+				success = false;
+			}
 			then_jump = context->active_scope.end_jump.active && !(statement->if_stmt.flow.label && statement->if_stmt.flow.has_break);
 		}
 		SCOPE_END;
@@ -2220,7 +2275,7 @@ static bool sema_analyse_nextcase_stmt(SemaContext *context, Ast *statement)
 		AstKind kind = parent->ast_kind;
 		if (kind != AST_SWITCH_STMT)
 		{
-			RETURN_SEMA_ERROR(&statement->nextcase_stmt.label, "Expected the label to match a 'switch' or 'if-catch' statement.");
+			RETURN_SEMA_ERROR(&statement->nextcase_stmt.label, "Expected the label to match a 'switch' statement.");
 		}
 	}
 	if (!parent)
@@ -2264,6 +2319,18 @@ static bool sema_analyse_nextcase_stmt(SemaContext *context, Ast *statement)
 	if (!cond)
 	{
 		RETURN_SEMA_ERROR(statement, "'nextcase' cannot be used with an expressionless switch.");
+	}
+
+	Decl *overload_var = declptrzero(parent->switch_stmt.overload_var);
+	if (overload_var)
+	{
+		Expr *assign = expr_new_binary(value->loc, expr_variable(overload_var), value, BINARYOP_ASSIGN);
+		value = expr_new(EXPR_TWO, value->loc);
+		value->two_expr.first = assign;
+		value->two_expr.last = expr_new_const_bool(value->loc, type_bool, true);
+		if (!sema_analyse_expr_rvalue(context, value)) return false;
+		statement->nextcase_stmt.defer_id = context_get_defers(context, parent->switch_stmt.defer, true);
+		goto VARIABLE_JUMP;
 	}
 
 	if (value->expr_kind == EXPR_TYPEINFO)
@@ -2407,6 +2474,11 @@ static inline bool sema_analyse_compound_statement_no_scope(SemaContext *context
 			if (context->current_macro) break;
 		}
 	}
+	if (all_ok && compound_statement->compound_stmt.is_loop_body && context->active_scope.defer_last != context->active_scope.defer_start)
+	{
+		SEMA_ERROR(ast, "Looping over a raw 'defer' is not allowed, was this a mistake?");
+		all_ok = false;
+	}
 	AstId *next = ast ? &ast_last(ast)->next : &compound_statement->compound_stmt.first_stmt;
 	context_pop_defers(context, next);
 	return all_ok;
@@ -2415,6 +2487,10 @@ static inline bool sema_analyse_compound_statement_no_scope(SemaContext *context
 static inline bool sema_check_type_case(SemaContext *context, Ast *case_stmt, Ast **cases, int index)
 {
 	Expr *expr = exprptr(case_stmt->case_stmt.expr);
+	if (case_stmt->case_stmt.to_expr)
+	{
+		RETURN_SEMA_ERROR(exprptr(case_stmt->case_stmt.to_expr), "Case ranges are not allowed when switching on a typeid.");
+	}
 	if (!sema_analyse_expr_rhs(context, type_typeid, expr, false, NULL, false)) return false;
 
 	if (sema_cast_const(expr))
@@ -2436,12 +2512,52 @@ static inline bool sema_check_type_case(SemaContext *context, Ast *case_stmt, As
 	return true;
 }
 
-static inline bool sema_check_value_case(SemaContext *context, Type *switch_type, Ast *case_stmt, Ast **cases,
+static bool sema_check_duplicate_case(SemaContext *context, Ast *case_stmt, Ast **cases, int index, ExprConst *const_expr, ExprConst *to_const_expr)
+{
+	bool compare_folded = const_expr->const_kind == CONST_INTEGER || const_expr->const_kind == CONST_ENUM;
+	if (!compare_folded && !case_stmt->case_stmt.was_constant) return true;
+	for (int i = 0; i < index; i++)
+	{
+		Ast *other = cases[i];
+		if (other->ast_kind != AST_CASE_STMT) continue;
+		Expr *other_expr = exprptr(other->case_stmt.expr);
+		Expr *other_to_expr = exprptrzero(other->case_stmt.to_expr);
+		if (!compare_folded && !other->case_stmt.was_constant) continue;
+		if (!sema_cast_const(other_expr)) continue;
+		if (other_to_expr && !sema_cast_const(other_to_expr)) continue;
+		ExprConst *other_const = &other_expr->const_expr;
+		ExprConst *other_to_const = other_to_expr ? &other_to_expr->const_expr : other_const;
+		if (expr_const_in_range(const_expr, to_const_expr, other_const, other_to_const))
+		{
+			SEMA_ERROR(case_stmt, "The same case value appears more than once.");
+			SEMA_NOTE(other, "Here is the previous use of that value.");
+			return false;
+		}
+	}
+	return true;
+}
+
+static inline bool sema_check_value_case(SemaContext *context, Type *switch_type, Decl *overload_var, Ast *case_stmt, Ast **cases,
                                          int index, bool *if_chained, bool *max_ranged, int64_t *actual_cases_ref, Int *low, Int *high)
 {
 	ASSERT(switch_type);
 	Expr *expr = exprptr(case_stmt->case_stmt.expr);
 	Expr *to_expr = exprptrzero(case_stmt->case_stmt.to_expr);
+	// Non-integer cases only diagnose duplicates that were already constant before folding.
+	case_stmt->case_stmt.was_constant = expr->expr_kind == EXPR_CONST;
+	if (overload_var)
+	{
+		if (to_expr)
+		{
+			RETURN_SEMA_ERROR(to_expr, "Ranges are not supported for switching over '%s'.", type_to_error_string(overload_var->type));
+		}
+		if (!sema_analyse_expr_rhs(context, overload_var->type, expr, false, NULL, false)) return false;
+		Expr *compare = expr_new_binary(expr->loc, expr_variable(overload_var), expr, BINARYOP_EQ);
+		if (!sema_analyse_expr_rvalue(context, compare)) return false;
+		case_stmt->case_stmt.expr = exprid(compare);
+		*if_chained = true;
+		return true;
+	}
 
 	// 1. Try to do implicit conversion to the correct type.
 	if (!sema_analyse_expr_rhs(context, switch_type, expr, false, NULL, false)) return false;
@@ -2449,12 +2565,17 @@ static inline bool sema_check_value_case(SemaContext *context, Type *switch_type
 
 	bool is_range = to_expr != NULL;
 	bool first_is_const = sema_cast_const(expr) && (expr_is_const_int(expr) || expr_is_const_enum(expr));
-	(*actual_cases_ref)++;
 	if (!is_range && !first_is_const)
 	{
 		*if_chained = true;
-		return true;
+		if (!sema_cast_const(expr)) return true;
+		if (expr->const_expr.const_kind == CONST_FLOAT && isnan(expr->const_expr.fxx.f))
+		{
+			RETURN_SEMA_ERROR(expr, "A NaN case can never match, since NaN is not equal to anything, including itself.");
+		}
+		return sema_check_duplicate_case(context, case_stmt, cases, index, &expr->const_expr, &expr->const_expr);
 	}
+	(*actual_cases_ref)++;
 	if (is_range)
 	{
 		bool second_is_const = sema_cast_const(to_expr) && (expr_is_const_int(to_expr) || expr_is_const_enum(to_expr));
@@ -2478,7 +2599,7 @@ static inline bool sema_check_value_case(SemaContext *context, Type *switch_type
 			if (ord1 > ord2)
 			{
 				sema_error_at(context, make_loc(extend_loc_with_token(sourcelocptr(expr->loc), sourcelocptr(to_expr->loc))),
-				              "The range is not valid because the first enum (%s) has a lower ordinal than the second (%s). "
+				              "The range is not valid because the first enum (%s) has a higher ordinal than the second (%s). "
 				              "It would work if you swapped their order.",
 				              const_expr->enum_val->name,
 				              to_const_expr->enum_val->name);
@@ -2504,30 +2625,13 @@ static inline bool sema_check_value_case(SemaContext *context, Type *switch_type
 			Int128 range = int_sub(to_const_expr->ixx, const_expr->ixx).i;
 			Int128 max_range = { .low = compiler.build.switchrange_max_size };
 			*actual_cases_ref += range.low;
-			if (i128_comp(range, max_range, type_i128) == CMP_GT)
+			if (i128_comp(range, max_range, type_u128) == CMP_GT)
 			{
 				*max_ranged = true;
 			}
 		}
 	}
-	for (int i = 0; i < index; i++)
-	{
-		Ast *other = cases[i];
-		if (other->ast_kind != AST_CASE_STMT) continue;
-		Expr *other_expr = exprptr(other->case_stmt.expr);
-		Expr *other_to_expr = exprptrzero(other->case_stmt.to_expr);
-		if (!sema_cast_const(other_expr)) continue;
-		if (other_to_expr && !sema_cast_const(other_to_expr)) continue;
-		ExprConst *other_const = &other_expr->const_expr;
-		ExprConst *other_to_const = other_to_expr ? &other_to_expr->const_expr : other_const;
-		if (expr_const_in_range(const_expr, to_const_expr, other_const, other_to_const))
-		{
-			SEMA_ERROR(case_stmt, "The same case value appears more than once.");
-			SEMA_NOTE(other, "Here is the previous use of that value.");
-			return false;
-		}
-	}
-	return true;
+	return sema_check_duplicate_case(context, case_stmt, cases, index, const_expr, to_const_expr);
 }
 
 INLINE const char *create_missing_enums_in_switch_error(Ast **cases, int found_count, Decl **enums)
@@ -2578,7 +2682,7 @@ DONE:;
 	scratch_buffer_append(" - either add them or use 'default'.");
 	return scratch_buffer_to_string();
 }
-static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, SourceLocId expr_loc, CanonicalType *switch_type, Ast **cases)
+static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, SourceLocId expr_loc, CanonicalType *switch_type, Decl *overload_var, Ast **cases)
 {
 	bool is_enum_switch = false;
 	bool if_chain = true;
@@ -2594,7 +2698,7 @@ static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, Sourc
 	}
 	else
 	{
-		RETURN_SEMA_ERROR_AT(expr_loc, "You cannot switch over '%s'. Only types that natively support '==' may be used.", type_to_error_string(switch_type));
+		RETURN_SEMA_ERROR_AT(expr_loc, "You cannot switch over '%s'. Only types that support '==' may be used.", type_to_error_string(switch_type));
 	}
 	Ast *default_case = NULL;
 	ASSERT(context->active_scope.defer_start == context->active_scope.defer_last);
@@ -2626,7 +2730,7 @@ static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, Sourc
 				}
 				else
 				{
-					if (!sema_check_value_case(context, switch_type, stmt, cases, i, &if_chain, &max_ranged, &actual_enum_cases, &low, &high))
+					if (!sema_check_value_case(context, switch_type, overload_var, stmt, cases, i, &if_chain, &max_ranged, &actual_enum_cases, &low, &high))
 					{
 						success = false;
 						break;
@@ -2649,6 +2753,14 @@ static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, Sourc
 		POP_NEXT();
 	}
 
+	if (success && if_chain && default_case && cases[case_count - 1] != default_case)
+	{
+		int i = 0;
+		while (cases[i] != default_case) i++;
+		SEMA_ERROR(cases[i + 1], "A 'case' may not follow 'default' in this switch: its cases are evaluated in order, so this case would never be evaluated.");
+		SEMA_NOTE(default_case, "The 'default' is here.");
+		return false;
+	}
 	if (!exhaustive && is_enum_switch) exhaustive = actual_enum_cases == vec_size(enum_values);
 	bool all_jump_end = exhaustive;
 	for (int i = 0; i < case_count; i++)
@@ -2679,6 +2791,8 @@ static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, Sourc
 		max_ranged = false;
 		if (low.type != TYPE_POISONED)
 		{
+			high.type = TYPE_I128;
+			low.type = TYPE_I128;
 			Int range = int_sub(high, low);
 			Int max = { .i.low = compiler.build.switchjump_max_size, .type = range.type };
 			if (int_comp(range, max, BINARYOP_GE))
@@ -2716,7 +2830,7 @@ static inline bool sema_analyse_ct_switch_stmt(SemaContext *context, Ast *statem
 			is_type = true;
 			FALLTHROUGH;
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case ALL_INTS:
 		case ALL_FLOATS:
 		case TYPE_BOOL:
@@ -2749,7 +2863,7 @@ static inline bool sema_analyse_ct_switch_stmt(SemaContext *context, Ast *statem
 				Expr *expr = exprptr(stmt->case_stmt.expr);
 				assert(expr);
 				Expr *to_expr = exprptrzero(stmt->case_stmt.to_expr);
-				if (to_expr && !type_is_integer(type))
+				if (to_expr && !type_is_integer(type_flatten(type)))
 				{
 					SEMA_ERROR(to_expr, "$case ranges are only allowed for integers.");
 					goto FAILED;
@@ -2913,19 +3027,18 @@ static inline bool sema_analyse_ct_foreach_stmt(SemaContext *context, Ast *state
 			}
 			else
 			{
-				// Empty list
-				if (init_type == CONST_INIT_ZERO)
+				count = sema_len_from_const(collection);
+				if (count <= 0)
 				{
+					if (count < 0 && init_type != CONST_INIT_ZERO)
+					{
+						SEMA_ERROR(collection, "Only regular arrays are allowed here.");
+						goto FAILED;
+					}
 					sema_context_pop_ct_stack(context, ct_context);
 					statement->ast_kind = AST_NOP_STMT;
 					return true;
 				}
-				if (init_type != CONST_INIT_ARRAY_FULL)
-				{
-					SEMA_ERROR(collection, "Only regular arrays are allowed here.");
-					goto FAILED;
-				}
-				count = vec_size(initializer->init_array_full);
 			}
 			break;
 		case CONST_UNTYPED_LIST:
@@ -3017,6 +3130,7 @@ static inline bool sema_analyse_switch_stmt(SemaContext *context, Ast *statement
 
 		Expr *cond = exprptrzero(statement->switch_stmt.cond);
 		Type *switch_type;
+		Decl *overload_var = NULL;
 
 		if (statement->ast_kind == AST_SWITCH_STMT)
 		{
@@ -3024,6 +3138,34 @@ static inline bool sema_analyse_switch_stmt(SemaContext *context, Ast *statement
 			if (cond && !sema_analyse_cond(context, cond, COND_TYPE_EVALTYPE_VALUE, &res)) return false;
 			Expr *last = cond ? VECLAST(cond->cond_expr) : NULL;
 			switch_type = last ? last->type->canonical : type_bool;
+			if (last && type_is_user_defined(switch_type))
+			{
+				bool reverse;
+				Decl *overload = sema_find_typed_operator(context, OVERLOAD_EQUAL, last->loc, last, last, &reverse);
+				if (!decl_ok(overload)) return false;
+				if (!overload) goto NO_OVERLOAD;
+				ASSERT(!reverse);
+				overload_var = decl_new_generated_var(last->type, VARDECL_LOCAL, last->loc);
+				if (last->expr_kind == EXPR_DECL)
+				{
+					overload_var->var.init_expr = expr_variable(last->decl_expr);
+					last = expr_new(EXPR_DECL, last->loc);
+					vec_add(cond->cond_expr, last);
+				}
+				else
+				{
+					overload_var->var.init_expr = expr_copy(last);
+					last->expr_kind = EXPR_DECL;
+					last->resolve_status = RESOLVE_NOT_DONE;
+				}
+				last->decl_expr = overload_var;
+				if (!sema_analyse_expr_rvalue(context, last)) return false;
+				vec_add(cond->cond_expr, expr_new_const_bool(cond->loc, type_bool, true));
+				cond->type = type_bool;
+				switch_type = type_bool;
+				statement->switch_stmt.overload_var = declid(overload_var);
+			}
+			NO_OVERLOAD:;
 		}
 		else
 		{
@@ -3032,7 +3174,7 @@ static inline bool sema_analyse_switch_stmt(SemaContext *context, Ast *statement
 
 		statement->switch_stmt.defer = context->active_scope.defer_last;
 		if (!sema_analyse_switch_body(context, statement, cond ? cond->loc : statement->loc,
-									  switch_type->canonical,
+									  switch_type->canonical, overload_var,
 									  statement->switch_stmt.cases))
 		{
 			return SCOPE_POP_ERROR();
@@ -3396,7 +3538,7 @@ bool sema_analyse_contracts(SemaContext *context, Decl *contract, Expr **require
 
 	FOREACH(Expr *, require, requires)
 	{
-		if (!assert_create_from_contract(context, require, asserts, call_loc, arg_loc_map)) return false;
+		if (!assert_create_from_contract(context, require, false, asserts, call_loc, arg_loc_map)) return false;
 	}
 	if (!has_ensures) return true;
 	FOREACH(Expr *, ensure, ensures)

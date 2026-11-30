@@ -1,5 +1,335 @@
 # C3C Release Notes
 
+## 0.8.7 Change list
+
+### Changes / improvements
+- A `case` after `default` is now an error in switches that are evaluated as an if-chain, since it cannot be reached.
+- `@const` macros may no longer return `void?`.
+- Unused compiler runtime functions are now removed by the linker, and executables linked with `cc` are dead stripped.
+- Compiler-rt may not contain thread locals, interfaces, `@dynamic` methods, `@init`/`@finalizer` functions or extern declarations. Its safety checks trap instead of calling the panic function.
+- Added `--compiler-rt-module` and the `compiler-rt-module` project option to override the compiler runtime module (default: `compiler_rt`).
+- The C backend supports MSVC (`cl.exe`) and tcc, supports `int128` on compilers without a 128-bit integer, gives `float16` and `bfloat` their 16-bit layout and rounding, cross compiles with any C compiler for the target, and maps debug info to C3 source lines and names.
+- Added `--max-generic-instances` to limit the number of instances a single generic can implicitly spawn (default: 4096).
+- `[out]` or `[inout]` now detects more cases where pointers to constants were incorrectly used.
+- A type that declares any of the `[]`, `&[]`, `[]=` or `len` overloads no longer falls back to its underlying type for the ones it lacks: `foreach`, indexing, `lengthof` and `.len` require the overload they need, e.g. `foreach` over a typedef slice with only `[]` is an error. Typedefs and constsets without these overloads still use their underlying type.
+- `foreach` errors now name the missing overload.
+- `foreach` over an array or vector no longer emits a bounds check for each element in safe mode.
+- Improved debug info with paths on types.
+- Improved static analysis.
+- Docgen shows attributes as written, including `@if` and `attrmacro`s, on declarations, members, enum values, interface methods and parameters, and links `attrmacro`s to their definition.
+- Added `--lsp2`: like `--lsp`, with the length of each error's span after its column.
+- Added `--static-analysis` and the `static-analysis` project option to turn static analysis off (default: yes).
+- Large LLVM modules can be split to improve compilation speed. It is enabled by default on -O0.
+- Switches now support types that implement `==` overloads.
+- Allow absolute paths for `$include`, e.g. `$include(env::PROJECT_PATH +++ "/foo.c3")`.
+- Add `--list-x86cpu-options` and `--list-x86cpu-option` to list CPU options enabled for each x86 CPU level.
+
+### Fixes
+- `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.
+- Overwriting a full array, like `{ .c = { 1, 2, 3 }, .c[2] = 7 };` would be lowered incorrectly.
+- Evaluation order for array comparison was incorrectly right->left.
+- A lambda created in a macro could be reused for a compile time argument with the same value but a different type.
+- `foreach_r` over a type indexed by an enum, such as `EnumMap`, failed to compile.
+- `$case` ranges were rejected when switching over a typedef of an integer.
+- `$foreach` over a constant slice with designated elements, like `{ [2] = 7 }`, was rejected.
+- `$defined` analysed a compound literal, `$reflect` or `$vaarg` passed as a `#` macro argument in the macro's scope instead of the caller's.
+- A `void?` macro with only compile time parameters lost its optional, so `!`, `!!` and `@catch` on it were rejected.
+- `$defined` on an out of range `$vaarg` index was an error instead of `false`.
+- The alignment arguments of `$$memcpy`, `$$memmove`, `$$memset` are now correctly checked to be power-of-2.
+- An enum switch with a non-constant `case` was counted as exhaustive when the other cases covered all but one value.
+- `@jump` on an `ichar`, `char` or `short` switch could crash the compiler when the cases spanned more than half the type's range.
+- `@str_replace` didn't work properly with an empty pattern. 
+- `String.replace` and `String.treplace` would never return on an empty pattern. 
+- Taking the address of a member through a constant array index, like `&g.arr[1]` or `&g[1].x`, was rejected in global and static initializers.
+- `&p[1]` in a global initializer, where `p` is a non-constant global pointer, was accepted and then crashed the compiler.
+- `f()~ ?? x` dropped the call to `f`, so its side effects never happened.
+- Constant folding of a pointer difference gave a wrong result when it was negative, e.g. `(int*)4 - (int*)16`.
+- `$eval` printed an "Unlocalized error" for a string with a type before `::`, like `"Col::GREEN"`, and could intern such a name as a plain identifier.
+- Assignment to a vector element, bitstruct field or swizzle (and a slice, in the C backend) evaluated the LHS before RHS.
+- An early exit, such as `foo()!` on a fault, in a subscript index or on either side of a vector element, bitstruct field, swizzle or slice assignment could crash the compiler.
+- The address of a thread-local variable was incorrectly considered a compile time constant.
+- Indexing a constant byte array always gave a `char`, so an `ichar[*]` element could be 255 and a typedef element type was lost.
+- Fix error for `x <<= v`, with `v` a vector and `x` a scalar.
+- A range `case` in a `typeid` switch crashed the compiler; it is now an error.
+- `$defined` on an invalid `+++` with a string or bytes on the left, like `"a" +++ 1.0`, was an error instead of `false`.
+- `...$vaarg[a..b]` crashed the compiler when a `^` start exceeded the number of arguments, hung when the end was before the start, and rejected a range ending at the last argument.
+- A `&` body parameter, like `@body(int& a)`, was accepted and acted as a value parameter; it is now an error.
+- Casting constant bytes to a wider integer or float array or vector used the target's signedness instead of the source's: `(int[<2>])(ichar[2])x"FF01"` gave `[<255, 1>]`.
+- `while (bool b = true)` and the same declaration in a `for` condition dropped the declaration, so the compiler crashed or generated wrong code.
+- Converting `int128::min` to `float` or `double` at runtime gave the wrong value.
+- Passing a struct by value on x64 crashed the compiler when its second eightbyte was only padding, e.g. a struct with `@align(16)` holding a single `float`.
+- Passing a union with a `float[<3>]` member by value on x64 hit an assert in codegen.
+- Recursive interface declarations were not detected. #3655
+- Slice to vector cast were broken when the element types were not the same.
+- Casting a vector, array or slice with typedef elements was handled incorrectly and could cause a crash. 
+- A constant bool vector cast to an unsigned or narrower integer vector stored an out-of-range value for `true`.
+- A constant vector cast to a vector of a typedef of `bool` stored integer elements, so `!X[0]` or `$if X[0]` on it failed.
+- Modifying an ignored temp object like in `ra()[1] = 7` or `(c ? a : b)[0]++`, was accepted.
+- Converting a constant struct to its `inline` member in a global or constant initializer crashed the compiler.
+- Splatting a runtime struct or array into `#` parameters or raw varargs of a macro, like `@m(...p)`, crashed the compiler or produced wrong values.
+- Using `void` as an enum associated-value type crashed the compiler instead of reporting an error. #3660
+- `@ensure` checked a returned variable after the function's defers had changed it, instead of the value actually returned.
+- `/=` and `%=` on `ichar` and `short` were not done with integer promotion, so `MIN /= -1` could give different results depending on optimization level.
+- A `$vaarg` splat that expanded to nothing in a slice initializer, like `int[] x = { ...$vaarg };`, was rejected as a zero length array.
+- A runtime value for a bitstruct field set through an array element or range in an initializer, like `Bits[2] b = { [1].x = t };`, crashed the compiler.
+- A runtime value for a `@bigendian` bitstruct field set through a struct member in an initializer was stored without the byte swap.
+- A ternary on unions could lose data stored in the padding of the union's largest member, like `(c ? a : b).wide[1]` on a union of `struct { ulong lo; ushort hi; }` and `ulong[2] wide`. #3662
+- A raw-vararg splat in a macro call inside a `defer`, like `defer { foo(0, ...y); }`, crashed the compiler. #3661
+- A member or method of an `inline` member accessed through an optional, like `ot.x` or `ot.sum()` on a `Top?`, was rejected.
+- `b[^1] += 1` and `b[^1]++` on a type with `[]`/`[]=` overloads were rejected.
+- Duplicate `case` values were not detected in `switch` statements on `bool`, strings, floats, faults and pointers.
+- A constant NaN `case` value, which can never match, is now an error.
+- `$defined(v.xy = {1, 2})` was false although assigning to a swizzle is valid.
+- `$defined` of an ill-typed unary operator, `++`/`--` or compound assignment, like `$defined(-s)` or `$defined(x += s)` on a struct, was a hard error instead of false.
+- `$defined` of a division or remainder by a constant zero, or a shift by a constant out of range, like `$defined(1 / FOO)` with `const int FOO = 0`, was a hard error instead of false.
+- A default value for a method's self parameter, like `fn void Foo.bar(&self = null)`, was accepted.
+- A `&` parameter on an interface method, like `fn void foo(int& a);`, was accepted and passed by value.
+- A `nextcase` with an inner `defer` inside a `defer`, like `defer switch (0) { case 0: defer x(); nextcase 1; ... }`, crashed the compiler.
+- A rethrow `!` in a macro called from a `defer` crashed the compiler.
+- `++`, `--` or a compound assignment through a `[]`/`[]=` overload on an optional, like `ob[1]++` on a `Box?`, crashed the compiler.
+- A `case` range covering 2^127 or more values in an `int128`/`uint128` switch, like `case 0..uint128::max:`, hung the compiler.
+- A multi-component vector swizzle on an optional vector, like `optional_vector.xy`, lost its optional and crashed during code generation.
+- A runtime property on an optional `typeid`, like `optional_type.size`, lost its optional and crashed during code generation.
+- Corrected the FreeBSD `addrinfo` layout and `AF_MAX`/`PF_MAX` socket constants.
+- `@volatile_load` and `mem::load` could lose union bytes stored in padding.
+- Constant integer-to-float conversions could round twice and produce a different result from runtime conversion.
+- Backtraces showed "source unavailable" when `addr2line` printed a discriminator.
+- `float16` and `bfloat` conversions failed to link without libgcc, such as on Windows.
+- Programs using the stdlib failed to compile for `elf-aarch64`.
+- Printing crashed with a libc other than those of Linux, Darwin, the BSDs and Windows, such as newlib.
+- Constant casts to `float16` and `bfloat` were only rounded to `float` precision, so `(float)(float16)70000.0` stayed 70000 instead of infinity.
+- A runtime splat into a `@bigendian` bitstruct initializer, like `{ ...base, .f = true }`, produced wrong field values.
+- Taking `&` of a vector component of a temporary, like `&rv().y` or `&(c ? a : b).y`, was accepted and pointed into a copy.
+- Writing through a slice of a temporary array, like `ra()[0:2][0] = 1` or `&ra()[..][1]`, was accepted and changed a copy.
+- Calling a local optional function pointer, like `Fn? f = &twice; f(3);`, was rejected.
+- Indexing an optional struct through its `inline` member, like `Outer? o; o[1]`, was rejected.
+- An out-of-range constant float vector cast to integer elements wasn't caught when the element type was a typedef or the source a constant slice, causing miscompilation or crash.
+- Calling a function with a parameter after its varargs, like `fn void b(int... x, int a)`, with no arguments crashed the compiler.
+- A builtin alignment above 0x1000_0000, like `$$unaligned_store(p, 0, 2147483648, false)`, crashed the compiler.
+- Assigning to a macro method, like `x.hash = 0` or `(int){}.hash -= 0`, crashed the compiler.
+- Assigning to a function method, like `f.m = &other`, gave a confusing type error, and `$defined` of it was true.
+- An enum's `.ordinal` could be assigned to or have its address taken, like `c.ordinal = 2` or `&c.ordinal`.
+- Enum associated values could be assigned to, like `c.val = 3` or `c.arr[0] = 9`, crashing at runtime.
+- `$defined(&f.missing)` was a hard error instead of false.
+- An optional vector or a bitstruct initialized with `unreachable()` before a runtime value, like `int[<2>]? x = { unreachable(), a() };`, crashed the compiler.
+- A macro whose body was only `return;` hit an assert in the compiler.
+- A named argument to a type property call, like `int::has_tag(x: 0)`, crashed the compiler.
+- A `defer` coming from a compile-time statement used as the body of an `if`, `while` or `for`, like `if (x) $if true: defer {} $endif`, crashed the compiler.
+- `foreach` and `foreach_r` now reject a raw `defer` as their body, like `while` and `for`.
+- A method on a recursive alias, like `alias Aa = Aa; fn int Aa.x() {}`, made the compiler hang.
+- An error inside a lambda body didn't fail the surrounding code, so a `$for` containing such a lambda kept iterating up to the max limit.
+- Generic modules whose instances kept requesting new, deeper instances, like `alias Cc = Aa{ Aa{ Bb{ Ba } } };` inside module `a <Ba>`, made the compiler hang.
+- Initializing a union member with a runtime value inside a `@packed` struct or union, like `(Ba){ { .b = a } }`, used the member's own alignment and hit an assert in the compiler.
+- Declaring a `@noinit` variable of a struct that contains a slice of itself, like `struct Aa { Aa[] x; }`, crashed the compiler. A `@noinit` slice of a `@mustinit` type is now allowed, since a slice doesn't hold its elements.
+- On 32-bit x86, returning a struct with a single `float` or `double` field crashed the compiler.
+- On linux-x86 and netbsd-x86 (32 bit), small structs were incorrectly returned in registers, breaking C ABI.
+- A struct literal built from compile-time values in a macro, like `(Aa){ $nodes[0].a }`, could keep a stale reference to a compile-time variable and crash the compiler when it was later reassigned.
+- `foreach` over a slice variable re-read the slice on every iteration, so reassigning the variable in the loop body, like `foos = foos[1..]`, changed the elements visited and could index out of bounds. The slice is now evaluated once.
+- Writing through a `foreach (&p : s)` loop variable to an `[in]` slice parameter, or reading through it from an `[out]` one, was not detected.
+- `foreach` over a constset of pointers crashed the compiler.
+- Assigning to an element of a dereferenced `[in]` pointer to an array, like `(*s)[0] = 1`, was not detected.
+- `foreach (&v : *p)` with an `[out]` pointer `p` to an array incorrectly reported that `p` was read.
+- `&&` on a typed constant, like `&&CA` for a `const int[3] CA`, returned the constant's own read-only storage instead of a temporary copy, also in global and `static` initializers.
+- Slicing a typed constant with a runtime range, like `CA[i..]` or `CS[i..]` no longer creates a copy.
+- Indexing a vector with a runtime index, like `v[i]`, `v[i] = x`, `v[i] += x` or `v[i]++`, had no bounds check in safe mode.
+- `&&` in an enum associated value or a constant, like `enum Ff : (int* p) { A { &&3 } }`, created a new copy on every use.
+- Regression: warning on MacOS for panic functions when linking. #3678
+- Global variables could not be found by name in gdb. #3664
+- Debug info for the second `static` of a macro expanded twice in one function referred to the first one's symbol.
+- Typeid now has updated debug info. The end of a statement now gets a location.
+- Contract debug info would be inlined to the wrong file.
+- Implicit return would not get a debug location.
+- In some cases, arguments were not strictly evaluated left to right.
+- `&&a` would behave like `&a`, and incorrectly not take a temp address.
+- Windows `process::spawn` mangled empty arguments, arguments with quotes and trailing backslashes. #3687
+- Fix nolibc::ldexp results for subnormals and large exponents.
+- nolibc fixup: `tan`/`tanf` read the reduced argument before it was computed; `sinf`/`cosf`/`tanf`/`sincosf` returned garbage for arguments below -9π/4, `sincos`/`sincosf` were stubs. `exp`, `expf`, `log`, `logf`, `pow`, `powf`, `erf`, `lgamma` and `tgamma` are now ports of musl. `erff`, `lgammaf`, `tgammaf`, `lgamma_r` and `lgammaf_r` were added to nolibc. `frexp`/`frexpf`/`ldexp`/`ldexpf` are no longer stripped when unused.
+- Constant folding of structs/unions would break in some cases with anonymous members.
+- The bytes after the active member of a constant union are now zero, as in C.
+- Fix corner cases with hex and decimal string->float parsing.
+- `&pp.a` or `pp.a = 4` with `Foo** pp`, auto-dereferenced twice.
+- `#x.a`, `#x[i]`, `&#x.a` and `#x.a = v` in a macro behaved differently from the written-out expression when `#x` was a subscript.
+- Taking the address of a single-element swizzle on an array element, like `&av[1].y`, crashed the compiler.
+- `&get2()[1][1]` with `get2()` returned a pointer into a temporary. It is now an error.
+- Slice assignment to an element of a type with `&[]`, like `l[1][0..1] = 9` on a `List{int[2]}`, was rejected.
+- Assigning to an element of a multi-element swizzle, like `v.zw[0] = 3` or `v.zw.y = 4` is now an error.
+
+### Stdlib changes
+- `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
+- `String.tokenize` and `String.tokenize_all` with an empty split now return each character.
+- `quickselect` deprecated in favour of `sort::select_nth` which does not return an optional result.
+- New easings module `std::math::ease`, with functions mapping `t` in [0, 1] to [0, 1]: Penner's easings (adding `quart` and `quint`), `smoothstep`, `smootherstep`, CSS-style `steps` and `cubic_bezier`, and `@clamped` for inputs outside [0, 1].
+- `std::math::easing` deprecated in favour of `std::math::ease`.
+- `math::lerp` is now public, and `math::inverse_lerp` added.
+- `std::encoding::csv` can remove quotes from quoted fields.
+- Make `scalbn` generic.
+- Add `nolibc::scalbnf` implementation.
+
+## 0.8.6 Change list
+- `File.write` declared its buffer `[out]` instead of `[in]`, and `UrlQueryValues.add` declared `self` `[in]` although it modifies it.
+
+### Changes / improvements
+- `@asmname` allows defining external names like `@cname` but without normal name mangling.
+- Improved GfxKey mappings.
+- Add the `source-lib` target type (and `c3c source-lib` command) to pack the C3 sources, C sources and headers of a project into a `.c3l` library.
+- `.c3l` manifests without `targets` now work for all platforms, and may contain `version`, `authors` and `langrev`.
+- `fetch`, `vendor-fetch` and `project fetch` now unpack libraries into a `<name>.c3l` directory by default. Use `--decompress=no` to keep them compressed.
+- `fetch` now verifies the downloaded library against the `checksum` (`sha256:<hex>`) of the registry, and refuses a library that doesn't match.
+- `dependencies`, in projects and in library manifests, may name a registry library as `[<url>:]<namespace>/<name>[@<version>]`. The build only uses the name.
+- `fetch` adds just the library name to `dependencies`.
+- `project fetch` only fetches the libraries it is given: `c3c project fetch <library>...`. Without any, it lists the missing ones. Each must be a dependency of the project, or of a library that is installed. A name uses the path of the dependency, or is looked up in the registry: the `fetch-url` project property or `--fetch-url` for the project's dependencies, the default registry for those of libraries.
+- A version in the registry's library info may have a `url`, which `fetch` downloads the library from instead of from the registry itself.
+- A registry library can be locked to a checksum: `<namespace>/<name>@<version>:<sha256>`. `fetch` refuses a library that doesn't match.
+- An `else if` now requires `{ }` around a single statement, like `else` does. `else if (x) foo();` is an error. #3473
+- Add `depends-on` to project targets, allowing them to depend on other targets.
+- LLVM IR (`.ll`) and bitcode (`.bc`) files can be added to the compilation, just like .o files #3339
+- `project.json` strings (except `exec` and `type`) expand environment variables written as `${NAME}`. #3580
+- Add `env` and `env-override` to `project.json`, setting environment variables (`"NAME=value"`) for the `exec` scripts. #3580
+- Add `-gline-tables-only` to emit line tables debug info only.
+- Disallow `{ .a = 1, .a = 1 }`. #3579
+- Add better instantiation error output.
+- Implicitly converting a negative constant to a wider unsigned type, e.g. `ulong x = -1;`, is now correctly an error.
+- Improved the error when implicitly casting an enum to an integer, it now points to the explicit cast.
+- Casting a non-constant integer larger than a pointer, e.g. an `int128`, to a pointer is now an error. Cast it to `uptr` first.
+- Converting between signed and unsigned integers of the same size in arrays, slices and vectors, e.g. `int[3]` to `uint[3]`, requires explicit casts.
+- `float16` and `bfloat` no longer convert implicitly to each other, as both directions lose information.
+- An explicit cast of a slice to a pointer is now allowed for any pointer type, like a cast between pointers.
+- Selectors are now a stable 128 bit signature. The first 16 bytes are guaranteed unique.
+- Add `--stats=<none|summary|full|json>` for compiler statistics.
+- Removed `--print-large-functions`, `--stats=full` replaces it.
+- Compiler generated panics will now be emitted to the `std::core::runtime::panics` module.
+- `PanicFn` is changed to support both formatting and non-formatted messages.
+- `--panic-msg=no` only traps if `--show-backtrace=no` is also set, otherwise it gives the short message with file, function and line. `--show-backtrace=no` stops passing file, function and line.
+- `--panicfn` now names a function rather than a function pointer variable, and sets the initial value of `builtin::panic` through the new `$$PANIC_FN`, so stdlib panics and `abort` also reach it. #3443
+- Make panic on infinite loops opt-in with `--infinite-loop-detect=yes` – and is only added in safe mode. #3630
+- Removed the unused TB (Tilde) backend: `--backend=tb` and the `C3_USE_TB` CMake option.
+- The experimental C backend now matches the LLVM backend and passes the full test suite.
+
+### Fixes
+- Compressed `.c3l` libraries were not unpacked again when only files other than `manifest.json` had changed.
+- Fixed regression for MacOS loading multiple C3 dylibs. `@finalizer` now correctly works in descending order.
+- Fix miscompilation for OpenBSD on later processors. #3563
+- Polling a GfxEvent for a window and having events on other windows would silently discard the last event.
+- Setting no-border state during fullscreen on Win32 would not work properly.
+- X11 window destruction order was incorrect.
+- Win32 did not support sharing of OpenGL contexts.
+- Win32 OpenGL pixel format selection ignored several hints.
+- Added `FAILED_TO_CREATE_WGL_CONTEXT` for Win32 WGL format fails.
+- Win32 handle would leak on drag-and-drop when dnd was disabled.
+- X11 mode change did not change the stored mode.
+- X11 window name is now kept when recreating a window for opengl init.
+- Doc viewer collision between modules and declarations sharing the same path. #3572
+- Fixes to transparent mouse pointer.
+- Compiler crashes when using a value derived from a const as an initializer elsewhere. #3574
+- Improve OpenGL-handling of vsync.
+- Regression for emscripten, accidentally retainin unused panic functions. #3575.
+- Compiler hangs on c3c project fetch #3562
+- Temp dirs were left behind by `c3c compile` (including unpacked `.c3l` libraries), `fetch-list`, `vendor-fetch` and the SDK fetch commands, in particular after errors. #3553
+- Fix integer overflow vulnerabilities in regex compiler (CVE-2026-107891). #3585
+- Compiler crashes when emitting line-tables debug info. #3581
+- Do not pass PIE/PIC on Windows. #3586
+- Crashes in slice->vector and ptrvec->intvec conversions.
+- Implicit cast rules too loose for slice->arrptr.
+- Invalid lowering for `(Bitstruct)-1` where the bitstruct is backed by an unsigned type.
+- Cast to `any` from typedef with an underlying inline pointer, would cause a crash.
+- Cast from constant `bool[<2>]` to `float[<2>]` would crash.
+- Padding would be incorrectly lowered in things like `(char[<8>])(char[8])"abc"`.
+- Const casting a const slice derived from a zero array initializer (e.g. `(bool)(int[])(int[3]){}`) would incorrectly return false.
+- Casting a constant to an alias to an enum would be incorrectly checked.
+- Cast to aliased bitstruct would fail when non-aliased cast would succeed.
+- Casting an optional distinct index would incorrectly fail.
+- Aarch64 MacOS did not zero/sign-extend args (and Win32 Aarch64 incorrectly did). #3593
+- Overaligned structs were not passed correctly on Linux Aarch64.
+- Add alignstack for Linux Aarch64 ABI for correct HFA/HVA handling.
+- `string::unescape` and `string::escape` would not work correctly after initial size was reached. #3592
+- `$defined` on an untyped list that cannot be converted, e.g. `$defined(int[*] y = $list)` with `var $list = { 1, "a" };`, would print an error instead of being false.
+- An empty constant string could not be converted to an array, e.g. `char[4] x = "";`.
+- A constset inlining a constset that in turn inlines a third one, could not be implicitly converted to the one in the middle.
+- `$defined` on an implicit pointer conversion was true for pointers to distinct types, and printed an error instead of being false when the pointee alignment would increase.
+- Casting a `typeid` or `fault` to a wider signed integer, e.g. `(int128)t`, would sign extend instead of zero extend.
+- An implicit cast between unrelated distinct types would report the error twice.
+- The hints in cast errors (for enums, distinct types, `ZString` and pointers to slices) were missing when the value was optional.
+- Casting between `float16` and `bfloat`, also in vectors, would abort the compiler. An explicit cast now converts through `float`.
+- Casting a constant float to an integer it does not fit, e.g. `(int)1e30`, `(char)300.5`, infinity or NaN, would abort the compiler or give a wrong value. It is now an error, also for the elements of a constant float vector or array cast to an integer vector.
+- An inline distinct signed integer, or an inline constset of one, would implicitly convert to an unsigned integer of the same size, e.g. `uint y = my_inline_int;`, which `int` to `uint` does not allow.
+- Explicitly casting a pointer wrapped in an inline distinct type to `any` or an interface was an error, even though the implicit cast worked.
+- A struct implementing an interface through an alias, e.g. `struct Foo (IAlias)`, would not convert to the interface, and an interface inheriting through an alias would not convert to its parent.
+- Casting an enum to a distinct type over that enum, e.g. `(MyFoo)foo` with `typedef MyFoo = Foo;`, was an error. It is now allowed with an explicit cast, like for a distinct type over an integer.
+- Errors in multithreaded compilation tasks, such as a failing `c-sources` file, could crash the compiler. A failing task now aborts the remaining tasks and the compiler exits with an error. #3584
+- Fix error message rethrowing in a non-function context.
+- Fix name mangling of untyped list.
+- `"max-vector-size"` was not whitelisted as a project property.
+- In some cases, optional ref was extracted before it was created during LLVM IR codegen #3598.
+- Bitstruct method did not check if field with the same name existed #3602.
+- Casting a constant string (or constant bytes) to a vector at compile time would cause a crash. #3601
+- Support unicode paths on Windows when running processes from the compiler. #3605
+- Fixes to i128 compiler_rt.
+- Using a const from another module that refers to a private symbol would fail to link in some cases e.g. `static List{int} g = list::ONHEAP{int};`.
+- Reading an enum associated value at runtime from another module would fail to link if it referred to a private symbol.
+- A function only used in an `@ensure` could be stripped when it wasn't the first statement to run on return, failing to link.
+- The sign of constant NaN expressions was ignored during codegen.
+- Generic type inference fails with optional expected types #3612.
+- Signed shift amounts narrower than the shifted value were zero extended affecting the panic message of an invalid shift amount.
+- A function with `@test @benchmark` would effectively never be included.
+- Incorrect compiler error using `from_ordinal` when exceeding max.
+- Concatenated base64 literals lost decoded bytes after the first chunk.
+- Improve accuracy of `log` and `logf` without a C library (wasm32, freestanding, or `-D C3_MATH`).
+- 16-byte align JmpBuf on Win32.
+- Win64 returned `@simd` vectors through a hidden pointer instead of XMM0. #3628
+- Fix regression when slices or pointers exceed 2 GB. #3595
+- `XmlSerializer.start_doc` was missing the closing quote after the encoding.
+- `XmlSerializer` escaped comments and processing instructions when serializing a document.
+- `gfx::get_vulkan_physical_device_presentation_support` was broken.
+- `argon2::tencode` took `key_id` as a `char` instead of a `char[]`.
+- The libc allocator was incorrectly declared in `std::core::mem::allocator`.
+- Fixes to the `benchmarks.c3`, `map.c3` and `xml/3_xml_write_stream.c3` examples.
+- A global slice of vectors, e.g. `int[<2>][] g = { { 1, 2 } };`, would be lowered incorrectly.
+- Instantiating a generic with the type of an anonymous inner struct/union would crash the compiler. #3631
+- Anonymous inner structs/unions of the same parent shared a name. They are now named by member index, e.g. `Foo.0`.
+- Inner structs/unions of a generic struct lacked the generic parameters in their name.
+- Fix Win32 compiler support  for paths containing non-ASCII characters. #3606
+- A constant struct containing a union initialized by a smaller member was emitted too small.
+- Codegen for `%` on float vectors was incorrect. 
+- `/`, `%` and `>>` on unsigned integer vectors used signed operations.
+- Assigning to `v[^i]` on a vector with a non-constant `i` wrote the wrong element.
+- Assigning to a vector element or swizzle discarded would not evaluate right to left. 
+- `++` and `--` on a multi-component swizzle, e.g. `v.xy++`, did not change the vector.
+- Comparing constant bitstructs could crash the compiler.
+- Constant `!=` on faults and on addresses of globals returned the result of `==`.
+- `a += e` on an optional `a` did not assign the fault when `e` was a fault. It now works like `a = a + e`.
+- Constant folding of `int::min / -1` was incorrect.
+- `return`, `break`, `continue`, `nextcase` and rethrow in a macro's trailing body were allowed when the macro invoked the body from a `defer`.
+- `!` on a non-bool vector gave the wrong lanes when stored into a bool vector.
+- The `$$overflow_add`, `$$overflow_sub` and `$$overflow_mul` were lowered incorrectly for vectors.
+- `!` on an optional vector lost the optional and could cause the compiler to crash.
+- `math::overflow_add` and `math::overflow_sub` failed on vectors.
+- `json::unmarshal` failed to compile for an `inline String` constdef or typedef.
+- `json::marshal` did not escape the keys of an `Object` map.
+
+### Stdlib changes
+- Added termios support for OpenBSD.
+- Add `file::open_fd` to open files directly from file descriptors.
+- Changed regex fault and flag names, removed `NOSUB`. #3585
+- Added missing `__muloti4` to compiler_rt.
+- `List.insert_at` and `List.push_front` now use a single `memmove` instead of an element-by-element shift. `List.push` has an inline fast path when there is spare capacity.
+- `List.remove_item`, `List.compact` (and the same functions on `FixedList`) are now single pass instead of quadratic.
+- Cryptos now try to use funnel shift and rotation.
+- Add `unordered` parameter to `List.remove_first` and `.remove_last`
+- Added `matrix::perspective_infinite`, `matrix::perspective_reverse_z` and `matrix::perspective_infinite_reverse_z`.
+- Added `column`, `row`, `set_column` and `set_row` to `Matrix2x2`, `Matrix3x3` and `Matrix4x4`, and `scale_factors` to `Matrix3x3` and `Matrix4x4`.
+- `math::sign` now supports floats.
+- Add `chmod` support #3536.
+- `std::hash::crc32` now uses slicing-by-16, about 5x faster. This also speeds up gzip and zip.
+- `std::hash::adler32` `update` is about 3.5x faster (blocked modulo and portable vectors), results unchanged.
+- Rewrite `std::compression::deflate` inflate: table driven decoder, 2-3x faster decompression; truncated input is now rejected and `Inflater.init` works with the default `bit_reader_buf`.
+- Add an optional `level` (1-9) to `std::compression::deflate` `compress`, `compress_stream` and `Deflater.init`; the default level produces the same output as before. Faster deflate encoding, and incompressible data is stored instead of expanded.
+- Add an optional `level` to `std::compression::gzip` `compress`, `compress_stream` and `GzipWriter.init` (sets XFL per RFC 1952); the default is unchanged.
+- Add an optional `level` to `std::compression::zip` `ZipArchive.open_writer` and `ZipArchive.write_file` (DEFLATE only); the default is unchanged.
+- Fix several `std::compression::zip` problems: `open` and `recover` closed the file twice on errors, `open` failed on ZIP64 archives with a comment or exactly 65535 entries, rejected data after the end record, and silently dropped entries after a broken central directory header. `recover` now reads ZIP64 local headers, `extract` verifies the CRC32 and no longer overwrites the modification time, `ZipEntryReader.seek` rejects negative positions, and the central directory flags match the local header.
+- Added `XmlSerializer.add_raw` to write unescaped text.
+- `json::marshal` and `json::unmarshal` use the key set with `@Json("key")` on a struct member, and `@JsonOmitEmpty` leaves an empty member out of `json::marshal`. Both support pointers, including `Nullable` and `NonNull`, written as the value they point to or `null`, and an `Object*` member holds any JSON value. `json::unmarshal` accepts `null` only for strings, slices and pointers other than `NonNull`.
+- `json::marshal` and `json::unmarshal` read and write a `HashMap` or `OrderedMap` with String keys as a JSON object.
+
 ## 0.8.5 Change list
 
 ### Changes / improvements
@@ -7,8 +337,10 @@
 - Experimental C backend.
 - Allow the `@section` attribute on local static variables.
 - Make `$feat` accept the same syntax as `@feat`.
-- Added `@asmname`, which works similar to `@cname` but do not add any normal name-prefixing on targets where that is normal (such as MachO).
 - Add `--function-sections` and `--data-sections` (`function-sections` / `data-sections` in project.json) to place each function or global variable in its own section, so the linker can discard unused ones #3051.
+- Removed experimental support for `cenum`, `faultset` and `distinct` alternative names.
+- Docs now use the `constset`, `attrmacro` and `excuse`.
+- The static Linux binary now uses mimalloc for faster codegen and is aliased to `c3-linux.tar.gz`.
 
 ### Fixes
 - Regression for `vec.pow(x)`.
@@ -18,17 +350,19 @@
 - Fix source locations for byte literal values continued on a new line.
 - Faulty selection of subscript operator overload when calling method #3499
 - Retain `@nostrip` on optimized code even if no use is found, static variables may now also have nostrip. #3500
-- `!=` overload would on structs would behave as `==` #3547.
+- `!=` overloads on structs behaved as `==` #3547.
 - Multi-dimensional array comparisons on types with `==` overloaded would not compare.
 - Lazy resolution of function pointer types could cause a segfault when unifying ternary types. #3552
 - `@swap` now works with non-pure arguments.
+- Incorrect lowering of vectors when created from designated initializers with zeroes at the end.
+- Aligned typedefs in macros/generics would not work correctly.
 
 ### Stdlib changes
 - Added `std::gfx` module.
 - Added `IntRect`, `IntVec2`, `IntVec3` and `IntVec4` types.
 - Updated organization of the MacOS / Darwin bindings, reorganized by framework, added many functions and split into std::os::darwin and std::os::macos, with among other things easy ObjC dispatch.
 - Updated win32 bindings with many functions, reorganized by header.
-- Cross-platform dylib handling with `DylibHandler`, `os::dlopen`, `os::dlsym` and related functions in `std::os`.
+- Cross-platform dylib handling with `DylibHandle`, `os::dlopen`, `os::dlsym` and related functions in `std::os`.
 - Added `Duration.to_sec`
 - Updated posix libc with `shm_open`, `shm_unlink`, `truncate` and `ftruncate`.
 - Add `NonNull` and `Nullable` types for members with mandatory null checks.

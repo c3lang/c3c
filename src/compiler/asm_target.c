@@ -233,6 +233,14 @@ AsmInstruction *asm_instr_by_name(const char *name)
 	}
 }
 
+// Whether a clobber is a register a compiler allocates. The RISC-V machine CSRs (mstatus, ...) are clobbers C3 tracks,
+// but not register names a C compiler accepts in an asm clobber list.
+bool asm_clobber_is_register(int index)
+{
+	if (compiler.platform.clobber_name_list == RISCVClobberNames) return index <= RISCV_F31;
+	return true;
+}
+
 AsmRegister *asm_reg_by_name(PlatformTarget *target, const char *name)
 {
 	uint32_t hash = ASM_PTR_HASH(name);
@@ -956,7 +964,7 @@ static void arm_arg_to_scratch(AsmArgType type)
 	scratch_buffer_clear();
 	if (type.is_write && !type.is_readwrite) scratch_buffer_append("w");
 	if (type.is_readwrite)  scratch_buffer_append("rw");
-	if (scratch_buffer.len) scratch_buffer_append(":");
+	if (scratch_buffer_len()) scratch_buffer_append(":");
 	bool has_print = false;
 	if (type.imm_arg_ubits)
 	{
@@ -1064,7 +1072,7 @@ static void print_arch_asm(PlatformTarget *target)
 			default:
 				UNREACHABLE_VOID
 		}
-		if (scratch_buffer.len) scratch_buffer_delete(2);
+		if (scratch_buffer_len()) scratch_buffer_delete(2);
 		printf("%-30s | ", scratch_buffer_to_string());
 		int len = 0;
 		for (int j = 0; j < instruction->param_count; j++)
@@ -1076,7 +1084,7 @@ static void print_arch_asm(PlatformTarget *target)
 			}
 			arm_arg_to_scratch(instruction->param[j]);
 			printf("%s", scratch_buffer_to_string());
-			len += scratch_buffer.len;
+			len += scratch_buffer_len();
 		}
 		for (int j = 0; j < 70 - len; j++) printf(" ");
 		printf("|\n");

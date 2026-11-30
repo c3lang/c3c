@@ -1467,7 +1467,6 @@ Ast *parse_stmt(ParseContext *c)
 		case TOKEN_BIT_XOR_ASSIGN:
 		case TOKEN_CONSTDEF:
 		case TOKEN_CONSTSET:
-		case TOKEN_CENUM:
 		case TOKEN_COLON:
 		case TOKEN_COMMA:
 		case TOKEN_CT_CASE:
@@ -1495,7 +1494,6 @@ Ast *parse_stmt(ParseContext *c)
 		case TOKEN_EQEQ:
 		case TOKEN_EXTERN:
 		case TOKEN_FAULTDEF:
-		case TOKEN_FAULTSET:
 		case TOKEN_FN:
 		case TOKEN_GREATER:
 		case TOKEN_GREATER_EQ:
@@ -1526,7 +1524,6 @@ Ast *parse_stmt(ParseContext *c)
 		case TOKEN_SHR_ASSIGN:
 		case TOKEN_STRUCT:
 		case TOKEN_TYPEDEF:
-		case TOKEN_DISTINCT:
 		case TOKEN_UNDERSCORE:
 		case TOKEN_UNION:
 			PRINT_ERROR_HERE("Unexpected '%s' found when expecting a statement.",
@@ -1584,6 +1581,7 @@ Ast* parse_compound_stmt(ParseContext *c)
 		ASSIGN_AST_OR_RET(Ast *stmt, parse_stmt(c), poisoned_ast);
 		ast_append(&next, stmt);
 	}
+	ast->compound_stmt.end_loc = make_loc(c->prev_span);
 	RANGE_EXTEND_PREV(ast);
 	return ast;
 }
