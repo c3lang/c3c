@@ -153,6 +153,9 @@
 - `&get2()[1][1]` with `get2()` returned a pointer into a temporary. It is now an error.
 - Slice assignment to an element of a type with `&[]`, like `l[1][0..1] = 9` on a `List{int[2]}`, was rejected.
 - Assigning to an element of a multi-element swizzle, like `v.zw[0] = 3` or `v.zw.y = 4` is now an error.
+- Refusing to link with the C compiler always claimed it was not found.
+- A failure of the built-in linker printed `(null)` as the error.
+- The RISC-V target replaced the given `--riscv-abi` with the one derived from the CPU.
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
