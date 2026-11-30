@@ -1212,40 +1212,25 @@ static const char *find_msvc_linker(void)
 #endif
 
 #if LLVM_AVAILABLE
-// Links with lld, printing its warnings. Returns its errors on failure, NULL on success.
-static const char *lld_link(const char **args)
+// Links with lld, which prints its own diagnostics.
+static bool lld_link(const char **args)
 {
 	// First, so that a user flag can override it.
 	if (use_ansi()) vec_insert_first(args, "--color-diagnostics");
 	int count = assemble_link_arguments(args, vec_size(args));
-	const char *output = NULL;
-	bool success;
 	switch (compiler.platform.object_format)
 	{
 		case OBJ_FORMAT_COFF:
-			success = llvm_link_coff(args, count, &output);
-			break;
+			return llvm_link_coff(args, count);
 		case OBJ_FORMAT_ELF:
-			success = llvm_link_elf(args, count, &output);
-			break;
+			return llvm_link_elf(args, count);
 		case OBJ_FORMAT_MACHO:
-			success = llvm_link_macho(args, count, &output);
-			break;
+			return llvm_link_macho(args, count);
 		case OBJ_FORMAT_WASM:
-			success = llvm_link_wasm(args, count, &output);
-			break;
+			return llvm_link_wasm(args, count);
 		default:
 			UNREACHABLE
 	}
-	if (success)
-	{
-		eprintf("%s", output);
-		return NULL;
-	}
-	if (!output[0]) return "the built-in linker (lld) failed";
-	char *error = str_dup(output);
-	str_trim_end(error);
-	return error;
 }
 #endif
 
@@ -1261,8 +1246,8 @@ static bool link_exe(const char *output_file, const char **files_to_link, int fi
 
 	bool success;
 #if LLVM_AVAILABLE
-	error = lld_link(args);
-	success = !error;
+	success = lld_link(args);
+	if (!success) error = "the built-in linker (lld) failed";
 #elif PLATFORM_WINDOWS
 	vec_insert_first(args, find_msvc_linker());
 	const char *cmd = assemble_linker_command(args, true);
@@ -1545,8 +1530,10 @@ bool dynamic_lib_linker(const char *output_file, const char **files, int file_co
 		}
 		return true;
 	}
-	const char *error = lld_link(args);
-	if (error) error_exit("Failed to create a dynamic library: %s", error);
+	if (!lld_link(args))
+	{
+		error_exit("Failed to create a dynamic library: the built-in linker (lld) failed.");
+	}
 	INFO_LOG("Linking complete.");
 	return true;
 #endif
