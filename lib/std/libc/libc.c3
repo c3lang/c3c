@@ -1134,6 +1134,7 @@ constset Errno : inline CInt @feat(!WIN32 & !DARWIN & !BSD & !EMSCRIPTEN)
 	ERANGE                   = 34, // Math result not representable
 	EDEADLK                  = 35, // Resource deadlock would occur Linux (others?)
 	ENAMETOOLONG             = 36, // File name too long Linux (others?)
+	ENOSYS                   = 38, // Function not implemented (Linux, Android)
 	ENOTEMPTY                = 39, // Directory not empty
 	ELOOP                    = 40, // Too many symbolic links encountered
 	EWOULDBLOCK              = EAGAIN, // Operation would block
