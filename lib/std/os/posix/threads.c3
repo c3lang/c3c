@@ -92,13 +92,6 @@ extern fn int sched_yield();
 
 struct Pthread_sched_param { int sched_priority;  char[4] __opaque @feat(DARWIN); }
 
-module std::thread::os @feat(LINUX, ANDROID);
-
-extern fn CInt sem_init(Sem_t* sem, CInt pshared, CUInt value);
-extern fn CInt sem_wait(Sem_t* sem);
-extern fn CInt sem_post(Sem_t* sem);
-extern fn CInt sem_destroy(Sem_t* sem);
-
 module std::thread::os @feat(POSIX) @feat(!LINUX) @feat(!NETBSD);
 typedef Pthread_attr_t = ulong[8];
 typedef Pthread_cond_t = ulong[6];
@@ -109,11 +102,6 @@ typedef Pthread_mutexattr_t = ulong[2];
 typedef Pthread_once_t = ulong[2];
 typedef Pthread_rwlock_t = ulong[25];
 typedef Pthread_rwlockattr_t = ulong[3];
-
-union Sem_t @feat(ANDROID)
-{
-	CUInt[4] __private;
-}
 
 module std::thread::os @feat(LINUX);
 
@@ -133,11 +121,6 @@ module std::thread::os @feat(LINUX);
 typedef Pthread_cond_t = ulong[6]; // 48
 typedef Pthread_key_t = uint; // 4
 typedef Pthread_once_t = int; // 4
-union Sem_t
-{
-	char[32] __size;
-	CLong __align;
-}
 
 module std::thread::os @feat(LINUX) @feat(AARCH64);
 typedef Pthread_attr_t = ulong[8]; // 64
