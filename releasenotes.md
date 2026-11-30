@@ -20,6 +20,7 @@
 - Added `--lsp2`: like `--lsp`, with the length of each error's span after its column.
 - Added `--static-analysis` and the `static-analysis` project option to turn static analysis off (default: yes).
 - Large LLVM modules can be split to improve compilation speed. It is enabled by default on -O0.
+- Switches now support types that implement `==` overloads.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.

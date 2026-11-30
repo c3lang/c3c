@@ -1461,6 +1461,7 @@ typedef struct
 			ExprId cond;
 			AstId defer;
 			Ast *scope_defer;
+			DeclId overload_var;
 		};
 		struct
 		{

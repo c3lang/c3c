@@ -44,10 +44,10 @@ static inline bool sema_analyse_then_overwrite(SemaContext *context, Ast *statem
 static inline bool sema_analyse_catch_unwrap(SemaContext *context, Expr *expr);
 static inline bool sema_analyse_compound_statement_no_scope(SemaContext *context, Ast *compound_statement);
 static inline bool sema_check_type_case(SemaContext *context, Ast *case_stmt, Ast **cases, int index);
-static inline bool sema_check_value_case(SemaContext *context, Type *switch_type, Ast *case_stmt, Ast **cases,
+static inline bool sema_check_value_case(SemaContext *context, Type *switch_type, Decl *overload_var, Ast *case_stmt, Ast **cases,
                                          int index, bool *if_chained, bool *max_ranged, int64_t *actual_cases_ref,
 										 Int *low, Int *high);
-static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, SourceLocId expr_loc, CanonicalType *switch_type, Ast **cases);
+static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, SourceLocId expr_loc, CanonicalType *switch_type, Decl *overload_var, Ast **cases);
 
 static inline bool sema_analyse_statement_inner(SemaContext *context, Ast *statement);
 static bool sema_analyse_ensure(SemaContext *context, Expr *directive);
@@ -2275,7 +2275,7 @@ static bool sema_analyse_nextcase_stmt(SemaContext *context, Ast *statement)
 		AstKind kind = parent->ast_kind;
 		if (kind != AST_SWITCH_STMT)
 		{
-			RETURN_SEMA_ERROR(&statement->nextcase_stmt.label, "Expected the label to match a 'switch' or 'if-catch' statement.");
+			RETURN_SEMA_ERROR(&statement->nextcase_stmt.label, "Expected the label to match a 'switch' statement.");
 		}
 	}
 	if (!parent)
@@ -2319,6 +2319,18 @@ static bool sema_analyse_nextcase_stmt(SemaContext *context, Ast *statement)
 	if (!cond)
 	{
 		RETURN_SEMA_ERROR(statement, "'nextcase' cannot be used with an expressionless switch.");
+	}
+
+	Decl *overload_var = declptrzero(parent->switch_stmt.overload_var);
+	if (overload_var)
+	{
+		Expr *assign = expr_new_binary(value->loc, expr_variable(overload_var), value, BINARYOP_ASSIGN);
+		value = expr_new(EXPR_TWO, value->loc);
+		value->two_expr.first = assign;
+		value->two_expr.last = expr_new_const_bool(value->loc, type_bool, true);
+		if (!sema_analyse_expr_rvalue(context, value)) return false;
+		statement->nextcase_stmt.defer_id = context_get_defers(context, parent->switch_stmt.defer, true);
+		goto VARIABLE_JUMP;
 	}
 
 	if (value->expr_kind == EXPR_TYPEINFO)
@@ -2525,7 +2537,7 @@ static bool sema_check_duplicate_case(SemaContext *context, Ast *case_stmt, Ast 
 	return true;
 }
 
-static inline bool sema_check_value_case(SemaContext *context, Type *switch_type, Ast *case_stmt, Ast **cases,
+static inline bool sema_check_value_case(SemaContext *context, Type *switch_type, Decl *overload_var, Ast *case_stmt, Ast **cases,
                                          int index, bool *if_chained, bool *max_ranged, int64_t *actual_cases_ref, Int *low, Int *high)
 {
 	ASSERT(switch_type);
@@ -2533,6 +2545,19 @@ static inline bool sema_check_value_case(SemaContext *context, Type *switch_type
 	Expr *to_expr = exprptrzero(case_stmt->case_stmt.to_expr);
 	// Non-integer cases only diagnose duplicates that were already constant before folding.
 	case_stmt->case_stmt.was_constant = expr->expr_kind == EXPR_CONST;
+	if (overload_var)
+	{
+		if (to_expr)
+		{
+			RETURN_SEMA_ERROR(to_expr, "Ranges are not supported for switching over '%s'.", type_to_error_string(overload_var->type));
+		}
+		if (!sema_analyse_expr_rhs(context, overload_var->type, expr, false, NULL, false)) return false;
+		Expr *compare = expr_new_binary(expr->loc, expr_variable(overload_var), expr, BINARYOP_EQ);
+		if (!sema_analyse_expr_rvalue(context, compare)) return false;
+		case_stmt->case_stmt.expr = exprid(compare);
+		*if_chained = true;
+		return true;
+	}
 
 	// 1. Try to do implicit conversion to the correct type.
 	if (!sema_analyse_expr_rhs(context, switch_type, expr, false, NULL, false)) return false;
@@ -2657,7 +2682,7 @@ DONE:;
 	scratch_buffer_append(" - either add them or use 'default'.");
 	return scratch_buffer_to_string();
 }
-static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, SourceLocId expr_loc, CanonicalType *switch_type, Ast **cases)
+static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, SourceLocId expr_loc, CanonicalType *switch_type, Decl *overload_var, Ast **cases)
 {
 	bool is_enum_switch = false;
 	bool if_chain = true;
@@ -2673,7 +2698,7 @@ static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, Sourc
 	}
 	else
 	{
-		RETURN_SEMA_ERROR_AT(expr_loc, "You cannot switch over '%s'. Only types that natively support '==' may be used.", type_to_error_string(switch_type));
+		RETURN_SEMA_ERROR_AT(expr_loc, "You cannot switch over '%s'. Only types that support '==' may be used.", type_to_error_string(switch_type));
 	}
 	Ast *default_case = NULL;
 	ASSERT(context->active_scope.defer_start == context->active_scope.defer_last);
@@ -2705,7 +2730,7 @@ static bool sema_analyse_switch_body(SemaContext *context, Ast *statement, Sourc
 				}
 				else
 				{
-					if (!sema_check_value_case(context, switch_type, stmt, cases, i, &if_chain, &max_ranged, &actual_enum_cases, &low, &high))
+					if (!sema_check_value_case(context, switch_type, overload_var, stmt, cases, i, &if_chain, &max_ranged, &actual_enum_cases, &low, &high))
 					{
 						success = false;
 						break;
@@ -3105,6 +3130,7 @@ static inline bool sema_analyse_switch_stmt(SemaContext *context, Ast *statement
 
 		Expr *cond = exprptrzero(statement->switch_stmt.cond);
 		Type *switch_type;
+		Decl *overload_var = NULL;
 
 		if (statement->ast_kind == AST_SWITCH_STMT)
 		{
@@ -3112,6 +3138,34 @@ static inline bool sema_analyse_switch_stmt(SemaContext *context, Ast *statement
 			if (cond && !sema_analyse_cond(context, cond, COND_TYPE_EVALTYPE_VALUE, &res)) return false;
 			Expr *last = cond ? VECLAST(cond->cond_expr) : NULL;
 			switch_type = last ? last->type->canonical : type_bool;
+			if (last && type_is_user_defined(switch_type))
+			{
+				bool reverse;
+				Decl *overload = sema_find_typed_operator(context, OVERLOAD_EQUAL, last->loc, last, last, &reverse);
+				if (!decl_ok(overload)) return false;
+				if (!overload) goto NO_OVERLOAD;
+				ASSERT(!reverse);
+				overload_var = decl_new_generated_var(last->type, VARDECL_LOCAL, last->loc);
+				if (last->expr_kind == EXPR_DECL)
+				{
+					overload_var->var.init_expr = expr_variable(last->decl_expr);
+					last = expr_new(EXPR_DECL, last->loc);
+					vec_add(cond->cond_expr, last);
+				}
+				else
+				{
+					overload_var->var.init_expr = expr_copy(last);
+					last->expr_kind = EXPR_DECL;
+					last->resolve_status = RESOLVE_NOT_DONE;
+				}
+				last->decl_expr = overload_var;
+				if (!sema_analyse_expr_rvalue(context, last)) return false;
+				vec_add(cond->cond_expr, expr_new_const_bool(cond->loc, type_bool, true));
+				cond->type = type_bool;
+				switch_type = type_bool;
+				statement->switch_stmt.overload_var = declid(overload_var);
+			}
+			NO_OVERLOAD:;
 		}
 		else
 		{
@@ -3120,7 +3174,7 @@ static inline bool sema_analyse_switch_stmt(SemaContext *context, Ast *statement
 
 		statement->switch_stmt.defer = context->active_scope.defer_last;
 		if (!sema_analyse_switch_body(context, statement, cond ? cond->loc : statement->loc,
-									  switch_type->canonical,
+									  switch_type->canonical, overload_var,
 									  statement->switch_stmt.cases))
 		{
 			return SCOPE_POP_ERROR();
