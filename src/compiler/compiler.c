@@ -27,7 +27,6 @@ typedef struct LibraryOverview
 	JSONObject **versions;
 } LibraryOverview;
 
-
 CompilerState compiler;
 
 Vmem ast_arena;
@@ -36,52 +35,50 @@ Vmem decl_arena;
 Vmem type_info_arena;
 Vmem sourceloc_arena;
 
-
-const char* c3_suffix_list[3] = { ".c3", ".c3t", ".c3i" };
+const char *c3_suffix_list[3] = {".c3", ".c3t", ".c3i"};
 
 const PanicFunctionDescriptor panic_fn_desc[PANIC_FN_COUNT] = {
-	[PANIC_FN_MESSAGE] = { "message", .text_count = 1 },
-	[PANIC_FN_ASSERT] = { "assert", "Assert \"%s\" failed.", "Assert failed", .text_count = 1 },
-	[PANIC_FN_ASSERT_VIOLATION] = { "assert_violation", "Assert violation" },
-	[PANIC_FN_ASSERT_ARGS] = { "assert_args", NULL, "Assert violation", .text_count = 1, .value_count = 1 },
-	[PANIC_FN_REQUIRE] = { "require", "@require \"%s\" violated.", "@require violated", .text_count = 1 },
-	[PANIC_FN_REQUIRE_MESSAGE] = { "require_message", "@require \"%s\" violated: '%s'.", "@require violated", .text_count = 2 },
-	[PANIC_FN_ENSURE] = { "ensure", "@ensure \"%s\" violated.", "@ensure violated", .text_count = 1 },
-	[PANIC_FN_ENSURE_MESSAGE] = { "ensure_message", "@ensure \"%s\" violated: '%s'.", "@ensure violated", .text_count = 2 },
-	[PANIC_FN_REF_PARAM] = { "ref_param", "Reference parameter '%s' was passed a null pointer argument.", "Reference parameter was passed a null pointer argument.", .text_count = 1 },
-	[PANIC_FN_REF_ARG] = { "ref_arg", "Passed null to a ref ('&') parameter." },
-	[PANIC_FN_NULL_METHOD] = { "null_method", "Called a method on a null value." },
-	[PANIC_FN_NULL_POINTER] = { "null_pointer", "Dereference of null pointer, '%s' was null.", "Dereference of null pointer", .text_count = 1 },
-	[PANIC_FN_DEREF] = { "deref", .text_count = 1, .value_count = 2 },
-	[PANIC_FN_NULL_FUNCTION] = { "null_function", "Calling null function pointer, '%s' was null.", "Calling null function pointer", .text_count = 1 },
-	[PANIC_FN_NO_METHOD] = { "no_method", "No method '%s' could be found on target", "No method could be found on target", .text_count = 1 },
-	[PANIC_FN_ADD_OVERFLOW] = { "add_overflow", "Addition overflow" },
-	[PANIC_FN_SUB_OVERFLOW] = { "sub_overflow", "Subtraction overflow" },
-	[PANIC_FN_MUL_OVERFLOW] = { "mul_overflow", "Integer multiplication overflow" },
-	[PANIC_FN_NEG_OVERFLOW] = { "neg_overflow", "Signed negation overflow" },
-	[PANIC_FN_DIV_ZERO] = { "div_zero", "Division by zero." },
-	[PANIC_FN_REM_ZERO] = { "rem_zero", "% by zero." },
-	[PANIC_FN_INFINITE_LOOP] = { "infinite_loop", "Infinite loop found" },
-	[PANIC_FN_ACCESS_INNER] = { "access_inner", "Attempted to access 'inner' on non composite type" },
-	[PANIC_FN_ACCESS_NAMES] = { "access_names", "Attempted to access 'names' on non enum/fault type." },
-	[PANIC_FN_ACCESS_LEN] = { "access_len", "Attempted to access 'len' on non array type" },
-	[PANIC_FN_UNALIGNED] = { "unaligned", "Unaligned access: ptr %% %s = %s, use mem::load / mem::store for unaligned access.", "Unaligned pointer access detected", .value_count = 2 },
-	[PANIC_FN_UNWRAP] = { "unwrap", "Unexpected fault '%s' was unwrapped!", "Force unwrap failed!", .value_count = 1 },
-	[PANIC_FN_SHIFT] = { "shift", "Shift amount out of range (was %s).", "Invalid shift", .value_count = 1 },
-	[PANIC_FN_INDEX] = { "index", .value_count = 2 },
-	[PANIC_FN_INDEX_NEGATIVE] = { "index_negative", "Negative array indexing (index was %d)", "Negative array indexing", .value_count = 1 },
-	[PANIC_FN_INDEX_BOUNDS] = { "index_bounds", "Array index out of bounds (array had size %d, index was %d)", "Array index out of bounds", .value_count = 2 },
-	[PANIC_FN_SLICE] = { "slice", .value_count = 4 },
-	[PANIC_FN_SLICE_START] = { "slice_start", "Index exceeds array length (array had size %d, index was %d).", "Index exceeds array len", .value_count = 2 },
-	[PANIC_FN_SLICE_START_NEGATIVE] = { "slice_start_negative", "Negative indexing (%d)", "Negative value", .value_count = 1 },
-	[PANIC_FN_SLICE_LEN_NEGATIVE] = { "slice_len_negative", "Negative value (%d) given for slice length.", "Negative slice length", .value_count = 1 },
-	[PANIC_FN_SLICE_END] = { "slice_end", "End index out of bounds (end index of %d exceeds size of %d)", "End index out of bounds", .value_count = 2 },
-	[PANIC_FN_SLICE_RANGE_NEGATIVE] = { "slice_range_negative", "Negative size (slice was: [%d..%d])", "Negative size", .value_count = 2 },
-	[PANIC_FN_SLICE_COPY] = { "slice_copy", "Slice copy length mismatch (%d != %d).", "Length mismatch", .value_count = 2 },
-	[PANIC_FN_ENUM_NEGATIVE] = { "enum_negative", "Attempt to convert a negative value (%d) to enum '%s' failed.", "Attempt to convert negative value to enum failed.", .text_count = 1, .value_count = 1 },
-	[PANIC_FN_ENUM_RANGE] = { "enum_range", "Attempting to convert %d to enum '%s' failed as the value exceeds the max ordinal (%d).", "Failed integer to enum conversion", .text_count = 1, .value_count = 2 },
+    [PANIC_FN_MESSAGE] = {"message", .text_count = 1},
+    [PANIC_FN_ASSERT] = {"assert", "Assert \"%s\" failed.", "Assert failed", .text_count = 1},
+    [PANIC_FN_ASSERT_VIOLATION] = {"assert_violation", "Assert violation"},
+    [PANIC_FN_ASSERT_ARGS] = {"assert_args", NULL, "Assert violation", .text_count = 1, .value_count = 1},
+    [PANIC_FN_REQUIRE] = {"require", "@require \"%s\" violated.", "@require violated", .text_count = 1},
+    [PANIC_FN_REQUIRE_MESSAGE] = {"require_message", "@require \"%s\" violated: '%s'.", "@require violated", .text_count = 2},
+    [PANIC_FN_ENSURE] = {"ensure", "@ensure \"%s\" violated.", "@ensure violated", .text_count = 1},
+    [PANIC_FN_ENSURE_MESSAGE] = {"ensure_message", "@ensure \"%s\" violated: '%s'.", "@ensure violated", .text_count = 2},
+    [PANIC_FN_REF_PARAM] = {"ref_param", "Reference parameter '%s' was passed a null pointer argument.", "Reference parameter was passed a null pointer argument.", .text_count = 1},
+    [PANIC_FN_REF_ARG] = {"ref_arg", "Passed null to a ref ('&') parameter."},
+    [PANIC_FN_NULL_METHOD] = {"null_method", "Called a method on a null value."},
+    [PANIC_FN_NULL_POINTER] = {"null_pointer", "Dereference of null pointer, '%s' was null.", "Dereference of null pointer", .text_count = 1},
+    [PANIC_FN_DEREF] = {"deref", .text_count = 1, .value_count = 2},
+    [PANIC_FN_NULL_FUNCTION] = {"null_function", "Calling null function pointer, '%s' was null.", "Calling null function pointer", .text_count = 1},
+    [PANIC_FN_NO_METHOD] = {"no_method", "No method '%s' could be found on target", "No method could be found on target", .text_count = 1},
+    [PANIC_FN_ADD_OVERFLOW] = {"add_overflow", "Addition overflow"},
+    [PANIC_FN_SUB_OVERFLOW] = {"sub_overflow", "Subtraction overflow"},
+    [PANIC_FN_MUL_OVERFLOW] = {"mul_overflow", "Integer multiplication overflow"},
+    [PANIC_FN_NEG_OVERFLOW] = {"neg_overflow", "Signed negation overflow"},
+    [PANIC_FN_DIV_ZERO] = {"div_zero", "Division by zero."},
+    [PANIC_FN_REM_ZERO] = {"rem_zero", "% by zero."},
+    [PANIC_FN_INFINITE_LOOP] = {"infinite_loop", "Infinite loop found"},
+    [PANIC_FN_ACCESS_INNER] = {"access_inner", "Attempted to access 'inner' on non composite type"},
+    [PANIC_FN_ACCESS_NAMES] = {"access_names", "Attempted to access 'names' on non enum/fault type."},
+    [PANIC_FN_ACCESS_LEN] = {"access_len", "Attempted to access 'len' on non array type"},
+    [PANIC_FN_UNALIGNED] = {"unaligned", "Unaligned access: ptr %% %s = %s, use mem::load / mem::store for unaligned access.", "Unaligned pointer access detected", .value_count = 2},
+    [PANIC_FN_UNWRAP] = {"unwrap", "Unexpected fault '%s' was unwrapped!", "Force unwrap failed!", .value_count = 1},
+    [PANIC_FN_SHIFT] = {"shift", "Shift amount out of range (was %s).", "Invalid shift", .value_count = 1},
+    [PANIC_FN_INDEX] = {"index", .value_count = 2},
+    [PANIC_FN_INDEX_NEGATIVE] = {"index_negative", "Negative array indexing (index was %d)", "Negative array indexing", .value_count = 1},
+    [PANIC_FN_INDEX_BOUNDS] = {"index_bounds", "Array index out of bounds (array had size %d, index was %d)", "Array index out of bounds", .value_count = 2},
+    [PANIC_FN_SLICE] = {"slice", .value_count = 4},
+    [PANIC_FN_SLICE_START] = {"slice_start", "Index exceeds array length (array had size %d, index was %d).", "Index exceeds array len", .value_count = 2},
+    [PANIC_FN_SLICE_START_NEGATIVE] = {"slice_start_negative", "Negative indexing (%d)", "Negative value", .value_count = 1},
+    [PANIC_FN_SLICE_LEN_NEGATIVE] = {"slice_len_negative", "Negative value (%d) given for slice length.", "Negative slice length", .value_count = 1},
+    [PANIC_FN_SLICE_END] = {"slice_end", "End index out of bounds (end index of %d exceeds size of %d)", "End index out of bounds", .value_count = 2},
+    [PANIC_FN_SLICE_RANGE_NEGATIVE] = {"slice_range_negative", "Negative size (slice was: [%d..%d])", "Negative size", .value_count = 2},
+    [PANIC_FN_SLICE_COPY] = {"slice_copy", "Slice copy length mismatch (%d != %d).", "Length mismatch", .value_count = 2},
+    [PANIC_FN_ENUM_NEGATIVE] = {"enum_negative", "Attempt to convert a negative value (%d) to enum '%s' failed.", "Attempt to convert negative value to enum failed.", .text_count = 1, .value_count = 1},
+    [PANIC_FN_ENUM_RANGE] = {"enum_range", "Attempting to convert %d to enum '%s' failed as the value exceeds the max ordinal (%d).", "Failed integer to enum conversion", .text_count = 1, .value_count = 2},
 };
-
 
 static const char *out_name(void)
 {
@@ -119,11 +116,11 @@ void compiler_init(BuildOptions *build_options)
 
 	INFO_LOG("Version: %s", COMPILER_VERSION);
 
-	GlobalContext new_context = { .in_panic_mode = false };
+	GlobalContext new_context = {.in_panic_mode = false};
 	compiler.context = new_context;
 	// Skip library detection.
-	//compiler.lib_dir = find_lib_dir();
-	//DEBUG_LOG("Found std library: %s", compiler.lib_dir);
+	// compiler.lib_dir = find_lib_dir();
+	// DEBUG_LOG("Found std library: %s", compiler.lib_dir);
 	htable_init(&compiler.context.modules, 16 * 1024);
 	pathtable_init(&compiler.context.path_symbols, INITIAL_SYMBOL_MAP);
 	decltable_init(&compiler.context.symbols, INITIAL_SYMBOL_MAP);
@@ -174,7 +171,7 @@ static void compiler_lex(void)
 		File *file = source_file_load(source, &loaded, &error);
 		if (!file) error_exit("%s", error);
 		if (loaded) continue;
-		Lexer lexer = { .file = file };
+		Lexer lexer = {.file = file};
 		lexer_init(&lexer);
 		OUTF("# %s\n", file->full_path);
 		while (lexer_next_token(&lexer))
@@ -187,8 +184,6 @@ static void compiler_lex(void)
 	}
 	exit_compiler(COMPILER_SUCCESS_EXIT);
 }
-
-
 
 typedef struct CompileData_
 {
@@ -216,13 +211,13 @@ static bool thread_compile_task_llvm_ir(void *compile_data)
 	CompileData *data = compile_data;
 	return llvm_codegen_ir_file(data->context, &data->object_name);
 }
-#else 
+#else
 static bool thread_compile_task_llvm(void *compile_data)
 {
 	eprintf("LLVM backend not available.\n");
 	return false;
 }
-#endif 
+#endif
 
 static bool thread_compile_c_source(void *compile_data)
 {
@@ -249,7 +244,7 @@ static bool thread_compile_task_timed(void *compile_data)
 static Task *compile_data_task(CompileData *data, bool (*compile)(void *compile_data))
 {
 	data->compile = compile;
-	data->task = (Task){ compiler.build.collect_stats ? &thread_compile_task_timed : compile, data };
+	data->task = (Task){compiler.build.collect_stats ? &thread_compile_task_timed : compile, data};
 	return &data->task;
 }
 
@@ -274,13 +269,13 @@ static const char *exe_name(void)
 	{
 		name = compiler.context.main->unit->module->short_path;
 	}
-	
+
 	// Use custom extension if specified
 	if (compiler.build.extension)
 	{
 		return str_cat(name, compiler.build.extension);
 	}
-	
+
 	switch (compiler.build.arch_os_target)
 	{
 		case WINDOWS_AARCH64:
@@ -302,7 +297,7 @@ static const char *exe_name(void)
 static const char *dynamic_lib_name(void)
 {
 	const char *name = build_base_name();
-	
+
 	// Use custom extension if specified
 	if (compiler.build.extension)
 	{
@@ -315,13 +310,13 @@ static const char *dynamic_lib_name(void)
 const char *static_lib_name(void)
 {
 	const char *name = build_base_name();
-	
+
 	// Use custom extension if specified
 	if (compiler.build.extension)
 	{
 		return str_cat(name, compiler.build.extension);
 	}
-	
+
 	switch (compiler.build.arch_os_target)
 	{
 		case WINDOWS_AARCH64:
@@ -366,7 +361,7 @@ void compiler_parse(void)
 	// Cleanup any errors (could there really be one here?!)
 	global_context_clear_errors();
 	const char *rt = compiler.build.compiler_rt_module ? compiler.build.compiler_rt_module : "compiler_rt";
-	compiler.context.compiler_rt_path = (Path) { .module = rt, .len = (uint32_t)strlen(rt) };
+	compiler.context.compiler_rt_path = (Path){.module = rt, .len = (uint32_t)strlen(rt)};
 
 	// Add the standard library
 	if (compiler.context.lib_dir && !no_stdlib())
@@ -443,7 +438,8 @@ static void compiler_run_after_compile(const char *output_exe)
 {
 	DEBUG_LOG("Run %s", output_exe);
 	const char *name = output_exe;
-	while (name[0] == '.' && name[1] == '/') name += 2;
+	while (name[0] == '.' && name[1] == '/')
+		name += 2;
 	scratch_buffer_clear();
 #if PLATFORM_WINDOWS
 	int len = (int)strlen(name);
@@ -528,8 +524,8 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 	bool is_emscripten = compiler.platform.os == OS_TYPE_EMSCRIPTEN;
 	const char *cc = NULL;
 	const char *no_system_linker = !link_libc()
-		? "the C compiler is only used as linker when linking libc (--link-libc=yes)"
-		: "the C compiler isn't used as linker for Windows targets";
+	                                   ? "the C compiler is only used as linker when linking libc (--link-libc=yes)"
+	                                   : "the C compiler isn't used as linker for Windows targets";
 	if (system_linker_available)
 	{
 		cc = find_c_compiler();
@@ -583,7 +579,7 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 			}
 #endif
 			break;
-		}
+	}
 	if (use_system_linker || compiler.build.linker_type == LINKER_TYPE_CC)
 	{
 		compiler.stats.linker = str_printf("system, using %s", cc ? cc : find_c_compiler());
@@ -664,10 +660,10 @@ void compiler_compile(void)
 	}
 	if (compiler.build.type == TARGET_TYPE_EXECUTABLE && !compiler.context.main && !compiler.build.no_entry)
 	{
-		error_exit("The 'main' function for the executable could not found, did you forget to add it?\n\n"
-				   "- If you're using an alternative entry point you can suppress this message using '--no-entry'.\n"
-				   "- If you want to build a library, use 'static-lib' or 'dynamic-lib'.\n"
-				   "- If you just want to output object files for later linking, use 'compile-only'.");
+		error_exit("The 'main' function for the executable could not be found, did you forget to add it?\n\n"
+		           "- If you're using an alternative entry point you can suppress this message using '--no-entry'.\n"
+		           "- If you want to build a library, use 'static-lib' or 'dynamic-lib'.\n"
+		           "- If you just want to output object files for later linking, use 'compile-only'.");
 	}
 
 	if (compiler.build.type == TARGET_TYPE_STATIC_LIB)
@@ -697,7 +693,7 @@ void compiler_compile(void)
 			llvm_setup();
 			gen_contexts = llvm_gen(modules, module_count);
 			task = &thread_compile_task_llvm;
-#else 
+#else
 			error_exit("C3C compiled without LLVM!");
 #endif
 			break;
@@ -784,15 +780,15 @@ void compiler_compile(void)
 		if (output_exe)
 		{
 			error_exit("No output files were generated. This may happen if the program is not "
-					   "linked with anything and all the code is optimized away.");
+			           "linked with anything and all the code is optimized away.");
 		}
 		error_exit("No output files were generated. This may happen if there were no exported functions "
-				   "and all the other code was optimized away.");
+		           "and all the other code was optimized away.");
 	}
 
 	int task_total = output_file_count + cfiles + irfiles + cfiles_library;
 	CompileData *compile_data = ccalloc(sizeof(CompileData), task_total);
-	const char **obj_files = cmalloc(sizeof(char*) * total_output);
+	const char **obj_files = cmalloc(sizeof(char *) * total_output);
 
 	Task **tasks = NULL;
 	int data_idx = 0;
@@ -805,7 +801,7 @@ void compiler_compile(void)
 
 	for (int i = 0; i < output_file_count; i++)
 	{
-		compile_data[data_idx] = (CompileData){ .context = gen_contexts[i] };
+		compile_data[data_idx] = (CompileData){.context = gen_contexts[i]};
 		Task *t = compile_data_task(&compile_data[data_idx], task);
 		if (compiler.build.backend == BACKEND_C) t->cost = c_codegen_cost(gen_contexts[i]);
 		vec_add(tasks, t);
@@ -822,11 +818,11 @@ void compiler_compile(void)
 		FOREACH(const char *, lib_src, lib->csources)
 		{
 			compile_data[data_idx] = (CompileData){
-				.c_file        = lib_src,
-				.cc            = lib_cc,
-				.cflags        = lib->cflags,
-				.cinclude_dirs = lib->cinclude_dirs,
-				.output_subdir = lib->parent->provides,
+			    .c_file = lib_src,
+			    .cc = lib_cc,
+			    .cflags = lib->cflags,
+			    .cinclude_dirs = lib->cinclude_dirs,
+			    .output_subdir = lib->parent->provides,
 			};
 			vec_add(tasks, compile_data_task(&compile_data[data_idx], &thread_compile_c_source));
 			data_idx++;
@@ -836,11 +832,11 @@ void compiler_compile(void)
 	FOREACH(const char *, c_src, compiler.build.csources)
 	{
 		compile_data[data_idx] = (CompileData){
-			.c_file        = c_src,
-			.cc            = default_cc,
-			.cflags        = compiler.build.cflags,
-			.cinclude_dirs = compiler.build.cinclude_dirs,
-			.output_subdir = "tmp_c_compile",
+		    .c_file = c_src,
+		    .cc = default_cc,
+		    .cflags = compiler.build.cflags,
+		    .cinclude_dirs = compiler.build.cinclude_dirs,
+		    .output_subdir = "tmp_c_compile",
 		};
 		vec_add(tasks, compile_data_task(&compile_data[data_idx], &thread_compile_c_source));
 		data_idx++;
@@ -857,7 +853,7 @@ void compiler_compile(void)
 			if (!file_namesplit(ir_src, &filename, NULL)) error_exit("Cannot compile '%s'", ir_src);
 			// The index keeps the objects of files with the same name apart.
 			const char *object_name = file_append_path(ir_dir, str_printf("%d_%s%s", i, filename, get_object_extension()));
-			compile_data[data_idx] = (CompileData){ .context = llvm_load_ir_file(ir_src, object_name) };
+			compile_data[data_idx] = (CompileData){.context = llvm_load_ir_file(ir_src, object_name)};
 			vec_add(tasks, compile_data_task(&compile_data[data_idx], &thread_compile_task_llvm_ir));
 			data_idx++;
 		}
@@ -879,7 +875,8 @@ void compiler_compile(void)
 		}
 		compiler.stats.codegen_threads = threads;
 		compiler.stats.codegen_tasks = task_count;
-		for (int i = 0; i < task_count; i++) compiler.stats.codegen_thread_time += compile_data[i].time;
+		for (int i = 0; i < task_count; i++)
+			compiler.stats.codegen_thread_time += compile_data[i].time;
 	}
 	if (compiler.build.print_output)
 	{
@@ -987,7 +984,7 @@ INLINE void expand_csources(const char *base_dir, const char **source_dirs, cons
 {
 	if (source_dirs)
 	{
-		static const char* c_suffix_list[3] = { ".c", ".m" };
+		static const char *c_suffix_list[3] = {".c", ".m"};
 		*sources_ref = target_expand_source_names(base_dir, source_dirs, c_suffix_list, NULL, NULL, 2, false);
 	}
 }
@@ -1068,14 +1065,14 @@ void compile_file_list(BuildOptions *options)
 static inline void add_feat(const char *feature_flag)
 {
 	feature_flag = symtab_preset(feature_flag, TOKEN_CONST_IDENT);
-	htable_set(&compiler.context.features, (void *) feature_flag, (void *) feature_flag);
+	htable_set(&compiler.context.features, (void *)feature_flag, (void *)feature_flag);
 }
 
 static inline void setup_define(const char *id, Expr *expr)
 {
 	TokenType token_type = TOKEN_CONST_IDENT;
-	id = symtab_add(id, (uint32_t) strlen(id), fnv1a(id, (uint32_t) strlen(id)), &token_type);
-	void *previous = htable_set(&compiler.context.compiler_defines, (void*)id, expr);
+	id = symtab_add(id, (uint32_t)strlen(id), fnv1a(id, (uint32_t)strlen(id)), &token_type);
+	void *previous = htable_set(&compiler.context.compiler_defines, (void *)id, expr);
 	if (previous)
 	{
 		error_exit("Redefined ident %s", id);
@@ -1177,8 +1174,6 @@ void vendor_fetch(BuildOptions *options)
 
 	fetch_lib(options, true, options->vendor_libraries_to_fetch);
 }
-
-
 
 static void scratch_buffer_append_json_array(JSONObject **elements)
 {
@@ -1282,7 +1277,7 @@ void fetch_info(BuildOptions *options)
 	if (!download_available())
 	{
 		error_exit("The 'fetch-info' command requires libcurl to download libraries.\n"
-				   "Please ensure libcurl is installed on your system.");
+		           "Please ensure libcurl is installed on your system.");
 	}
 
 	const char *name = options->search_name;
@@ -1330,7 +1325,7 @@ void fetch_list(BuildOptions *options)
 	if (!download_available())
 	{
 		error_exit("The 'fetch-list' command requires libcurl to download libraries.\n"
-				   "Please ensure libcurl is installed on your system.");
+		           "Please ensure libcurl is installed on your system.");
 	}
 	const char *base = registry_url(options);
 	const char *name_filter = options->search_name;
@@ -1361,11 +1356,11 @@ void fetch_list(BuildOptions *options)
 
 	// Filtered: name search shows versions too; tag search is name + description.
 	const char *heading = tag_filter
-		? str_printf("Libraries tagged '%s':", tag_filter)
-		: str_printf("Libraries matching '%s':", name_filter);
+	                          ? str_printf("Libraries tagged '%s':", tag_filter)
+	                          : str_printf("Libraries matching '%s':", name_filter);
 	const char *empty = tag_filter
-		? str_printf("No libraries tagged '%s'.", tag_filter)
-		: str_printf("No libraries matching '%s'.", name_filter);
+	                        ? str_printf("No libraries tagged '%s'.", tag_filter)
+	                        : str_printf("No libraries matching '%s'.", name_filter);
 	int found = 0;
 	FOREACH(JSONObject *, entry, libs->elements)
 	{
@@ -1410,9 +1405,7 @@ void print_syntax(BuildOptions *options)
 			if (i == TOKEN_DOCS_START || i == TOKEN_DOCS_END) continue;
 			const char *name = token_type_to_string((TokenType)i);
 			char first_char = name[0];
-			if (first_char == '$' || first_char == '@' || first_char == '_' || first_char == '#'
-				|| (first_char >= 'a' && first_char <= 'z')
-				|| (first_char >= 'A' && first_char <= 'Z'))
+			if (first_char == '$' || first_char == '@' || first_char == '_' || first_char == '#' || (first_char >= 'a' && first_char <= 'z') || (first_char >= 'A' && first_char <= 'Z'))
 			{
 				continue;
 			}
@@ -1497,7 +1490,6 @@ void print_syntax(BuildOptions *options)
 	}
 	if (options->print_x86cpu_options) print_x86cpu_options();
 	if (options->print_x86cpu_features != X86CPU_DEFAULT) print_x86cpu_option(options->print_x86cpu_features);
-
 }
 
 static int jump_buffer_size(void)
@@ -1522,7 +1514,7 @@ static int jump_buffer_size(void)
 			return 43;
 		case IOS_X64_SIM:
 		case MACOS_X64:
-			return 19; // Actually 18.5
+			return 19;    // Actually 18.5
 		case WINDOWS_X64: // 16 on x32
 		case MINGW_X64:
 			// Godbolt test
@@ -1643,7 +1635,7 @@ void execute_scripts(void)
 		StringSlice call = slice_next_token(&execs, ' ');
 		File *script;
 		if (call.len < 3 || call.ptr[call.len - 3] != '.' || call.ptr[call.len - 2] != 'c' ||
-			call.ptr[call.len - 1] != '3')
+		    call.ptr[call.len - 1] != '3')
 		{
 			dir_change(exec_dir);
 			char *res = execute_cmd(exec, false, NULL, 0);
@@ -1660,7 +1652,7 @@ void execute_scripts(void)
 		scratch_buffer_append_len(call.ptr, call.len);
 		dir_change(exec_dir);
 		script = compile_and_invoke(scratch_buffer_copy(), execs.len ? execs.ptr : "", NULL, 2048);
-PRINT_SCRIPT:;
+	PRINT_SCRIPT:;
 		size_t out_len = script->content_len;
 		const char *out = script->contents;
 		if (!compiler.build.silent && script->content_len > 0)
@@ -1787,7 +1779,6 @@ static void check_sanitizer_options(BuildTarget *target)
 			WARNING("Running benchmarks with memory sanitizer enabled!");
 		}
 	}
-
 }
 
 const char *compiler_date_to_iso(void)
@@ -1845,7 +1836,7 @@ const char *compiler_date_to_iso(void)
 
 INLINE void update_feature_flags(void)
 {
-		FOREACH(const char *, feature_flag, compiler.build.feature_list)
+	FOREACH(const char *, feature_flag, compiler.build.feature_list)
 	{
 		add_feat(feature_flag);
 	}
@@ -1855,11 +1846,16 @@ INLINE void update_feature_flags(void)
 	bool no_libc = !link_libc() && !custom_libc();
 	if (no_libc)
 	{
-		add_feat("NO_LIBC"); add_feat("FREESTANDING");
+		add_feat("NO_LIBC");
+		add_feat("FREESTANDING");
 		switch (compiler.platform.os)
 		{
-			case OS_TYPE_WIN32:  add_feat("FREESTANDING_PE32"); break;
-			case OS_TYPE_MACOSX: add_feat("FREESTANDING_MACHO"); break;
+			case OS_TYPE_WIN32:
+				add_feat("FREESTANDING_PE32");
+				break;
+			case OS_TYPE_MACOSX:
+				add_feat("FREESTANDING_MACHO");
+				break;
 			default:
 				if (compiler.platform.arch == ARCH_TYPE_WASM32 || compiler.platform.arch == ARCH_TYPE_WASM64)
 				{
@@ -1881,26 +1877,59 @@ INLINE void update_feature_flags(void)
 	if (compiler.build.build_test) add_feat("TESTING");
 	switch (compiler.platform.width_register)
 	{
-		case 8: add_feat("ARCH_8_BIT"); break;
-		case 16: add_feat("ARCH_16_BIT"); break;
-		case 32: add_feat("ARCH_32_BIT"); break;
-		case 64: add_feat("ARCH_64_BIT"); break;
-		case 128: add_feat("ARCH_128_BIT"); break;
-		default: UNREACHABLE_VOID;
+		case 8:
+			add_feat("ARCH_8_BIT");
+			break;
+		case 16:
+			add_feat("ARCH_16_BIT");
+			break;
+		case 32:
+			add_feat("ARCH_32_BIT");
+			break;
+		case 64:
+			add_feat("ARCH_64_BIT");
+			break;
+		case 128:
+			add_feat("ARCH_128_BIT");
+			break;
+		default:
+			UNREACHABLE_VOID;
 	}
 
 	switch (compiler.platform.arch)
 	{
-		case ARCH_TYPE_ARM:        add_feat("ARM"); break;
-		case ARCH_TYPE_ARMB:       add_feat("ARMB"); break;
-		case ARCH_TYPE_AARCH64:    add_feat("AARCH64"); break;
-		case ARCH_TYPE_RISCV32:    add_feat("RISCV32"); break;
-		case ARCH_TYPE_RISCV64:    add_feat("RISCV64"); break;
-		case ARCH_TYPE_X86:        add_feat("X86"); break;
-		case ARCH_TYPE_X86_64:     add_feat("X86_64"); break;
-		case ARCH_TYPE_WASM32:     add_feat("WASM"); add_feat("WASM32"); break;
-		case ARCH_TYPE_WASM64:     add_feat("WASM"); add_feat("WASM64"); break;
-		case ARCH_TYPE_XTENSA:     add_feat("XTENSA"); break;
+		case ARCH_TYPE_ARM:
+			add_feat("ARM");
+			break;
+		case ARCH_TYPE_ARMB:
+			add_feat("ARMB");
+			break;
+		case ARCH_TYPE_AARCH64:
+			add_feat("AARCH64");
+			break;
+		case ARCH_TYPE_RISCV32:
+			add_feat("RISCV32");
+			break;
+		case ARCH_TYPE_RISCV64:
+			add_feat("RISCV64");
+			break;
+		case ARCH_TYPE_X86:
+			add_feat("X86");
+			break;
+		case ARCH_TYPE_X86_64:
+			add_feat("X86_64");
+			break;
+		case ARCH_TYPE_WASM32:
+			add_feat("WASM");
+			add_feat("WASM32");
+			break;
+		case ARCH_TYPE_WASM64:
+			add_feat("WASM");
+			add_feat("WASM64");
+			break;
+		case ARCH_TYPE_XTENSA:
+			add_feat("XTENSA");
+			break;
 		case ARCH_TYPE_AARCH64_BE:
 		case ARCH_TYPE_AARCH64_32:
 		case ARCH_TYPE_ARC:
@@ -1975,18 +2004,59 @@ INLINE void update_feature_flags(void)
 			case OS_TYPE_HURD:
 			case OS_TYPE_SOLARIS:
 				break;
-			case OS_TYPE_FREEBSD:    add_feat("POSIX"); add_feat("BSD"); add_feat("FREEBSD"); break;
-			case OS_TYPE_IOS:        add_feat("POSIX"); add_feat("DARWIN"); add_feat("IOS"); break;
-			case OS_TYPE_LINUX:      add_feat("POSIX"); add_feat("LINUX"); break;
-			case OS_TYPE_MACOSX:	 add_feat("POSIX"); add_feat("DARWIN"); add_feat("MACOS"); break;
-			case OS_TYPE_NETBSD:     add_feat("POSIX"); add_feat("BSD"); add_feat("NETBSD"); break;
-			case OS_TYPE_OPENBSD:    add_feat("POSIX"); add_feat("BSD"); add_feat("OPENBSD"); break;
-			case OS_TYPE_WIN32:      add_feat("WIN32"); break;
-			case OS_TYPE_TVOS:       add_feat("POSIX"); add_feat("DARWIN"); add_feat("TVOS"); break;
-			case OS_TYPE_WATCHOS:    add_feat("POSIX"); add_feat("DARWIN"); add_feat("WATCHOS"); break;
-			case OS_TYPE_WASI:       add_feat("WASI"); break;
-			case OS_TYPE_EMSCRIPTEN: add_feat("POSIX"); add_feat("EMSCRIPTEN"); break;
-			case OS_TYPE_ANDROID:    add_feat("POSIX"); add_feat("ANDROID"); break;
+			case OS_TYPE_FREEBSD:
+				add_feat("POSIX");
+				add_feat("BSD");
+				add_feat("FREEBSD");
+				break;
+			case OS_TYPE_IOS:
+				add_feat("POSIX");
+				add_feat("DARWIN");
+				add_feat("IOS");
+				break;
+			case OS_TYPE_LINUX:
+				add_feat("POSIX");
+				add_feat("LINUX");
+				break;
+			case OS_TYPE_MACOSX:
+				add_feat("POSIX");
+				add_feat("DARWIN");
+				add_feat("MACOS");
+				break;
+			case OS_TYPE_NETBSD:
+				add_feat("POSIX");
+				add_feat("BSD");
+				add_feat("NETBSD");
+				break;
+			case OS_TYPE_OPENBSD:
+				add_feat("POSIX");
+				add_feat("BSD");
+				add_feat("OPENBSD");
+				break;
+			case OS_TYPE_WIN32:
+				add_feat("WIN32");
+				break;
+			case OS_TYPE_TVOS:
+				add_feat("POSIX");
+				add_feat("DARWIN");
+				add_feat("TVOS");
+				break;
+			case OS_TYPE_WATCHOS:
+				add_feat("POSIX");
+				add_feat("DARWIN");
+				add_feat("WATCHOS");
+				break;
+			case OS_TYPE_WASI:
+				add_feat("WASI");
+				break;
+			case OS_TYPE_EMSCRIPTEN:
+				add_feat("POSIX");
+				add_feat("EMSCRIPTEN");
+				break;
+			case OS_TYPE_ANDROID:
+				add_feat("POSIX");
+				add_feat("ANDROID");
+				break;
 		}
 	}
 	if (compiler.platform.int128) add_feat("NATIVE_I128");
@@ -2010,7 +2080,8 @@ void compile(void)
 	if (compiler.build.build_test && compiler.build.test_source_dirs)
 	{
 		const char **test_sources = target_expand_source_names(NULL, compiler.build.test_source_dirs, c3_suffix_list, &compiler.build.object_files, &compiler.build.llvm_ir_files, 3, true);
-		FOREACH(const char *, file, test_sources) vec_add(compiler.build.sources, file);
+		FOREACH(const char *, file, test_sources)
+		vec_add(compiler.build.sources, file);
 	}
 	expand_csources(NULL, compiler.build.csource_dirs, &compiler.build.csources);
 	execute_scripts();
@@ -2062,7 +2133,7 @@ void compile(void)
 	setup_int_define("COMPILER_SIZE_OPT_LEVEL", (uint64_t)compiler.build.optsize, type_int);
 #if LLVM_AVAILABLE
 	setup_int_define("LLVM_VERSION", llvm_version_major, type_int);
-#else 
+#else
 	setup_int_define("LLVM_VERSION", 0, type_int);
 #endif
 
@@ -2084,7 +2155,7 @@ void compile(void)
 	expr_names->resolve_status = expr_emails->resolve_status = RESOLVE_DONE;
 	FOREACH(AuthorEntry, entry, compiler.build.authors)
 	{
-		Expr *const_name = expr_new_const_string(0, entry.author); // NOLINT
+		Expr *const_name = expr_new_const_string(0, entry.author);                    // NOLINT
 		Expr *const_email = expr_new_const_string(0, entry.email ? entry.email : ""); // NOLINT
 		vec_add(expr_names->const_expr.untyped_list, const_name);
 		vec_add(expr_emails->const_expr.untyped_list, const_email);
@@ -2181,10 +2252,9 @@ Module *compiler_find_or_create_module(Path *module_name)
 	// Set up the module.
 	module = CALLOCS(Module);
 	module->name = module_name;
-	module->inlined_at = (InliningSpan) { 0, NULL };
+	module->inlined_at = (InliningSpan){0, NULL};
 	Path *rt = &compiler.context.compiler_rt_path;
-	module->is_compiler_rt = module_name->len >= rt->len && !memcmp(module_name->module, rt->module, rt->len)
-	                         && (module_name->len == rt->len || module_name->module[rt->len] == ':');
+	module->is_compiler_rt = module_name->len >= rt->len && !memcmp(module_name->module, rt->module, rt->len) && (module_name->len == rt->len || module_name->module[rt->len] == ':');
 	size_t first = 0;
 	for (size_t i = module_name->len; i > 0; i--)
 	{
@@ -2212,17 +2282,16 @@ Module *compiler_find_or_create_module(Path *module_name)
 	return module;
 }
 
-
 const char *scratch_buffer_interned(void)
 {
 	TokenType type = TOKEN_INVALID_TOKEN;
 	return scratch_buffer_interned_as(&type);
 }
 
-const char *scratch_buffer_interned_as(TokenType* type)
+const char *scratch_buffer_interned_as(TokenType *type)
 {
 	return symtab_add(sb_current->str, sb_current->len,
-					  fnv1a(sb_current->str, sb_current->len), type);
+	                  fnv1a(sb_current->str, sb_current->len), type);
 }
 
 void scratch_buffer_append_native_safe_path(const char *data, int len)
