@@ -216,13 +216,13 @@ static bool thread_compile_task_llvm_ir(void *compile_data)
 	CompileData *data = compile_data;
 	return llvm_codegen_ir_file(data->context, &data->object_name);
 }
-#else 
+#else
 static bool thread_compile_task_llvm(void *compile_data)
 {
 	eprintf("LLVM backend not available.\n");
 	return false;
 }
-#endif 
+#endif
 
 static bool thread_compile_c_source(void *compile_data)
 {
@@ -274,13 +274,13 @@ static const char *exe_name(void)
 	{
 		name = compiler.context.main->unit->module->short_path;
 	}
-	
+
 	// Use custom extension if specified
 	if (compiler.build.extension)
 	{
 		return str_cat(name, compiler.build.extension);
 	}
-	
+
 	switch (compiler.build.arch_os_target)
 	{
 		case WINDOWS_AARCH64:
@@ -302,7 +302,7 @@ static const char *exe_name(void)
 static const char *dynamic_lib_name(void)
 {
 	const char *name = build_base_name();
-	
+
 	// Use custom extension if specified
 	if (compiler.build.extension)
 	{
@@ -315,13 +315,13 @@ static const char *dynamic_lib_name(void)
 const char *static_lib_name(void)
 {
 	const char *name = build_base_name();
-	
+
 	// Use custom extension if specified
 	if (compiler.build.extension)
 	{
 		return str_cat(name, compiler.build.extension);
 	}
-	
+
 	switch (compiler.build.arch_os_target)
 	{
 		case WINDOWS_AARCH64:
@@ -664,7 +664,7 @@ void compiler_compile(void)
 	}
 	if (compiler.build.type == TARGET_TYPE_EXECUTABLE && !compiler.context.main && !compiler.build.no_entry)
 	{
-		error_exit("The 'main' function for the executable could not found, did you forget to add it?\n\n"
+		error_exit("The 'main' function for the executable could not be found, did you forget to add it?\n\n"
 				   "- If you're using an alternative entry point you can suppress this message using '--no-entry'.\n"
 				   "- If you want to build a library, use 'static-lib' or 'dynamic-lib'.\n"
 				   "- If you just want to output object files for later linking, use 'compile-only'.");
@@ -697,7 +697,7 @@ void compiler_compile(void)
 			llvm_setup();
 			gen_contexts = llvm_gen(modules, module_count);
 			task = &thread_compile_task_llvm;
-#else 
+#else
 			error_exit("C3C compiled without LLVM!");
 #endif
 			break;
@@ -2062,7 +2062,7 @@ void compile(void)
 	setup_int_define("COMPILER_SIZE_OPT_LEVEL", (uint64_t)compiler.build.optsize, type_int);
 #if LLVM_AVAILABLE
 	setup_int_define("LLVM_VERSION", llvm_version_major, type_int);
-#else 
+#else
 	setup_int_define("LLVM_VERSION", 0, type_int);
 #endif
 
