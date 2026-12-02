@@ -766,7 +766,7 @@ void build_source_library(BuildTarget *target)
 	const char **authors = NULL;
 	FOREACH(AuthorEntry, author, target->authors)
 	{
-		vec_add(authors, author.email ? str_printf("%s <%s>", author.author, author.email) : author.author); // NOLINT
+		vec_add(authors, author.email ? str_printf(author.author[0] ? "%s <%s>" : "%s<%s>", author.author, author.email) : author.author); // NOLINT
 	}
 	const char **source_patterns = source_lib_paths(target->source_dirs);
 	const char **csource_patterns = source_lib_paths(target->csource_dirs);

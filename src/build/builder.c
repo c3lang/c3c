@@ -605,6 +605,8 @@ BUILD:
 	set_if_updated(target->win.crt_linking, options->win.crt_linking);
 	set_if_updated(target->win.subsystem, options->win.subsystem);
 	set_if_updated(target->feature.implicit_float, options->implicit_float);
+	set_if_updated(target->feature.soft_float, options->soft_float);
+	set_if_updated(target->feature.x86_struct_return, options->x86_struct_return);
 	set_if_updated(target->feature.fp_math, options->fp_math);
 	set_if_updated(target->feature.x86_vector_capability, options->x86_vector_capability);
 	set_if_updated(target->feature.x86_cpu_set, options->x86_cpu_set);
@@ -617,6 +619,7 @@ BUILD:
 	set_if_updated(target->stack_protector, options->stack_protector);
 
 	OVERRIDE_IF_SET(output_dir);
+	OVERRIDE_IF_SET(extension);
 	OVERRIDE_IF_SET(no_compress);
 	OVERRIDE_IF_SET(panicfn);
 	OVERRIDE_IF_SET(testfn);

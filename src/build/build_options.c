@@ -124,8 +124,9 @@ static void usage(bool full)
 		print_opt("--output-dir <dir>", "Override general output directory.");
 		print_opt("--build-dir <dir>", "Override build output directory.");
 		print_opt("--override-project-version <version>", "Override the project version.");
-		print_opt("--override-add-author <name>", "Add an author to the project authors.");
+		print_opt("--override-add-author <author>", "Add an author to the project authors: 'name', 'name <email>' or '<email>'.");
 		print_opt("--override-add-author-email <name> <email>", "Add an author with an e-mail to the project authors.");
+		print_opt("--extension <ext>", "Override the file extension of the build output, e.g. '.bin'.");
 		print_opt("--obj-out <dir>", "Override object file output directory.");
 		print_opt("--script-dir <dir>", "Override the base directory where scripts are searched.");
 		print_opt("--exec-dir <dir>", "Override the base directory for $exec and exec.");
@@ -219,6 +220,8 @@ static void usage(bool full)
 		print_opt("--strip-unused=<yes|no>", "Strip unused code and globals from the output. (default: yes)");
 		print_opt("--fp-math=<option>", "FP math behaviour: strict, relaxed, fast.");
 		print_opt("--implicit-float=<yes|no>", "Allow the compiler to implicitly generate floating point code (default: yes)");
+		print_opt("--soft-float=<yes|no>", "Use soft-float for floating point arguments and code generation on x86/x64.");
+		print_opt("--x86-stack-struct-return=<yes|no>", "Return small structs on the stack on 32-bit x86.");
 		print_opt("--win64-simd=<option>", "Win64 SIMD ABI: array, full.");
 		print_opt("--win-debug=<option>", "Select debug output on Windows: codeview or dwarf (default: codeview).");
 		print_opt("--max-vector-size <number>", "Set the maximum vector bit size to allow (default: 4096).");
@@ -1290,6 +1293,11 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->implicit_float = parse_opt_select(ImplicitFloat, argopt, on_off);
 				return;
 			}
+			if ((argopt = match_argopt("soft-float"))) // NOLINT
+			{
+				options->soft_float = parse_opt_select(SoftFloat, argopt, on_off);
+				return;
+			}
 			if ((argopt = match_argopt("fp-math"))) // NOLINT
 			{
 				options->fp_math = parse_opt_select(FpOpt, argopt, fp_math);
@@ -1425,6 +1433,11 @@ static void parse_option(BuildOptions *options) // NOLINT
 			if ((argopt = match_argopt("x86vec"))) // NOLINT
 			{
 				options->x86_vector_capability = parse_opt_select(X86VectorCapability, argopt, x86_vector_capability);
+				return;
+			}
+			if ((argopt = match_argopt("x86-stack-struct-return"))) // NOLINT
+			{
+				options->x86_struct_return = parse_opt_select(StructReturn, argopt, on_off);
 				return;
 			}
 			if ((argopt = match_argopt("win64-simd"))) // NOLINT
@@ -1832,6 +1845,15 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->ios.min_version = next_arg();
 				return;
 			}
+			if (match_longopt("extension"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --extension needs an extension.");
+				const char *extension = next_arg();
+				const char *error = check_output_extension(extension);
+				if (error) error_exit("error: invalid extension '%s', %s.", extension, error);
+				options->extension = extension;
+				return;
+			}
 			if (match_longopt("output-dir"))
 			{
 				if (at_end() || next_is_opt()) error_exit("error: --output-dir needs a directory.");
@@ -1852,7 +1874,7 @@ static void parse_option(BuildOptions *options) // NOLINT
 			}
 			if (match_longopt("override-add-author"))
 			{
-				if (at_end() || next_is_opt()) error_exit("error: --override-add-author needs an author name.");
+				if (at_end() || next_is_opt()) error_exit("error: --override-add-author needs an author.");
 				const char *author = next_arg();
 				AuthorEntry entry;
 				const char *error = parse_author(author, &entry);
@@ -2119,6 +2141,8 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.linker_type = LINKER_TYPE_NOT_SET,
 		.validation_level = VALIDATION_NOT_SET,
 		.implicit_float = IMPLICIT_FLOAT_NOT_SET,
+		.soft_float = SOFT_FLOAT_DEFAULT,
+		.x86_struct_return = STRUCT_RETURN_DEFAULT,
 		.ansi = ANSI_DETECT,
 		.stats_mode = STATS_NOT_SET,
 		.strip_unused = STRIP_UNUSED_NOT_SET,

@@ -416,7 +416,8 @@ static const char *authors_json(BuildOptions *build_options)
 		scratch_buffer_append_in_quote(entry.author);
 		if (entry.email)
 		{
-			scratch_buffer_append(" <");
+			if (entry.author[0]) scratch_buffer_append_char(' ');
+			scratch_buffer_append_char('<');
 			scratch_buffer_append_in_quote(entry.email);
 			scratch_buffer_append_char('>');
 		}

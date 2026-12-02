@@ -24,9 +24,11 @@
 - Allow absolute paths for `$include`, e.g. `$include(env::PROJECT_PATH +++ "/foo.c3")`.
 - Add `--list-x86cpu-options` and `--list-x86cpu-option` to list CPU options enabled for each x86 CPU level.
 - Added `--override-project-version`, `--override-add-author` and `--override-add-author-email` to set the project version and add authors from the command line. They also apply to `init` and `init-lib`. #3704
-- Authors with the same name are merged, keeping the one with an e-mail.
+- Authors added from the command line are merged with existing authors of the same name or e-mail, keeping the latest name and e-mail.
 - `init` templates use `{{PROJECT_NAME}}`, `{{PROJECT_VERSION}}` and `{{AUTHORS}}` placeholders instead of `%s`.
 - Source libraries built without a project include the version and authors in their manifest when they are overridden.
+- Added `--soft-float` (x86/x64 only) and `--x86-stack-struct-return` (32-bit x86 only), matching the project options.
+- Added `--extension` to override the output file extension, like the `extension` project option.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.
@@ -161,6 +163,7 @@
 - A failure of the built-in linker printed `(null)` as the error.
 - The RISC-V target replaced the given `--riscv-abi` with the one derived from the CPU.
 - `$embed`, `compile-run`, `run`, `test` and `env::PROJECT_PATH` were wrong on Windows in a folder whose path has non-ASCII characters. #3693
+- The `x86-stack-struct-return` project option was inverted: `true` returned small structs in registers. Projects that set it will change ABI.
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.

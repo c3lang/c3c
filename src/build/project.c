@@ -218,6 +218,18 @@ const int project_deprecated_target_keys_count = ELEMENTLEN(project_deprecated_t
 #define GET_SETTING(type__, key__, strings__, comment__) \
   (type__)get_valid_string_setting(context, json, key__, strings__, 0, ELEMENTLEN(strings__), comment__)
 
+const char *check_output_extension(const char *extension)
+{
+	if (extension[0] != '.') return "it must start with a '.'";
+	if (!extension[1]) return "it must have a name after the '.'";
+	for (const char *c = extension; *c; c++)
+	{
+		if (*c == '/' || *c == '\\') return "it may not contain path separators";
+		if ((unsigned char)*c < 0x20 || *c == 0x7F) return "it may not contain control characters";
+	}
+	return NULL;
+}
+
 const char *parse_author(const char *author, AuthorEntry *entry)
 {
 	const char *ptr = author;
@@ -239,7 +251,6 @@ const char *parse_author(const char *author, AuthorEntry *entry)
 	if (!email[0]) return "expected an e-mail address between '< >'";
 	if (strchr(email, '<')) return "the e-mail may not contain '<'";
 	*entry = (AuthorEntry) { str_trim(str_copy(author, email_start - author)), email };
-	if (!entry->author[0]) return "the name is empty";
 	return NULL;
 }
 
@@ -247,7 +258,10 @@ void author_list_add(AuthorEntry **list_ref, AuthorEntry entry)
 {
 	FOREACH_IDX(i, AuthorEntry, existing, *list_ref)
 	{
-		if (!str_eq(existing.author, entry.author)) continue; // NOLINT
+		bool same_name = entry.author[0] && str_eq(existing.author, entry.author); // NOLINT
+		bool same_email = entry.email && existing.email && str_eq(existing.email, entry.email);
+		if (!same_name && !same_email) continue;
+		if (entry.author[0]) (*list_ref)[i].author = entry.author;
 		if (entry.email) (*list_ref)[i].email = entry.email;
 		return;
 	}
@@ -312,9 +326,10 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 		// The output extension
 		target->extension = get_string(context, json, "extension", target->extension);
 
-		if (target->extension && target->extension[0] != '.')
+		if (target->extension)
 		{
-			error_exit("Error reading %s: output extension '%s' must start with a '.'", context.file, target->extension);
+			const char *error = check_output_extension(target->extension);
+			if (error) error_exit("Error reading %s: invalid output extension '%s', %s.", context.file, target->extension, error);
 		}
 
 		// Targets to build first
@@ -329,7 +344,7 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 			AuthorEntry entry;
 			const char *error = parse_author(author, &entry);
 			if (error) error_exit("Error reading %s: invalid author format '%s', %s.", context.file, author, error);
-			author_list_add(&author_list, entry);
+			vec_add(author_list, entry);
 		}
 		target->authors = author_list;
 	}

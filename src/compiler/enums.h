@@ -317,8 +317,8 @@ typedef enum
 typedef enum
 {
 	STRUCT_RETURN_DEFAULT = -1,
-	STRUCT_RETURN_STACK = 0, // NOLINT
-	STRUCT_RETURN_REG = 1
+	STRUCT_RETURN_REG = 0,
+	STRUCT_RETURN_STACK = 1
 } StructReturn;
 
 typedef enum
