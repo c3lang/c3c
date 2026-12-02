@@ -29,6 +29,7 @@
 - Source libraries built without a project include the version and authors in their manifest when they are overridden.
 - Added `--soft-float` (x86/x64 only) and `--x86-stack-struct-return` (32-bit x86 only), matching the project options.
 - Added `--extension` to override the output file extension, like the `extension` project option.
+- Allow a trailing comma in `assert`. #3708
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.

@@ -1267,7 +1267,7 @@ static inline Ast *consume_eos(ParseContext *c, Ast *ast)
 	return ast;
 }
 /**
- * assert_stmt ::= ASSERT '(' assert_expr (',' expr)? ')' ';'
+ * assert_stmt ::= ASSERT '(' expr (',' expr)* ','? ')' ';'
  */
 static inline Ast *parse_assert_stmt(ParseContext *c)
 {
@@ -1276,12 +1276,13 @@ static inline Ast *parse_assert_stmt(ParseContext *c)
 	TRY_CONSUME_OR_RET(TOKEN_LPAREN, "'assert' needs a '(' here, did you forget it?", poisoned_ast);
 	ASSIGN_EXPRID_OR_RET(ast->assert_stmt.expr, parse_expr(c), poisoned_ast);
 
-	if (try_consume(c, TOKEN_COMMA))
+	if (try_consume(c, TOKEN_COMMA) && !tok_is(c, TOKEN_RPAREN))
 	{
 		Expr **args = NULL;
 		ASSIGN_EXPRID_OR_RET(ast->assert_stmt.message, parse_constant_expr(c), poisoned_ast);
 		while (try_consume(c, TOKEN_COMMA))
 		{
+			if (tok_is(c, TOKEN_RPAREN)) break;
 			ASSIGN_EXPR_OR_RET(Expr *expr, parse_expr(c), poisoned_ast);
 			vec_add(args, expr);
 		}
