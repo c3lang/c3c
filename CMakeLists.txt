@@ -577,6 +577,7 @@ add_executable(c3c
         src/utils/time.c
         src/utils/http.c
         src/compiler/sema_liveness.c
+        src/compiler/sema_static_analysis.c
         src/build/common_build.c
         src/compiler/sema_const.c
         ${CMAKE_BINARY_DIR}/git_hash.h
@@ -646,6 +647,7 @@ if(C3_WITH_LLVM)
             src/compiler/llvm_codegen_function.c
             src/compiler/llvm_codegen_instr.c
             src/compiler/llvm_codegen_module.c
+			src/compiler/llvm_codegen_split.c
             src/compiler/llvm_codegen_stmt.c
             src/compiler/llvm_codegen_type.c
             src/compiler/llvm_codegen_value.c

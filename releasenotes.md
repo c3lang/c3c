@@ -13,6 +13,22 @@
 - `[out]` or `[inout]` now detects more cases where pointers to constants were incorrectly used.
 - A type that declares any of the `[]`, `&[]`, `[]=` or `len` overloads no longer falls back to its underlying type for the ones it lacks: `foreach`, indexing, `lengthof` and `.len` require the overload they need, e.g. `foreach` over a typedef slice with only `[]` is an error. Typedefs and constsets without these overloads still use their underlying type.
 - `foreach` errors now name the missing overload.
+- `foreach` over an array or vector no longer emits a bounds check for each element in safe mode.
+- Improved debug info with paths on types.
+- Improved static analysis.
+- Docgen shows attributes as written, including `@if` and `attrmacro`s, on declarations, members, enum values, interface methods and parameters, and links `attrmacro`s to their definition.
+- Added `--lsp2`: like `--lsp`, with the length of each error's span after its column.
+- Added `--static-analysis` and the `static-analysis` project option to turn static analysis off (default: yes).
+- Large LLVM modules can be split to improve compilation speed. It is enabled by default on -O0.
+- Switches now support types that implement `==` overloads.
+- Allow absolute paths for `$include`, e.g. `$include(env::PROJECT_PATH +++ "/foo.c3")`.
+- Add `--list-x86cpu-options` and `--list-x86cpu-option` to list CPU options enabled for each x86 CPU level.
+- Added `--override-project-version`, `--override-add-author` and `--override-add-author-email` to set the project version and add authors from the command line. They also apply to `init` and `init-lib`. #3704
+- Authors added from the command line are merged with existing authors of the same name or e-mail, keeping the latest name and e-mail.
+- `init` templates use `{{PROJECT_NAME}}`, `{{PROJECT_VERSION}}` and `{{AUTHORS}}` placeholders instead of `%s`.
+- Source libraries built without a project include the version and authors in their manifest when they are overridden.
+- Added `--soft-float` (x86/x64 only) and `--x86-stack-struct-return` (32-bit x86 only), matching the project options.
+- Added `--extension` to override the output file extension, like the `extension` project option.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.
@@ -126,6 +142,28 @@
 - Regression: warning on MacOS for panic functions when linking. #3678
 - Global variables could not be found by name in gdb. #3664
 - Debug info for the second `static` of a macro expanded twice in one function referred to the first one's symbol.
+- Typeid now has updated debug info. The end of a statement now gets a location.
+- Contract debug info would be inlined to the wrong file.
+- Implicit return would not get a debug location.
+- In some cases, arguments were not strictly evaluated left to right.
+- `&&a` would behave like `&a`, and incorrectly not take a temp address.
+- Windows `process::spawn` mangled empty arguments, arguments with quotes and trailing backslashes. #3687
+- Fix nolibc::ldexp results for subnormals and large exponents.
+- nolibc fixup: `tan`/`tanf` read the reduced argument before it was computed; `sinf`/`cosf`/`tanf`/`sincosf` returned garbage for arguments below -9π/4, `sincos`/`sincosf` were stubs. `exp`, `expf`, `log`, `logf`, `pow`, `powf`, `erf`, `lgamma` and `tgamma` are now ports of musl. `erff`, `lgammaf`, `tgammaf`, `lgamma_r` and `lgammaf_r` were added to nolibc. `frexp`/`frexpf`/`ldexp`/`ldexpf` are no longer stripped when unused.
+- Constant folding of structs/unions would break in some cases with anonymous members.
+- The bytes after the active member of a constant union are now zero, as in C.
+- Fix corner cases with hex and decimal string->float parsing.
+- `&pp.a` or `pp.a = 4` with `Foo** pp`, auto-dereferenced twice.
+- `#x.a`, `#x[i]`, `&#x.a` and `#x.a = v` in a macro behaved differently from the written-out expression when `#x` was a subscript.
+- Taking the address of a single-element swizzle on an array element, like `&av[1].y`, crashed the compiler.
+- `&get2()[1][1]` with `get2()` returned a pointer into a temporary. It is now an error.
+- Slice assignment to an element of a type with `&[]`, like `l[1][0..1] = 9` on a `List{int[2]}`, was rejected.
+- Assigning to an element of a multi-element swizzle, like `v.zw[0] = 3` or `v.zw.y = 4` is now an error.
+- Refusing to link with the C compiler always claimed it was not found.
+- A failure of the built-in linker printed `(null)` as the error.
+- The RISC-V target replaced the given `--riscv-abi` with the one derived from the CPU.
+- `$embed`, `compile-run`, `run`, `test` and `env::PROJECT_PATH` were wrong on Windows in a folder whose path has non-ASCII characters. #3693
+- The `x86-stack-struct-return` project option was inverted: `true` returned small structs in registers. Projects that set it will change ABI.
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
@@ -134,8 +172,12 @@
 - New easings module `std::math::ease`, with functions mapping `t` in [0, 1] to [0, 1]: Penner's easings (adding `quart` and `quint`), `smoothstep`, `smootherstep`, CSS-style `steps` and `cubic_bezier`, and `@clamped` for inputs outside [0, 1].
 - `std::math::easing` deprecated in favour of `std::math::ease`.
 - `math::lerp` is now public, and `math::inverse_lerp` added.
-- `math::uuid` now supports uuid version 7, and parsing uuids from strings.
+- Add `hkdf`, `hkdf_extract` and `hkdf_expand`, with SHA-1, SHA-256 and SHA-512 aliases.
+- Zero intermediate keyed HMAC states in HMAC and PBKDF2.
 - `std::encoding::csv` can remove quotes from quoted fields.
+- Make `scalbn` generic.
+- Add `nolibc::scalbnf` implementation.
+- `math::uuid` now supports uuid version 7, and parsing uuids from strings.
 
 ## 0.8.6 Change list
 - `File.write` declared its buffer `[out]` instead of `[in]`, and `UrlQueryValues.add` declared `self` `[in]` although it modifies it.

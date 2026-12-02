@@ -13,7 +13,7 @@ const Foo FOO2 = { 20 };
 fn void main()
 {
 	Foo f = FOO1;
-	switch (f) // #error: Only types that natively support '==' may be used.
+	switch (f)
 	{
 		case FOO1:
 			String s = "Matched FOO1";

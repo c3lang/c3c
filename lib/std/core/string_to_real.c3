@@ -108,9 +108,8 @@ macro double? decfloat(char[] chars, int $bits, int $emin, int sign)
 				if (c != '0') x[KMAX - 4] |= 1;
 
 		}
-		if (index == last_char) break;
-		assert(index < last_char);
-		c = chars[++index];
+		if (++index == len) break;
+		c = chars[index];
 	}
 	if (!got_rad) lrp = dc;
 	if (!got_digit) return MALFORMED_FLOAT~;
@@ -120,7 +119,7 @@ macro double? decfloat(char[] chars, int $bits, int $emin, int sign)
 		long e10 = String.to_long((String)chars[index + 1..]) ?? MALFORMED_FLOAT~!;
 		lrp += e10;
 	}
-	else if (index != last_char)
+	else if (index != len)
 	{
 		return MALFORMED_FLOAT~;
 	}
@@ -336,7 +335,7 @@ macro double? hexfloat(char[] chars, int $bits, int $emin, int sign)
 	long dc;
 	char c @noinit;
 	bool got_rad;
-	bool got_digit;
+	bool got_digit = chars[0] == '0';
 	bool got_tail;
 	sz len = chars.len;
 	sz last_char = len - 1;
@@ -346,7 +345,7 @@ macro double? hexfloat(char[] chars, int $bits, int $emin, int sign)
 	// Skip past first characters
 	while ((c = chars[index]) == '0')
 	{
-		if (index == last_char) return 0.0;
+		if (index == last_char) return sign * 0.0;
 		index++;
 	}
 	if (c == '.')
@@ -393,8 +392,8 @@ macro double? hexfloat(char[] chars, int $bits, int $emin, int sign)
 			}
 			dc++;
 		}
-		if (index == last_char) break;
-		c = chars[++index];
+		if (++index == len) break;
+		c = chars[index];
 	}
 	if (!got_digit) return MALFORMED_FLOAT~;
 	if (!got_rad) rp = dc;
@@ -406,10 +405,10 @@ macro double? hexfloat(char[] chars, int $bits, int $emin, int sign)
 		long e2val = String.to_long((String)chars[index + 1..]) ?? MALFORMED_FLOAT~!;
 		e2 = e2val;
 	}
-	else if (index != chars.len)
-    {
-    	return MALFORMED_FLOAT~;
-    }
+	else if (index != len)
+	{
+		return MALFORMED_FLOAT~;
+	}
 	e2 += 4 * rp - 32;
 	if (!x) return sign * 0.0;
 	if (e2 > -$emin) return FLOAT_OUT_OF_RANGE~;

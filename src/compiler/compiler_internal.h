@@ -324,6 +324,9 @@ struct Type_
 {
 	TypeKind type_kind;
 	bool is_live;
+	uint16_t backend_type_gen;
+	uint16_t backend_typeid_gen;
+	uint16_t backend_debug_gen;
 	Module *traced_module;
 	CanonicalType *canonical;
 	const char *name;
@@ -402,6 +405,7 @@ typedef struct
 	const char *section;
 	const char *wasm_module;
 	SourceLocId overload;
+	Attr **source;
 } ResolvedAttrData;
 
 typedef struct
@@ -582,8 +586,13 @@ typedef struct
 			bool attr_nosanitize_thread : 1;
 			bool is_lambda : 1;
 			bool in_macro : 1;
-			unsigned short stack_probe : 3;
-			unsigned short stack_protector : 3;
+			uint8_t stack_probe : 3;
+			uint8_t stack_protector : 3;
+			union
+			{
+				uint32_t backend_cost;
+				uint32_t backend_part;
+			};
 			union
 			{
 				uint32_t priority;
@@ -727,6 +736,7 @@ typedef struct Decl_
 	DeclKind decl_kind : 7;
 	ResolveStatus resolve_status : 3;
 	Visibility visibility : 3;
+	unsigned backend_gen : 16;
 	bool has_tag : 1;
 	bool is_extern : 1;
 	bool is_substruct : 1;
@@ -947,8 +957,6 @@ typedef struct
 	ExprId expr;
 	SubscriptIndex index;
 	bool no_check;
-	bool ref;
-	bool prefer_ref;
 } ExprSubscript;
 
 typedef struct
@@ -1018,8 +1026,6 @@ typedef struct
 {
 	Expr *parent;
 	Expr *child;
-	bool is_lvalue;
-	bool is_ref;
 } ExprUnresolvedAccess;
 
 typedef struct DesignatorElement_
@@ -1079,7 +1085,6 @@ typedef struct
 typedef struct
 {
 	const char *identifier;
-	bool is_ref : 1;
 	bool is_rvalue : 1;
 } ExprIdentifierRaw;
 
@@ -1277,7 +1282,6 @@ typedef struct
 	Expr *inner;
 	SemaContext *context;
 	SourceLocId inline_at;
-	bool is_ref;
 } ExprOtherContext;
 
 typedef struct
@@ -1393,6 +1397,7 @@ typedef struct
 {
 	AstId first_stmt;
 	AstId parent_defer;
+	SourceLocId end_loc;
 	bool is_loop_body;
 } AstCompoundStmt;
 
@@ -1456,6 +1461,7 @@ typedef struct
 			ExprId cond;
 			AstId defer;
 			Ast *scope_defer;
+			DeclId overload_var;
 		};
 		struct
 		{
@@ -2099,11 +2105,14 @@ typedef struct
 	double codegen_time;
 	double link_time;
 	double generic_time;
+	double static_analysis_time;
 	int generic_depth;
 	double nested_analysis_time;
 	double codegen_thread_time;
 	int codegen_tasks;
 	int codegen_threads;
+	int split_modules;
+	int split_parts;
 	const char *linker;
 	int source_files;
 	int64_t source_lines;
@@ -2173,6 +2182,8 @@ typedef struct
 	Decl *decl_stack[MAX_GLOBAL_DECL_STACK];
 	Decl **decl_stack_bottom;
 	Decl **decl_stack_top;
+	uint32_t no_codegen_cost;
+	uint32_t *currently_traced_cost;
 } GlobalContext;
 
 typedef struct
@@ -2868,10 +2879,13 @@ const char *symtab_preset(const char *data, TokenType type);
 const char *symtab_add(const char *symbol, uint32_t len, uint32_t fnv1hash, TokenType *type);
 const char *symtab_find(const char *symbol, uint32_t len, uint32_t fnv1hash, TokenType *type);
 void *llvm_target_machine_create(void);
-void codegen_setup_object_names(Module *module, const char **base_name, const char **ir_filename, const char **asm_filename, const char **object_filename);
+void codegen_setup_object_names(Module *module, const char **base_name, const char **ir_filename, const char **asm_filename, const char **object_filename, int part);
 void target_setup(BuildTarget *build_target);
+void print_x86cpu_options(void);
+void print_x86cpu_option(X86CpuSet set);
 int target_alloca_addr_space(void);
 bool os_is_apple(OsType os_type);
+bool os_is_bsd(OsType os_type);
 bool os_supports_stacktrace(OsType os_type);
 bool arch_is_wasm(ArchType type);
 
@@ -5087,6 +5101,7 @@ INLINE ResolvedAttrData *decl_create_resolved_attributes(Decl *decl)
 const char *find_c_compiler(void);
 bool cc_is_msvc(const char *cc);
 bool cc_is_tcc(const char *cc);
+bool cc_is_clang(const char *cc);
 
 void print_build_env(void);
 void print_asm(PlatformTarget *target);

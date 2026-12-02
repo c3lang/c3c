@@ -11,6 +11,7 @@ static inline LLVMValueRef llvm_const_high_bitmask(GenContext *c, LLVMTypeRef ty
 static inline LLVMValueRef llvm_const_low_bitmask(GenContext *c, LLVMTypeRef type, int type_bits, int low_bits);
 static inline LLVMValueRef llvm_update_vector(GenContext *c, LLVMValueRef vector, LLVMValueRef value, ArrayIndex index);
 static inline void llvm_emit_expression_list_expr(GenContext *c, BEValue *be_value, Expr *expr);
+static void llvm_emit_call_contracts(GenContext *c, Expr *expr);
 static LLVMValueRef llvm_emit_dynamic_search(GenContext *c, LLVMValueRef type_id_ptr, const char *selector);
 static inline void llvm_emit_bitassign_array(GenContext *c, LLVMValueRef result, BEValue parent, Decl *parent_decl, Decl *member);
 static inline void llvm_emit_builtin_access(GenContext *c, BEValue *be_value, Expr *expr);
@@ -1269,8 +1270,8 @@ static inline void llvm_emit_access_addr(GenContext *c, BEValue *be_value, Expr 
 		Decl *member = expr->access_resolved_expr.ref;
 
 		llvm_value_rvalue(c, be_value);
-		if (!flat_type->decl->backend_ref) llvm_get_typeid(c, parent->type);
-		ASSERT(member->backend_ref);
+		llvm_get_typeid(c, flat_type);
+		ASSERT(llvm_decl_current_ref(member));
 		AlignSize align = LLVMGetAlignment(member->backend_ref);
 		AlignSize alignment;
 		ByteSize size = llvm_abi_size(c, llvm_get_type(c, member->type));
@@ -1574,6 +1575,7 @@ static void llvm_emit_const_init_ref(GenContext *c, BEValue *ref, ConstInitializ
 			Decl *decl = const_init->type->decl;
 			ArrayIndex index = const_init->init_union.index;
 			Type *type = decl->strukt.members[index]->type->canonical;
+			if (type_size(type) < type_size(const_init->type)) llvm_store_zero(c, ref);
 			// Bitcast.
 			BEValue value = *ref;
 			llvm_value_bitcast(c, &value, type);
@@ -5986,6 +5988,20 @@ INLINE void llvm_emit_vasplat_expr(GenContext *c, BEValue *value_ref, Expr *vasp
 	}
 
 }
+
+static void llvm_emit_argument_snapshot(GenContext *c, BEValue *value, Expr *arg)
+{
+	if (value->kind != BE_ADDRESS) return;
+	if (!type_is_abi_aggregate(arg->type))
+	{
+		llvm_value_rvalue(c, value);
+		return;
+	}
+	BEValue loc = llvm_emit_alloca_b(c, arg->type, ".temp");
+	llvm_store(c, &loc, value);
+	*value = loc;
+}
+
 static void llvm_emit_call_expr(GenContext *c, BEValue *result_value, Expr *expr, BEValue *target)
 {
 	if (expr->call_expr.is_builtin)
@@ -6068,6 +6084,18 @@ static void llvm_emit_call_expr(GenContext *c, BEValue *result_value, Expr *expr
 	}
 
 	Signature *sig = prototype->raw_type->function.signature;
+	bool varargs_pure = expr_is_pure(vararg_splat);
+	FOREACH(Expr *, vararg, varargs)
+	{
+		if (!expr_is_pure(vararg)) varargs_pure = false;
+	}
+	bool is_pure_after[256];
+	bool is_pure = varargs_pure || !prototype->raw_variadic;
+	for (int i = arg_count - 1; i >= 0; i--)
+	{
+		is_pure_after[i] = is_pure;
+		if (is_pure && !(args[i] ? expr_is_pure(args[i]) : varargs_pure)) is_pure = false;
+	}
 	for (int i = 0; i < arg_count; i++)
 	{
 		BEValue *value_ref = &values[i];
@@ -6075,6 +6103,7 @@ static void llvm_emit_call_expr(GenContext *c, BEValue *result_value, Expr *expr
 		if (arg)
 		{
 			if (!llvm_emit_folded_in_block(c, value_ref, arg)) RETURN_EMPTY_BLOCK(result_value);
+			if (!is_pure_after[i]) llvm_emit_argument_snapshot(c, value_ref, arg);
 			continue;
 		}
 		Decl *decl = sig->params[i];
@@ -6097,16 +6126,22 @@ static void llvm_emit_call_expr(GenContext *c, BEValue *result_value, Expr *expr
 	// Emit raw varargs
 	if (prototype->raw_variadic && varargs)
 	{
+		int last_impure = -1;
+		FOREACH_IDX(j, Expr *, vararg, varargs)
+		{
+			if (!expr_is_pure(vararg)) last_impure = j;
+		}
 		FOREACH_IDX(i, Expr *, vararg, varargs)
 		{
 			BEValue *value_ref = &values[arg_count + i];
 			if (!llvm_emit_folded_in_block(c, value_ref, vararg)) RETURN_EMPTY_BLOCK(result_value);
+			if (i < last_impure) llvm_emit_argument_snapshot(c, value_ref, vararg);
 		}
 	}
 
 	if (safe_mode_enabled())
 	{
-		llvm_emit_statement_chain(c, expr->call_expr.function_contracts);
+		llvm_emit_call_contracts(c, expr);
 	}
 
 	if (!llvm_get_current_block_if_in_use(c))
@@ -7023,6 +7058,22 @@ static void llvm_emit_default_arg(GenContext *c, BEValue *value, Expr *expr)
 	}
 }
 
+static void llvm_emit_call_contracts(GenContext *c, Expr *expr)
+{
+	AstId contracts = expr->call_expr.function_contracts;
+	if (!contracts) return;
+	if (!llvm_use_debug(c) || c->debug.frozen_loc)
+	{
+		llvm_emit_statement_chain(c, contracts);
+		return;
+	}
+	llvm_emit_debug_location(c, expr->loc);
+	c->debug.frozen_loc = LLVMGetCurrentDebugLocation2(c->builder);
+	llvm_emit_statement_chain(c, contracts);
+	c->debug.frozen_loc = NULL;
+	llvm_emit_debug_location(c, expr->loc);
+}
+
 void llvm_emit_expr_global_value(GenContext *c, BEValue *value, Expr *expr)
 {
 	sema_cast_const(expr);
@@ -7219,12 +7270,17 @@ void llvm_emit_vec_to_array(GenContext *c, BEValue *value, Type *type)
 {
 	// Emit the load, in this case we know this is not an optional.
 	assert(value->kind != BE_ADDRESS_OPTIONAL);
+	Type *to_type = type_lowering(type);
+	if (value->kind == BE_ADDRESS && type_kind_is_real_vector(type_flatten(value->type)->type_kind) && to_type->array.base != type_bool)
+	{
+		value->type = to_type;
+		return;
+	}
 	LLVMValueRef val = llvm_load_value_store(c, value);
 
 	// Determine the type of conversion
 	LLVMTypeRef type_ptr = LLVMTypeOf(val);
 	LLVMTypeKind type_kind = LLVMGetTypeKind(type_ptr);
-	Type *to_type = type_lowering(type);
 	switch (type_kind)
 	{
 		case LLVMArrayTypeKind:
@@ -7261,6 +7317,7 @@ static inline void llvm_emit_vector_to_array(GenContext *c, BEValue *value, Expr
 	llvm_emit_expr(c, value, expr->inner_expr);
 	llvm_value_fold_optional(c, value);
 	RETURN_ON_EMPTY_BLOCK(value);
+	llvm_value_rvalue(c, value);
 	llvm_emit_vec_to_array(c, value, expr->type);
 }
 

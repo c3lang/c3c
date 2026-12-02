@@ -46,6 +46,14 @@
 #define CHECK_ON_DEFINED(ref__) do { if (!ref__) break; *ref__ = true; return false; } while(0)
 #define SET_JUMP_END(context__, node__) do { (context__)->active_scope.end_jump = (EndJump) { true, (node__)->loc }; } while(0)
 
+typedef enum
+{
+	EVAL_PLAIN,
+	EVAL_RVALUE,
+	EVAL_ADDR,
+	EVAL_ASSIGN,
+} EvalType;
+
 Decl **global_context_acquire_locals_list(void);
 void generic_context_release_locals_list(Decl **);
 const char *context_filename(SemaContext *context);
@@ -94,14 +102,14 @@ void sema_analysis_pass_interface_and_weak_sym(Module *module);
 void sema_analysis_pass_lambda(Module *module);
 void sema_analyze_stage(Module *module, AnalysisStage stage);
 void sema_trace_liveness(void);
+void sema_static_analysis(void);
 
 Expr *sema_expr_resolve_access_child(SemaContext *context, Expr *child, bool *missing, bool *was_reflect);
 
 bool sema_analyse_expr_lvalue(SemaContext *context, Expr *expr, bool *failed_ref);
 
-bool sema_analyse_expr(SemaContext *context, Expr *expr);
+bool sema_analyse_expr(SemaContext *context, Expr *expr, EvalType eval);
 Expr *expr_access_inline_member(Expr *parent, Decl *parent_decl);
-void expr_set_to_ref(Expr *expr);
 bool sema_analyse_ct_expr(SemaContext *context, Expr *expr);
 Decl *sema_find_typed_operator(SemaContext *context, OperatorOverload operator_overload, SourceLocId loc, Expr *lhs, Expr *rhs, bool *reverse);
 OverloadMatch sema_find_typed_operator_type(SemaContext *context, OperatorOverload operator_overload, OverloadType overload_type, Type *lhs_type, Type *rhs_type, Expr *rhs, Decl **candidate_ref, OverloadMatch last_match, Decl **ambiguous_ref);

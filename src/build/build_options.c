@@ -123,6 +123,10 @@ static void usage(bool full)
 		print_opt("--trust=<option>", "Trust level: none (default), include ($include allowed), full ($exec / exec allowed).");
 		print_opt("--output-dir <dir>", "Override general output directory.");
 		print_opt("--build-dir <dir>", "Override build output directory.");
+		print_opt("--override-project-version <version>", "Override the project version.");
+		print_opt("--override-add-author <author>", "Add an author to the project authors: 'name', 'name <email>' or '<email>'.");
+		print_opt("--override-add-author-email <name> <email>", "Add an author with an e-mail to the project authors.");
+		print_opt("--extension <ext>", "Override the file extension of the build output, e.g. '.bin'.");
 		print_opt("--obj-out <dir>", "Override object file output directory.");
 		print_opt("--script-dir <dir>", "Override the base directory where scripts are searched.");
 		print_opt("--exec-dir <dir>", "Override the base directory for $exec and exec.");
@@ -141,6 +145,7 @@ static void usage(bool full)
 		print_opt("--safe=<yes|no>", "Turn safety (contracts, runtime bounds checking, null pointer checks etc) on or off.");
 		print_opt("--panic-msg=<yes|no>", "Turn panic message output on or off.");
 		print_opt("--infinite-loop-detect=<yes|no>", "Panic on empty infinite loops such as `for (;;) {}` in safe mode (default: no).");
+		print_opt("--static-analysis=<yes|no>", "Run static analysis, such as null pointer tracking (default: yes).");
 		print_opt("--optlevel=<option>", "Code optimization level: none, less, more, max.");
 		print_opt("--optsize=<option>", "Code size optimization: none, small, tiny.");
 		print_opt("--unroll-loops=<yes|no>", "Enable loop unrolling.");
@@ -150,8 +155,10 @@ static void usage(bool full)
 		print_opt("--function-sections=<yes|no>", "Place each function in its own section, so the linker can discard unused ones (no effect on Mach-O).");
 		print_opt("--data-sections=<yes|no>", "Place each global variable in its own section, so the linker can discard unused ones (no effect on Mach-O).");
 		print_opt("--single-module=<yes|no>", "Compile all modules together, enables more inlining.");
+		print_opt("--split-modules=<yes|no>", "Split large modules into several object files to compile them in parallel (default for -O0).");
 		print_opt("--show-backtrace=<yes|no>", "Show detailed backtrace on segfaults.");
 		print_opt("--lsp", "Emit data about errors suitable for a LSP.");
+		print_opt("--lsp2", "Like --lsp, with the length of each error's span after its column.");
 		print_opt("--warn-deadcode=<yes|no|error>", "Print warning on dead-code: yes, no, error.");
 		print_opt("--warn-recursivecontracts=<yes|no|error>", "Print warning on recursive contracts: yes, no, error.");
 		print_opt("--warn-methodvisibility=<yes|no|error>", "Print warning when methods have ignored visibility attributes.");
@@ -213,6 +220,8 @@ static void usage(bool full)
 		print_opt("--strip-unused=<yes|no>", "Strip unused code and globals from the output. (default: yes)");
 		print_opt("--fp-math=<option>", "FP math behaviour: strict, relaxed, fast.");
 		print_opt("--implicit-float=<yes|no>", "Allow the compiler to implicitly generate floating point code (default: yes)");
+		print_opt("--soft-float=<yes|no>", "Use soft-float for floating point arguments and code generation on x86/x64.");
+		print_opt("--x86-stack-struct-return=<yes|no>", "Return small structs on the stack on 32-bit x86.");
 		print_opt("--win64-simd=<option>", "Win64 SIMD ABI: array, full.");
 		print_opt("--win-debug=<option>", "Select debug output on Windows: codeview or dwarf (default: codeview).");
 		print_opt("--max-vector-size <number>", "Set the maximum vector bit size to allow (default: 4096).");
@@ -238,6 +247,8 @@ static void usage(bool full)
 		print_opt("--list-targets", "List all architectures the compiler supports.");
 		print_opt("--list-type-properties", "List all type properties.");
 		print_opt("--list-asm", "List all asm instructions for the current target.");
+		print_opt("--list-x86cpu-options", "List the CPU features each --x86cpu level adds.");
+		print_opt("--list-x86cpu-option=<option>", "List all CPU features of an --x86cpu level, one per line.");
 		PRINTF("");
 		print_opt("--print-output", "Print the object files created to stdout.");
 		print_opt("--print-input", "Print inputted C3 files to stdout.");
@@ -1282,6 +1293,11 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->implicit_float = parse_opt_select(ImplicitFloat, argopt, on_off);
 				return;
 			}
+			if ((argopt = match_argopt("soft-float"))) // NOLINT
+			{
+				options->soft_float = parse_opt_select(SoftFloat, argopt, on_off);
+				return;
+			}
 			if ((argopt = match_argopt("fp-math"))) // NOLINT
 			{
 				options->fp_math = parse_opt_select(FpOpt, argopt, fp_math);
@@ -1357,9 +1373,19 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->panic_level = parse_opt_select(PanicLevel, argopt, on_off);
 				return;
 			}
+			if ((argopt = match_argopt("static-analysis"))) // NOLINT
+			{
+				options->static_analysis = parse_opt_select(StaticAnalysis, argopt, on_off);
+				return;
+			}
 			if ((argopt = match_argopt("single-module"))) // NOLINT
 			{
 				options->single_module = parse_opt_select(SingleModule, argopt, on_off);
+				return;
+			}
+			if ((argopt = match_argopt("split-modules"))) // NOLINT
+			{
+				options->split_modules = parse_opt_select(SplitModules, argopt, on_off);
 				return;
 			}
 			if ((argopt = match_argopt("linker"))) // NOLINT
@@ -1407,6 +1433,11 @@ static void parse_option(BuildOptions *options) // NOLINT
 			if ((argopt = match_argopt("x86vec"))) // NOLINT
 			{
 				options->x86_vector_capability = parse_opt_select(X86VectorCapability, argopt, x86_vector_capability);
+				return;
+			}
+			if ((argopt = match_argopt("x86-stack-struct-return"))) // NOLINT
+			{
+				options->x86_struct_return = parse_opt_select(StructReturn, argopt, on_off);
 				return;
 			}
 			if ((argopt = match_argopt("win64-simd"))) // NOLINT
@@ -1612,6 +1643,18 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->command = COMMAND_PRINT_SYNTAX;
 				return;
 			}
+			if (match_longopt("list-x86cpu-options"))
+			{
+				options->print_x86cpu_options = true;
+				options->command = COMMAND_PRINT_SYNTAX;
+				return;
+			}
+			if ((argopt = match_argopt("list-x86cpu-option"))) // NOLINT
+			{
+				options->print_x86cpu_features = parse_opt_select(X86CpuSet, argopt, x86_cpu_set);
+				options->command = COMMAND_PRINT_SYNTAX;
+				return;
+			}
 			if (match_longopt("threads"))
 			{
 				if (at_end() || next_is_opt()) error_exit("error: --threads needs a valid integer 1 or higher.");
@@ -1802,10 +1845,57 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->ios.min_version = next_arg();
 				return;
 			}
+			if (match_longopt("extension"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --extension needs an extension.");
+				const char *extension = next_arg();
+				const char *error = check_output_extension(extension);
+				if (error) error_exit("error: invalid extension '%s', %s.", extension, error);
+				options->extension = extension;
+				return;
+			}
 			if (match_longopt("output-dir"))
 			{
 				if (at_end() || next_is_opt()) error_exit("error: --output-dir needs a directory.");
 				options->output_dir = next_arg();
+				return;
+			}
+			if (match_longopt("override-project-version"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --override-project-version needs a version.");
+				const char *version = next_arg();
+				if (!version[0]) error_exit("error: --override-project-version may not be empty.");
+				for (const char *v = version; *v; v++)
+				{
+					if ((unsigned char)*v < 0x20 || *v == 0x7F) error_exit("error: invalid version '%s', it may not contain control characters.", version);
+				}
+				options->project_version_override = version;
+				return;
+			}
+			if (match_longopt("override-add-author"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --override-add-author needs an author.");
+				const char *author = next_arg();
+				AuthorEntry entry;
+				const char *error = parse_author(author, &entry);
+				if (error) error_exit("error: invalid author '%s', %s.", author, error);
+				author_list_add(&options->authors_add, entry);
+				return;
+			}
+			if (match_longopt("override-add-author-email"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --override-add-author-email needs an author name and an e-mail.");
+				const char *author = next_arg();
+				if (at_end() || next_is_opt()) error_exit("error: --override-add-author-email needs an e-mail after the author name.");
+				const char *email = next_arg();
+				if (strchr(author, '<')) error_exit("error: invalid author '%s', the name may not contain '<'.", author);
+				if (strpbrk(email, "<>")) error_exit("error: invalid e-mail '%s', it may not contain '<' or '>'.", email);
+				AuthorEntry entry;
+				scratch_buffer_clear();
+				scratch_buffer_printf("%s <%s>", author, email);
+				const char *error = parse_author(scratch_buffer_to_string(), &entry);
+				if (error) error_exit("error: invalid author '%s' with e-mail '%s', %s.", author, email, error);
+				author_list_add(&options->authors_add, entry);
 				return;
 			}
 			if (match_longopt("build-dir"))
@@ -1896,9 +1986,9 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->run_dir = unchecked_dir(options, next_arg());
 				return;
 			}
-			if (match_longopt("lsp"))
+			if (match_longopt("lsp") || match_longopt("lsp2"))
 			{
-				options->lsp_mode = true;
+				options->lsp_mode = match_longopt("lsp2") ? 2 : 1;
 				options->strip_unused = STRIP_UNUSED_OFF;
 				options->test_mode = false;
 				options->build_benchmark = true;
@@ -2032,6 +2122,7 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.backend = BACKEND_C,
 #endif
 		.x86_vector_capability = X86VECTOR_DEFAULT,
+		.print_x86cpu_features = X86CPU_DEFAULT,
 		.win_64_simd = WIN64_SIMD_DEFAULT,
 		.win_debug = WIN_DEBUG_DEFAULT,
 		.fp_math = FP_DEFAULT,
@@ -2045,14 +2136,18 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.link_libc = LINK_LIBC_NOT_SET,
 		.custom_libc = CUSTOM_LIBC_NOT_SET,
 		.use_stdlib = USE_STDLIB_NOT_SET,
+		.static_analysis = STATIC_ANALYSIS_NOT_SET,
 		.arch_os_target_override = ARCH_OS_TARGET_DEFAULT,
 		.linker_type = LINKER_TYPE_NOT_SET,
 		.validation_level = VALIDATION_NOT_SET,
 		.implicit_float = IMPLICIT_FLOAT_NOT_SET,
+		.soft_float = SOFT_FLOAT_DEFAULT,
+		.x86_struct_return = STRUCT_RETURN_DEFAULT,
 		.ansi = ANSI_DETECT,
 		.stats_mode = STATS_NOT_SET,
 		.strip_unused = STRIP_UNUSED_NOT_SET,
 		.single_module = SINGLE_MODULE_NOT_SET,
+		.split_modules = SPLIT_MODULES_NOT_SET,
 		.sanitize_mode = SANITIZE_NOT_SET,
 		.unroll_loops = UNROLL_LOOPS_NOT_SET,
 		.merge_functions = MERGE_FUNCTIONS_NOT_SET,

@@ -93,7 +93,7 @@ const AIFamily PLATFORM_AF_INET6        = (AIFamily)0;
 const AIFamily PLATFORM_AF_IPX          = (AIFamily)0;
 const AIFamily PLATFORM_AF_APPLETALK    = (AIFamily)0;
 
-const IPPPOTO_IP = 0;
+const IPPROTO_IP = 0;
 const IPPROTO_ICMP = 1;
 const IPPROTO_IGMP = 2;
 const IPPROTO_IPV4 = 4;

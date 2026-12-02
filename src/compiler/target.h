@@ -29,9 +29,11 @@ typedef struct
 	AsmArgBits vec_bits : 16;
 } AsmArgType;
 
+#define CPU_FEATURE_WORDS 3
+
 typedef struct CpuFeatures
 {
-	unsigned long long bits[2];
+	unsigned long long bits[CPU_FEATURE_WORDS];
 } CpuFeatures;
 
 typedef struct

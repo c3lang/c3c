@@ -188,6 +188,13 @@ typedef enum
 
 typedef enum
 {
+	SPLIT_MODULES_NOT_SET = -1,
+	SPLIT_MODULES_OFF = 0, // NOLINT
+	SPLIT_MODULES_ON = 1
+} SplitModules;
+
+typedef enum
+{
 	UNROLL_LOOPS_NOT_SET = -1,
 	UNROLL_LOOPS_OFF = 0,
 	UNROLL_LOOPS_ON = 1
@@ -258,6 +265,13 @@ typedef enum
 
 typedef enum
 {
+	STATIC_ANALYSIS_NOT_SET = -1,
+	STATIC_ANALYSIS_OFF = 0,
+	STATIC_ANALYSIS_ON = 1
+} StaticAnalysis;
+
+typedef enum
+{
 	CUSTOM_LIBC_NOT_SET = -1,
 	CUSTOM_LIBC_OFF = 0,
 	CUSTOM_LIBC_ON = 1
@@ -303,8 +317,8 @@ typedef enum
 typedef enum
 {
 	STRUCT_RETURN_DEFAULT = -1,
-	STRUCT_RETURN_STACK = 0, // NOLINT
-	STRUCT_RETURN_REG = 1
+	STRUCT_RETURN_REG = 0,
+	STRUCT_RETURN_STACK = 1
 } StructReturn;
 
 typedef enum

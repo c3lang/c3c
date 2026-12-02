@@ -1,0 +1,99 @@
+// #target: macos-aarch64
+module test;
+
+typedef Mod10 = int;
+fn bool Mod10.eq(self, Mod10 other) @operator(==) => (int)self % 10 == (int)other % 10;
+
+fn int test(Mod10 m)
+{
+	switch (m)
+	{
+		case (Mod10)1: return 1;
+		case (Mod10)3: return 3;
+		default: return 0;
+	}
+}
+
+fn int test2(Mod10 m)
+{
+	switch (m)
+	{
+		case (Mod10)1: return 1;
+		case (Mod10)3: nextcase (Mod10)1;
+		default: return 0;
+	}
+}
+
+/* #expect: test.ll
+
+define i32 @test.test(i32 %0) #0 {
+entry:
+  %switch = alloca i8, align 1
+  store i8 1, ptr %switch, align 1
+  br label %switch.entry
+
+switch.entry:                                     ; preds = %entry
+  %1 = load i8, ptr %switch, align 1
+  %2 = trunc i8 %1 to i1
+  %3 = call i8 @test.Mod10.eq(i32 %0, i32 1)
+  %4 = trunc i8 %3 to i1
+  %eq = icmp eq i1 %4, %2
+  br i1 %eq, label %switch.case, label %next_if
+
+switch.case:                                      ; preds = %switch.entry
+  ret i32 1
+
+next_if:                                          ; preds = %switch.entry
+  %5 = call i8 @test.Mod10.eq(i32 %0, i32 3)
+  %6 = trunc i8 %5 to i1
+  %eq1 = icmp eq i1 %6, %2
+  br i1 %eq1, label %switch.case2, label %next_if3
+
+switch.case2:                                     ; preds = %next_if
+  ret i32 3
+
+next_if3:                                         ; preds = %next_if
+  br label %switch.default
+
+switch.default:                                   ; preds = %next_if3
+  ret i32 0
+}
+
+define i32 @test.test2(i32 %0) #0 {
+entry:
+  %.anon = alloca i32, align 4
+  %switch = alloca i8, align 1
+  store i32 %0, ptr %.anon, align 4
+  store i8 1, ptr %switch, align 1
+  br label %switch.entry
+
+switch.entry:                                     ; preds = %switch.case2, %entry
+  %1 = load i8, ptr %switch, align 1
+  %2 = trunc i8 %1 to i1
+  %3 = load i32, ptr %.anon, align 4
+  %4 = call i8 @test.Mod10.eq(i32 %3, i32 1)
+  %5 = trunc i8 %4 to i1
+  %eq = icmp eq i1 %5, %2
+  br i1 %eq, label %switch.case, label %next_if
+
+switch.case:                                      ; preds = %switch.entry
+  ret i32 1
+
+next_if:                                          ; preds = %switch.entry
+  %6 = load i32, ptr %.anon, align 4
+  %7 = call i8 @test.Mod10.eq(i32 %6, i32 3)
+  %8 = trunc i8 %7 to i1
+  %eq1 = icmp eq i1 %8, %2
+  br i1 %eq1, label %switch.case2, label %next_if3
+
+switch.case2:                                     ; preds = %next_if
+  store i32 1, ptr %.anon, align 4
+  store i8 1, ptr %switch, align 1
+  br label %switch.entry
+
+next_if3:                                         ; preds = %next_if
+  br label %switch.default
+
+switch.default:                                   ; preds = %next_if3
+  ret i32 0
+}
