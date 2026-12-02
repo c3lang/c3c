@@ -1749,7 +1749,7 @@ static AlignData os_target_alignment_of_int(OsType os, ArchType arch, int bits)
 		case ARCH_TYPE_WASM64:
 		case ARCH_TYPE_WASM32:
 #if LLVM_AVAILABLE && LLVM_VERSION_MAJOR < 20
-			return (AlignData) { MIN(64u, bits), MIN(64u, bits) };
+			return (AlignData) { MIN(64, bits), MIN(64, bits) };
 #else
 			return (AlignData) { bits, bits };
 #endif
