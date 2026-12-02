@@ -16,6 +16,9 @@ The C3 language is essentially the language specification. You can contribute to
 3. Help working on the language specification.
 4. Help working on the grammar.
 
+As a guiding principle: when designing a language, it's not about what features you can add, 
+but what features you cannot afford to leave out.
+
 ## 2. How to contribute to the C3 compiler
 
 The C3 compiler consists of the compiler itself + test suites for testing the compiler.
