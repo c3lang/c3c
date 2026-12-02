@@ -65,7 +65,7 @@ jobs:
           path: |
             build-release/_deps
             build-debug/_deps
-          key: ${{ runner.os }}-llvm-${{ env.LLVM_RELEASE_VERSION }}-Release-Debug-${{ steps.date.outputs.date }}-${{ hashFiles('CMakeLists.txt', '.github/workflows/main.yml') }}
+          key: ${{ runner.os }}-${{ github.workspace }}-llvm-${{ env.LLVM_RELEASE_VERSION }}-Release-Debug-${{ steps.date.outputs.date }}-${{ hashFiles('CMakeLists.txt', '.github/workflows/main.yml') }}
 
       # set up the environment for Ninja
       - uses: TheMrMilchmann/setup-msvc-dev@v4
@@ -167,7 +167,7 @@ jobs:
           path: |
             build-release/_deps
             build-debug/_deps
-          key: ${{ runner.os }}-aarch64-llvm-${{ env.LLVM_RELEASE_VERSION }}-Release-Debug-${{ steps.date.outputs.date }}-${{ hashFiles('CMakeLists.txt', '.github/workflows/main.yml') }}
+          key: ${{ runner.os }}-aarch64-${{ github.workspace }}-llvm-${{ env.LLVM_RELEASE_VERSION }}-Release-Debug-${{ steps.date.outputs.date }}-${{ hashFiles('CMakeLists.txt', '.github/workflows/main.yml') }}
           
       # MSVC 14.52 on the windows-11-arm image triggers an LLVM TinyPtrVector assertion with -O1/-Os
       # (actions/runner-images#15329). Install the previous toolset explicitly; it is no longer
