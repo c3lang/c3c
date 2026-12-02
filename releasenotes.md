@@ -156,6 +156,7 @@
 - Refusing to link with the C compiler always claimed it was not found.
 - A failure of the built-in linker printed `(null)` as the error.
 - The RISC-V target replaced the given `--riscv-abi` with the one derived from the CPU.
+- `$embed`, `compile-run`, `run`, `test` and `env::PROJECT_PATH` were wrong on Windows in a folder whose path has non-ASCII characters. #3693
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
