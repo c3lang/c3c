@@ -21,6 +21,9 @@ struct Sha1
 alias HmacSha1 = Hmac{Sha1, HASH_BYTES, BLOCK_BYTES};
 alias hmac = hmac::hash{Sha1, HASH_BYTES, BLOCK_BYTES};
 alias pbkdf2 = hmac::pbkdf2{Sha1, HASH_BYTES, BLOCK_BYTES};
+alias hkdf = hmac::hkdf{Sha1, HASH_BYTES, BLOCK_BYTES};
+alias hkdf_extract = hmac::hkdf_extract{Sha1, HASH_BYTES, BLOCK_BYTES};
+alias hkdf_expand  = hmac::hkdf_expand{Sha1, HASH_BYTES, BLOCK_BYTES};
 
 fn char[HASH_BYTES] hash(char[] data)
 {

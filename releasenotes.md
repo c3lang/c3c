@@ -137,7 +137,8 @@
 - New easings module `std::math::ease`, with functions mapping `t` in [0, 1] to [0, 1]: Penner's easings (adding `quart` and `quint`), `smoothstep`, `smootherstep`, CSS-style `steps` and `cubic_bezier`, and `@clamped` for inputs outside [0, 1].
 - `std::math::easing` deprecated in favour of `std::math::ease`.
 - `math::lerp` is now public, and `math::inverse_lerp` added.
-- Add `std::crypto::hkdf`, HKDF (RFC 5869) with `extract`, `expand` and `derive`.
+- Add `hkdf`, `hkdf_extract` and `hkdf_expand`, with SHA-1, SHA-256 and SHA-512 aliases.
+- Zero intermediate keyed HMAC states in HMAC and PBKDF2.
 - `std::encoding::csv` can remove quotes from quoted fields.
 
 ## 0.8.6 Change list
