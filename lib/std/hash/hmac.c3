@@ -9,6 +9,8 @@ struct Hmac
 fn char[HASH_BYTES] hash(char[] key, char[] message)
 {
 	Hmac hmac @noinit;
+	defer hmac.clear();
+
 	hmac.init(key);
 	hmac.update(message);
 	return hmac.final();
@@ -24,6 +26,7 @@ fn void pbkdf2(char[] pw, char[] salt, int iterations, char[] output)
 	sz r = output.len % HASH_BYTES;
 
 	Hmac hmac;
+	defer hmac.clear();
 	hmac.init(pw);
 
 	char[] dst_curr = output;
@@ -89,6 +92,7 @@ macro void @derive(Hmac *hmac_start, char[] salt, int iterations, sz index, char
 	char[HASH_BYTES] tmp @noinit;
 	defer mem::zero_volatile(&tmp);
 	Hmac hmac  = *hmac_start;
+	defer hmac.clear();
 	hmac.update(salt);
 	UIntBE be = { (uint)index };
 	hmac.update(&&bitcast(be, char[4]));
@@ -105,3 +109,5 @@ macro void @derive(Hmac *hmac_start, char[] salt, int iterations, sz index, char
 		}
 	}
 }
+
+fn void Hmac.clear(&self) => mem::clear(self, Hmac::size, 0, true);
