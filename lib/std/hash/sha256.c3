@@ -7,6 +7,9 @@ const HASH_SIZE = 32;
 alias HmacSha256 = Hmac{Sha256, HASH_SIZE, BLOCK_SIZE};
 alias hmac = hmac::hash{Sha256, HASH_SIZE, BLOCK_SIZE};
 alias pbkdf2 = hmac::pbkdf2{Sha256, HASH_SIZE, BLOCK_SIZE};
+alias hkdf = hmac::hkdf{Sha256, HASH_SIZE, BLOCK_SIZE};
+alias hkdf_extract = hmac::hkdf_extract{Sha256, HASH_SIZE, BLOCK_SIZE};
+alias hkdf_expand = hmac::hkdf_expand{Sha256, HASH_SIZE, BLOCK_SIZE};
 
 const uint[64] K @local = {
 	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,

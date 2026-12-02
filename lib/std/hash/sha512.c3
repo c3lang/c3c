@@ -25,6 +25,9 @@ struct Sha512
 alias HmacSha512    = Hmac{Sha512, HASH_SIZE, BLOCK_SIZE};
 alias hmac          = hmac::hash{Sha512, HASH_SIZE, BLOCK_SIZE};
 alias pbkdf2        = hmac::pbkdf2{Sha512, HASH_SIZE, BLOCK_SIZE};
+alias hkdf          = hmac::hkdf{Sha512, HASH_SIZE, BLOCK_SIZE};
+alias hkdf_extract  = hmac::hkdf_extract{Sha512, HASH_SIZE, BLOCK_SIZE};
+alias hkdf_expand   = hmac::hkdf_expand{Sha512, HASH_SIZE, BLOCK_SIZE};
 
 macro ulong ch(ulong x, ulong y, ulong z) @local => (z ^ (x & (y ^ z)));
 macro ulong maj(ulong x, ulong y, ulong z) @local => ((x & y) | (z & (x | y)));
