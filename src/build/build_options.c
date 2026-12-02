@@ -123,6 +123,9 @@ static void usage(bool full)
 		print_opt("--trust=<option>", "Trust level: none (default), include ($include allowed), full ($exec / exec allowed).");
 		print_opt("--output-dir <dir>", "Override general output directory.");
 		print_opt("--build-dir <dir>", "Override build output directory.");
+		print_opt("--override-project-version <version>", "Override the project version.");
+		print_opt("--override-add-author <name>", "Add an author to the project authors.");
+		print_opt("--override-add-author-email <name> <email>", "Add an author with an e-mail to the project authors.");
 		print_opt("--obj-out <dir>", "Override object file output directory.");
 		print_opt("--script-dir <dir>", "Override the base directory where scripts are searched.");
 		print_opt("--exec-dir <dir>", "Override the base directory for $exec and exec.");
@@ -1833,6 +1836,44 @@ static void parse_option(BuildOptions *options) // NOLINT
 			{
 				if (at_end() || next_is_opt()) error_exit("error: --output-dir needs a directory.");
 				options->output_dir = next_arg();
+				return;
+			}
+			if (match_longopt("override-project-version"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --override-project-version needs a version.");
+				const char *version = next_arg();
+				if (!version[0]) error_exit("error: --override-project-version may not be empty.");
+				for (const char *v = version; *v; v++)
+				{
+					if ((unsigned char)*v < 0x20 || *v == 0x7F) error_exit("error: invalid version '%s', it may not contain control characters.", version);
+				}
+				options->project_version_override = version;
+				return;
+			}
+			if (match_longopt("override-add-author"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --override-add-author needs an author name.");
+				const char *author = next_arg();
+				AuthorEntry entry;
+				const char *error = parse_author(author, &entry);
+				if (error) error_exit("error: invalid author '%s', %s.", author, error);
+				author_list_add(&options->authors_add, entry);
+				return;
+			}
+			if (match_longopt("override-add-author-email"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --override-add-author-email needs an author name and an e-mail.");
+				const char *author = next_arg();
+				if (at_end() || next_is_opt()) error_exit("error: --override-add-author-email needs an e-mail after the author name.");
+				const char *email = next_arg();
+				if (strchr(author, '<')) error_exit("error: invalid author '%s', the name may not contain '<'.", author);
+				if (strpbrk(email, "<>")) error_exit("error: invalid e-mail '%s', it may not contain '<' or '>'.", email);
+				AuthorEntry entry;
+				scratch_buffer_clear();
+				scratch_buffer_printf("%s <%s>", author, email);
+				const char *error = parse_author(scratch_buffer_to_string(), &entry);
+				if (error) error_exit("error: invalid author '%s' with e-mail '%s', %s.", author, email, error);
+				author_list_add(&options->authors_add, entry);
 				return;
 			}
 			if (match_longopt("build-dir"))

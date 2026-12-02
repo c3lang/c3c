@@ -23,6 +23,10 @@
 - Switches now support types that implement `==` overloads.
 - Allow absolute paths for `$include`, e.g. `$include(env::PROJECT_PATH +++ "/foo.c3")`.
 - Add `--list-x86cpu-options` and `--list-x86cpu-option` to list CPU options enabled for each x86 CPU level.
+- Added `--override-project-version`, `--override-add-author` and `--override-add-author-email` to set the project version and add authors from the command line. They also apply to `init` and `init-lib`. #3704
+- Authors with the same name are merged, keeping the one with an e-mail.
+- `init` templates use `{{PROJECT_NAME}}`, `{{PROJECT_VERSION}}` and `{{AUTHORS}}` placeholders instead of `%s`.
+- Source libraries built without a project include the version and authors in their manifest when they are overridden.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.

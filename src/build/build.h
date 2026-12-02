@@ -183,6 +183,12 @@ typedef struct LibraryInfo
 	struct JSONObject_ **tags;
 } LibraryInfo;
 
+typedef struct
+{
+	const char *author;
+	const char *email;
+} AuthorEntry;
+
 typedef struct BuildOptions_
 {
 	const char *lib_dir[MAX_BUILD_LIB_DIRS];
@@ -324,6 +330,8 @@ typedef struct BuildOptions_
 	const char *msvc_sdk_version_override;
 	const char *fetch_sdk_target;
 	const char *macos_sdk_version_override;
+	const char *project_version_override;
+	AuthorEntry *authors_add;
 	bool macos_list_sdks, macos_fetch_sdk_list;
 	const char **fetch_sdk_archs;
 	int verbosity_level;
@@ -391,12 +399,6 @@ typedef struct BuildOptions_
 
 typedef struct
 {
-	const char *author;
-	const char *email;
-} AuthorEntry;
-
-typedef struct
-{
 	struct Library__ *parent;
 	ArchOsTarget arch_os;
 	const char *cc;
@@ -439,6 +441,7 @@ typedef struct
 	const char *output_name;
 	const char *extension;
 	const char *version;
+	bool version_override;
 	const char *langrev;
 	const char **source_dirs;
 	const char **test_source_dirs;
@@ -723,6 +726,8 @@ const char *registry_fetch_single(BuildOptions *options, LibraryPathInfo *depend
 const char *library_path_info_to_string(LibraryPathInfo *dependency);
 void convert_library_paths_to_plain_library_names(const char **libs);
 void build_source_library(BuildTarget *target);
+const char *parse_author(const char *author, AuthorEntry *entry);
+void author_list_add(AuthorEntry **list_ref, AuthorEntry entry);
 void view_project(BuildOptions *build_options);
 void add_target_project(BuildOptions *build_options);
 void fetch_project(BuildOptions* options);

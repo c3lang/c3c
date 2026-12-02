@@ -218,6 +218,42 @@ const int project_deprecated_target_keys_count = ELEMENTLEN(project_deprecated_t
 #define GET_SETTING(type__, key__, strings__, comment__) \
   (type__)get_valid_string_setting(context, json, key__, strings__, 0, ELEMENTLEN(strings__), comment__)
 
+const char *parse_author(const char *author, AuthorEntry *entry)
+{
+	const char *ptr = author;
+	unsigned char c;
+	while ((c = (unsigned char)*ptr++) != 0) // NOLINT
+	{
+		if (c < 0x20 || c == 0x7F) return "it may not contain control characters";
+	}
+	const char *email_start = strstr(author, "<");
+	if (!email_start)
+	{
+		*entry = (AuthorEntry) { str_trim(str_dup(author)), NULL };
+		if (!entry->author[0]) return "the name is empty";
+		return NULL;
+	}
+	const char *end = strstr(email_start + 1, ">");
+	if (!end || end[1] != 0) return "expected an e-mail address between '< >'";
+	const char *email = str_trim(str_copy(email_start + 1, end - email_start - 1));
+	if (!email[0]) return "expected an e-mail address between '< >'";
+	if (strchr(email, '<')) return "the e-mail may not contain '<'";
+	*entry = (AuthorEntry) { str_trim(str_copy(author, email_start - author)), email };
+	if (!entry->author[0]) return "the name is empty";
+	return NULL;
+}
+
+void author_list_add(AuthorEntry **list_ref, AuthorEntry entry)
+{
+	FOREACH_IDX(i, AuthorEntry, existing, *list_ref)
+	{
+		if (!str_eq(existing.author, entry.author)) continue; // NOLINT
+		if (entry.email) (*list_ref)[i].email = entry.email;
+		return;
+	}
+	vec_add(*list_ref, entry);
+}
+
 // Json -> target / default target
 static void load_into_build_target(BuildParseContext context, JSONObject *json, BuildTarget *target)
 {
@@ -290,20 +326,10 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 		AuthorEntry *author_list = NULL;
 		FOREACH(const char *, author, authors)
 		{
-			const char *email_start = strstr(author, "<");
-			if (email_start)
-			{
-				const char *end = strstr(email_start + 1, ">");
-				if (!end || end[1] != 0 || email_start + 1 == end) error_exit("Error reading %s: invalid author format '%s', expected an e-mail address between '< >'.", context.file, author);
-				const char *email = str_trim(str_copy(email_start + 1, end - email_start - 1));
-				AuthorEntry entry = { str_trim(str_copy(author, email_start - author)), email };
-				vec_add(author_list, entry);
-			}
-			else
-			{
-				AuthorEntry entry = { str_trim(str_dup(author)), NULL };
-				vec_add(author_list, entry);
-			}
+			AuthorEntry entry;
+			const char *error = parse_author(author, &entry);
+			if (error) error_exit("Error reading %s: invalid author format '%s', %s.", context.file, author, error);
+			author_list_add(&author_list, entry);
 		}
 		target->authors = author_list;
 	}

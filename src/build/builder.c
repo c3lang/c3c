@@ -934,6 +934,18 @@ BUILD:
 	{
 		error_exit("'-o' cannot be used when generating multiple output files, try using '--single-module=yes' to compile into a single object file.");
 	}
+	if (options->project_version_override)
+	{
+		target->version = options->project_version_override;
+		target->version_override = true;
+	}
+	if (options->authors_add)
+	{
+		AuthorEntry *authors = NULL;
+		FOREACH(AuthorEntry, entry, target->authors) vec_add(authors, entry);
+		FOREACH(AuthorEntry, entry, options->authors_add) author_list_add(&authors, entry);
+		target->authors = authors;
+	}
 	for (int i = 0; i < options->lib_dir_count; i++)
 	{
 		vec_add(target->libdirs, options->lib_dir[i]);
