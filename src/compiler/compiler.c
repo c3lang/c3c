@@ -216,13 +216,13 @@ static bool thread_compile_task_llvm_ir(void *compile_data)
 	CompileData *data = compile_data;
 	return llvm_codegen_ir_file(data->context, &data->object_name);
 }
-#else 
+#else
 static bool thread_compile_task_llvm(void *compile_data)
 {
 	eprintf("LLVM backend not available.\n");
 	return false;
 }
-#endif 
+#endif
 
 static bool thread_compile_c_source(void *compile_data)
 {
@@ -274,13 +274,13 @@ static const char *exe_name(void)
 	{
 		name = compiler.context.main->unit->module->short_path;
 	}
-	
+
 	// Use custom extension if specified
 	if (compiler.build.extension)
 	{
 		return str_cat(name, compiler.build.extension);
 	}
-	
+
 	switch (compiler.build.arch_os_target)
 	{
 		case WINDOWS_AARCH64:
@@ -302,7 +302,7 @@ static const char *exe_name(void)
 static const char *dynamic_lib_name(void)
 {
 	const char *name = build_base_name();
-	
+
 	// Use custom extension if specified
 	if (compiler.build.extension)
 	{
@@ -315,13 +315,13 @@ static const char *dynamic_lib_name(void)
 const char *static_lib_name(void)
 {
 	const char *name = build_base_name();
-	
+
 	// Use custom extension if specified
 	if (compiler.build.extension)
 	{
 		return str_cat(name, compiler.build.extension);
 	}
-	
+
 	switch (compiler.build.arch_os_target)
 	{
 		case WINDOWS_AARCH64:
@@ -527,10 +527,17 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 	bool system_linker_available = link_libc() && compiler.platform.os != OS_TYPE_WIN32;
 	bool is_emscripten = compiler.platform.os == OS_TYPE_EMSCRIPTEN;
 	const char *cc = NULL;
+	const char *no_system_linker = !link_libc()
+		? "the C compiler is only used as linker when linking libc (--link-libc=yes)"
+		: "the C compiler isn't used as linker for Windows targets";
 	if (system_linker_available)
 	{
 		cc = find_c_compiler();
-		if (!file_executable_in_path(cc)) system_linker_available = false;
+		if (!file_executable_in_path(cc))
+		{
+			system_linker_available = false;
+			no_system_linker = str_printf("C compiler '%s' not found", cc);
+		}
 		if (is_emscripten && compiler.build.linker_type != LINKER_TYPE_BUILTIN && (!file_executable_in_path(cc) || !str_contains(cc, "emcc")))
 		{
 			error_exit("\"emscripten\" target requires Emscripten to be installed on your system; \"%s\" was not found.", cc);
@@ -544,13 +551,12 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 		case LINKER_TYPE_CC:
 			if (!system_linker_available)
 			{
-				cc = cc ? cc : find_c_compiler();
 #if LLVM_AVAILABLE
-				OUTF("C compiler '%s' not found or system linker is unsupported; using built-in linker instead.\n", cc);
+				OUTF("Not linking with the C compiler: %s. Using the built-in linker instead.\n", no_system_linker);
 				compiler.build.linker_type = LINKER_TYPE_BUILTIN;
 				use_system_linker = false;
 #else
-				error_exit("C compiler '%s' not found or system linker is unsupported, and built-in linker is not available without LLVM.", cc);
+				error_exit("Can't link with the C compiler: %s. The built-in linker is not available without LLVM.", no_system_linker);
 #endif
 				break;
 			}
@@ -658,7 +664,7 @@ void compiler_compile(void)
 	}
 	if (compiler.build.type == TARGET_TYPE_EXECUTABLE && !compiler.context.main && !compiler.build.no_entry)
 	{
-		error_exit("The 'main' function for the executable could not found, did you forget to add it?\n\n"
+		error_exit("The 'main' function for the executable could not be found, did you forget to add it?\n\n"
 				   "- If you're using an alternative entry point you can suppress this message using '--no-entry'.\n"
 				   "- If you want to build a library, use 'static-lib' or 'dynamic-lib'.\n"
 				   "- If you just want to output object files for later linking, use 'compile-only'.");
@@ -691,7 +697,7 @@ void compiler_compile(void)
 			llvm_setup();
 			gen_contexts = llvm_gen(modules, module_count);
 			task = &thread_compile_task_llvm;
-#else 
+#else
 			error_exit("C3C compiled without LLVM!");
 #endif
 			break;
@@ -2056,7 +2062,7 @@ void compile(void)
 	setup_int_define("COMPILER_SIZE_OPT_LEVEL", (uint64_t)compiler.build.optsize, type_int);
 #if LLVM_AVAILABLE
 	setup_int_define("LLVM_VERSION", llvm_version_major, type_int);
-#else 
+#else
 	setup_int_define("LLVM_VERSION", 0, type_int);
 #endif
 
@@ -2363,6 +2369,12 @@ bool cc_is_msvc(const char *cc)
 bool cc_is_tcc(const char *cc)
 {
 	return cc_is_named(cc, "tcc");
+}
+
+// Whether `cc` takes clang's --target.
+bool cc_is_clang(const char *cc)
+{
+	return strstr(cc, "clang") != NULL || strstr(cc, "zig") != NULL;
 }
 
 static bool is_posix(OsType os)

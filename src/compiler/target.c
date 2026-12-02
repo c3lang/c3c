@@ -18,10 +18,10 @@ static ArchType arch_from_llvm_string(StringSlice slice);
 static EnvironmentType environment_type_from_llvm_string(StringSlice env);
 static bool arch_is_supported(ArchType arch);
 static int os_target_c_type_bits(OsType os, ArchType arch, CType type);
-static AlignData os_target_alignment_of_int(OsType os, ArchType arch, uint32_t bits);
-static AlignData os_target_alignment_of_float(OsType os, ArchType arch, uint32_t bits);
+static AlignData os_target_alignment_of_int(OsType os, ArchType arch, int bits);
+static AlignData os_target_alignment_of_float(OsType os, ArchType arch, int bits);
 static OsType os_from_llvm_string(StringSlice string);
-static VendorType vendor_from_llvm_string(StringSlice string);
+static VendorType vendor_from_llvm_string(StringSlice slice);
 static int os_target_supports_int128(OsType os, ArchType arch);
 static int os_target_supports_float16(OsType os, ArchType arch);
 static int os_target_supports_float128(OsType os, ArchType arch);
@@ -32,7 +32,7 @@ static void cpu_features_add_feature_single(CpuFeatures *cpu_features, int featu
 static void cpu_features_set_to_features(CpuFeatures enabled_features, CpuFeatures cpu_defaults, const bool *skip, const char *list[], int last);
 static void update_cpu_features(const char *features, CpuFeatures *cpu_features, const char **feature_names, int feature_count);
 
-const CpuFeatures cpu_feature_zero = { { 0 } };
+static const CpuFeatures cpu_feature_zero = { { 0 } };
 static_assert(X86_FEATURE_LAST < CPU_FEATURE_WORDS * 64, "Too many x86 features for CpuFeatures");
 
 static const char *wasm_feature_name[] = {
@@ -254,6 +254,11 @@ bool os_is_apple(OsType os_type)
 		   os_type == OS_TYPE_MACOSX || os_type == OS_TYPE_IOS;
 }
 
+bool os_is_bsd(OsType os_type)
+{
+	return os_type == OS_TYPE_FREEBSD || os_type == OS_TYPE_OPENBSD || os_type == OS_TYPE_NETBSD;
+}
+
 bool arch_is_wasm(ArchType type)
 {
 	return type == ARCH_TYPE_WASM32 || type == ARCH_TYPE_WASM64;
@@ -300,7 +305,7 @@ static AlignSize os_arch_max_alignment_of_vector(OsType os, ArchType arch, Envir
 	return 0;
 }
 
-static AlignSize os_arch_max_alignment_of_tls(OsType os, ArchType arch, EnvironmentType type)
+static AlignSize os_arch_max_alignment_of_tls(OsType os, ArchType arch, EnvironmentType type UNUSED)
 {
 	switch (arch)
 	{
@@ -322,7 +327,6 @@ static bool os_target_use_thread_local(OsType os)
 	switch (os)
 	{
 		case OS_UNSUPPORTED:
-			return false;
 		case OS_TYPE_UNKNOWN:
 		case OS_TYPE_NONE:
 			return false;
@@ -717,7 +721,7 @@ static void x86_features_add_feature(CpuFeatures *cpu_features, X86Feature featu
 		case X86_FEAT_AVX512BMM:
 			x86_features_add_feature(cpu_features, X86_FEAT_AVX512BW);
 			return;
-		case X86_FEAT_AVX5124VNNIW:
+		case X86_FEAT_AVX5124VNNIW: // NOLINT
 		case X86_FEAT_AVX5124FMAPS:
 			// Not implemented in LLVM
 			return;
@@ -1403,18 +1407,18 @@ static EnvironmentType environment_type_from_llvm_string(StringSlice env)
 #undef STRCASE
 	}
 
-static OsType os_from_llvm_string(StringSlice os_string)
+static OsType os_from_llvm_string(StringSlice string)
 {
 	// Remove trailing parts.
-	for (size_t i = 0; i < os_string.len; i++)
+	for (size_t i = 0; i < string.len; i++)
 	{
-		if (os_string.ptr[i] < 'A')
+		if (string.ptr[i] < 'A')
 		{
-			os_string.len = i;
+			string.len = i;
 			break;
 		}
 	}
-#define STRCASE(_str, _os) if (slice_strcmp(os_string, _str)) return _os;
+#define STRCASE(_str, _os) if (slice_strcmp(string, _str)) return _os;
 	STRCASE("ananas", OS_TYPE_ANANAS)
 	STRCASE("cloudabi", OS_TYPE_CLOUD_ABI)
 	STRCASE("darwin", OS_TYPE_MACOSX)
@@ -1552,7 +1556,7 @@ static int arch_int_register_bit_width(OsType os, ArchType arch)
 	UNREACHABLE
 }
 
-static int os_target_supports_float16(OsType os, ArchType arch)
+static int os_target_supports_float16(OsType os UNUSED, ArchType arch)
 {
 	switch (arch)
 	{
@@ -1636,7 +1640,7 @@ static ObjectFormatType object_format_from_os(OsType os, ArchType arch_type)
 	}
 	UNREACHABLE
 }
-static int os_target_supports_int128(OsType os, ArchType arch)
+static int os_target_supports_int128(OsType os UNUSED, ArchType arch)
 {
 	switch (arch)
 	{
@@ -1718,7 +1722,7 @@ static int os_target_c_type_bits(OsType os, ArchType arch, CType type)
 }
 
 
-static AlignData os_target_alignment_of_int(OsType os, ArchType arch, uint32_t bits)
+static AlignData os_target_alignment_of_int(OsType os, ArchType arch, int bits)
 {
 	switch (arch)
 	{
@@ -1730,22 +1734,22 @@ static AlignData os_target_alignment_of_int(OsType os, ArchType arch, uint32_t b
 		case ARCH_TYPE_THUMB:
 		case ARCH_TYPE_ARMB:
 		case ARCH_TYPE_THUMBEB:
-			if ((os_is_apple(os) || os == OS_TYPE_NETBSD) && bits > 32) return (AlignData) { 32, MIN(64u, bits) };
-			return (AlignData) { MIN(64u, bits), MIN(64u, bits) };
+			if ((os_is_apple(os) || os == OS_TYPE_NETBSD) && bits > 32) return (AlignData) { 32, MIN(64, bits) };
+			return (AlignData) { MIN(64, bits), MIN(64, bits) };
 		case ARCH_TYPE_PPC64:
 		case ARCH_TYPE_PPC:
 		case ARCH_TYPE_PPC64LE:
 		case ARCH_TYPE_RISCV32:
 		case ARCH_TYPE_AVR:
 		case ARCH_TYPE_XTENSA:
-			return (AlignData) { MIN(64u, bits), MIN(64u, bits) };
-		case ARCH_TYPE_X86_64:
+			return (AlignData) { MIN(64, bits), MIN(64, bits) };
+		case ARCH_TYPE_X86_64:   // NOLINT
 		case ARCH_TYPE_RISCV64:
 			return (AlignData) { bits, bits };
 		case ARCH_TYPE_WASM64:
 		case ARCH_TYPE_WASM32:
 #if LLVM_AVAILABLE && LLVM_VERSION_MAJOR < 20
-			return (AlignData) { MIN(64u, bits), MIN(64u, bits) };
+			return (AlignData) { MIN(64, bits), MIN(64, bits) };
 #else
 			return (AlignData) { bits, bits };
 #endif
@@ -1795,7 +1799,7 @@ static int arch_big_endian(ArchType arch)
 }
 
 
-static AlignData os_target_alignment_of_float(OsType os, ArchType arch, uint32_t bits)
+static AlignData os_target_alignment_of_float(OsType os, ArchType arch, int bits)
 {
 	switch (arch)
 	{
@@ -1809,7 +1813,7 @@ static AlignData os_target_alignment_of_float(OsType os, ArchType arch, uint32_t
 			{
 				return (AlignData) { bits, bits };
 			}
-			return (AlignData) { MIN(32u, bits), bits };
+			return (AlignData) { MIN(32, bits), bits };
 		case ARCH_TYPE_AARCH64:
 		case ARCH_TYPE_AARCH64_BE:
 		case ARCH_TYPE_PPC64:
@@ -1846,7 +1850,7 @@ static const char *os_dynamic_library_suffix(OsType os)
 	return ".so";
 }
 
-static RelocModel arch_os_reloc_default(ArchType arch, OsType os, EnvironmentType env, bool library)
+static RelocModel arch_os_reloc_default(ArchType arch, OsType os, EnvironmentType env UNUSED, bool library)
 {
 	if (library)
 	{
@@ -2122,7 +2126,9 @@ static void target_setup_riscv_abi(BuildTarget *target)
 		if (cpu == RISCV_CPU_DEFAULT) cpu = RISCV_CPU_RVI;
 	}
 	INFO_LOG("RISC-V Setup: cpu=%d, current_abi=%d", (int)cpu, (int)target->feature.riscv_abi);
-	if (target->feature.riscv_abi == RISCV_ABI_DEFAULT)
+	// Resolved here, so the C backend can tell an explicit --riscv-abi.
+	RiscvAbi abi = target->feature.riscv_abi;
+	if (abi == RISCV_ABI_DEFAULT)
 	{
 		switch (cpu)
 		{
@@ -2130,25 +2136,25 @@ static void target_setup_riscv_abi(BuildTarget *target)
 				UNREACHABLE_VOID
 			case RISCV_CPU_RVI:
 			case RISCV_CPU_RVIMAC:
-				target->feature.riscv_abi = RISCV_ABI_INT_ONLY;
+				abi = RISCV_ABI_INT_ONLY;
 				break;
 			case RISCV_CPU_RVIMAFC:
-				target->feature.riscv_abi = RISCV_ABI_FLOAT;
+				abi = RISCV_ABI_FLOAT;
 				break;
 			case RISCV_CPU_RVGC:
 			case RISCV_CPU_RVGCV:
-				target->feature.riscv_abi = RISCV_ABI_DOUBLE;
+				abi = RISCV_ABI_DOUBLE;
 				break;
 		}
 	}
-	switch (target->feature.riscv_abi)
+	switch (abi)
 	{
 		case RISCV_ABI_DEFAULT:
 			UNREACHABLE_VOID
 		case RISCV_ABI_INT_ONLY:
 		case RISCV_ABI_FLOAT:
 		case RISCV_ABI_DOUBLE:
-			compiler.platform.riscv.flen = 4 * target->feature.riscv_abi;
+			compiler.platform.riscv.flen = 4 * abi;
 			break;
 	}
 	cpu_features_add_feature_single(&features, RISCV_FEAT_I);
@@ -2180,12 +2186,12 @@ static void target_setup_riscv_abi(BuildTarget *target)
 			break;
 	}
 
-	if (target->feature.riscv_abi >= RISCV_ABI_FLOAT)
+	if (abi >= RISCV_ABI_FLOAT)
 	{
 		cpu_features_add_feature_single(&features, RISCV_FEAT_F);
 		cpu_features_add_feature_single(&features, RISCV_FEAT_ZICSR);
 	}
-	if (target->feature.riscv_abi >= RISCV_ABI_DOUBLE)
+	if (abi >= RISCV_ABI_DOUBLE)
 	{
 		cpu_features_add_feature_single(&features, RISCV_FEAT_D);
 	}

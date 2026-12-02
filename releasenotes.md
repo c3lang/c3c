@@ -153,6 +153,10 @@
 - `&get2()[1][1]` with `get2()` returned a pointer into a temporary. It is now an error.
 - Slice assignment to an element of a type with `&[]`, like `l[1][0..1] = 9` on a `List{int[2]}`, was rejected.
 - Assigning to an element of a multi-element swizzle, like `v.zw[0] = 3` or `v.zw.y = 4` is now an error.
+- Refusing to link with the C compiler always claimed it was not found.
+- A failure of the built-in linker printed `(null)` as the error.
+- The RISC-V target replaced the given `--riscv-abi` with the one derived from the CPU.
+- `$embed`, `compile-run`, `run`, `test` and `env::PROJECT_PATH` were wrong on Windows in a folder whose path has non-ASCII characters. #3693
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
@@ -161,6 +165,8 @@
 - New easings module `std::math::ease`, with functions mapping `t` in [0, 1] to [0, 1]: Penner's easings (adding `quart` and `quint`), `smoothstep`, `smootherstep`, CSS-style `steps` and `cubic_bezier`, and `@clamped` for inputs outside [0, 1].
 - `std::math::easing` deprecated in favour of `std::math::ease`.
 - `math::lerp` is now public, and `math::inverse_lerp` added.
+- Add `hkdf`, `hkdf_extract` and `hkdf_expand`, with SHA-1, SHA-256 and SHA-512 aliases.
+- Zero intermediate keyed HMAC states in HMAC and PBKDF2.
 - `std::encoding::csv` can remove quotes from quoted fields.
 - Make `scalbn` generic.
 - Add `nolibc::scalbnf` implementation.
