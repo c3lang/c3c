@@ -1,4 +1,5 @@
 module test;
+$featdef XYZ;
 const int FOO = 5;
 fn int main()
 {

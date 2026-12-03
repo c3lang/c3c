@@ -547,6 +547,7 @@ BUILD:
 
 	target->backend = options->backend;
 
+	target->removed_feature_list = options->removed_feature_names;
 	// Remove feature flags
 	FOREACH(const char *, remove_feature, options->removed_feature_names)
 	{
@@ -677,6 +678,7 @@ BUILD:
 			update_warning_if_not_set(&target->warnings.dead_code, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.unused_parameter, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.unused_local, WARNING_SILENT);
+			update_warning_if_not_set(&target->warnings.unknown_feature, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.recursive_contracts, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.deprecation, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.method_visibility, WARNING_WARN);
@@ -686,6 +688,7 @@ BUILD:
 			target->validation_level = VALIDATION_STRICT;
 			FALLTHROUGH;
 		case VALIDATION_STRICT:
+			update_warning_if_not_set(&target->warnings.unknown_feature, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.unused_parameter, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.unused_local, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.builtin, WARNING_WARN);
@@ -696,6 +699,7 @@ BUILD:
 			update_warning_if_not_set(&target->warnings.recursive_contracts, WARNING_ERROR);
 			break;
 		case VALIDATION_OBNOXIOUS:
+			update_warning_if_not_set(&target->warnings.unknown_feature, WARNING_ERROR);
 			update_warning_if_not_set(&target->warnings.builtin, WARNING_ERROR);
 			update_warning_if_not_set(&target->warnings.dead_code, WARNING_ERROR);
 			update_warning_if_not_set(&target->warnings.deprecation, WARNING_ERROR);
@@ -709,6 +713,7 @@ BUILD:
 	update_warning(&target->warnings.builtin, options->warnings.builtin);
 	update_warning(&target->warnings.dead_code, options->warnings.dead_code);
 	update_warning(&target->warnings.recursive_contracts, options->warnings.recursive_contracts);
+	update_warning(&target->warnings.unknown_feature, options->warnings.unknown_feature);
 	update_warning(&target->warnings.deprecation, options->warnings.deprecation);
 	update_warning(&target->warnings.method_visibility, options->warnings.method_visibility);
 	update_warning(&target->warnings.methods_not_resolved, options->warnings.methods_not_resolved);
