@@ -4360,7 +4360,7 @@ static inline BoolErr sema_evaluate_feature(Expr *expr)
 
 static inline BoolErr sema_evaluate_feature_expression(Expr *expr)
 {
-	if (expr->expr_kind == EXPR_UNARY && expr->unary_expr.operator)
+	if (expr->expr_kind == EXPR_UNARY && expr->unary_expr.operator == UNARYOP_NOT)
 	{
 		switch (sema_evaluate_feature_expression(expr->unary_expr.expr))
 		{
