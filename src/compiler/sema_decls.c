@@ -4362,7 +4362,8 @@ static inline BoolErr sema_evaluate_feature(Expr *expr)
 	if (htable_get(&compiler.context.features, (void *)name)) return BOOL_TRUE;
 	if (htable_get(&compiler.context.feature_def_table, (void *)name) == NULL)
 	{
-		SEMA_DEPRECATED(expr, "This feature has never been defined, use $featdef to define it.");
+		SEMA_DEPRECATED(expr, "This feature has not been defined, use $featdef to define it. Checking for a feature without defining it is deprecated.");
+		htable_set(&compiler.context.feature_def_table, (void *)name, poisoned_decl);
 		if (compiler.build.warnings.deprecation == WARNING_ERROR) return BOOL_ERR;
 	}
 	return BOOL_FALSE;

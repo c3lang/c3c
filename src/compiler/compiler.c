@@ -1860,8 +1860,6 @@ static bool feature_def_expr_is_same(Expr *a, Expr *b)
 	if (a->expr_kind != b->expr_kind) return false;
 	switch (a->expr_kind)
 	{
-		case EXPR_CONST:
-			return a->const_expr.const_kind == b->const_expr.const_kind && a->const_expr.b == b->const_expr.b;
 		case EXPR_UNARY:
 			return a->unary_expr.operator == b->unary_expr.operator
 				&& feature_def_expr_is_same(a->unary_expr.expr, b->unary_expr.expr);
@@ -1882,8 +1880,8 @@ static BoolErr feature_def_eval_expr(Expr *expr)
 	switch (expr->expr_kind)
 	{
 		case EXPR_CONST:
-			if (expr->const_expr.const_kind == CONST_BOOL && expr->const_expr.b) return BOOL_TRUE;
-			break;
+			if (expr->const_expr.const_kind != CONST_BOOL) break;
+			RETURN_PRINT_ERROR_AT(BOOL_ERR, expr, "A derived feature may only refer to other features, use 'default true' or 'default false' for a constant.");
 		case EXPR_UNARY:
 			if (expr->unary_expr.operator != UNARYOP_NOT) break;
 			return bool_err_negate(feature_def_eval_expr(expr->unary_expr.expr));
@@ -1913,7 +1911,7 @@ static BoolErr feature_def_eval_expr(Expr *expr)
 		default:
 			break;
 	}
-	RETURN_PRINT_ERROR_AT(BOOL_ERR, expr, "Only feature names, '!', '&', '|', '( )' and 'true' are allowed in a feature default.");
+	RETURN_PRINT_ERROR_AT(BOOL_ERR, expr, "Only feature names, '!', '&', '|' and '( )' are allowed in a derived feature.");
 }
 
 static bool feature_def_resolve(Decl *decl)
@@ -1931,7 +1929,7 @@ static bool feature_def_resolve(Decl *decl)
 	}
 	decl->resolve_status = RESOLVE_RUNNING;
 	Expr *expr = decl->var.init_expr;
-	BoolErr value = expr ? feature_def_eval_expr(expr) : BOOL_FALSE;
+	BoolErr value = expr ? feature_def_eval_expr(expr) : (BoolErr)decl->var.defaulted;
 	if (value == BOOL_ERR) return decl_poison(decl);
 	decl->resolve_status = RESOLVE_DONE;
 	if (value != BOOL_TRUE) return true;
@@ -1960,7 +1958,7 @@ static bool resolve_feature_defs(void)
 			PRINT_ERROR_AT(decl, "'%s' is a built-in feature and cannot be redeclared.", name);
 			goto NEXT_FAIL;
 		}
-		if (feature_def_expr_is_same(prev->var.init_expr, decl->var.init_expr)) continue;
+		if (prev->var.defaulted == decl->var.defaulted && feature_def_expr_is_same(prev->var.init_expr, decl->var.init_expr)) continue;
 		PRINT_ERROR_AT(decl, "'%s' was already declared with a different default.", name);
 		sema_note_prev_at(prev->loc, "The previous declaration was here.");
 	NEXT_FAIL:;
@@ -1972,10 +1970,24 @@ static bool resolve_feature_defs(void)
 		if (!feature_def_resolve(decl)) success = false;
 	}
 	if (!success) return false;
+	FOREACH(const char *, removed, compiler.build.removed_feature_list)
+	{
+		Decl *decl = htable_get(&compiler.context.feature_def_table, (void *)symtab_preset(removed, TOKEN_CONST_IDENT));
+		if (!decl || decl == feature_builtin_decl || !decl->var.init_expr) continue;
+		PRINT_ERROR_AT(decl, "'%s' is a derived feature (declared with '=') and cannot be removed with '-U'.", decl->name);
+		success = false;
+	}
 	FOREACH(const char *, feature_flag, compiler.build.feature_list)
 	{
 		const char *name = symtab_preset(feature_flag, TOKEN_CONST_IDENT);
-		if (htable_get(&compiler.context.feature_def_table, (void *)name)) continue;
+		Decl *decl = htable_get(&compiler.context.feature_def_table, (void *)name);
+		if (decl && decl != feature_builtin_decl && decl->var.init_expr)
+		{
+			PRINT_ERROR_AT(decl, "'%s' is a derived feature (declared with '=') and cannot be set with '-D' or the project 'features'.", name);
+			success = false;
+			continue;
+		}
+		if (decl) continue;
 		switch (compiler.build.warnings.unknown_feature)
 		{
 			case WARNING_WARN:
@@ -1987,7 +1999,7 @@ static bool resolve_feature_defs(void)
 				break;
 		}
 	}
-	return true;
+	return success;
 }
 
 
