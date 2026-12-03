@@ -52,13 +52,13 @@ fn void parse_and_format()
 	test::eq(str(small("1.2300")), "1.23");
 	test::eq(str(small("999.99")), "999.99");
 	test::eq(str(small("0001")), "1.00");
-	test::eq(small("12.34").raw, 1234);
+	test::eq(small("12.34")._raw, 1234);
 	test::eq(str(whole("123")), "123");
 	test::eq(str(whole("12.000")), "12");
 	Frac f = decimal::parse("-0.05")!!;
 	test::eq(str(f), "-0.05");
 	Frac38 f38 = decimal::parse("0.00000000000000000000000000000000000001")!!;
-	test::eq(f38.raw, 1);
+	test::eq(f38._raw, 1);
 	test::eq(str(big("-12345678901234567890.123456789012345678")), "-12345678901234567890.123456789012345678");
 	test::eq(string::tformat("[%s]", small("-1.05")), "[-1.05]");
 }
@@ -149,7 +149,7 @@ fn void validity()
 {
 	Small s = { 100000 };
 	assert(!s.is_valid());
-	s.raw = -99999;
+	s._raw = -99999;
 	assert(s.is_valid());
 }
 
@@ -375,7 +375,7 @@ fn void to_int()
 	long? l;
 	test::@error(l = money("1.5").to_int(EXACT), decimal::INEXACT);
 	Int38 max = decimal::MAX;
-	test::eq(max.to_int(EXACT)!!, max.raw);
+	test::eq(max.to_int(EXACT)!!, max._raw);
 }
 
 fn void split()

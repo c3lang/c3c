@@ -4,19 +4,17 @@
 <*
  Fixed-point decimal numbers for money and other values that need exact decimal fractions.
 
- `Decimal{PRECISION, SCALE}` follows SQL `DECIMAL(p, s)`: at most PRECISION digits in total, of
- which exactly SCALE are after the decimal point, so `Decimal{5, 2}` holds -999.99 to 999.99.
- The value is stored as a scaled integer in `raw` (12.34 is stored as 1234): a `long` for a
+ `Decimal{PRECISION, SCALE}` follows SQL `DECIMAL(p, s)`, so at the most PRECISION number of digits
+ in total, where exactly SCALE are after the decimal point, so `Decimal{5, 2}` holds -999.99 to 999.99.
+
+ The value is stored as a scaled integer in `_raw` (in the above case 12.34 is stored as 1234): a `long` for a
  precision up to 18, an `int128` for up to 38.
 
- The range is symmetric, so negation never overflows. Operations that leave the range return
- `math::OVERFLOW`, which takes precedence over INEXACT when a result is both. Operations that
- need rounding take a `DecimalRoundingMode` mode, and intermediates are computed exactly (up to 256 bits)
- so that a result is rounded only once. Parsing and formatting are exact and never go through
- floating point.
+ Range is symmetric, which means that negation cannot overflow. Operations that leave the range return math::OVERFLOW.
+ Intermediates are calculated exactly (up to 256 bits) so a result is only rounded once. Parsing and formatting are exact.
 
  ```
- alias Money = Decimal{12, 2};
+ alias Money = Decimal{16, 2};
  Money price = decimal::parse("19.99")!;
  Money total = price.mul_int(3)! + decimal::from_int(5)!;   // 64.97
  Decimal{5, 4} rate = decimal::parse("0.25")!;
@@ -65,20 +63,20 @@ enum DecimalRoundingMode
 struct Decimal (Printable) <PRECISION, SCALE>
 {
 	<* The value times 10^SCALE. Writing it directly bypasses the range check, see `is_valid`. *>
-	Raw raw;
+	DecimalBackingType _raw;
 }
 
 <* The storage type of a Decimal: `long` for up to 18 digits, otherwise `int128`. *>
-alias Raw <PRECISION, SCALE> = $Typefrom(PRECISION <= 18 ? long::typeid : int128::typeid);
+alias DecimalBackingType <PRECISION, SCALE> = $Typefrom(PRECISION <= 18 ? long::typeid : int128::typeid);
 
-const uint128 LIMIT <PRECISION, SCALE> @private = POW10[PRECISION];
-const uint128 UNIT <PRECISION, SCALE> @private = POW10[SCALE];
+const DecimalBackingType LIMIT <PRECISION, SCALE> @private = POW10[PRECISION];
+const DecimalBackingType UNIT <PRECISION, SCALE> @private = POW10[SCALE];
 
 const Decimal ZERO <PRECISION, SCALE> = { 0 };
 <* The largest value, e.g. 999.99 for Decimal{5, 2} *>
-const Decimal MAX <PRECISION, SCALE> = { (Raw)(LIMIT - 1) };
+const Decimal MAX <PRECISION, SCALE> = { LIMIT - 1 };
 <* The smallest value, e.g. -999.99 for Decimal{5, 2} *>
-const Decimal MIN <PRECISION, SCALE> = { -(Raw)(LIMIT - 1) };
+const Decimal MIN <PRECISION, SCALE> = { -(LIMIT - 1) };
 
 <*
  Create a Decimal from an integer.
@@ -179,25 +177,50 @@ fn Decimal? parse_rounded(String s, DecimalRoundingMode mode) <PRECISION, SCALE>
  Return true if `raw` is in range. Use it to check values written to `raw` directly,
  e.g. after deserialization.
 *>
-fn bool Decimal.is_valid(self) => abs128(self.raw) < LIMIT;
+fn bool Decimal.is_valid(self) => abs128(self._raw) < LIMIT;
 
 <* The number of digits after the decimal point *>
 macro int Decimal.scale(self) => SCALE;
 <* The maximum number of digits in total *>
 macro int Decimal.precision(self) => PRECISION;
 
-fn bool Decimal.is_zero(self) => self.raw == 0;
-fn bool Decimal.is_negative(self) => self.raw < 0;
+fn bool Decimal.is_zero(self) => self._raw == 0;
+fn bool Decimal.is_negative(self) => self._raw < 0;
 <* Returns -1, 0 or 1 *>
-fn int Decimal.sign(self) => self.raw < 0 ? -1 : (int)(self.raw > 0);
-fn Decimal Decimal.abs(self) => { self.raw < 0 ? -self.raw : self.raw };
-fn Decimal Decimal.neg(self) @operator(-) => { -self.raw };
+fn int Decimal.sign(self) => self._raw < 0 ? -1 : (int)(self._raw > 0);
+fn Decimal Decimal.abs(self) => { self._raw < 0 ? -self._raw : self._raw };
+fn Decimal Decimal.neg(self) @operator(-) => { -self._raw };
 
-fn bool Decimal.equals(self, Decimal other) @operator(==) => self.raw == other.raw;
-fn bool Decimal.less(self, Decimal other) @operator(<) => self.raw < other.raw;
+fn bool Decimal.equals(self, Decimal other) @operator(==) => self._raw == other._raw;
+fn bool Decimal.less(self, Decimal other) @operator(<) => self._raw < other._raw;
+
+fn bool Decimal.equal_int(self, int other) @operator_s(==)
+{
+	if (other == 0) return self._raw == 0;
+	DecimalBackingType i = self._raw / UNIT;
+	if (i != other) return false;
+	return self._raw == i * UNIT;
+}
+/*
+fn bool Decimal.less_int(self, int other) @operator_s(<)
+{
+	if (other == 0) return self._raw < 0;
+	if (other > 0)
+	{
+		if (self.raw <= 0) return true;
+		DecimalBackingType i = self._raw / UNIT;
+		return i < other;
+	}
+	if (self.raw >= 0) return false;
+	DecimalBackingType i = self._raw / UNIT;
+	if (i < other) return true;
+	return i * UNIT != self._raw;
+}
+*/
+
 <* Returns -1, 0 or 1 *>
-fn int Decimal.compare_to(self, Decimal other) => self.raw < other.raw ? -1 : (int)(self.raw > other.raw);
-fn uint Decimal.hash(self) => self.raw.hash();
+fn int Decimal.compare_to(self, Decimal other) => self._raw < other._raw ? -1 : (int)(self._raw > other._raw);
+fn uint Decimal.hash(self) => self._raw.hash();
 
 <*
  Add, failing on overflow. `+` does the same but panics on overflow.
@@ -207,7 +230,7 @@ fn uint Decimal.hash(self) => self.raw.hash();
 fn Decimal? Decimal.add(self, Decimal other)
 {
 	bool negative;
-	uint128 mag = add_signed(self.raw, other.raw, &negative);
+	uint128 mag = add_signed(self._raw, other._raw, &negative);
 	return finish(negative, wide(mag))!;
 }
 
@@ -219,7 +242,7 @@ fn Decimal? Decimal.add(self, Decimal other)
 fn Decimal? Decimal.sub(self, Decimal other)
 {
 	bool negative;
-	uint128 mag = add_signed(self.raw, -(int128)other.raw, &negative);
+	uint128 mag = add_signed(self._raw, -(int128)other._raw, &negative);
 	return finish(negative, wide(mag))!;
 }
 
@@ -227,7 +250,7 @@ fn Decimal? Decimal.sub(self, Decimal other)
 fn Decimal Decimal.sat_add(self, Decimal other)
 {
 	bool negative;
-	uint128 mag = add_signed(self.raw, other.raw, &negative);
+	uint128 mag = add_signed(self._raw, other._raw, &negative);
 	return finish_saturating(negative, wide(mag));
 }
 
@@ -235,7 +258,7 @@ fn Decimal Decimal.sat_add(self, Decimal other)
 fn Decimal Decimal.sat_sub(self, Decimal other)
 {
 	bool negative;
-	uint128 mag = add_signed(self.raw, -(int128)other.raw, &negative);
+	uint128 mag = add_signed(self._raw, -(int128)other._raw, &negative);
 	return finish_saturating(negative, wide(mag));
 }
 
@@ -251,15 +274,15 @@ fn void Decimal.sub_assign_op(&self, Decimal other) @operator(-=) => *self = sel
 *>
 fn Decimal? Decimal.mul_int(self, int128 n)
 {
-	bool negative = (self.raw < 0) != (n < 0);
-	return finish(negative, mul128(abs128(self.raw), abs128(n)))!;
+	bool negative = (self._raw < 0) != (n < 0);
+	return finish(negative, mul128(abs128(self._raw), abs128(n)))!;
 }
 
 <* Multiply by an integer, clamping the result to MIN..MAX. *>
 fn Decimal Decimal.sat_mul_int(self, int128 n)
 {
-	bool negative = (self.raw < 0) != (n < 0);
-	return finish_saturating(negative, mul128(abs128(self.raw), abs128(n)));
+	bool negative = (self._raw < 0) != (n < 0);
+	return finish_saturating(negative, mul128(abs128(self._raw), abs128(n)));
 }
 
 <*
@@ -270,9 +293,9 @@ fn Decimal Decimal.sat_mul_int(self, int128 n)
 fn Decimal? Decimal.div_int(self, int128 n, DecimalRoundingMode mode)
 {
 	if (n == 0) return DIVISION_BY_ZERO~;
-	bool negative = (self.raw < 0) != (n < 0);
+	bool negative = (self._raw < 0) != (n < 0);
 	bool inexact;
-	Wide q = round_div(negative, wide(abs128(self.raw)), wide(abs128(n)), mode, &inexact);
+	Wide q = round_div(negative, wide(abs128(self._raw)), wide(abs128(n)), mode, &inexact);
 	return finish(negative, q, inexact)!;
 }
 
@@ -295,10 +318,10 @@ macro Decimal? Decimal.mul(self, other, DecimalRoundingMode mode) => self.mul_to
 *>
 macro Decimal.mul_to(self, $Target, other, DecimalRoundingMode mode)
 {
-	bool negative = (self.raw < 0) != (other.raw < 0);
+	bool negative = (self._raw < 0) != (other._raw < 0);
 	int shift = (($Target){}).scale() - SCALE - other.scale();
 	bool inexact;
-	Wide mag = mul_scaled(negative, abs128(self.raw), abs128(other.raw), shift, mode, &inexact)!;
+	Wide mag = mul_scaled(negative, abs128(self._raw), abs128(other._raw), shift, mode, &inexact)!;
 	return (($Target){}).finish_from(negative, mag, inexact);
 }
 
@@ -310,8 +333,8 @@ macro Decimal.mul_to(self, $Target, other, DecimalRoundingMode mode)
 *>
 macro Decimal Decimal.sat_mul(self, other, DecimalRoundingMode mode)
 {
-	bool negative = (self.raw < 0) != (other.raw < 0);
-	return finish_saturating(negative, mul_scaled(negative, abs128(self.raw), abs128(other.raw), -other.scale(), mode, &&(bool){})!!);
+	bool negative = (self._raw < 0) != (other._raw < 0);
+	return finish_saturating(negative, mul_scaled(negative, abs128(self._raw), abs128(other._raw), -other.scale(), mode, &&(bool){})!!);
 }
 
 <*
@@ -332,10 +355,10 @@ macro Decimal? Decimal.div(self, other, DecimalRoundingMode mode) => self.div_to
 *>
 macro Decimal.div_to(self, $Target, other, DecimalRoundingMode mode)
 {
-	bool negative = (self.raw < 0) != (other.raw < 0);
+	bool negative = (self._raw < 0) != (other._raw < 0);
 	int shift = (($Target){}).scale() - SCALE + other.scale();
 	bool inexact;
-	Wide mag = div_scaled(negative, abs128(self.raw), abs128(other.raw), shift, mode, &inexact)!;
+	Wide mag = div_scaled(negative, abs128(self._raw), abs128(other._raw), shift, mode, &inexact)!;
 	return (($Target){}).finish_from(negative, mag, inexact);
 }
 
@@ -348,10 +371,10 @@ macro Decimal.div_to(self, $Target, other, DecimalRoundingMode mode)
 *>
 macro Decimal.rescale(self, $Target, DecimalRoundingMode mode)
 {
-	bool negative = self.raw < 0;
+	bool negative = self._raw < 0;
 	int shift = (($Target){}).scale() - SCALE;
 	bool inexact;
-	Wide mag = mul_scaled(negative, abs128(self.raw), 1, shift, mode, &inexact)!;
+	Wide mag = mul_scaled(negative, abs128(self._raw), 1, shift, mode, &inexact)!;
 	return (($Target){}).finish_from(negative, mag, inexact);
 }
 
@@ -364,10 +387,10 @@ macro Decimal.rescale(self, $Target, DecimalRoundingMode mode)
 *>
 fn Decimal? Decimal.round_to(self, int digits, DecimalRoundingMode mode)
 {
-	bool negative = self.raw < 0;
+	bool negative = self._raw < 0;
 	uint128 step = POW10[SCALE - digits];
 	bool inexact;
-	Wide steps = round_div(negative, wide(abs128(self.raw)), wide(step), mode, &inexact);
+	Wide steps = round_div(negative, wide(abs128(self._raw)), wide(step), mode, &inexact);
 	return finish(negative, mul128(steps.lo, step), inexact)!;
 }
 
@@ -378,11 +401,11 @@ fn Decimal? Decimal.round_to(self, int digits, DecimalRoundingMode mode)
 *>
 fn Decimal? Decimal.round_to_step(self, Decimal step, DecimalRoundingMode mode)
 {
-	if (step.raw == 0) return DIVISION_BY_ZERO~;
-	bool negative = self.raw < 0;
-	uint128 step_mag = abs128(step.raw);
+	if (step._raw == 0) return DIVISION_BY_ZERO~;
+	bool negative = self._raw < 0;
+	uint128 step_mag = abs128(step._raw);
 	bool inexact;
-	Wide steps = round_div(negative, wide(abs128(self.raw)), wide(step_mag), mode, &inexact);
+	Wide steps = round_div(negative, wide(abs128(self._raw)), wide(step_mag), mode, &inexact);
 	return finish(negative, mul128(steps.lo, step_mag), inexact)!;
 }
 
@@ -391,11 +414,11 @@ fn Decimal? Decimal.round_to_step(self, Decimal step, DecimalRoundingMode mode)
 
  @return? INEXACT
 *>
-fn Raw? Decimal.to_int(self, DecimalRoundingMode mode)
+fn DecimalBackingType? Decimal.to_int(self, DecimalRoundingMode mode)
 {
-	bool negative = self.raw < 0;
+	bool negative = self._raw < 0;
 	bool inexact;
-	Raw value = (Raw)round_div(negative, wide(abs128(self.raw)), wide(UNIT), mode, &inexact).lo;
+	DecimalBackingType value = (DecimalBackingType)round_div(negative, wide(abs128(self._raw)), wide(UNIT), mode, &inexact).lo;
 	if (inexact) return INEXACT~;
 	return negative ? -value : value;
 }
@@ -422,8 +445,8 @@ fn void? Decimal.allocate(self, long[] ratios, Decimal[] out)
 		ratio_sum += (uint128)r;
 	}
 	if (ratio_sum == 0) return DIVISION_BY_ZERO~;
-	bool negative = self.raw < 0;
-	uint128 total = abs128(self.raw);
+	bool negative = self._raw < 0;
+	uint128 total = abs128(self._raw);
 	uint128 assigned = 0;
 	@pool()
 	{
@@ -433,8 +456,8 @@ fn void? Decimal.allocate(self, long[] ratios, Decimal[] out)
 			Wide rem;
 			Wide q = divmod(mul128(total, (uint128)r), wide(ratio_sum), &rem);
 			assigned += q.lo;
-			Raw part = (Raw)q.lo;
-			out[i].raw = negative ? -part : part;
+			DecimalBackingType part = (DecimalBackingType)q.lo;
+			out[i]._raw = negative ? -part : part;
 			remainders[i] = { rem.lo, i };
 		}
 		uint128 left = total - assigned;
@@ -443,7 +466,7 @@ fn void? Decimal.allocate(self, long[] ratios, Decimal[] out)
 			sort::quicksort(remainders, &compare_remainders);
 			for (sz i = 0; i < (sz)left; i++)
 			{
-				out[remainders[i].index].raw += negative ? -1 : 1;
+				out[remainders[i].index]._raw += negative ? -1 : 1;
 			}
 		}
 	};
@@ -458,15 +481,15 @@ fn void? Decimal.allocate(self, long[] ratios, Decimal[] out)
 *>
 fn void Decimal.split(self, Decimal[] out)
 {
-	bool negative = self.raw < 0;
-	uint128 total = abs128(self.raw);
+	bool negative = self._raw < 0;
+	uint128 total = abs128(self._raw);
 	uint128 count = (uint128)out.len;
-	Raw part = (Raw)(total / count);
+	DecimalBackingType part = (DecimalBackingType)(total / count);
 	sz left = (sz)(total % count);
 	foreach (i, &p : out)
 	{
-		Raw value = i < left ? part + 1 : part;
-		p.raw = negative ? -value : value;
+		DecimalBackingType value = i < left ? part + 1 : part;
+		p._raw = negative ? -value : value;
 	}
 }
 
@@ -476,7 +499,7 @@ fn void Decimal.split(self, Decimal[] out)
 *>
 fn String Decimal.to_buffer(self, char[FORMAT_MAX_LEN]* buffer)
 {
-	uint128 mag = abs128(self.raw);
+	uint128 mag = abs128(self._raw);
 	sz pos = FORMAT_MAX_LEN;
 	for (int digits = 0; mag != 0 || digits <= SCALE; digits++)
 	{
@@ -484,7 +507,7 @@ fn String Decimal.to_buffer(self, char[FORMAT_MAX_LEN]* buffer)
 		(*buffer)[--pos] = (char)('0' + (int)(mag % 10));
 		mag /= 10;
 	}
-	if (self.raw < 0) (*buffer)[--pos] = '-';
+	if (self._raw < 0) (*buffer)[--pos] = '-';
 	return (String)(*buffer)[pos..];
 }
 
@@ -509,13 +532,13 @@ fn Decimal? finish(bool negative, Wide mag, bool inexact = false) <PRECISION, SC
 {
 	if (mag.hi != 0 || mag.lo >= LIMIT) return math::OVERFLOW~;
 	if (inexact) return INEXACT~;
-	Raw value = (Raw)mag.lo;
+	DecimalBackingType value = (DecimalBackingType)mag.lo;
 	return { negative ? -value : value };
 }
 
 fn Decimal finish_saturating(bool negative, Wide mag) <PRECISION, SCALE> @private
 {
-	Raw value = mag.hi != 0 || mag.lo >= LIMIT ? (Raw)(LIMIT - 1) : (Raw)mag.lo;
+	DecimalBackingType value = mag.hi != 0 || mag.lo >= LIMIT ? (DecimalBackingType)(LIMIT - 1) : (DecimalBackingType)mag.lo;
 	return { negative ? -value : value };
 }
 
