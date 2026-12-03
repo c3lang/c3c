@@ -29,6 +29,7 @@
 - Source libraries built without a project include the version and authors in their manifest when they are overridden.
 - Added `--soft-float` (x86/x64 only) and `--x86-stack-struct-return` (32-bit x86 only), matching the project options.
 - Added `--extension` to override the output file extension, like the `extension` project option.
+- `lengthof` no longer looks through inline struct members, matching `foreach`.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.
@@ -165,6 +166,7 @@
 - `$embed`, `compile-run`, `run`, `test` and `env::PROJECT_PATH` were wrong on Windows in a folder whose path has non-ASCII characters. #3693
 - The `x86-stack-struct-return` project option was inverted: `true` returned small structs in registers. Projects that set it will change ABI.
 - Any unary operator in `@feat(...)` was interpreted as a '!'.
+- `lengthof` on an untyped list such as `{ 1, 2, 3 }` hit an assert. #3710
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.

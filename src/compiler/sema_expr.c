@@ -12020,8 +12020,8 @@ RETRY:
 	switch (canonical->type_kind)
 	{
 		case TYPE_UNTYPEDLIST:
-			ASSERT_SPAN(expr, expr_is_const_untyped_list(expr));
-			expr_rewrite_const_int(expr, type_sz, vec_size(expr->const_expr.untyped_list));
+			ASSERT_SPAN(inner, expr_is_const_untyped_list(inner));
+			expr_rewrite_const_int(expr, type_sz, vec_size(inner->const_expr.untyped_list));
 			return true;
 		case TYPE_TYPEDEF:
 		case TYPE_CONSTSET:
@@ -12035,15 +12035,6 @@ RETRY:
 		case TYPE_SLICE:
 			expr_rewrite_slice_len(expr, inner, type_sz);
 			return true;
-		case TYPE_STRUCT:
-			if (canonical->decl->is_substruct && !sema_type_has_subscript_overloads(canonical))
-			{
-				Expr *expr_access = expr_access_inline_member(copy_expr_single(expr), canonical->decl);
-				*expr = *expr_access;
-				canonical = expr->type->canonical;
-				goto RETRY;
-			}
-			FALLTHROUGH;
 		default:
 FAIL:
 			if (missing_ref)
