@@ -4354,7 +4354,14 @@ static inline BoolErr sema_evaluate_feature(Expr *expr)
 		RETURN_PRINT_ERROR_AT(BOOL_ERR, expr, "A feature name cannot have a path, did you want to use `@if` instead?");
 	}
 	const char *name = expr->unresolved_ident_expr.ident;
-	return htable_get(&compiler.context.features, (void *)name) ? BOOL_TRUE : BOOL_FALSE;
+
+	if (htable_get(&compiler.context.features, (void *)name)) return BOOL_TRUE;
+	if (htable_get(&compiler.context.feature_def_table, (void *)name) == NULL)
+	{
+		SEMA_DEPRECATED(expr, "This feature has never been defined, use $featdef to define it.");
+		if (compiler.build.warnings.deprecation == WARNING_ERROR) return BOOL_ERR;
+	}
+	return BOOL_FALSE;
 
 }
 

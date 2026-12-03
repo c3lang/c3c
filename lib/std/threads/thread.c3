@@ -2,6 +2,9 @@ module std::thread;
 import std::thread::os;
 import std::time;
 
+<* Enable the old, deprecated, thread pool *>
+$featdef OLD_THREADPOOL;
+
 bitstruct MutexType : int
 {
 	bool timed;

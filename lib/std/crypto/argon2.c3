@@ -9,6 +9,8 @@ module std::crypto::argon2;
 import std::bits, std::encoding::base64, std::hash::blake2, std::io, std::math;
 import std::thread;
 
+<* Disables argon2 multithreading *>
+$featdef ARGON2_FORCE_SEQUENTIAL;
 
 <* Each Argon2 block is a 1024-byte array. *>
 const sz BLOCK_SIZE = 1024;

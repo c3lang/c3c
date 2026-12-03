@@ -1541,6 +1541,9 @@ Ast *parse_stmt(ParseContext *c)
 			PRINT_ERROR_HERE("'%s' can only be used when unwrapping an optional, did you mean '%s?'?", token_type_to_string(c->tok), token_type_to_string(c->tok));
 			advance(c);
 			return poisoned_ast;
+		case TOKEN_CT_FEATDEF:
+			PRINT_ERROR_HERE("$featdef is only valid at the top level.");
+			return poisoned_ast;
 		case TOKEN_EOS:
 		{
 			Ast *nop = ast_new_curr(c, AST_NOP_STMT);

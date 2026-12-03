@@ -1,8 +1,12 @@
 module std::core::log;
 import std::io, std::thread, std::time, std::math::random;
 
+
 <* Whether log calls capture the file/function/line of the call site. *>
 const FULL_LOG = env::COMPILER_SAFE_MODE || $feat(FULL_LOG);
+
+<* Enable full log outside of safe mode *>
+$featdef FULL_LOG;
 
 <* An identifier for a log category, used to filter and label log output. Backed by a `char`, so valid values range 0-255. *>
 typedef LogCategory = inline char;

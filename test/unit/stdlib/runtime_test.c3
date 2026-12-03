@@ -4,6 +4,8 @@ import std::core::runtime @public;
 import std::core::mem::allocators @public;
 import std::math::random;
 
+<* Enable tests marked with "SLOW_TEST" *>
+$featdef SLOW_TESTS;
 
 fn void tmem_shouldnt_leak_if_no_pool()
 {

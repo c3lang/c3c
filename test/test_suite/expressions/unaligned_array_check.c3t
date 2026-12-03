@@ -27,7 +27,7 @@ entry:
   br i1 %ne, label %assert_ok, label %assert_fail
 
 assert_fail:                                      ; preds = %entry
-  call void @std.core.runtime.panics.ref_arg(ptr @.panic_str, ptr @.panic_str.1, i32 243) #3
+  call void @std.core.runtime.panics.ref_arg(ptr @.panic_str, ptr @.panic_str.1, i32
   unreachable
 
 assert_ok:                                        ; preds = %entry

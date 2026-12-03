@@ -1,4 +1,5 @@
 module std::compression::qoi;
+import std::bits, std::io;
 
 const int PIXELS_MAX = 400_000_000;
 
@@ -52,12 +53,6 @@ excuse
 	TOO_MANY_PIXELS
 }
 
-
-
-// Let the user decide if they want to use std::io
-module std::compression::qoi @feat(!QOI_NO_STDIO);
-import std::io;
-
 <*
  Encode raw RGB or RGBA pixels into a QOI image and write it to the
  file system.
@@ -78,8 +73,8 @@ fn sz? write(String filename, char[] input, QOIDesc* desc) => @pool()
 	// encode data
 	char[] output = encode(tmem, input, desc)!;
 
-file::save(filename, output)!;
-return output.len;
+	file::save(filename, output)!;
+	return output.len;
 }
 
 
@@ -109,15 +104,9 @@ fn char[]? read(Allocator allocator, String filename, QOIDesc* desc, QOIChannels
 {
 	// read file
 	char[] data = file::load_temp(filename) ?? FILE_OPEN_FAILED~!;
-// pass data to decode function
-return decode(allocator, data, desc, channels);
+	// pass data to decode function
+	return decode(allocator, data, desc, channels);
 }
-
-
-
-// Back to basic non-stdio mode
-module std::compression::qoi;
-import std::bits;
 
 <*
  Encode raw RGB or RGBA pixels into a QOI image in memory.
