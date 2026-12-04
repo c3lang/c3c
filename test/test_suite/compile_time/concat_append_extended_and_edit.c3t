@@ -87,7 +87,6 @@ entry:
   %varargslots = alloca [1 x %any], align 16
   %retparam42 = alloca i64, align 8
   %taddr = alloca %any, align 8
-  %indirectarg = alloca %"any[]", align 8
   %error_var48 = alloca i64, align 8
   %error_var54 = alloca i64, align 8
   %literal62 = alloca [3 x i32], align 4
@@ -97,32 +96,29 @@ entry:
   %error_var66 = alloca i64, align 8
   %x67 = alloca [3 x i32], align 4
   %varargslots69 = alloca [1 x %any], align 16
-  %retparam71 = alloca i64, align 8
-  %taddr72 = alloca %any, align 8
-  %indirectarg76 = alloca %"any[]", align 8
-  %error_var82 = alloca i64, align 8
-  %error_var88 = alloca i64, align 8
-  %len96 = alloca i64, align 8
-  %error_var97 = alloca i64, align 8
-  %varargslots99 = alloca [1 x %any], align 16
-  %taddr100 = alloca i32, align 4
-  %retparam102 = alloca i64, align 8
-  %taddr103 = alloca %any, align 8
-  %indirectarg107 = alloca %"any[]", align 8
-  %error_var113 = alloca i64, align 8
-  %error_var119 = alloca i64, align 8
-  %literal127 = alloca [5 x i32], align 16
+  %retparam70 = alloca i64, align 8
+  %taddr71 = alloca %any, align 8
+  %error_var80 = alloca i64, align 8
+  %error_var86 = alloca i64, align 8
+  %len94 = alloca i64, align 8
+  %error_var95 = alloca i64, align 8
+  %varargslots97 = alloca [1 x %any], align 16
+  %taddr98 = alloca i32, align 4
+  %retparam99 = alloca i64, align 8
+  %taddr100 = alloca %any, align 8
+  %error_var109 = alloca i64, align 8
+  %error_var115 = alloca i64, align 8
+  %literal123 = alloca [5 x i32], align 16
+  %x124 = alloca [5 x i32], align 16
+  %x125 = alloca [5 x i32], align 16
+  %len126 = alloca i64, align 8
+  %error_var127 = alloca i64, align 8
   %x128 = alloca [5 x i32], align 16
-  %x129 = alloca [5 x i32], align 16
-  %len130 = alloca i64, align 8
-  %error_var131 = alloca i64, align 8
-  %x132 = alloca [5 x i32], align 16
-  %varargslots134 = alloca [1 x %any], align 16
-  %retparam136 = alloca i64, align 8
-  %taddr137 = alloca %any, align 8
-  %indirectarg141 = alloca %"any[]", align 8
+  %varargslots130 = alloca [1 x %any], align 16
+  %retparam131 = alloca i64, align 8
+  %taddr132 = alloca %any, align 8
+  %error_var141 = alloca i64, align 8
   %error_var147 = alloca i64, align 8
-  %error_var153 = alloca i64, align 8
   %0 = call ptr @std.io.stdout()
   %1 = call i64 @std.io.File.write(ptr %retparam, ptr %0, ptr @.str, i64 3)
   %not_err = icmp eq i64 %1, 0
@@ -239,19 +235,16 @@ voiderr36:                                        ; preds = %noerr_block34, %gua
   %15 = insertvalue %any undef, ptr %x40, 0
   %16 = insertvalue %any %15, i64 ptrtoint (ptr @"$ct.a3$int" to i64), 1
   store %any %16, ptr %varargslots, align 16
-  %17 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %"$$temp" = insertvalue %"any[]" %17, i64 1, 1
   store %any %14, ptr %taddr, align 8
   %lo = load i64, ptr %taddr, align 8
   %ptradd = getelementptr inbounds i8, ptr %taddr, i64 8
   %hi = load ptr, ptr %ptradd, align 8
-  store %"any[]" %"$$temp", ptr %indirectarg, align 8
-  %18 = call i64 @std.io.fprintf(ptr %retparam42, i64 %lo, ptr %hi, ptr @.str.2, i64 2, ptr byval(%"any[]") align 8 %indirectarg)
-  %not_err43 = icmp eq i64 %18, 0
+  %17 = call i64 @std.io.fprintf(ptr %retparam42, i64 %lo, ptr %hi, ptr @.str.2, i64 2, ptr %varargslots, i64 1)
+  %not_err43 = icmp eq i64 %17, 0
   br i1 %not_err43, label %after_check45, label %assign_optional44
 
 assign_optional44:                                ; preds = %voiderr36
-  store i64 %18, ptr %error_var39, align 8
+  store i64 %17, ptr %error_var39, align 8
   br label %guard_block46
 
 after_check45:                                    ; preds = %voiderr36
@@ -261,14 +254,14 @@ guard_block46:                                    ; preds = %assign_optional44
   br label %voiderr61
 
 noerr_block47:                                    ; preds = %after_check45
-  %19 = load i64, ptr %retparam42, align 8
-  store i64 %19, ptr %len38, align 8
-  %20 = call i64 @std.io.File.write_byte(ptr %12, i8 zeroext 10)
-  %not_err49 = icmp eq i64 %20, 0
+  %18 = load i64, ptr %retparam42, align 8
+  store i64 %18, ptr %len38, align 8
+  %19 = call i64 @std.io.File.write_byte(ptr %12, i8 zeroext 10)
+  %not_err49 = icmp eq i64 %19, 0
   br i1 %not_err49, label %after_check51, label %assign_optional50
 
 assign_optional50:                                ; preds = %noerr_block47
-  store i64 %20, ptr %error_var48, align 8
+  store i64 %19, ptr %error_var48, align 8
   br label %guard_block52
 
 after_check51:                                    ; preds = %noerr_block47
@@ -278,12 +271,12 @@ guard_block52:                                    ; preds = %assign_optional50
   br label %voiderr61
 
 noerr_block53:                                    ; preds = %after_check51
-  %21 = call i64 @std.io.File.flush(ptr %12)
-  %not_err55 = icmp eq i64 %21, 0
+  %20 = call i64 @std.io.File.flush(ptr %12)
+  %not_err55 = icmp eq i64 %20, 0
   br i1 %not_err55, label %after_check57, label %assign_optional56
 
 assign_optional56:                                ; preds = %noerr_block53
-  store i64 %21, ptr %error_var54, align 8
+  store i64 %20, ptr %error_var54, align 8
   br label %guard_block58
 
 after_check57:                                    ; preds = %noerr_block53
@@ -293,215 +286,206 @@ guard_block58:                                    ; preds = %assign_optional56
   br label %voiderr61
 
 noerr_block59:                                    ; preds = %after_check57
-  %22 = load i64, ptr %len38, align 8
-  %add60 = add i64 %22, 1
+  %21 = load i64, ptr %len38, align 8
+  %add60 = add i64 %21, 1
   br label %voiderr61
 
 voiderr61:                                        ; preds = %noerr_block59, %guard_block58, %guard_block52, %guard_block46
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %literal62, ptr align 4 @.__const.3, i64 12, i1 false)
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x63, ptr align 4 %literal62, i64 12, i1 false)
-  %23 = call ptr @std.io.stdout()
+  %22 = call ptr @std.io.stdout()
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x64, ptr align 4 %x63, i64 12, i1 false)
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x67, ptr align 4 %x64, i64 12, i1 false)
-  %24 = insertvalue %any undef, ptr %23, 0
-  %25 = insertvalue %any %24, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %26 = insertvalue %any undef, ptr %x67, 0
-  %27 = insertvalue %any %26, i64 ptrtoint (ptr @"$ct.a3$int" to i64), 1
-  store %any %27, ptr %varargslots69, align 16
-  %28 = insertvalue %"any[]" undef, ptr %varargslots69, 0
-  %"$$temp70" = insertvalue %"any[]" %28, i64 1, 1
-  store %any %25, ptr %taddr72, align 8
-  %lo73 = load i64, ptr %taddr72, align 8
-  %ptradd74 = getelementptr inbounds i8, ptr %taddr72, i64 8
-  %hi75 = load ptr, ptr %ptradd74, align 8
-  store %"any[]" %"$$temp70", ptr %indirectarg76, align 8
-  %29 = call i64 @std.io.fprintf(ptr %retparam71, i64 %lo73, ptr %hi75, ptr @.str.4, i64 2, ptr byval(%"any[]") align 8 %indirectarg76)
-  %not_err77 = icmp eq i64 %29, 0
-  br i1 %not_err77, label %after_check79, label %assign_optional78
+  %23 = insertvalue %any undef, ptr %22, 0
+  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %25 = insertvalue %any undef, ptr %x67, 0
+  %26 = insertvalue %any %25, i64 ptrtoint (ptr @"$ct.a3$int" to i64), 1
+  store %any %26, ptr %varargslots69, align 16
+  store %any %24, ptr %taddr71, align 8
+  %lo72 = load i64, ptr %taddr71, align 8
+  %ptradd73 = getelementptr inbounds i8, ptr %taddr71, i64 8
+  %hi74 = load ptr, ptr %ptradd73, align 8
+  %27 = call i64 @std.io.fprintf(ptr %retparam70, i64 %lo72, ptr %hi74, ptr @.str.4, i64 2, ptr %varargslots69, i64 1)
+  %not_err75 = icmp eq i64 %27, 0
+  br i1 %not_err75, label %after_check77, label %assign_optional76
 
-assign_optional78:                                ; preds = %voiderr61
-  store i64 %29, ptr %error_var66, align 8
-  br label %guard_block80
+assign_optional76:                                ; preds = %voiderr61
+  store i64 %27, ptr %error_var66, align 8
+  br label %guard_block78
 
-after_check79:                                    ; preds = %voiderr61
-  br label %noerr_block81
+after_check77:                                    ; preds = %voiderr61
+  br label %noerr_block79
 
-guard_block80:                                    ; preds = %assign_optional78
-  br label %voiderr95
+guard_block78:                                    ; preds = %assign_optional76
+  br label %voiderr93
 
-noerr_block81:                                    ; preds = %after_check79
-  %30 = load i64, ptr %retparam71, align 8
-  store i64 %30, ptr %len65, align 8
-  %31 = call i64 @std.io.File.write_byte(ptr %23, i8 zeroext 10)
-  %not_err83 = icmp eq i64 %31, 0
-  br i1 %not_err83, label %after_check85, label %assign_optional84
+noerr_block79:                                    ; preds = %after_check77
+  %28 = load i64, ptr %retparam70, align 8
+  store i64 %28, ptr %len65, align 8
+  %29 = call i64 @std.io.File.write_byte(ptr %22, i8 zeroext 10)
+  %not_err81 = icmp eq i64 %29, 0
+  br i1 %not_err81, label %after_check83, label %assign_optional82
 
-assign_optional84:                                ; preds = %noerr_block81
-  store i64 %31, ptr %error_var82, align 8
-  br label %guard_block86
+assign_optional82:                                ; preds = %noerr_block79
+  store i64 %29, ptr %error_var80, align 8
+  br label %guard_block84
 
-after_check85:                                    ; preds = %noerr_block81
-  br label %noerr_block87
+after_check83:                                    ; preds = %noerr_block79
+  br label %noerr_block85
 
-guard_block86:                                    ; preds = %assign_optional84
-  br label %voiderr95
+guard_block84:                                    ; preds = %assign_optional82
+  br label %voiderr93
 
-noerr_block87:                                    ; preds = %after_check85
-  %32 = call i64 @std.io.File.flush(ptr %23)
-  %not_err89 = icmp eq i64 %32, 0
-  br i1 %not_err89, label %after_check91, label %assign_optional90
+noerr_block85:                                    ; preds = %after_check83
+  %30 = call i64 @std.io.File.flush(ptr %22)
+  %not_err87 = icmp eq i64 %30, 0
+  br i1 %not_err87, label %after_check89, label %assign_optional88
 
-assign_optional90:                                ; preds = %noerr_block87
-  store i64 %32, ptr %error_var88, align 8
-  br label %guard_block92
+assign_optional88:                                ; preds = %noerr_block85
+  store i64 %30, ptr %error_var86, align 8
+  br label %guard_block90
 
-after_check91:                                    ; preds = %noerr_block87
-  br label %noerr_block93
+after_check89:                                    ; preds = %noerr_block85
+  br label %noerr_block91
 
-guard_block92:                                    ; preds = %assign_optional90
-  br label %voiderr95
+guard_block90:                                    ; preds = %assign_optional88
+  br label %voiderr93
 
-noerr_block93:                                    ; preds = %after_check91
-  %33 = load i64, ptr %len65, align 8
-  %add94 = add i64 %33, 1
-  br label %voiderr95
+noerr_block91:                                    ; preds = %after_check89
+  %31 = load i64, ptr %len65, align 8
+  %add92 = add i64 %31, 1
+  br label %voiderr93
 
-voiderr95:                                        ; preds = %noerr_block93, %guard_block92, %guard_block86, %guard_block80
-  %34 = call ptr @std.io.stdout()
-  %35 = insertvalue %any undef, ptr %34, 0
-  %36 = insertvalue %any %35, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  store i32 1000, ptr %taddr100, align 4
-  %37 = insertvalue %any undef, ptr %taddr100, 0
-  %38 = insertvalue %any %37, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  store %any %38, ptr %varargslots99, align 16
-  %39 = insertvalue %"any[]" undef, ptr %varargslots99, 0
-  %"$$temp101" = insertvalue %"any[]" %39, i64 1, 1
-  store %any %36, ptr %taddr103, align 8
-  %lo104 = load i64, ptr %taddr103, align 8
-  %ptradd105 = getelementptr inbounds i8, ptr %taddr103, i64 8
-  %hi106 = load ptr, ptr %ptradd105, align 8
-  store %"any[]" %"$$temp101", ptr %indirectarg107, align 8
-  %40 = call i64 @std.io.fprintf(ptr %retparam102, i64 %lo104, ptr %hi106, ptr @.str.5, i64 2, ptr byval(%"any[]") align 8 %indirectarg107)
-  %not_err108 = icmp eq i64 %40, 0
-  br i1 %not_err108, label %after_check110, label %assign_optional109
+voiderr93:                                        ; preds = %noerr_block91, %guard_block90, %guard_block84, %guard_block78
+  %32 = call ptr @std.io.stdout()
+  %33 = insertvalue %any undef, ptr %32, 0
+  %34 = insertvalue %any %33, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  store i32 1000, ptr %taddr98, align 4
+  %35 = insertvalue %any undef, ptr %taddr98, 0
+  %36 = insertvalue %any %35, i64 ptrtoint (ptr @"$ct.int" to i64), 1
+  store %any %36, ptr %varargslots97, align 16
+  store %any %34, ptr %taddr100, align 8
+  %lo101 = load i64, ptr %taddr100, align 8
+  %ptradd102 = getelementptr inbounds i8, ptr %taddr100, i64 8
+  %hi103 = load ptr, ptr %ptradd102, align 8
+  %37 = call i64 @std.io.fprintf(ptr %retparam99, i64 %lo101, ptr %hi103, ptr @.str.5, i64 2, ptr %varargslots97, i64 1)
+  %not_err104 = icmp eq i64 %37, 0
+  br i1 %not_err104, label %after_check106, label %assign_optional105
 
-assign_optional109:                               ; preds = %voiderr95
-  store i64 %40, ptr %error_var97, align 8
-  br label %guard_block111
+assign_optional105:                               ; preds = %voiderr93
+  store i64 %37, ptr %error_var95, align 8
+  br label %guard_block107
 
-after_check110:                                   ; preds = %voiderr95
-  br label %noerr_block112
+after_check106:                                   ; preds = %voiderr93
+  br label %noerr_block108
 
-guard_block111:                                   ; preds = %assign_optional109
-  br label %voiderr126
+guard_block107:                                   ; preds = %assign_optional105
+  br label %voiderr122
 
-noerr_block112:                                   ; preds = %after_check110
-  %41 = load i64, ptr %retparam102, align 8
-  store i64 %41, ptr %len96, align 8
-  %42 = call i64 @std.io.File.write_byte(ptr %34, i8 zeroext 10)
-  %not_err114 = icmp eq i64 %42, 0
-  br i1 %not_err114, label %after_check116, label %assign_optional115
+noerr_block108:                                   ; preds = %after_check106
+  %38 = load i64, ptr %retparam99, align 8
+  store i64 %38, ptr %len94, align 8
+  %39 = call i64 @std.io.File.write_byte(ptr %32, i8 zeroext 10)
+  %not_err110 = icmp eq i64 %39, 0
+  br i1 %not_err110, label %after_check112, label %assign_optional111
 
-assign_optional115:                               ; preds = %noerr_block112
-  store i64 %42, ptr %error_var113, align 8
-  br label %guard_block117
+assign_optional111:                               ; preds = %noerr_block108
+  store i64 %39, ptr %error_var109, align 8
+  br label %guard_block113
 
-after_check116:                                   ; preds = %noerr_block112
-  br label %noerr_block118
+after_check112:                                   ; preds = %noerr_block108
+  br label %noerr_block114
 
-guard_block117:                                   ; preds = %assign_optional115
-  br label %voiderr126
+guard_block113:                                   ; preds = %assign_optional111
+  br label %voiderr122
 
-noerr_block118:                                   ; preds = %after_check116
-  %43 = call i64 @std.io.File.flush(ptr %34)
-  %not_err120 = icmp eq i64 %43, 0
-  br i1 %not_err120, label %after_check122, label %assign_optional121
+noerr_block114:                                   ; preds = %after_check112
+  %40 = call i64 @std.io.File.flush(ptr %32)
+  %not_err116 = icmp eq i64 %40, 0
+  br i1 %not_err116, label %after_check118, label %assign_optional117
 
-assign_optional121:                               ; preds = %noerr_block118
-  store i64 %43, ptr %error_var119, align 8
-  br label %guard_block123
+assign_optional117:                               ; preds = %noerr_block114
+  store i64 %40, ptr %error_var115, align 8
+  br label %guard_block119
 
-after_check122:                                   ; preds = %noerr_block118
-  br label %noerr_block124
+after_check118:                                   ; preds = %noerr_block114
+  br label %noerr_block120
 
-guard_block123:                                   ; preds = %assign_optional121
-  br label %voiderr126
+guard_block119:                                   ; preds = %assign_optional117
+  br label %voiderr122
 
-noerr_block124:                                   ; preds = %after_check122
-  %44 = load i64, ptr %len96, align 8
-  %add125 = add i64 %44, 1
-  br label %voiderr126
+noerr_block120:                                   ; preds = %after_check118
+  %41 = load i64, ptr %len94, align 8
+  %add121 = add i64 %41, 1
+  br label %voiderr122
 
-voiderr126:                                       ; preds = %noerr_block124, %guard_block123, %guard_block117, %guard_block111
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal127, ptr align 16 @.__const.6, i64 20, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x128, ptr align 16 %literal127, i64 20, i1 false)
-  %45 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x129, ptr align 16 %x128, i64 20, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x132, ptr align 16 %x129, i64 20, i1 false)
-  %46 = insertvalue %any undef, ptr %45, 0
-  %47 = insertvalue %any %46, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %48 = insertvalue %any undef, ptr %x132, 0
-  %49 = insertvalue %any %48, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
-  store %any %49, ptr %varargslots134, align 16
-  %50 = insertvalue %"any[]" undef, ptr %varargslots134, 0
-  %"$$temp135" = insertvalue %"any[]" %50, i64 1, 1
-  store %any %47, ptr %taddr137, align 8
-  %lo138 = load i64, ptr %taddr137, align 8
-  %ptradd139 = getelementptr inbounds i8, ptr %taddr137, i64 8
-  %hi140 = load ptr, ptr %ptradd139, align 8
-  store %"any[]" %"$$temp135", ptr %indirectarg141, align 8
-  %51 = call i64 @std.io.fprintf(ptr %retparam136, i64 %lo138, ptr %hi140, ptr @.str.7, i64 2, ptr byval(%"any[]") align 8 %indirectarg141)
-  %not_err142 = icmp eq i64 %51, 0
+voiderr122:                                       ; preds = %noerr_block120, %guard_block119, %guard_block113, %guard_block107
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal123, ptr align 16 @.__const.6, i64 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x124, ptr align 16 %literal123, i64 20, i1 false)
+  %42 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x125, ptr align 16 %x124, i64 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x128, ptr align 16 %x125, i64 20, i1 false)
+  %43 = insertvalue %any undef, ptr %42, 0
+  %44 = insertvalue %any %43, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %45 = insertvalue %any undef, ptr %x128, 0
+  %46 = insertvalue %any %45, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
+  store %any %46, ptr %varargslots130, align 16
+  store %any %44, ptr %taddr132, align 8
+  %lo133 = load i64, ptr %taddr132, align 8
+  %ptradd134 = getelementptr inbounds i8, ptr %taddr132, i64 8
+  %hi135 = load ptr, ptr %ptradd134, align 8
+  %47 = call i64 @std.io.fprintf(ptr %retparam131, i64 %lo133, ptr %hi135, ptr @.str.7, i64 2, ptr %varargslots130, i64 1)
+  %not_err136 = icmp eq i64 %47, 0
+  br i1 %not_err136, label %after_check138, label %assign_optional137
+
+assign_optional137:                               ; preds = %voiderr122
+  store i64 %47, ptr %error_var127, align 8
+  br label %guard_block139
+
+after_check138:                                   ; preds = %voiderr122
+  br label %noerr_block140
+
+guard_block139:                                   ; preds = %assign_optional137
+  br label %voiderr154
+
+noerr_block140:                                   ; preds = %after_check138
+  %48 = load i64, ptr %retparam131, align 8
+  store i64 %48, ptr %len126, align 8
+  %49 = call i64 @std.io.File.write_byte(ptr %42, i8 zeroext 10)
+  %not_err142 = icmp eq i64 %49, 0
   br i1 %not_err142, label %after_check144, label %assign_optional143
 
-assign_optional143:                               ; preds = %voiderr126
-  store i64 %51, ptr %error_var131, align 8
+assign_optional143:                               ; preds = %noerr_block140
+  store i64 %49, ptr %error_var141, align 8
   br label %guard_block145
 
-after_check144:                                   ; preds = %voiderr126
+after_check144:                                   ; preds = %noerr_block140
   br label %noerr_block146
 
 guard_block145:                                   ; preds = %assign_optional143
-  br label %voiderr160
+  br label %voiderr154
 
 noerr_block146:                                   ; preds = %after_check144
-  %52 = load i64, ptr %retparam136, align 8
-  store i64 %52, ptr %len130, align 8
-  %53 = call i64 @std.io.File.write_byte(ptr %45, i8 zeroext 10)
-  %not_err148 = icmp eq i64 %53, 0
+  %50 = call i64 @std.io.File.flush(ptr %42)
+  %not_err148 = icmp eq i64 %50, 0
   br i1 %not_err148, label %after_check150, label %assign_optional149
 
 assign_optional149:                               ; preds = %noerr_block146
-  store i64 %53, ptr %error_var147, align 8
+  store i64 %50, ptr %error_var147, align 8
   br label %guard_block151
 
 after_check150:                                   ; preds = %noerr_block146
   br label %noerr_block152
 
 guard_block151:                                   ; preds = %assign_optional149
-  br label %voiderr160
+  br label %voiderr154
 
 noerr_block152:                                   ; preds = %after_check150
-  %54 = call i64 @std.io.File.flush(ptr %45)
-  %not_err154 = icmp eq i64 %54, 0
-  br i1 %not_err154, label %after_check156, label %assign_optional155
+  %51 = load i64, ptr %len126, align 8
+  %add153 = add i64 %51, 1
+  br label %voiderr154
 
-assign_optional155:                               ; preds = %noerr_block152
-  store i64 %54, ptr %error_var153, align 8
-  br label %guard_block157
-
-after_check156:                                   ; preds = %noerr_block152
-  br label %noerr_block158
-
-guard_block157:                                   ; preds = %assign_optional155
-  br label %voiderr160
-
-noerr_block158:                                   ; preds = %after_check156
-  %55 = load i64, ptr %len130, align 8
-  %add159 = add i64 %55, 1
-  br label %voiderr160
-
-voiderr160:                                       ; preds = %noerr_block158, %guard_block157, %guard_block151, %guard_block145
+voiderr154:                                       ; preds = %noerr_block152, %guard_block151, %guard_block145, %guard_block139
   ret void
 }
 
@@ -517,7 +501,6 @@ entry:
   %varargslots = alloca [1 x %any], align 16
   %retparam = alloca i64, align 8
   %taddr = alloca %any, align 8
-  %indirectarg = alloca %"any[]", align 8
   %error_var4 = alloca i64, align 8
   %error_var10 = alloca i64, align 8
   %literal16 = alloca [5 x i32], align 16
@@ -527,215 +510,197 @@ entry:
   %error_var24 = alloca i64, align 8
   %x25 = alloca [5 x i32], align 16
   %varargslots27 = alloca [1 x %any], align 16
-  %retparam29 = alloca i64, align 8
-  %taddr30 = alloca %any, align 8
-  %indirectarg34 = alloca %"any[]", align 8
-  %error_var40 = alloca i64, align 8
-  %error_var46 = alloca i64, align 8
-  %literal54 = alloca [5 x i32], align 16
-  %x55 = alloca [5 x i32], align 16
-  %x56 = alloca [5 x i32], align 16
-  %len57 = alloca i64, align 8
-  %error_var58 = alloca i64, align 8
-  %x59 = alloca [5 x i32], align 16
-  %varargslots61 = alloca [1 x %any], align 16
-  %retparam63 = alloca i64, align 8
-  %taddr64 = alloca %any, align 8
-  %indirectarg68 = alloca %"any[]", align 8
-  %error_var74 = alloca i64, align 8
-  %error_var80 = alloca i64, align 8
-  %literal88 = alloca [8 x i32], align 16
+  %retparam28 = alloca i64, align 8
+  %taddr29 = alloca %any, align 8
+  %error_var38 = alloca i64, align 8
+  %error_var44 = alloca i64, align 8
+  %literal52 = alloca [5 x i32], align 16
+  %x53 = alloca [5 x i32], align 16
+  %x54 = alloca [5 x i32], align 16
+  %len55 = alloca i64, align 8
+  %error_var56 = alloca i64, align 8
+  %x57 = alloca [5 x i32], align 16
+  %varargslots59 = alloca [1 x %any], align 16
+  %retparam60 = alloca i64, align 8
+  %taddr61 = alloca %any, align 8
+  %error_var70 = alloca i64, align 8
+  %error_var76 = alloca i64, align 8
+  %literal84 = alloca [8 x i32], align 16
+  %x85 = alloca [8 x i32], align 16
+  %x86 = alloca [8 x i32], align 16
+  %len87 = alloca i64, align 8
+  %error_var88 = alloca i64, align 8
   %x89 = alloca [8 x i32], align 16
-  %x90 = alloca [8 x i32], align 16
-  %len91 = alloca i64, align 8
-  %error_var92 = alloca i64, align 8
-  %x93 = alloca [8 x i32], align 16
-  %varargslots95 = alloca [1 x %any], align 16
-  %retparam97 = alloca i64, align 8
-  %taddr98 = alloca %any, align 8
-  %indirectarg102 = alloca %"any[]", align 8
+  %varargslots91 = alloca [1 x %any], align 16
+  %retparam92 = alloca i64, align 8
+  %taddr93 = alloca %any, align 8
+  %error_var102 = alloca i64, align 8
   %error_var108 = alloca i64, align 8
-  %error_var114 = alloca i64, align 8
-  %literal122 = alloca [5 x i32], align 16
-  %x127 = alloca [5 x i32], align 16
-  %x128 = alloca [5 x i32], align 16
-  %len129 = alloca i64, align 8
-  %error_var130 = alloca i64, align 8
-  %x131 = alloca [5 x i32], align 16
-  %varargslots133 = alloca [1 x %any], align 16
-  %retparam135 = alloca i64, align 8
-  %taddr136 = alloca %any, align 8
-  %indirectarg140 = alloca %"any[]", align 8
-  %error_var146 = alloca i64, align 8
-  %error_var152 = alloca i64, align 8
-  %literal160 = alloca [4 x i32], align 16
-  %x161 = alloca [4 x i32], align 16
-  %x162 = alloca [4 x i32], align 16
-  %len163 = alloca i64, align 8
-  %error_var164 = alloca i64, align 8
-  %x165 = alloca [4 x i32], align 16
-  %varargslots167 = alloca [1 x %any], align 16
-  %retparam169 = alloca i64, align 8
-  %taddr170 = alloca %any, align 8
-  %indirectarg174 = alloca %"any[]", align 8
-  %error_var180 = alloca i64, align 8
-  %error_var186 = alloca i64, align 8
-  %literal194 = alloca [7 x i32], align 16
-  %x201 = alloca [7 x i32], align 16
-  %x202 = alloca [7 x i32], align 16
-  %len203 = alloca i64, align 8
-  %error_var204 = alloca i64, align 8
-  %x205 = alloca [7 x i32], align 16
-  %varargslots207 = alloca [1 x %any], align 16
-  %retparam209 = alloca i64, align 8
-  %taddr210 = alloca %any, align 8
-  %indirectarg214 = alloca %"any[]", align 8
-  %error_var220 = alloca i64, align 8
+  %literal116 = alloca [5 x i32], align 16
+  %x121 = alloca [5 x i32], align 16
+  %x122 = alloca [5 x i32], align 16
+  %len123 = alloca i64, align 8
+  %error_var124 = alloca i64, align 8
+  %x125 = alloca [5 x i32], align 16
+  %varargslots127 = alloca [1 x %any], align 16
+  %retparam128 = alloca i64, align 8
+  %taddr129 = alloca %any, align 8
+  %error_var138 = alloca i64, align 8
+  %error_var144 = alloca i64, align 8
+  %literal152 = alloca [4 x i32], align 16
+  %x153 = alloca [4 x i32], align 16
+  %x154 = alloca [4 x i32], align 16
+  %len155 = alloca i64, align 8
+  %error_var156 = alloca i64, align 8
+  %x157 = alloca [4 x i32], align 16
+  %varargslots159 = alloca [1 x %any], align 16
+  %retparam160 = alloca i64, align 8
+  %taddr161 = alloca %any, align 8
+  %error_var170 = alloca i64, align 8
+  %error_var176 = alloca i64, align 8
+  %literal184 = alloca [7 x i32], align 16
+  %x191 = alloca [7 x i32], align 16
+  %x192 = alloca [7 x i32], align 16
+  %len193 = alloca i64, align 8
+  %error_var194 = alloca i64, align 8
+  %x195 = alloca [7 x i32], align 16
+  %varargslots197 = alloca [1 x %any], align 16
+  %retparam198 = alloca i64, align 8
+  %taddr199 = alloca %any, align 8
+  %error_var208 = alloca i64, align 8
+  %error_var214 = alloca i64, align 8
+  %literal222 = alloca [8 x i32], align 16
+  %x223 = alloca [8 x i32], align 16
+  %x224 = alloca [8 x i32], align 16
+  %len225 = alloca i64, align 8
   %error_var226 = alloca i64, align 8
-  %literal234 = alloca [8 x i32], align 16
-  %x235 = alloca [8 x i32], align 16
-  %x236 = alloca [8 x i32], align 16
-  %len237 = alloca i64, align 8
-  %error_var238 = alloca i64, align 8
-  %x239 = alloca [8 x i32], align 16
-  %varargslots241 = alloca [1 x %any], align 16
-  %retparam243 = alloca i64, align 8
-  %taddr244 = alloca %any, align 8
-  %indirectarg248 = alloca %"any[]", align 8
-  %error_var254 = alloca i64, align 8
-  %error_var260 = alloca i64, align 8
-  %literal268 = alloca [7 x i32], align 16
-  %x275 = alloca [7 x i32], align 16
-  %x276 = alloca [7 x i32], align 16
-  %len277 = alloca i64, align 8
+  %x227 = alloca [8 x i32], align 16
+  %varargslots229 = alloca [1 x %any], align 16
+  %retparam230 = alloca i64, align 8
+  %taddr231 = alloca %any, align 8
+  %error_var240 = alloca i64, align 8
+  %error_var246 = alloca i64, align 8
+  %literal254 = alloca [7 x i32], align 16
+  %x261 = alloca [7 x i32], align 16
+  %x262 = alloca [7 x i32], align 16
+  %len263 = alloca i64, align 8
+  %error_var264 = alloca i64, align 8
+  %x265 = alloca [7 x i32], align 16
+  %varargslots267 = alloca [1 x %any], align 16
+  %retparam268 = alloca i64, align 8
+  %taddr269 = alloca %any, align 8
   %error_var278 = alloca i64, align 8
-  %x279 = alloca [7 x i32], align 16
-  %varargslots281 = alloca [1 x %any], align 16
-  %retparam283 = alloca i64, align 8
-  %taddr284 = alloca %any, align 8
-  %indirectarg288 = alloca %"any[]", align 8
-  %error_var294 = alloca i64, align 8
-  %error_var300 = alloca i64, align 8
-  %literal308 = alloca [10 x i32], align 16
-  %x312 = alloca [10 x i32], align 16
-  %x313 = alloca [10 x i32], align 16
-  %len314 = alloca i64, align 8
-  %error_var315 = alloca i64, align 8
-  %x316 = alloca [10 x i32], align 16
-  %varargslots318 = alloca [1 x %any], align 16
-  %retparam320 = alloca i64, align 8
-  %taddr321 = alloca %any, align 8
-  %indirectarg325 = alloca %"any[]", align 8
+  %error_var284 = alloca i64, align 8
+  %literal292 = alloca [10 x i32], align 16
+  %x296 = alloca [10 x i32], align 16
+  %x297 = alloca [10 x i32], align 16
+  %len298 = alloca i64, align 8
+  %error_var299 = alloca i64, align 8
+  %x300 = alloca [10 x i32], align 16
+  %varargslots302 = alloca [1 x %any], align 16
+  %retparam303 = alloca i64, align 8
+  %taddr304 = alloca %any, align 8
+  %error_var313 = alloca i64, align 8
+  %error_var319 = alloca i64, align 8
+  %literal327 = alloca [4 x i32], align 16
+  %x328 = alloca [4 x i32], align 16
+  %x329 = alloca [4 x i32], align 16
+  %len330 = alloca i64, align 8
   %error_var331 = alloca i64, align 8
-  %error_var337 = alloca i64, align 8
-  %literal345 = alloca [4 x i32], align 16
-  %x346 = alloca [4 x i32], align 16
-  %x347 = alloca [4 x i32], align 16
-  %len348 = alloca i64, align 8
-  %error_var349 = alloca i64, align 8
-  %x350 = alloca [4 x i32], align 16
-  %varargslots352 = alloca [1 x %any], align 16
-  %retparam354 = alloca i64, align 8
-  %taddr355 = alloca %any, align 8
-  %indirectarg359 = alloca %"any[]", align 8
-  %error_var365 = alloca i64, align 8
-  %error_var371 = alloca i64, align 8
-  %literal379 = alloca [4 x i32], align 16
-  %x380 = alloca [4 x i32], align 16
-  %x381 = alloca [4 x i32], align 16
-  %len382 = alloca i64, align 8
+  %x332 = alloca [4 x i32], align 16
+  %varargslots334 = alloca [1 x %any], align 16
+  %retparam335 = alloca i64, align 8
+  %taddr336 = alloca %any, align 8
+  %error_var345 = alloca i64, align 8
+  %error_var351 = alloca i64, align 8
+  %literal359 = alloca [4 x i32], align 16
+  %x360 = alloca [4 x i32], align 16
+  %x361 = alloca [4 x i32], align 16
+  %len362 = alloca i64, align 8
+  %error_var363 = alloca i64, align 8
+  %x364 = alloca [4 x i32], align 16
+  %varargslots366 = alloca [1 x %any], align 16
+  %retparam367 = alloca i64, align 8
+  %taddr368 = alloca %any, align 8
+  %error_var377 = alloca i64, align 8
   %error_var383 = alloca i64, align 8
-  %x384 = alloca [4 x i32], align 16
-  %varargslots386 = alloca [1 x %any], align 16
-  %retparam388 = alloca i64, align 8
-  %taddr389 = alloca %any, align 8
-  %indirectarg393 = alloca %"any[]", align 8
+  %literal391 = alloca [5 x i32], align 16
+  %x396 = alloca [5 x i32], align 16
+  %x397 = alloca [5 x i32], align 16
+  %len398 = alloca i64, align 8
   %error_var399 = alloca i64, align 8
-  %error_var405 = alloca i64, align 8
-  %literal413 = alloca [5 x i32], align 16
-  %x418 = alloca [5 x i32], align 16
-  %x419 = alloca [5 x i32], align 16
-  %len420 = alloca i64, align 8
-  %error_var421 = alloca i64, align 8
-  %x422 = alloca [5 x i32], align 16
-  %varargslots424 = alloca [1 x %any], align 16
-  %retparam426 = alloca i64, align 8
-  %taddr427 = alloca %any, align 8
-  %indirectarg431 = alloca %"any[]", align 8
-  %error_var437 = alloca i64, align 8
-  %error_var443 = alloca i64, align 8
-  %literal451 = alloca [5 x i32], align 16
-  %x452 = alloca [5 x i32], align 16
-  %x453 = alloca [5 x i32], align 16
-  %len454 = alloca i64, align 8
-  %error_var455 = alloca i64, align 8
-  %x456 = alloca [5 x i32], align 16
-  %varargslots458 = alloca [1 x %any], align 16
-  %retparam460 = alloca i64, align 8
-  %taddr461 = alloca %any, align 8
-  %indirectarg465 = alloca %"any[]", align 8
-  %error_var471 = alloca i64, align 8
+  %x400 = alloca [5 x i32], align 16
+  %varargslots402 = alloca [1 x %any], align 16
+  %retparam403 = alloca i64, align 8
+  %taddr404 = alloca %any, align 8
+  %error_var413 = alloca i64, align 8
+  %error_var419 = alloca i64, align 8
+  %literal427 = alloca [5 x i32], align 16
+  %x428 = alloca [5 x i32], align 16
+  %x429 = alloca [5 x i32], align 16
+  %len430 = alloca i64, align 8
+  %error_var431 = alloca i64, align 8
+  %x432 = alloca [5 x i32], align 16
+  %varargslots434 = alloca [1 x %any], align 16
+  %retparam435 = alloca i64, align 8
+  %taddr436 = alloca %any, align 8
+  %error_var445 = alloca i64, align 8
+  %error_var451 = alloca i64, align 8
+  %literal459 = alloca [7 x i32], align 16
+  %x460 = alloca [7 x i32], align 16
+  %x461 = alloca [7 x i32], align 16
+  %len462 = alloca i64, align 8
+  %error_var463 = alloca i64, align 8
+  %x464 = alloca [7 x i32], align 16
+  %varargslots466 = alloca [1 x %any], align 16
+  %retparam467 = alloca i64, align 8
+  %taddr468 = alloca %any, align 8
   %error_var477 = alloca i64, align 8
-  %literal485 = alloca [7 x i32], align 16
-  %x486 = alloca [7 x i32], align 16
-  %x487 = alloca [7 x i32], align 16
-  %len488 = alloca i64, align 8
-  %error_var489 = alloca i64, align 8
-  %x490 = alloca [7 x i32], align 16
-  %varargslots492 = alloca [1 x %any], align 16
-  %retparam494 = alloca i64, align 8
-  %taddr495 = alloca %any, align 8
-  %indirectarg499 = alloca %"any[]", align 8
-  %error_var505 = alloca i64, align 8
-  %error_var511 = alloca i64, align 8
-  %literal519 = alloca [7 x i32], align 16
-  %x526 = alloca [7 x i32], align 16
-  %x527 = alloca [7 x i32], align 16
-  %len528 = alloca i64, align 8
-  %error_var529 = alloca i64, align 8
-  %x530 = alloca [7 x i32], align 16
-  %varargslots532 = alloca [1 x %any], align 16
-  %retparam534 = alloca i64, align 8
-  %taddr535 = alloca %any, align 8
-  %indirectarg539 = alloca %"any[]", align 8
-  %error_var545 = alloca i64, align 8
-  %error_var551 = alloca i64, align 8
-  %literal559 = alloca [3 x [3 x i32]], align 16
-  %x569 = alloca [3 x [3 x i32]], align 16
-  %x570 = alloca [3 x [3 x i32]], align 16
-  %len571 = alloca i64, align 8
-  %error_var572 = alloca i64, align 8
-  %x573 = alloca [3 x [3 x i32]], align 16
-  %varargslots575 = alloca [1 x %any], align 16
-  %retparam577 = alloca i64, align 8
-  %taddr578 = alloca %any, align 8
-  %indirectarg582 = alloca %"any[]", align 8
-  %error_var588 = alloca i64, align 8
-  %error_var594 = alloca i64, align 8
-  %literal602 = alloca [3 x %Abc], align 4
-  %x605 = alloca [3 x %Abc], align 4
-  %x606 = alloca [3 x %Abc], align 4
-  %len607 = alloca i64, align 8
-  %error_var608 = alloca i64, align 8
-  %x609 = alloca [3 x %Abc], align 4
-  %varargslots611 = alloca [1 x %any], align 16
-  %retparam613 = alloca i64, align 8
-  %taddr614 = alloca %any, align 8
-  %indirectarg618 = alloca %"any[]", align 8
-  %error_var624 = alloca i64, align 8
-  %error_var630 = alloca i64, align 8
+  %error_var483 = alloca i64, align 8
+  %literal491 = alloca [7 x i32], align 16
+  %x498 = alloca [7 x i32], align 16
+  %x499 = alloca [7 x i32], align 16
+  %len500 = alloca i64, align 8
+  %error_var501 = alloca i64, align 8
+  %x502 = alloca [7 x i32], align 16
+  %varargslots504 = alloca [1 x %any], align 16
+  %retparam505 = alloca i64, align 8
+  %taddr506 = alloca %any, align 8
+  %error_var515 = alloca i64, align 8
+  %error_var521 = alloca i64, align 8
+  %literal529 = alloca [3 x [3 x i32]], align 16
+  %x539 = alloca [3 x [3 x i32]], align 16
+  %x540 = alloca [3 x [3 x i32]], align 16
+  %len541 = alloca i64, align 8
+  %error_var542 = alloca i64, align 8
+  %x543 = alloca [3 x [3 x i32]], align 16
+  %varargslots545 = alloca [1 x %any], align 16
+  %retparam546 = alloca i64, align 8
+  %taddr547 = alloca %any, align 8
+  %error_var556 = alloca i64, align 8
+  %error_var562 = alloca i64, align 8
+  %literal570 = alloca [3 x %Abc], align 4
+  %x573 = alloca [3 x %Abc], align 4
+  %x574 = alloca [3 x %Abc], align 4
+  %len575 = alloca i64, align 8
+  %error_var576 = alloca i64, align 8
+  %x577 = alloca [3 x %Abc], align 4
+  %varargslots579 = alloca [1 x %any], align 16
+  %retparam580 = alloca i64, align 8
+  %taddr581 = alloca %any, align 8
+  %error_var590 = alloca i64, align 8
+  %error_var596 = alloca i64, align 8
   %y = alloca %Abc, align 4
-  %x638 = alloca %Abc, align 4
-  %x639 = alloca %Abc, align 4
-  %len640 = alloca i64, align 8
-  %error_var641 = alloca i64, align 8
-  %x642 = alloca %Abc, align 4
-  %varargslots644 = alloca [1 x %any], align 16
-  %retparam646 = alloca i64, align 8
-  %taddr647 = alloca %any, align 8
-  %indirectarg651 = alloca %"any[]", align 8
-  %error_var657 = alloca i64, align 8
-  %error_var663 = alloca i64, align 8
+  %x604 = alloca %Abc, align 4
+  %x605 = alloca %Abc, align 4
+  %len606 = alloca i64, align 8
+  %error_var607 = alloca i64, align 8
+  %x608 = alloca %Abc, align 4
+  %varargslots610 = alloca [1 x %any], align 16
+  %retparam611 = alloca i64, align 8
+  %taddr612 = alloca %any, align 8
+  %error_var621 = alloca i64, align 8
+  %error_var627 = alloca i64, align 8
   call void @llvm.memset.p0.i64(ptr align 16 %literal, i8 0, i64 32, i1 false)
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x, ptr align 16 %literal, i64 32, i1 false)
   %0 = call ptr @std.io.stdout()
@@ -746,19 +711,16 @@ entry:
   %3 = insertvalue %any undef, ptr %x2, 0
   %4 = insertvalue %any %3, i64 ptrtoint (ptr @"$ct.a8$int" to i64), 1
   store %any %4, ptr %varargslots, align 16
-  %5 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %"$$temp" = insertvalue %"any[]" %5, i64 1, 1
   store %any %2, ptr %taddr, align 8
   %lo = load i64, ptr %taddr, align 8
   %ptradd = getelementptr inbounds i8, ptr %taddr, i64 8
   %hi = load ptr, ptr %ptradd, align 8
-  store %"any[]" %"$$temp", ptr %indirectarg, align 8
-  %6 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str.8, i64 2, ptr byval(%"any[]") align 8 %indirectarg)
-  %not_err = icmp eq i64 %6, 0
+  %5 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str.8, i64 2, ptr %varargslots, i64 1)
+  %not_err = icmp eq i64 %5, 0
   br i1 %not_err, label %after_check, label %assign_optional
 
 assign_optional:                                  ; preds = %entry
-  store i64 %6, ptr %error_var, align 8
+  store i64 %5, ptr %error_var, align 8
   br label %guard_block
 
 after_check:                                      ; preds = %entry
@@ -768,14 +730,14 @@ guard_block:                                      ; preds = %assign_optional
   br label %voiderr
 
 noerr_block:                                      ; preds = %after_check
-  %7 = load i64, ptr %retparam, align 8
-  store i64 %7, ptr %len, align 8
-  %8 = call i64 @std.io.File.write_byte(ptr %0, i8 zeroext 10)
-  %not_err5 = icmp eq i64 %8, 0
+  %6 = load i64, ptr %retparam, align 8
+  store i64 %6, ptr %len, align 8
+  %7 = call i64 @std.io.File.write_byte(ptr %0, i8 zeroext 10)
+  %not_err5 = icmp eq i64 %7, 0
   br i1 %not_err5, label %after_check7, label %assign_optional6
 
 assign_optional6:                                 ; preds = %noerr_block
-  store i64 %8, ptr %error_var4, align 8
+  store i64 %7, ptr %error_var4, align 8
   br label %guard_block8
 
 after_check7:                                     ; preds = %noerr_block
@@ -785,12 +747,12 @@ guard_block8:                                     ; preds = %assign_optional6
   br label %voiderr
 
 noerr_block9:                                     ; preds = %after_check7
-  %9 = call i64 @std.io.File.flush(ptr %0)
-  %not_err11 = icmp eq i64 %9, 0
+  %8 = call i64 @std.io.File.flush(ptr %0)
+  %not_err11 = icmp eq i64 %8, 0
   br i1 %not_err11, label %after_check13, label %assign_optional12
 
 assign_optional12:                                ; preds = %noerr_block9
-  store i64 %9, ptr %error_var10, align 8
+  store i64 %8, ptr %error_var10, align 8
   br label %guard_block14
 
 after_check13:                                    ; preds = %noerr_block9
@@ -800,8 +762,8 @@ guard_block14:                                    ; preds = %assign_optional12
   br label %voiderr
 
 noerr_block15:                                    ; preds = %after_check13
-  %10 = load i64, ptr %len, align 8
-  %add = add i64 %10, 1
+  %9 = load i64, ptr %len, align 8
+  %add = add i64 %9, 1
   br label %voiderr
 
 voiderr:                                          ; preds = %noerr_block15, %guard_block14, %guard_block8, %guard_block
@@ -815,1327 +777,1273 @@ voiderr:                                          ; preds = %noerr_block15, %gua
   %ptradd20 = getelementptr inbounds i8, ptr %literal16, i64 16
   store i32 2, ptr %ptradd20, align 4
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x21, ptr align 16 %literal16, i64 20, i1 false)
-  %11 = call ptr @std.io.stdout()
+  %10 = call ptr @std.io.stdout()
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x22, ptr align 16 %x21, i64 20, i1 false)
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x25, ptr align 16 %x22, i64 20, i1 false)
-  %12 = insertvalue %any undef, ptr %11, 0
-  %13 = insertvalue %any %12, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %14 = insertvalue %any undef, ptr %x25, 0
-  %15 = insertvalue %any %14, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
-  store %any %15, ptr %varargslots27, align 16
-  %16 = insertvalue %"any[]" undef, ptr %varargslots27, 0
-  %"$$temp28" = insertvalue %"any[]" %16, i64 1, 1
-  store %any %13, ptr %taddr30, align 8
-  %lo31 = load i64, ptr %taddr30, align 8
-  %ptradd32 = getelementptr inbounds i8, ptr %taddr30, i64 8
-  %hi33 = load ptr, ptr %ptradd32, align 8
-  store %"any[]" %"$$temp28", ptr %indirectarg34, align 8
-  %17 = call i64 @std.io.fprintf(ptr %retparam29, i64 %lo31, ptr %hi33, ptr @.str.9, i64 2, ptr byval(%"any[]") align 8 %indirectarg34)
-  %not_err35 = icmp eq i64 %17, 0
-  br i1 %not_err35, label %after_check37, label %assign_optional36
+  %11 = insertvalue %any undef, ptr %10, 0
+  %12 = insertvalue %any %11, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %13 = insertvalue %any undef, ptr %x25, 0
+  %14 = insertvalue %any %13, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
+  store %any %14, ptr %varargslots27, align 16
+  store %any %12, ptr %taddr29, align 8
+  %lo30 = load i64, ptr %taddr29, align 8
+  %ptradd31 = getelementptr inbounds i8, ptr %taddr29, i64 8
+  %hi32 = load ptr, ptr %ptradd31, align 8
+  %15 = call i64 @std.io.fprintf(ptr %retparam28, i64 %lo30, ptr %hi32, ptr @.str.9, i64 2, ptr %varargslots27, i64 1)
+  %not_err33 = icmp eq i64 %15, 0
+  br i1 %not_err33, label %after_check35, label %assign_optional34
 
-assign_optional36:                                ; preds = %voiderr
-  store i64 %17, ptr %error_var24, align 8
-  br label %guard_block38
+assign_optional34:                                ; preds = %voiderr
+  store i64 %15, ptr %error_var24, align 8
+  br label %guard_block36
 
-after_check37:                                    ; preds = %voiderr
-  br label %noerr_block39
+after_check35:                                    ; preds = %voiderr
+  br label %noerr_block37
 
-guard_block38:                                    ; preds = %assign_optional36
-  br label %voiderr53
+guard_block36:                                    ; preds = %assign_optional34
+  br label %voiderr51
 
-noerr_block39:                                    ; preds = %after_check37
-  %18 = load i64, ptr %retparam29, align 8
-  store i64 %18, ptr %len23, align 8
-  %19 = call i64 @std.io.File.write_byte(ptr %11, i8 zeroext 10)
-  %not_err41 = icmp eq i64 %19, 0
-  br i1 %not_err41, label %after_check43, label %assign_optional42
+noerr_block37:                                    ; preds = %after_check35
+  %16 = load i64, ptr %retparam28, align 8
+  store i64 %16, ptr %len23, align 8
+  %17 = call i64 @std.io.File.write_byte(ptr %10, i8 zeroext 10)
+  %not_err39 = icmp eq i64 %17, 0
+  br i1 %not_err39, label %after_check41, label %assign_optional40
 
-assign_optional42:                                ; preds = %noerr_block39
-  store i64 %19, ptr %error_var40, align 8
-  br label %guard_block44
+assign_optional40:                                ; preds = %noerr_block37
+  store i64 %17, ptr %error_var38, align 8
+  br label %guard_block42
 
-after_check43:                                    ; preds = %noerr_block39
-  br label %noerr_block45
+after_check41:                                    ; preds = %noerr_block37
+  br label %noerr_block43
 
-guard_block44:                                    ; preds = %assign_optional42
-  br label %voiderr53
+guard_block42:                                    ; preds = %assign_optional40
+  br label %voiderr51
 
-noerr_block45:                                    ; preds = %after_check43
-  %20 = call i64 @std.io.File.flush(ptr %11)
-  %not_err47 = icmp eq i64 %20, 0
-  br i1 %not_err47, label %after_check49, label %assign_optional48
+noerr_block43:                                    ; preds = %after_check41
+  %18 = call i64 @std.io.File.flush(ptr %10)
+  %not_err45 = icmp eq i64 %18, 0
+  br i1 %not_err45, label %after_check47, label %assign_optional46
 
-assign_optional48:                                ; preds = %noerr_block45
-  store i64 %20, ptr %error_var46, align 8
-  br label %guard_block50
+assign_optional46:                                ; preds = %noerr_block43
+  store i64 %18, ptr %error_var44, align 8
+  br label %guard_block48
 
-after_check49:                                    ; preds = %noerr_block45
-  br label %noerr_block51
+after_check47:                                    ; preds = %noerr_block43
+  br label %noerr_block49
 
-guard_block50:                                    ; preds = %assign_optional48
-  br label %voiderr53
+guard_block48:                                    ; preds = %assign_optional46
+  br label %voiderr51
 
-noerr_block51:                                    ; preds = %after_check49
-  %21 = load i64, ptr %len23, align 8
-  %add52 = add i64 %21, 1
-  br label %voiderr53
+noerr_block49:                                    ; preds = %after_check47
+  %19 = load i64, ptr %len23, align 8
+  %add50 = add i64 %19, 1
+  br label %voiderr51
 
-voiderr53:                                        ; preds = %noerr_block51, %guard_block50, %guard_block44, %guard_block38
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal54, ptr align 16 @.__const.10, i64 20, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x55, ptr align 16 %literal54, i64 20, i1 false)
-  %22 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x56, ptr align 16 %x55, i64 20, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x59, ptr align 16 %x56, i64 20, i1 false)
-  %23 = insertvalue %any undef, ptr %22, 0
-  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %25 = insertvalue %any undef, ptr %x59, 0
-  %26 = insertvalue %any %25, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
-  store %any %26, ptr %varargslots61, align 16
-  %27 = insertvalue %"any[]" undef, ptr %varargslots61, 0
-  %"$$temp62" = insertvalue %"any[]" %27, i64 1, 1
-  store %any %24, ptr %taddr64, align 8
-  %lo65 = load i64, ptr %taddr64, align 8
-  %ptradd66 = getelementptr inbounds i8, ptr %taddr64, i64 8
-  %hi67 = load ptr, ptr %ptradd66, align 8
-  store %"any[]" %"$$temp62", ptr %indirectarg68, align 8
-  %28 = call i64 @std.io.fprintf(ptr %retparam63, i64 %lo65, ptr %hi67, ptr @.str.11, i64 2, ptr byval(%"any[]") align 8 %indirectarg68)
-  %not_err69 = icmp eq i64 %28, 0
-  br i1 %not_err69, label %after_check71, label %assign_optional70
+voiderr51:                                        ; preds = %noerr_block49, %guard_block48, %guard_block42, %guard_block36
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal52, ptr align 16 @.__const.10, i64 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x53, ptr align 16 %literal52, i64 20, i1 false)
+  %20 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x54, ptr align 16 %x53, i64 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x57, ptr align 16 %x54, i64 20, i1 false)
+  %21 = insertvalue %any undef, ptr %20, 0
+  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %23 = insertvalue %any undef, ptr %x57, 0
+  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
+  store %any %24, ptr %varargslots59, align 16
+  store %any %22, ptr %taddr61, align 8
+  %lo62 = load i64, ptr %taddr61, align 8
+  %ptradd63 = getelementptr inbounds i8, ptr %taddr61, i64 8
+  %hi64 = load ptr, ptr %ptradd63, align 8
+  %25 = call i64 @std.io.fprintf(ptr %retparam60, i64 %lo62, ptr %hi64, ptr @.str.11, i64 2, ptr %varargslots59, i64 1)
+  %not_err65 = icmp eq i64 %25, 0
+  br i1 %not_err65, label %after_check67, label %assign_optional66
 
-assign_optional70:                                ; preds = %voiderr53
-  store i64 %28, ptr %error_var58, align 8
-  br label %guard_block72
+assign_optional66:                                ; preds = %voiderr51
+  store i64 %25, ptr %error_var56, align 8
+  br label %guard_block68
 
-after_check71:                                    ; preds = %voiderr53
-  br label %noerr_block73
+after_check67:                                    ; preds = %voiderr51
+  br label %noerr_block69
 
-guard_block72:                                    ; preds = %assign_optional70
-  br label %voiderr87
+guard_block68:                                    ; preds = %assign_optional66
+  br label %voiderr83
 
-noerr_block73:                                    ; preds = %after_check71
-  %29 = load i64, ptr %retparam63, align 8
-  store i64 %29, ptr %len57, align 8
-  %30 = call i64 @std.io.File.write_byte(ptr %22, i8 zeroext 10)
-  %not_err75 = icmp eq i64 %30, 0
-  br i1 %not_err75, label %after_check77, label %assign_optional76
+noerr_block69:                                    ; preds = %after_check67
+  %26 = load i64, ptr %retparam60, align 8
+  store i64 %26, ptr %len55, align 8
+  %27 = call i64 @std.io.File.write_byte(ptr %20, i8 zeroext 10)
+  %not_err71 = icmp eq i64 %27, 0
+  br i1 %not_err71, label %after_check73, label %assign_optional72
 
-assign_optional76:                                ; preds = %noerr_block73
-  store i64 %30, ptr %error_var74, align 8
-  br label %guard_block78
+assign_optional72:                                ; preds = %noerr_block69
+  store i64 %27, ptr %error_var70, align 8
+  br label %guard_block74
 
-after_check77:                                    ; preds = %noerr_block73
-  br label %noerr_block79
+after_check73:                                    ; preds = %noerr_block69
+  br label %noerr_block75
 
-guard_block78:                                    ; preds = %assign_optional76
-  br label %voiderr87
+guard_block74:                                    ; preds = %assign_optional72
+  br label %voiderr83
 
-noerr_block79:                                    ; preds = %after_check77
-  %31 = call i64 @std.io.File.flush(ptr %22)
-  %not_err81 = icmp eq i64 %31, 0
-  br i1 %not_err81, label %after_check83, label %assign_optional82
+noerr_block75:                                    ; preds = %after_check73
+  %28 = call i64 @std.io.File.flush(ptr %20)
+  %not_err77 = icmp eq i64 %28, 0
+  br i1 %not_err77, label %after_check79, label %assign_optional78
 
-assign_optional82:                                ; preds = %noerr_block79
-  store i64 %31, ptr %error_var80, align 8
-  br label %guard_block84
+assign_optional78:                                ; preds = %noerr_block75
+  store i64 %28, ptr %error_var76, align 8
+  br label %guard_block80
 
-after_check83:                                    ; preds = %noerr_block79
-  br label %noerr_block85
+after_check79:                                    ; preds = %noerr_block75
+  br label %noerr_block81
 
-guard_block84:                                    ; preds = %assign_optional82
-  br label %voiderr87
+guard_block80:                                    ; preds = %assign_optional78
+  br label %voiderr83
 
-noerr_block85:                                    ; preds = %after_check83
-  %32 = load i64, ptr %len57, align 8
-  %add86 = add i64 %32, 1
-  br label %voiderr87
+noerr_block81:                                    ; preds = %after_check79
+  %29 = load i64, ptr %len55, align 8
+  %add82 = add i64 %29, 1
+  br label %voiderr83
 
-voiderr87:                                        ; preds = %noerr_block85, %guard_block84, %guard_block78, %guard_block72
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal88, ptr align 16 @.__const.12, i64 32, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x89, ptr align 16 %literal88, i64 32, i1 false)
-  %33 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x90, ptr align 16 %x89, i64 32, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x93, ptr align 16 %x90, i64 32, i1 false)
-  %34 = insertvalue %any undef, ptr %33, 0
-  %35 = insertvalue %any %34, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %36 = insertvalue %any undef, ptr %x93, 0
-  %37 = insertvalue %any %36, i64 ptrtoint (ptr @"$ct.a8$int" to i64), 1
-  store %any %37, ptr %varargslots95, align 16
-  %38 = insertvalue %"any[]" undef, ptr %varargslots95, 0
-  %"$$temp96" = insertvalue %"any[]" %38, i64 1, 1
-  store %any %35, ptr %taddr98, align 8
-  %lo99 = load i64, ptr %taddr98, align 8
-  %ptradd100 = getelementptr inbounds i8, ptr %taddr98, i64 8
-  %hi101 = load ptr, ptr %ptradd100, align 8
-  store %"any[]" %"$$temp96", ptr %indirectarg102, align 8
-  %39 = call i64 @std.io.fprintf(ptr %retparam97, i64 %lo99, ptr %hi101, ptr @.str.13, i64 2, ptr byval(%"any[]") align 8 %indirectarg102)
-  %not_err103 = icmp eq i64 %39, 0
+voiderr83:                                        ; preds = %noerr_block81, %guard_block80, %guard_block74, %guard_block68
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal84, ptr align 16 @.__const.12, i64 32, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x85, ptr align 16 %literal84, i64 32, i1 false)
+  %30 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x86, ptr align 16 %x85, i64 32, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x89, ptr align 16 %x86, i64 32, i1 false)
+  %31 = insertvalue %any undef, ptr %30, 0
+  %32 = insertvalue %any %31, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %33 = insertvalue %any undef, ptr %x89, 0
+  %34 = insertvalue %any %33, i64 ptrtoint (ptr @"$ct.a8$int" to i64), 1
+  store %any %34, ptr %varargslots91, align 16
+  store %any %32, ptr %taddr93, align 8
+  %lo94 = load i64, ptr %taddr93, align 8
+  %ptradd95 = getelementptr inbounds i8, ptr %taddr93, i64 8
+  %hi96 = load ptr, ptr %ptradd95, align 8
+  %35 = call i64 @std.io.fprintf(ptr %retparam92, i64 %lo94, ptr %hi96, ptr @.str.13, i64 2, ptr %varargslots91, i64 1)
+  %not_err97 = icmp eq i64 %35, 0
+  br i1 %not_err97, label %after_check99, label %assign_optional98
+
+assign_optional98:                                ; preds = %voiderr83
+  store i64 %35, ptr %error_var88, align 8
+  br label %guard_block100
+
+after_check99:                                    ; preds = %voiderr83
+  br label %noerr_block101
+
+guard_block100:                                   ; preds = %assign_optional98
+  br label %voiderr115
+
+noerr_block101:                                   ; preds = %after_check99
+  %36 = load i64, ptr %retparam92, align 8
+  store i64 %36, ptr %len87, align 8
+  %37 = call i64 @std.io.File.write_byte(ptr %30, i8 zeroext 10)
+  %not_err103 = icmp eq i64 %37, 0
   br i1 %not_err103, label %after_check105, label %assign_optional104
 
-assign_optional104:                               ; preds = %voiderr87
-  store i64 %39, ptr %error_var92, align 8
+assign_optional104:                               ; preds = %noerr_block101
+  store i64 %37, ptr %error_var102, align 8
   br label %guard_block106
 
-after_check105:                                   ; preds = %voiderr87
+after_check105:                                   ; preds = %noerr_block101
   br label %noerr_block107
 
 guard_block106:                                   ; preds = %assign_optional104
-  br label %voiderr121
+  br label %voiderr115
 
 noerr_block107:                                   ; preds = %after_check105
-  %40 = load i64, ptr %retparam97, align 8
-  store i64 %40, ptr %len91, align 8
-  %41 = call i64 @std.io.File.write_byte(ptr %33, i8 zeroext 10)
-  %not_err109 = icmp eq i64 %41, 0
+  %38 = call i64 @std.io.File.flush(ptr %30)
+  %not_err109 = icmp eq i64 %38, 0
   br i1 %not_err109, label %after_check111, label %assign_optional110
 
 assign_optional110:                               ; preds = %noerr_block107
-  store i64 %41, ptr %error_var108, align 8
+  store i64 %38, ptr %error_var108, align 8
   br label %guard_block112
 
 after_check111:                                   ; preds = %noerr_block107
   br label %noerr_block113
 
 guard_block112:                                   ; preds = %assign_optional110
-  br label %voiderr121
+  br label %voiderr115
 
 noerr_block113:                                   ; preds = %after_check111
-  %42 = call i64 @std.io.File.flush(ptr %33)
-  %not_err115 = icmp eq i64 %42, 0
-  br i1 %not_err115, label %after_check117, label %assign_optional116
+  %39 = load i64, ptr %len87, align 8
+  %add114 = add i64 %39, 1
+  br label %voiderr115
 
-assign_optional116:                               ; preds = %noerr_block113
-  store i64 %42, ptr %error_var114, align 8
-  br label %guard_block118
+voiderr115:                                       ; preds = %noerr_block113, %guard_block112, %guard_block106, %guard_block100
+  store i32 1, ptr %literal116, align 16
+  %ptradd117 = getelementptr inbounds i8, ptr %literal116, i64 4
+  store i32 2, ptr %ptradd117, align 4
+  %ptradd118 = getelementptr inbounds i8, ptr %literal116, i64 8
+  store i32 0, ptr %ptradd118, align 4
+  %ptradd119 = getelementptr inbounds i8, ptr %literal116, i64 12
+  store i32 0, ptr %ptradd119, align 4
+  %ptradd120 = getelementptr inbounds i8, ptr %literal116, i64 16
+  store i32 0, ptr %ptradd120, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x121, ptr align 16 %literal116, i64 20, i1 false)
+  %40 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x122, ptr align 16 %x121, i64 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x125, ptr align 16 %x122, i64 20, i1 false)
+  %41 = insertvalue %any undef, ptr %40, 0
+  %42 = insertvalue %any %41, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %43 = insertvalue %any undef, ptr %x125, 0
+  %44 = insertvalue %any %43, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
+  store %any %44, ptr %varargslots127, align 16
+  store %any %42, ptr %taddr129, align 8
+  %lo130 = load i64, ptr %taddr129, align 8
+  %ptradd131 = getelementptr inbounds i8, ptr %taddr129, i64 8
+  %hi132 = load ptr, ptr %ptradd131, align 8
+  %45 = call i64 @std.io.fprintf(ptr %retparam128, i64 %lo130, ptr %hi132, ptr @.str.14, i64 2, ptr %varargslots127, i64 1)
+  %not_err133 = icmp eq i64 %45, 0
+  br i1 %not_err133, label %after_check135, label %assign_optional134
 
-after_check117:                                   ; preds = %noerr_block113
-  br label %noerr_block119
+assign_optional134:                               ; preds = %voiderr115
+  store i64 %45, ptr %error_var124, align 8
+  br label %guard_block136
 
-guard_block118:                                   ; preds = %assign_optional116
-  br label %voiderr121
+after_check135:                                   ; preds = %voiderr115
+  br label %noerr_block137
 
-noerr_block119:                                   ; preds = %after_check117
-  %43 = load i64, ptr %len91, align 8
-  %add120 = add i64 %43, 1
-  br label %voiderr121
+guard_block136:                                   ; preds = %assign_optional134
+  br label %voiderr151
 
-voiderr121:                                       ; preds = %noerr_block119, %guard_block118, %guard_block112, %guard_block106
-  store i32 1, ptr %literal122, align 16
-  %ptradd123 = getelementptr inbounds i8, ptr %literal122, i64 4
-  store i32 2, ptr %ptradd123, align 4
-  %ptradd124 = getelementptr inbounds i8, ptr %literal122, i64 8
-  store i32 0, ptr %ptradd124, align 4
-  %ptradd125 = getelementptr inbounds i8, ptr %literal122, i64 12
-  store i32 0, ptr %ptradd125, align 4
-  %ptradd126 = getelementptr inbounds i8, ptr %literal122, i64 16
-  store i32 0, ptr %ptradd126, align 4
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x127, ptr align 16 %literal122, i64 20, i1 false)
-  %44 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x128, ptr align 16 %x127, i64 20, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x131, ptr align 16 %x128, i64 20, i1 false)
-  %45 = insertvalue %any undef, ptr %44, 0
-  %46 = insertvalue %any %45, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %47 = insertvalue %any undef, ptr %x131, 0
-  %48 = insertvalue %any %47, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
-  store %any %48, ptr %varargslots133, align 16
-  %49 = insertvalue %"any[]" undef, ptr %varargslots133, 0
-  %"$$temp134" = insertvalue %"any[]" %49, i64 1, 1
-  store %any %46, ptr %taddr136, align 8
-  %lo137 = load i64, ptr %taddr136, align 8
-  %ptradd138 = getelementptr inbounds i8, ptr %taddr136, i64 8
-  %hi139 = load ptr, ptr %ptradd138, align 8
-  store %"any[]" %"$$temp134", ptr %indirectarg140, align 8
-  %50 = call i64 @std.io.fprintf(ptr %retparam135, i64 %lo137, ptr %hi139, ptr @.str.14, i64 2, ptr byval(%"any[]") align 8 %indirectarg140)
-  %not_err141 = icmp eq i64 %50, 0
-  br i1 %not_err141, label %after_check143, label %assign_optional142
+noerr_block137:                                   ; preds = %after_check135
+  %46 = load i64, ptr %retparam128, align 8
+  store i64 %46, ptr %len123, align 8
+  %47 = call i64 @std.io.File.write_byte(ptr %40, i8 zeroext 10)
+  %not_err139 = icmp eq i64 %47, 0
+  br i1 %not_err139, label %after_check141, label %assign_optional140
 
-assign_optional142:                               ; preds = %voiderr121
-  store i64 %50, ptr %error_var130, align 8
-  br label %guard_block144
+assign_optional140:                               ; preds = %noerr_block137
+  store i64 %47, ptr %error_var138, align 8
+  br label %guard_block142
 
-after_check143:                                   ; preds = %voiderr121
-  br label %noerr_block145
+after_check141:                                   ; preds = %noerr_block137
+  br label %noerr_block143
 
-guard_block144:                                   ; preds = %assign_optional142
-  br label %voiderr159
+guard_block142:                                   ; preds = %assign_optional140
+  br label %voiderr151
 
-noerr_block145:                                   ; preds = %after_check143
-  %51 = load i64, ptr %retparam135, align 8
-  store i64 %51, ptr %len129, align 8
-  %52 = call i64 @std.io.File.write_byte(ptr %44, i8 zeroext 10)
-  %not_err147 = icmp eq i64 %52, 0
-  br i1 %not_err147, label %after_check149, label %assign_optional148
+noerr_block143:                                   ; preds = %after_check141
+  %48 = call i64 @std.io.File.flush(ptr %40)
+  %not_err145 = icmp eq i64 %48, 0
+  br i1 %not_err145, label %after_check147, label %assign_optional146
 
-assign_optional148:                               ; preds = %noerr_block145
-  store i64 %52, ptr %error_var146, align 8
-  br label %guard_block150
+assign_optional146:                               ; preds = %noerr_block143
+  store i64 %48, ptr %error_var144, align 8
+  br label %guard_block148
 
-after_check149:                                   ; preds = %noerr_block145
-  br label %noerr_block151
+after_check147:                                   ; preds = %noerr_block143
+  br label %noerr_block149
 
-guard_block150:                                   ; preds = %assign_optional148
-  br label %voiderr159
+guard_block148:                                   ; preds = %assign_optional146
+  br label %voiderr151
 
-noerr_block151:                                   ; preds = %after_check149
-  %53 = call i64 @std.io.File.flush(ptr %44)
-  %not_err153 = icmp eq i64 %53, 0
-  br i1 %not_err153, label %after_check155, label %assign_optional154
+noerr_block149:                                   ; preds = %after_check147
+  %49 = load i64, ptr %len123, align 8
+  %add150 = add i64 %49, 1
+  br label %voiderr151
 
-assign_optional154:                               ; preds = %noerr_block151
-  store i64 %53, ptr %error_var152, align 8
-  br label %guard_block156
+voiderr151:                                       ; preds = %noerr_block149, %guard_block148, %guard_block142, %guard_block136
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal152, ptr align 16 @.__const.15, i64 16, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x153, ptr align 16 %literal152, i64 16, i1 false)
+  %50 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x154, ptr align 16 %x153, i64 16, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x157, ptr align 16 %x154, i64 16, i1 false)
+  %51 = insertvalue %any undef, ptr %50, 0
+  %52 = insertvalue %any %51, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %53 = insertvalue %any undef, ptr %x157, 0
+  %54 = insertvalue %any %53, i64 ptrtoint (ptr @"$ct.a4$int" to i64), 1
+  store %any %54, ptr %varargslots159, align 16
+  store %any %52, ptr %taddr161, align 8
+  %lo162 = load i64, ptr %taddr161, align 8
+  %ptradd163 = getelementptr inbounds i8, ptr %taddr161, i64 8
+  %hi164 = load ptr, ptr %ptradd163, align 8
+  %55 = call i64 @std.io.fprintf(ptr %retparam160, i64 %lo162, ptr %hi164, ptr @.str.16, i64 2, ptr %varargslots159, i64 1)
+  %not_err165 = icmp eq i64 %55, 0
+  br i1 %not_err165, label %after_check167, label %assign_optional166
 
-after_check155:                                   ; preds = %noerr_block151
-  br label %noerr_block157
+assign_optional166:                               ; preds = %voiderr151
+  store i64 %55, ptr %error_var156, align 8
+  br label %guard_block168
 
-guard_block156:                                   ; preds = %assign_optional154
-  br label %voiderr159
+after_check167:                                   ; preds = %voiderr151
+  br label %noerr_block169
 
-noerr_block157:                                   ; preds = %after_check155
-  %54 = load i64, ptr %len129, align 8
-  %add158 = add i64 %54, 1
-  br label %voiderr159
+guard_block168:                                   ; preds = %assign_optional166
+  br label %voiderr183
 
-voiderr159:                                       ; preds = %noerr_block157, %guard_block156, %guard_block150, %guard_block144
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal160, ptr align 16 @.__const.15, i64 16, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x161, ptr align 16 %literal160, i64 16, i1 false)
-  %55 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x162, ptr align 16 %x161, i64 16, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x165, ptr align 16 %x162, i64 16, i1 false)
-  %56 = insertvalue %any undef, ptr %55, 0
-  %57 = insertvalue %any %56, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %58 = insertvalue %any undef, ptr %x165, 0
-  %59 = insertvalue %any %58, i64 ptrtoint (ptr @"$ct.a4$int" to i64), 1
-  store %any %59, ptr %varargslots167, align 16
-  %60 = insertvalue %"any[]" undef, ptr %varargslots167, 0
-  %"$$temp168" = insertvalue %"any[]" %60, i64 1, 1
-  store %any %57, ptr %taddr170, align 8
-  %lo171 = load i64, ptr %taddr170, align 8
-  %ptradd172 = getelementptr inbounds i8, ptr %taddr170, i64 8
-  %hi173 = load ptr, ptr %ptradd172, align 8
-  store %"any[]" %"$$temp168", ptr %indirectarg174, align 8
-  %61 = call i64 @std.io.fprintf(ptr %retparam169, i64 %lo171, ptr %hi173, ptr @.str.16, i64 2, ptr byval(%"any[]") align 8 %indirectarg174)
-  %not_err175 = icmp eq i64 %61, 0
-  br i1 %not_err175, label %after_check177, label %assign_optional176
+noerr_block169:                                   ; preds = %after_check167
+  %56 = load i64, ptr %retparam160, align 8
+  store i64 %56, ptr %len155, align 8
+  %57 = call i64 @std.io.File.write_byte(ptr %50, i8 zeroext 10)
+  %not_err171 = icmp eq i64 %57, 0
+  br i1 %not_err171, label %after_check173, label %assign_optional172
 
-assign_optional176:                               ; preds = %voiderr159
-  store i64 %61, ptr %error_var164, align 8
-  br label %guard_block178
+assign_optional172:                               ; preds = %noerr_block169
+  store i64 %57, ptr %error_var170, align 8
+  br label %guard_block174
 
-after_check177:                                   ; preds = %voiderr159
-  br label %noerr_block179
+after_check173:                                   ; preds = %noerr_block169
+  br label %noerr_block175
 
-guard_block178:                                   ; preds = %assign_optional176
-  br label %voiderr193
+guard_block174:                                   ; preds = %assign_optional172
+  br label %voiderr183
 
-noerr_block179:                                   ; preds = %after_check177
-  %62 = load i64, ptr %retparam169, align 8
-  store i64 %62, ptr %len163, align 8
-  %63 = call i64 @std.io.File.write_byte(ptr %55, i8 zeroext 10)
-  %not_err181 = icmp eq i64 %63, 0
-  br i1 %not_err181, label %after_check183, label %assign_optional182
+noerr_block175:                                   ; preds = %after_check173
+  %58 = call i64 @std.io.File.flush(ptr %50)
+  %not_err177 = icmp eq i64 %58, 0
+  br i1 %not_err177, label %after_check179, label %assign_optional178
 
-assign_optional182:                               ; preds = %noerr_block179
-  store i64 %63, ptr %error_var180, align 8
-  br label %guard_block184
+assign_optional178:                               ; preds = %noerr_block175
+  store i64 %58, ptr %error_var176, align 8
+  br label %guard_block180
 
-after_check183:                                   ; preds = %noerr_block179
-  br label %noerr_block185
+after_check179:                                   ; preds = %noerr_block175
+  br label %noerr_block181
 
-guard_block184:                                   ; preds = %assign_optional182
-  br label %voiderr193
+guard_block180:                                   ; preds = %assign_optional178
+  br label %voiderr183
 
-noerr_block185:                                   ; preds = %after_check183
-  %64 = call i64 @std.io.File.flush(ptr %55)
-  %not_err187 = icmp eq i64 %64, 0
-  br i1 %not_err187, label %after_check189, label %assign_optional188
+noerr_block181:                                   ; preds = %after_check179
+  %59 = load i64, ptr %len155, align 8
+  %add182 = add i64 %59, 1
+  br label %voiderr183
 
-assign_optional188:                               ; preds = %noerr_block185
-  store i64 %64, ptr %error_var186, align 8
-  br label %guard_block190
+voiderr183:                                       ; preds = %noerr_block181, %guard_block180, %guard_block174, %guard_block168
+  store i32 1, ptr %literal184, align 16
+  %ptradd185 = getelementptr inbounds i8, ptr %literal184, i64 4
+  store i32 2, ptr %ptradd185, align 4
+  %ptradd186 = getelementptr inbounds i8, ptr %literal184, i64 8
+  store i32 99, ptr %ptradd186, align 4
+  %ptradd187 = getelementptr inbounds i8, ptr %literal184, i64 12
+  store i32 0, ptr %ptradd187, align 4
+  %ptradd188 = getelementptr inbounds i8, ptr %literal184, i64 16
+  store i32 0, ptr %ptradd188, align 4
+  %ptradd189 = getelementptr inbounds i8, ptr %literal184, i64 20
+  store i32 1, ptr %ptradd189, align 4
+  %ptradd190 = getelementptr inbounds i8, ptr %literal184, i64 24
+  store i32 0, ptr %ptradd190, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x191, ptr align 16 %literal184, i64 28, i1 false)
+  %60 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x192, ptr align 16 %x191, i64 28, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x195, ptr align 16 %x192, i64 28, i1 false)
+  %61 = insertvalue %any undef, ptr %60, 0
+  %62 = insertvalue %any %61, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %63 = insertvalue %any undef, ptr %x195, 0
+  %64 = insertvalue %any %63, i64 ptrtoint (ptr @"$ct.a7$int" to i64), 1
+  store %any %64, ptr %varargslots197, align 16
+  store %any %62, ptr %taddr199, align 8
+  %lo200 = load i64, ptr %taddr199, align 8
+  %ptradd201 = getelementptr inbounds i8, ptr %taddr199, i64 8
+  %hi202 = load ptr, ptr %ptradd201, align 8
+  %65 = call i64 @std.io.fprintf(ptr %retparam198, i64 %lo200, ptr %hi202, ptr @.str.17, i64 2, ptr %varargslots197, i64 1)
+  %not_err203 = icmp eq i64 %65, 0
+  br i1 %not_err203, label %after_check205, label %assign_optional204
 
-after_check189:                                   ; preds = %noerr_block185
-  br label %noerr_block191
+assign_optional204:                               ; preds = %voiderr183
+  store i64 %65, ptr %error_var194, align 8
+  br label %guard_block206
 
-guard_block190:                                   ; preds = %assign_optional188
-  br label %voiderr193
+after_check205:                                   ; preds = %voiderr183
+  br label %noerr_block207
 
-noerr_block191:                                   ; preds = %after_check189
-  %65 = load i64, ptr %len163, align 8
-  %add192 = add i64 %65, 1
-  br label %voiderr193
+guard_block206:                                   ; preds = %assign_optional204
+  br label %voiderr221
 
-voiderr193:                                       ; preds = %noerr_block191, %guard_block190, %guard_block184, %guard_block178
-  store i32 1, ptr %literal194, align 16
-  %ptradd195 = getelementptr inbounds i8, ptr %literal194, i64 4
-  store i32 2, ptr %ptradd195, align 4
-  %ptradd196 = getelementptr inbounds i8, ptr %literal194, i64 8
-  store i32 99, ptr %ptradd196, align 4
-  %ptradd197 = getelementptr inbounds i8, ptr %literal194, i64 12
-  store i32 0, ptr %ptradd197, align 4
-  %ptradd198 = getelementptr inbounds i8, ptr %literal194, i64 16
-  store i32 0, ptr %ptradd198, align 4
-  %ptradd199 = getelementptr inbounds i8, ptr %literal194, i64 20
-  store i32 1, ptr %ptradd199, align 4
-  %ptradd200 = getelementptr inbounds i8, ptr %literal194, i64 24
-  store i32 0, ptr %ptradd200, align 4
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x201, ptr align 16 %literal194, i64 28, i1 false)
-  %66 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x202, ptr align 16 %x201, i64 28, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x205, ptr align 16 %x202, i64 28, i1 false)
-  %67 = insertvalue %any undef, ptr %66, 0
-  %68 = insertvalue %any %67, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %69 = insertvalue %any undef, ptr %x205, 0
-  %70 = insertvalue %any %69, i64 ptrtoint (ptr @"$ct.a7$int" to i64), 1
-  store %any %70, ptr %varargslots207, align 16
-  %71 = insertvalue %"any[]" undef, ptr %varargslots207, 0
-  %"$$temp208" = insertvalue %"any[]" %71, i64 1, 1
-  store %any %68, ptr %taddr210, align 8
-  %lo211 = load i64, ptr %taddr210, align 8
-  %ptradd212 = getelementptr inbounds i8, ptr %taddr210, i64 8
-  %hi213 = load ptr, ptr %ptradd212, align 8
-  store %"any[]" %"$$temp208", ptr %indirectarg214, align 8
-  %72 = call i64 @std.io.fprintf(ptr %retparam209, i64 %lo211, ptr %hi213, ptr @.str.17, i64 2, ptr byval(%"any[]") align 8 %indirectarg214)
-  %not_err215 = icmp eq i64 %72, 0
+noerr_block207:                                   ; preds = %after_check205
+  %66 = load i64, ptr %retparam198, align 8
+  store i64 %66, ptr %len193, align 8
+  %67 = call i64 @std.io.File.write_byte(ptr %60, i8 zeroext 10)
+  %not_err209 = icmp eq i64 %67, 0
+  br i1 %not_err209, label %after_check211, label %assign_optional210
+
+assign_optional210:                               ; preds = %noerr_block207
+  store i64 %67, ptr %error_var208, align 8
+  br label %guard_block212
+
+after_check211:                                   ; preds = %noerr_block207
+  br label %noerr_block213
+
+guard_block212:                                   ; preds = %assign_optional210
+  br label %voiderr221
+
+noerr_block213:                                   ; preds = %after_check211
+  %68 = call i64 @std.io.File.flush(ptr %60)
+  %not_err215 = icmp eq i64 %68, 0
   br i1 %not_err215, label %after_check217, label %assign_optional216
 
-assign_optional216:                               ; preds = %voiderr193
-  store i64 %72, ptr %error_var204, align 8
+assign_optional216:                               ; preds = %noerr_block213
+  store i64 %68, ptr %error_var214, align 8
   br label %guard_block218
 
-after_check217:                                   ; preds = %voiderr193
+after_check217:                                   ; preds = %noerr_block213
   br label %noerr_block219
 
 guard_block218:                                   ; preds = %assign_optional216
-  br label %voiderr233
+  br label %voiderr221
 
 noerr_block219:                                   ; preds = %after_check217
-  %73 = load i64, ptr %retparam209, align 8
-  store i64 %73, ptr %len203, align 8
-  %74 = call i64 @std.io.File.write_byte(ptr %66, i8 zeroext 10)
-  %not_err221 = icmp eq i64 %74, 0
-  br i1 %not_err221, label %after_check223, label %assign_optional222
+  %69 = load i64, ptr %len193, align 8
+  %add220 = add i64 %69, 1
+  br label %voiderr221
 
-assign_optional222:                               ; preds = %noerr_block219
-  store i64 %74, ptr %error_var220, align 8
-  br label %guard_block224
+voiderr221:                                       ; preds = %noerr_block219, %guard_block218, %guard_block212, %guard_block206
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal222, ptr align 16 @.__const.18, i64 32, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x223, ptr align 16 %literal222, i64 32, i1 false)
+  %70 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x224, ptr align 16 %x223, i64 32, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x227, ptr align 16 %x224, i64 32, i1 false)
+  %71 = insertvalue %any undef, ptr %70, 0
+  %72 = insertvalue %any %71, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %73 = insertvalue %any undef, ptr %x227, 0
+  %74 = insertvalue %any %73, i64 ptrtoint (ptr @"$ct.a8$int" to i64), 1
+  store %any %74, ptr %varargslots229, align 16
+  store %any %72, ptr %taddr231, align 8
+  %lo232 = load i64, ptr %taddr231, align 8
+  %ptradd233 = getelementptr inbounds i8, ptr %taddr231, i64 8
+  %hi234 = load ptr, ptr %ptradd233, align 8
+  %75 = call i64 @std.io.fprintf(ptr %retparam230, i64 %lo232, ptr %hi234, ptr @.str.19, i64 2, ptr %varargslots229, i64 1)
+  %not_err235 = icmp eq i64 %75, 0
+  br i1 %not_err235, label %after_check237, label %assign_optional236
 
-after_check223:                                   ; preds = %noerr_block219
-  br label %noerr_block225
-
-guard_block224:                                   ; preds = %assign_optional222
-  br label %voiderr233
-
-noerr_block225:                                   ; preds = %after_check223
-  %75 = call i64 @std.io.File.flush(ptr %66)
-  %not_err227 = icmp eq i64 %75, 0
-  br i1 %not_err227, label %after_check229, label %assign_optional228
-
-assign_optional228:                               ; preds = %noerr_block225
+assign_optional236:                               ; preds = %voiderr221
   store i64 %75, ptr %error_var226, align 8
-  br label %guard_block230
+  br label %guard_block238
 
-after_check229:                                   ; preds = %noerr_block225
-  br label %noerr_block231
+after_check237:                                   ; preds = %voiderr221
+  br label %noerr_block239
 
-guard_block230:                                   ; preds = %assign_optional228
-  br label %voiderr233
+guard_block238:                                   ; preds = %assign_optional236
+  br label %voiderr253
 
-noerr_block231:                                   ; preds = %after_check229
-  %76 = load i64, ptr %len203, align 8
-  %add232 = add i64 %76, 1
-  br label %voiderr233
+noerr_block239:                                   ; preds = %after_check237
+  %76 = load i64, ptr %retparam230, align 8
+  store i64 %76, ptr %len225, align 8
+  %77 = call i64 @std.io.File.write_byte(ptr %70, i8 zeroext 10)
+  %not_err241 = icmp eq i64 %77, 0
+  br i1 %not_err241, label %after_check243, label %assign_optional242
 
-voiderr233:                                       ; preds = %noerr_block231, %guard_block230, %guard_block224, %guard_block218
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal234, ptr align 16 @.__const.18, i64 32, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x235, ptr align 16 %literal234, i64 32, i1 false)
-  %77 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x236, ptr align 16 %x235, i64 32, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x239, ptr align 16 %x236, i64 32, i1 false)
-  %78 = insertvalue %any undef, ptr %77, 0
-  %79 = insertvalue %any %78, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %80 = insertvalue %any undef, ptr %x239, 0
-  %81 = insertvalue %any %80, i64 ptrtoint (ptr @"$ct.a8$int" to i64), 1
-  store %any %81, ptr %varargslots241, align 16
-  %82 = insertvalue %"any[]" undef, ptr %varargslots241, 0
-  %"$$temp242" = insertvalue %"any[]" %82, i64 1, 1
-  store %any %79, ptr %taddr244, align 8
-  %lo245 = load i64, ptr %taddr244, align 8
-  %ptradd246 = getelementptr inbounds i8, ptr %taddr244, i64 8
-  %hi247 = load ptr, ptr %ptradd246, align 8
-  store %"any[]" %"$$temp242", ptr %indirectarg248, align 8
-  %83 = call i64 @std.io.fprintf(ptr %retparam243, i64 %lo245, ptr %hi247, ptr @.str.19, i64 2, ptr byval(%"any[]") align 8 %indirectarg248)
-  %not_err249 = icmp eq i64 %83, 0
-  br i1 %not_err249, label %after_check251, label %assign_optional250
+assign_optional242:                               ; preds = %noerr_block239
+  store i64 %77, ptr %error_var240, align 8
+  br label %guard_block244
 
-assign_optional250:                               ; preds = %voiderr233
-  store i64 %83, ptr %error_var238, align 8
-  br label %guard_block252
+after_check243:                                   ; preds = %noerr_block239
+  br label %noerr_block245
 
-after_check251:                                   ; preds = %voiderr233
-  br label %noerr_block253
+guard_block244:                                   ; preds = %assign_optional242
+  br label %voiderr253
 
-guard_block252:                                   ; preds = %assign_optional250
-  br label %voiderr267
+noerr_block245:                                   ; preds = %after_check243
+  %78 = call i64 @std.io.File.flush(ptr %70)
+  %not_err247 = icmp eq i64 %78, 0
+  br i1 %not_err247, label %after_check249, label %assign_optional248
 
-noerr_block253:                                   ; preds = %after_check251
-  %84 = load i64, ptr %retparam243, align 8
-  store i64 %84, ptr %len237, align 8
-  %85 = call i64 @std.io.File.write_byte(ptr %77, i8 zeroext 10)
-  %not_err255 = icmp eq i64 %85, 0
-  br i1 %not_err255, label %after_check257, label %assign_optional256
+assign_optional248:                               ; preds = %noerr_block245
+  store i64 %78, ptr %error_var246, align 8
+  br label %guard_block250
 
-assign_optional256:                               ; preds = %noerr_block253
-  store i64 %85, ptr %error_var254, align 8
-  br label %guard_block258
+after_check249:                                   ; preds = %noerr_block245
+  br label %noerr_block251
 
-after_check257:                                   ; preds = %noerr_block253
-  br label %noerr_block259
+guard_block250:                                   ; preds = %assign_optional248
+  br label %voiderr253
 
-guard_block258:                                   ; preds = %assign_optional256
-  br label %voiderr267
+noerr_block251:                                   ; preds = %after_check249
+  %79 = load i64, ptr %len225, align 8
+  %add252 = add i64 %79, 1
+  br label %voiderr253
 
-noerr_block259:                                   ; preds = %after_check257
-  %86 = call i64 @std.io.File.flush(ptr %77)
-  %not_err261 = icmp eq i64 %86, 0
-  br i1 %not_err261, label %after_check263, label %assign_optional262
+voiderr253:                                       ; preds = %noerr_block251, %guard_block250, %guard_block244, %guard_block238
+  store i32 99, ptr %literal254, align 16
+  %ptradd255 = getelementptr inbounds i8, ptr %literal254, i64 4
+  store i32 0, ptr %ptradd255, align 4
+  %ptradd256 = getelementptr inbounds i8, ptr %literal254, i64 8
+  store i32 0, ptr %ptradd256, align 4
+  %ptradd257 = getelementptr inbounds i8, ptr %literal254, i64 12
+  store i32 1, ptr %ptradd257, align 4
+  %ptradd258 = getelementptr inbounds i8, ptr %literal254, i64 16
+  store i32 0, ptr %ptradd258, align 4
+  %ptradd259 = getelementptr inbounds i8, ptr %literal254, i64 20
+  store i32 1, ptr %ptradd259, align 4
+  %ptradd260 = getelementptr inbounds i8, ptr %literal254, i64 24
+  store i32 2, ptr %ptradd260, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x261, ptr align 16 %literal254, i64 28, i1 false)
+  %80 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x262, ptr align 16 %x261, i64 28, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x265, ptr align 16 %x262, i64 28, i1 false)
+  %81 = insertvalue %any undef, ptr %80, 0
+  %82 = insertvalue %any %81, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %83 = insertvalue %any undef, ptr %x265, 0
+  %84 = insertvalue %any %83, i64 ptrtoint (ptr @"$ct.a7$int" to i64), 1
+  store %any %84, ptr %varargslots267, align 16
+  store %any %82, ptr %taddr269, align 8
+  %lo270 = load i64, ptr %taddr269, align 8
+  %ptradd271 = getelementptr inbounds i8, ptr %taddr269, i64 8
+  %hi272 = load ptr, ptr %ptradd271, align 8
+  %85 = call i64 @std.io.fprintf(ptr %retparam268, i64 %lo270, ptr %hi272, ptr @.str.20, i64 2, ptr %varargslots267, i64 1)
+  %not_err273 = icmp eq i64 %85, 0
+  br i1 %not_err273, label %after_check275, label %assign_optional274
 
-assign_optional262:                               ; preds = %noerr_block259
-  store i64 %86, ptr %error_var260, align 8
-  br label %guard_block264
+assign_optional274:                               ; preds = %voiderr253
+  store i64 %85, ptr %error_var264, align 8
+  br label %guard_block276
 
-after_check263:                                   ; preds = %noerr_block259
-  br label %noerr_block265
+after_check275:                                   ; preds = %voiderr253
+  br label %noerr_block277
 
-guard_block264:                                   ; preds = %assign_optional262
-  br label %voiderr267
+guard_block276:                                   ; preds = %assign_optional274
+  br label %voiderr291
 
-noerr_block265:                                   ; preds = %after_check263
-  %87 = load i64, ptr %len237, align 8
-  %add266 = add i64 %87, 1
-  br label %voiderr267
+noerr_block277:                                   ; preds = %after_check275
+  %86 = load i64, ptr %retparam268, align 8
+  store i64 %86, ptr %len263, align 8
+  %87 = call i64 @std.io.File.write_byte(ptr %80, i8 zeroext 10)
+  %not_err279 = icmp eq i64 %87, 0
+  br i1 %not_err279, label %after_check281, label %assign_optional280
 
-voiderr267:                                       ; preds = %noerr_block265, %guard_block264, %guard_block258, %guard_block252
-  store i32 99, ptr %literal268, align 16
-  %ptradd269 = getelementptr inbounds i8, ptr %literal268, i64 4
-  store i32 0, ptr %ptradd269, align 4
-  %ptradd270 = getelementptr inbounds i8, ptr %literal268, i64 8
-  store i32 0, ptr %ptradd270, align 4
-  %ptradd271 = getelementptr inbounds i8, ptr %literal268, i64 12
-  store i32 1, ptr %ptradd271, align 4
-  %ptradd272 = getelementptr inbounds i8, ptr %literal268, i64 16
-  store i32 0, ptr %ptradd272, align 4
-  %ptradd273 = getelementptr inbounds i8, ptr %literal268, i64 20
-  store i32 1, ptr %ptradd273, align 4
-  %ptradd274 = getelementptr inbounds i8, ptr %literal268, i64 24
-  store i32 2, ptr %ptradd274, align 4
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x275, ptr align 16 %literal268, i64 28, i1 false)
-  %88 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x276, ptr align 16 %x275, i64 28, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x279, ptr align 16 %x276, i64 28, i1 false)
-  %89 = insertvalue %any undef, ptr %88, 0
-  %90 = insertvalue %any %89, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %91 = insertvalue %any undef, ptr %x279, 0
-  %92 = insertvalue %any %91, i64 ptrtoint (ptr @"$ct.a7$int" to i64), 1
-  store %any %92, ptr %varargslots281, align 16
-  %93 = insertvalue %"any[]" undef, ptr %varargslots281, 0
-  %"$$temp282" = insertvalue %"any[]" %93, i64 1, 1
-  store %any %90, ptr %taddr284, align 8
-  %lo285 = load i64, ptr %taddr284, align 8
-  %ptradd286 = getelementptr inbounds i8, ptr %taddr284, i64 8
-  %hi287 = load ptr, ptr %ptradd286, align 8
-  store %"any[]" %"$$temp282", ptr %indirectarg288, align 8
-  %94 = call i64 @std.io.fprintf(ptr %retparam283, i64 %lo285, ptr %hi287, ptr @.str.20, i64 2, ptr byval(%"any[]") align 8 %indirectarg288)
-  %not_err289 = icmp eq i64 %94, 0
-  br i1 %not_err289, label %after_check291, label %assign_optional290
+assign_optional280:                               ; preds = %noerr_block277
+  store i64 %87, ptr %error_var278, align 8
+  br label %guard_block282
 
-assign_optional290:                               ; preds = %voiderr267
-  store i64 %94, ptr %error_var278, align 8
-  br label %guard_block292
+after_check281:                                   ; preds = %noerr_block277
+  br label %noerr_block283
 
-after_check291:                                   ; preds = %voiderr267
-  br label %noerr_block293
+guard_block282:                                   ; preds = %assign_optional280
+  br label %voiderr291
 
-guard_block292:                                   ; preds = %assign_optional290
-  br label %voiderr307
+noerr_block283:                                   ; preds = %after_check281
+  %88 = call i64 @std.io.File.flush(ptr %80)
+  %not_err285 = icmp eq i64 %88, 0
+  br i1 %not_err285, label %after_check287, label %assign_optional286
 
-noerr_block293:                                   ; preds = %after_check291
-  %95 = load i64, ptr %retparam283, align 8
-  store i64 %95, ptr %len277, align 8
-  %96 = call i64 @std.io.File.write_byte(ptr %88, i8 zeroext 10)
-  %not_err295 = icmp eq i64 %96, 0
-  br i1 %not_err295, label %after_check297, label %assign_optional296
+assign_optional286:                               ; preds = %noerr_block283
+  store i64 %88, ptr %error_var284, align 8
+  br label %guard_block288
 
-assign_optional296:                               ; preds = %noerr_block293
-  store i64 %96, ptr %error_var294, align 8
-  br label %guard_block298
+after_check287:                                   ; preds = %noerr_block283
+  br label %noerr_block289
 
-after_check297:                                   ; preds = %noerr_block293
-  br label %noerr_block299
+guard_block288:                                   ; preds = %assign_optional286
+  br label %voiderr291
 
-guard_block298:                                   ; preds = %assign_optional296
-  br label %voiderr307
+noerr_block289:                                   ; preds = %after_check287
+  %89 = load i64, ptr %len263, align 8
+  %add290 = add i64 %89, 1
+  br label %voiderr291
 
-noerr_block299:                                   ; preds = %after_check297
-  %97 = call i64 @std.io.File.flush(ptr %88)
-  %not_err301 = icmp eq i64 %97, 0
-  br i1 %not_err301, label %after_check303, label %assign_optional302
+voiderr291:                                       ; preds = %noerr_block289, %guard_block288, %guard_block282, %guard_block276
+  call void @llvm.memset.p0.i64(ptr align 16 %literal292, i8 0, i64 40, i1 false)
+  store i32 99, ptr %literal292, align 16
+  %ptradd293 = getelementptr inbounds i8, ptr %literal292, i64 12
+  store i32 1, ptr %ptradd293, align 4
+  %ptradd294 = getelementptr inbounds i8, ptr %literal292, i64 20
+  store i32 99, ptr %ptradd294, align 4
+  %ptradd295 = getelementptr inbounds i8, ptr %literal292, i64 32
+  store i32 1, ptr %ptradd295, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x296, ptr align 16 %literal292, i64 40, i1 false)
+  %90 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x297, ptr align 16 %x296, i64 40, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x300, ptr align 16 %x297, i64 40, i1 false)
+  %91 = insertvalue %any undef, ptr %90, 0
+  %92 = insertvalue %any %91, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %93 = insertvalue %any undef, ptr %x300, 0
+  %94 = insertvalue %any %93, i64 ptrtoint (ptr @"$ct.a10$int" to i64), 1
+  store %any %94, ptr %varargslots302, align 16
+  store %any %92, ptr %taddr304, align 8
+  %lo305 = load i64, ptr %taddr304, align 8
+  %ptradd306 = getelementptr inbounds i8, ptr %taddr304, i64 8
+  %hi307 = load ptr, ptr %ptradd306, align 8
+  %95 = call i64 @std.io.fprintf(ptr %retparam303, i64 %lo305, ptr %hi307, ptr @.str.21, i64 2, ptr %varargslots302, i64 1)
+  %not_err308 = icmp eq i64 %95, 0
+  br i1 %not_err308, label %after_check310, label %assign_optional309
 
-assign_optional302:                               ; preds = %noerr_block299
-  store i64 %97, ptr %error_var300, align 8
-  br label %guard_block304
+assign_optional309:                               ; preds = %voiderr291
+  store i64 %95, ptr %error_var299, align 8
+  br label %guard_block311
 
-after_check303:                                   ; preds = %noerr_block299
-  br label %noerr_block305
+after_check310:                                   ; preds = %voiderr291
+  br label %noerr_block312
 
-guard_block304:                                   ; preds = %assign_optional302
-  br label %voiderr307
+guard_block311:                                   ; preds = %assign_optional309
+  br label %voiderr326
 
-noerr_block305:                                   ; preds = %after_check303
-  %98 = load i64, ptr %len277, align 8
-  %add306 = add i64 %98, 1
-  br label %voiderr307
+noerr_block312:                                   ; preds = %after_check310
+  %96 = load i64, ptr %retparam303, align 8
+  store i64 %96, ptr %len298, align 8
+  %97 = call i64 @std.io.File.write_byte(ptr %90, i8 zeroext 10)
+  %not_err314 = icmp eq i64 %97, 0
+  br i1 %not_err314, label %after_check316, label %assign_optional315
 
-voiderr307:                                       ; preds = %noerr_block305, %guard_block304, %guard_block298, %guard_block292
-  call void @llvm.memset.p0.i64(ptr align 16 %literal308, i8 0, i64 40, i1 false)
-  store i32 99, ptr %literal308, align 16
-  %ptradd309 = getelementptr inbounds i8, ptr %literal308, i64 12
-  store i32 1, ptr %ptradd309, align 4
-  %ptradd310 = getelementptr inbounds i8, ptr %literal308, i64 20
-  store i32 99, ptr %ptradd310, align 4
-  %ptradd311 = getelementptr inbounds i8, ptr %literal308, i64 32
-  store i32 1, ptr %ptradd311, align 4
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x312, ptr align 16 %literal308, i64 40, i1 false)
-  %99 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x313, ptr align 16 %x312, i64 40, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x316, ptr align 16 %x313, i64 40, i1 false)
-  %100 = insertvalue %any undef, ptr %99, 0
-  %101 = insertvalue %any %100, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %102 = insertvalue %any undef, ptr %x316, 0
-  %103 = insertvalue %any %102, i64 ptrtoint (ptr @"$ct.a10$int" to i64), 1
-  store %any %103, ptr %varargslots318, align 16
-  %104 = insertvalue %"any[]" undef, ptr %varargslots318, 0
-  %"$$temp319" = insertvalue %"any[]" %104, i64 1, 1
-  store %any %101, ptr %taddr321, align 8
-  %lo322 = load i64, ptr %taddr321, align 8
-  %ptradd323 = getelementptr inbounds i8, ptr %taddr321, i64 8
-  %hi324 = load ptr, ptr %ptradd323, align 8
-  store %"any[]" %"$$temp319", ptr %indirectarg325, align 8
-  %105 = call i64 @std.io.fprintf(ptr %retparam320, i64 %lo322, ptr %hi324, ptr @.str.21, i64 2, ptr byval(%"any[]") align 8 %indirectarg325)
-  %not_err326 = icmp eq i64 %105, 0
-  br i1 %not_err326, label %after_check328, label %assign_optional327
+assign_optional315:                               ; preds = %noerr_block312
+  store i64 %97, ptr %error_var313, align 8
+  br label %guard_block317
 
-assign_optional327:                               ; preds = %voiderr307
-  store i64 %105, ptr %error_var315, align 8
-  br label %guard_block329
+after_check316:                                   ; preds = %noerr_block312
+  br label %noerr_block318
 
-after_check328:                                   ; preds = %voiderr307
-  br label %noerr_block330
+guard_block317:                                   ; preds = %assign_optional315
+  br label %voiderr326
 
-guard_block329:                                   ; preds = %assign_optional327
-  br label %voiderr344
+noerr_block318:                                   ; preds = %after_check316
+  %98 = call i64 @std.io.File.flush(ptr %90)
+  %not_err320 = icmp eq i64 %98, 0
+  br i1 %not_err320, label %after_check322, label %assign_optional321
 
-noerr_block330:                                   ; preds = %after_check328
-  %106 = load i64, ptr %retparam320, align 8
-  store i64 %106, ptr %len314, align 8
-  %107 = call i64 @std.io.File.write_byte(ptr %99, i8 zeroext 10)
-  %not_err332 = icmp eq i64 %107, 0
-  br i1 %not_err332, label %after_check334, label %assign_optional333
+assign_optional321:                               ; preds = %noerr_block318
+  store i64 %98, ptr %error_var319, align 8
+  br label %guard_block323
 
-assign_optional333:                               ; preds = %noerr_block330
-  store i64 %107, ptr %error_var331, align 8
-  br label %guard_block335
+after_check322:                                   ; preds = %noerr_block318
+  br label %noerr_block324
 
-after_check334:                                   ; preds = %noerr_block330
-  br label %noerr_block336
+guard_block323:                                   ; preds = %assign_optional321
+  br label %voiderr326
 
-guard_block335:                                   ; preds = %assign_optional333
-  br label %voiderr344
+noerr_block324:                                   ; preds = %after_check322
+  %99 = load i64, ptr %len298, align 8
+  %add325 = add i64 %99, 1
+  br label %voiderr326
 
-noerr_block336:                                   ; preds = %after_check334
-  %108 = call i64 @std.io.File.flush(ptr %99)
-  %not_err338 = icmp eq i64 %108, 0
-  br i1 %not_err338, label %after_check340, label %assign_optional339
+voiderr326:                                       ; preds = %noerr_block324, %guard_block323, %guard_block317, %guard_block311
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal327, ptr align 16 @.__const.22, i64 16, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x328, ptr align 16 %literal327, i64 16, i1 false)
+  %100 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x329, ptr align 16 %x328, i64 16, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x332, ptr align 16 %x329, i64 16, i1 false)
+  %101 = insertvalue %any undef, ptr %100, 0
+  %102 = insertvalue %any %101, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %103 = insertvalue %any undef, ptr %x332, 0
+  %104 = insertvalue %any %103, i64 ptrtoint (ptr @"$ct.a4$int" to i64), 1
+  store %any %104, ptr %varargslots334, align 16
+  store %any %102, ptr %taddr336, align 8
+  %lo337 = load i64, ptr %taddr336, align 8
+  %ptradd338 = getelementptr inbounds i8, ptr %taddr336, i64 8
+  %hi339 = load ptr, ptr %ptradd338, align 8
+  %105 = call i64 @std.io.fprintf(ptr %retparam335, i64 %lo337, ptr %hi339, ptr @.str.23, i64 2, ptr %varargslots334, i64 1)
+  %not_err340 = icmp eq i64 %105, 0
+  br i1 %not_err340, label %after_check342, label %assign_optional341
 
-assign_optional339:                               ; preds = %noerr_block336
-  store i64 %108, ptr %error_var337, align 8
-  br label %guard_block341
+assign_optional341:                               ; preds = %voiderr326
+  store i64 %105, ptr %error_var331, align 8
+  br label %guard_block343
 
-after_check340:                                   ; preds = %noerr_block336
-  br label %noerr_block342
+after_check342:                                   ; preds = %voiderr326
+  br label %noerr_block344
 
-guard_block341:                                   ; preds = %assign_optional339
-  br label %voiderr344
+guard_block343:                                   ; preds = %assign_optional341
+  br label %voiderr358
 
-noerr_block342:                                   ; preds = %after_check340
-  %109 = load i64, ptr %len314, align 8
-  %add343 = add i64 %109, 1
-  br label %voiderr344
+noerr_block344:                                   ; preds = %after_check342
+  %106 = load i64, ptr %retparam335, align 8
+  store i64 %106, ptr %len330, align 8
+  %107 = call i64 @std.io.File.write_byte(ptr %100, i8 zeroext 10)
+  %not_err346 = icmp eq i64 %107, 0
+  br i1 %not_err346, label %after_check348, label %assign_optional347
 
-voiderr344:                                       ; preds = %noerr_block342, %guard_block341, %guard_block335, %guard_block329
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal345, ptr align 16 @.__const.22, i64 16, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x346, ptr align 16 %literal345, i64 16, i1 false)
+assign_optional347:                               ; preds = %noerr_block344
+  store i64 %107, ptr %error_var345, align 8
+  br label %guard_block349
+
+after_check348:                                   ; preds = %noerr_block344
+  br label %noerr_block350
+
+guard_block349:                                   ; preds = %assign_optional347
+  br label %voiderr358
+
+noerr_block350:                                   ; preds = %after_check348
+  %108 = call i64 @std.io.File.flush(ptr %100)
+  %not_err352 = icmp eq i64 %108, 0
+  br i1 %not_err352, label %after_check354, label %assign_optional353
+
+assign_optional353:                               ; preds = %noerr_block350
+  store i64 %108, ptr %error_var351, align 8
+  br label %guard_block355
+
+after_check354:                                   ; preds = %noerr_block350
+  br label %noerr_block356
+
+guard_block355:                                   ; preds = %assign_optional353
+  br label %voiderr358
+
+noerr_block356:                                   ; preds = %after_check354
+  %109 = load i64, ptr %len330, align 8
+  %add357 = add i64 %109, 1
+  br label %voiderr358
+
+voiderr358:                                       ; preds = %noerr_block356, %guard_block355, %guard_block349, %guard_block343
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal359, ptr align 16 @.__const.24, i64 16, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x360, ptr align 16 %literal359, i64 16, i1 false)
   %110 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x347, ptr align 16 %x346, i64 16, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x350, ptr align 16 %x347, i64 16, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x361, ptr align 16 %x360, i64 16, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x364, ptr align 16 %x361, i64 16, i1 false)
   %111 = insertvalue %any undef, ptr %110, 0
   %112 = insertvalue %any %111, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %113 = insertvalue %any undef, ptr %x350, 0
+  %113 = insertvalue %any undef, ptr %x364, 0
   %114 = insertvalue %any %113, i64 ptrtoint (ptr @"$ct.a4$int" to i64), 1
-  store %any %114, ptr %varargslots352, align 16
-  %115 = insertvalue %"any[]" undef, ptr %varargslots352, 0
-  %"$$temp353" = insertvalue %"any[]" %115, i64 1, 1
-  store %any %112, ptr %taddr355, align 8
-  %lo356 = load i64, ptr %taddr355, align 8
-  %ptradd357 = getelementptr inbounds i8, ptr %taddr355, i64 8
-  %hi358 = load ptr, ptr %ptradd357, align 8
-  store %"any[]" %"$$temp353", ptr %indirectarg359, align 8
-  %116 = call i64 @std.io.fprintf(ptr %retparam354, i64 %lo356, ptr %hi358, ptr @.str.23, i64 2, ptr byval(%"any[]") align 8 %indirectarg359)
-  %not_err360 = icmp eq i64 %116, 0
-  br i1 %not_err360, label %after_check362, label %assign_optional361
-
-assign_optional361:                               ; preds = %voiderr344
-  store i64 %116, ptr %error_var349, align 8
-  br label %guard_block363
-
-after_check362:                                   ; preds = %voiderr344
-  br label %noerr_block364
-
-guard_block363:                                   ; preds = %assign_optional361
-  br label %voiderr378
-
-noerr_block364:                                   ; preds = %after_check362
-  %117 = load i64, ptr %retparam354, align 8
-  store i64 %117, ptr %len348, align 8
-  %118 = call i64 @std.io.File.write_byte(ptr %110, i8 zeroext 10)
-  %not_err366 = icmp eq i64 %118, 0
-  br i1 %not_err366, label %after_check368, label %assign_optional367
-
-assign_optional367:                               ; preds = %noerr_block364
-  store i64 %118, ptr %error_var365, align 8
-  br label %guard_block369
-
-after_check368:                                   ; preds = %noerr_block364
-  br label %noerr_block370
-
-guard_block369:                                   ; preds = %assign_optional367
-  br label %voiderr378
-
-noerr_block370:                                   ; preds = %after_check368
-  %119 = call i64 @std.io.File.flush(ptr %110)
-  %not_err372 = icmp eq i64 %119, 0
+  store %any %114, ptr %varargslots366, align 16
+  store %any %112, ptr %taddr368, align 8
+  %lo369 = load i64, ptr %taddr368, align 8
+  %ptradd370 = getelementptr inbounds i8, ptr %taddr368, i64 8
+  %hi371 = load ptr, ptr %ptradd370, align 8
+  %115 = call i64 @std.io.fprintf(ptr %retparam367, i64 %lo369, ptr %hi371, ptr @.str.25, i64 2, ptr %varargslots366, i64 1)
+  %not_err372 = icmp eq i64 %115, 0
   br i1 %not_err372, label %after_check374, label %assign_optional373
 
-assign_optional373:                               ; preds = %noerr_block370
-  store i64 %119, ptr %error_var371, align 8
+assign_optional373:                               ; preds = %voiderr358
+  store i64 %115, ptr %error_var363, align 8
   br label %guard_block375
 
-after_check374:                                   ; preds = %noerr_block370
+after_check374:                                   ; preds = %voiderr358
   br label %noerr_block376
 
 guard_block375:                                   ; preds = %assign_optional373
-  br label %voiderr378
+  br label %voiderr390
 
 noerr_block376:                                   ; preds = %after_check374
-  %120 = load i64, ptr %len348, align 8
-  %add377 = add i64 %120, 1
-  br label %voiderr378
+  %116 = load i64, ptr %retparam367, align 8
+  store i64 %116, ptr %len362, align 8
+  %117 = call i64 @std.io.File.write_byte(ptr %110, i8 zeroext 10)
+  %not_err378 = icmp eq i64 %117, 0
+  br i1 %not_err378, label %after_check380, label %assign_optional379
 
-voiderr378:                                       ; preds = %noerr_block376, %guard_block375, %guard_block369, %guard_block363
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal379, ptr align 16 @.__const.24, i64 16, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x380, ptr align 16 %literal379, i64 16, i1 false)
-  %121 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x381, ptr align 16 %x380, i64 16, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x384, ptr align 16 %x381, i64 16, i1 false)
-  %122 = insertvalue %any undef, ptr %121, 0
-  %123 = insertvalue %any %122, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %124 = insertvalue %any undef, ptr %x384, 0
-  %125 = insertvalue %any %124, i64 ptrtoint (ptr @"$ct.a4$int" to i64), 1
-  store %any %125, ptr %varargslots386, align 16
-  %126 = insertvalue %"any[]" undef, ptr %varargslots386, 0
-  %"$$temp387" = insertvalue %"any[]" %126, i64 1, 1
-  store %any %123, ptr %taddr389, align 8
-  %lo390 = load i64, ptr %taddr389, align 8
-  %ptradd391 = getelementptr inbounds i8, ptr %taddr389, i64 8
-  %hi392 = load ptr, ptr %ptradd391, align 8
-  store %"any[]" %"$$temp387", ptr %indirectarg393, align 8
-  %127 = call i64 @std.io.fprintf(ptr %retparam388, i64 %lo390, ptr %hi392, ptr @.str.25, i64 2, ptr byval(%"any[]") align 8 %indirectarg393)
-  %not_err394 = icmp eq i64 %127, 0
-  br i1 %not_err394, label %after_check396, label %assign_optional395
+assign_optional379:                               ; preds = %noerr_block376
+  store i64 %117, ptr %error_var377, align 8
+  br label %guard_block381
 
-assign_optional395:                               ; preds = %voiderr378
-  store i64 %127, ptr %error_var383, align 8
-  br label %guard_block397
+after_check380:                                   ; preds = %noerr_block376
+  br label %noerr_block382
 
-after_check396:                                   ; preds = %voiderr378
-  br label %noerr_block398
+guard_block381:                                   ; preds = %assign_optional379
+  br label %voiderr390
 
-guard_block397:                                   ; preds = %assign_optional395
-  br label %voiderr412
+noerr_block382:                                   ; preds = %after_check380
+  %118 = call i64 @std.io.File.flush(ptr %110)
+  %not_err384 = icmp eq i64 %118, 0
+  br i1 %not_err384, label %after_check386, label %assign_optional385
 
-noerr_block398:                                   ; preds = %after_check396
-  %128 = load i64, ptr %retparam388, align 8
-  store i64 %128, ptr %len382, align 8
-  %129 = call i64 @std.io.File.write_byte(ptr %121, i8 zeroext 10)
-  %not_err400 = icmp eq i64 %129, 0
-  br i1 %not_err400, label %after_check402, label %assign_optional401
+assign_optional385:                               ; preds = %noerr_block382
+  store i64 %118, ptr %error_var383, align 8
+  br label %guard_block387
 
-assign_optional401:                               ; preds = %noerr_block398
-  store i64 %129, ptr %error_var399, align 8
-  br label %guard_block403
+after_check386:                                   ; preds = %noerr_block382
+  br label %noerr_block388
 
-after_check402:                                   ; preds = %noerr_block398
-  br label %noerr_block404
+guard_block387:                                   ; preds = %assign_optional385
+  br label %voiderr390
 
-guard_block403:                                   ; preds = %assign_optional401
-  br label %voiderr412
+noerr_block388:                                   ; preds = %after_check386
+  %119 = load i64, ptr %len362, align 8
+  %add389 = add i64 %119, 1
+  br label %voiderr390
 
-noerr_block404:                                   ; preds = %after_check402
-  %130 = call i64 @std.io.File.flush(ptr %121)
-  %not_err406 = icmp eq i64 %130, 0
-  br i1 %not_err406, label %after_check408, label %assign_optional407
+voiderr390:                                       ; preds = %noerr_block388, %guard_block387, %guard_block381, %guard_block375
+  store i32 0, ptr %literal391, align 16
+  %ptradd392 = getelementptr inbounds i8, ptr %literal391, i64 4
+  store i32 0, ptr %ptradd392, align 4
+  %ptradd393 = getelementptr inbounds i8, ptr %literal391, i64 8
+  store i32 0, ptr %ptradd393, align 4
+  %ptradd394 = getelementptr inbounds i8, ptr %literal391, i64 12
+  store i32 98, ptr %ptradd394, align 4
+  %ptradd395 = getelementptr inbounds i8, ptr %literal391, i64 16
+  store i32 91, ptr %ptradd395, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x396, ptr align 16 %literal391, i64 20, i1 false)
+  %120 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x397, ptr align 16 %x396, i64 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x400, ptr align 16 %x397, i64 20, i1 false)
+  %121 = insertvalue %any undef, ptr %120, 0
+  %122 = insertvalue %any %121, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %123 = insertvalue %any undef, ptr %x400, 0
+  %124 = insertvalue %any %123, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
+  store %any %124, ptr %varargslots402, align 16
+  store %any %122, ptr %taddr404, align 8
+  %lo405 = load i64, ptr %taddr404, align 8
+  %ptradd406 = getelementptr inbounds i8, ptr %taddr404, i64 8
+  %hi407 = load ptr, ptr %ptradd406, align 8
+  %125 = call i64 @std.io.fprintf(ptr %retparam403, i64 %lo405, ptr %hi407, ptr @.str.26, i64 2, ptr %varargslots402, i64 1)
+  %not_err408 = icmp eq i64 %125, 0
+  br i1 %not_err408, label %after_check410, label %assign_optional409
 
-assign_optional407:                               ; preds = %noerr_block404
-  store i64 %130, ptr %error_var405, align 8
-  br label %guard_block409
+assign_optional409:                               ; preds = %voiderr390
+  store i64 %125, ptr %error_var399, align 8
+  br label %guard_block411
 
-after_check408:                                   ; preds = %noerr_block404
-  br label %noerr_block410
+after_check410:                                   ; preds = %voiderr390
+  br label %noerr_block412
 
-guard_block409:                                   ; preds = %assign_optional407
-  br label %voiderr412
+guard_block411:                                   ; preds = %assign_optional409
+  br label %voiderr426
 
-noerr_block410:                                   ; preds = %after_check408
-  %131 = load i64, ptr %len382, align 8
-  %add411 = add i64 %131, 1
-  br label %voiderr412
+noerr_block412:                                   ; preds = %after_check410
+  %126 = load i64, ptr %retparam403, align 8
+  store i64 %126, ptr %len398, align 8
+  %127 = call i64 @std.io.File.write_byte(ptr %120, i8 zeroext 10)
+  %not_err414 = icmp eq i64 %127, 0
+  br i1 %not_err414, label %after_check416, label %assign_optional415
 
-voiderr412:                                       ; preds = %noerr_block410, %guard_block409, %guard_block403, %guard_block397
-  store i32 0, ptr %literal413, align 16
-  %ptradd414 = getelementptr inbounds i8, ptr %literal413, i64 4
-  store i32 0, ptr %ptradd414, align 4
-  %ptradd415 = getelementptr inbounds i8, ptr %literal413, i64 8
-  store i32 0, ptr %ptradd415, align 4
-  %ptradd416 = getelementptr inbounds i8, ptr %literal413, i64 12
-  store i32 98, ptr %ptradd416, align 4
-  %ptradd417 = getelementptr inbounds i8, ptr %literal413, i64 16
-  store i32 91, ptr %ptradd417, align 4
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x418, ptr align 16 %literal413, i64 20, i1 false)
-  %132 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x419, ptr align 16 %x418, i64 20, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x422, ptr align 16 %x419, i64 20, i1 false)
-  %133 = insertvalue %any undef, ptr %132, 0
-  %134 = insertvalue %any %133, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %135 = insertvalue %any undef, ptr %x422, 0
-  %136 = insertvalue %any %135, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
-  store %any %136, ptr %varargslots424, align 16
-  %137 = insertvalue %"any[]" undef, ptr %varargslots424, 0
-  %"$$temp425" = insertvalue %"any[]" %137, i64 1, 1
-  store %any %134, ptr %taddr427, align 8
-  %lo428 = load i64, ptr %taddr427, align 8
-  %ptradd429 = getelementptr inbounds i8, ptr %taddr427, i64 8
-  %hi430 = load ptr, ptr %ptradd429, align 8
-  store %"any[]" %"$$temp425", ptr %indirectarg431, align 8
-  %138 = call i64 @std.io.fprintf(ptr %retparam426, i64 %lo428, ptr %hi430, ptr @.str.26, i64 2, ptr byval(%"any[]") align 8 %indirectarg431)
-  %not_err432 = icmp eq i64 %138, 0
-  br i1 %not_err432, label %after_check434, label %assign_optional433
+assign_optional415:                               ; preds = %noerr_block412
+  store i64 %127, ptr %error_var413, align 8
+  br label %guard_block417
 
-assign_optional433:                               ; preds = %voiderr412
-  store i64 %138, ptr %error_var421, align 8
-  br label %guard_block435
+after_check416:                                   ; preds = %noerr_block412
+  br label %noerr_block418
 
-after_check434:                                   ; preds = %voiderr412
-  br label %noerr_block436
+guard_block417:                                   ; preds = %assign_optional415
+  br label %voiderr426
 
-guard_block435:                                   ; preds = %assign_optional433
-  br label %voiderr450
+noerr_block418:                                   ; preds = %after_check416
+  %128 = call i64 @std.io.File.flush(ptr %120)
+  %not_err420 = icmp eq i64 %128, 0
+  br i1 %not_err420, label %after_check422, label %assign_optional421
 
-noerr_block436:                                   ; preds = %after_check434
-  %139 = load i64, ptr %retparam426, align 8
-  store i64 %139, ptr %len420, align 8
-  %140 = call i64 @std.io.File.write_byte(ptr %132, i8 zeroext 10)
-  %not_err438 = icmp eq i64 %140, 0
-  br i1 %not_err438, label %after_check440, label %assign_optional439
+assign_optional421:                               ; preds = %noerr_block418
+  store i64 %128, ptr %error_var419, align 8
+  br label %guard_block423
 
-assign_optional439:                               ; preds = %noerr_block436
-  store i64 %140, ptr %error_var437, align 8
-  br label %guard_block441
+after_check422:                                   ; preds = %noerr_block418
+  br label %noerr_block424
 
-after_check440:                                   ; preds = %noerr_block436
-  br label %noerr_block442
+guard_block423:                                   ; preds = %assign_optional421
+  br label %voiderr426
 
-guard_block441:                                   ; preds = %assign_optional439
-  br label %voiderr450
+noerr_block424:                                   ; preds = %after_check422
+  %129 = load i64, ptr %len398, align 8
+  %add425 = add i64 %129, 1
+  br label %voiderr426
 
-noerr_block442:                                   ; preds = %after_check440
-  %141 = call i64 @std.io.File.flush(ptr %132)
-  %not_err444 = icmp eq i64 %141, 0
-  br i1 %not_err444, label %after_check446, label %assign_optional445
+voiderr426:                                       ; preds = %noerr_block424, %guard_block423, %guard_block417, %guard_block411
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal427, ptr align 16 @.__const.27, i64 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x428, ptr align 16 %literal427, i64 20, i1 false)
+  %130 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x429, ptr align 16 %x428, i64 20, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x432, ptr align 16 %x429, i64 20, i1 false)
+  %131 = insertvalue %any undef, ptr %130, 0
+  %132 = insertvalue %any %131, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %133 = insertvalue %any undef, ptr %x432, 0
+  %134 = insertvalue %any %133, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
+  store %any %134, ptr %varargslots434, align 16
+  store %any %132, ptr %taddr436, align 8
+  %lo437 = load i64, ptr %taddr436, align 8
+  %ptradd438 = getelementptr inbounds i8, ptr %taddr436, i64 8
+  %hi439 = load ptr, ptr %ptradd438, align 8
+  %135 = call i64 @std.io.fprintf(ptr %retparam435, i64 %lo437, ptr %hi439, ptr @.str.28, i64 2, ptr %varargslots434, i64 1)
+  %not_err440 = icmp eq i64 %135, 0
+  br i1 %not_err440, label %after_check442, label %assign_optional441
 
-assign_optional445:                               ; preds = %noerr_block442
-  store i64 %141, ptr %error_var443, align 8
-  br label %guard_block447
+assign_optional441:                               ; preds = %voiderr426
+  store i64 %135, ptr %error_var431, align 8
+  br label %guard_block443
 
-after_check446:                                   ; preds = %noerr_block442
-  br label %noerr_block448
+after_check442:                                   ; preds = %voiderr426
+  br label %noerr_block444
 
-guard_block447:                                   ; preds = %assign_optional445
-  br label %voiderr450
+guard_block443:                                   ; preds = %assign_optional441
+  br label %voiderr458
 
-noerr_block448:                                   ; preds = %after_check446
-  %142 = load i64, ptr %len420, align 8
-  %add449 = add i64 %142, 1
-  br label %voiderr450
+noerr_block444:                                   ; preds = %after_check442
+  %136 = load i64, ptr %retparam435, align 8
+  store i64 %136, ptr %len430, align 8
+  %137 = call i64 @std.io.File.write_byte(ptr %130, i8 zeroext 10)
+  %not_err446 = icmp eq i64 %137, 0
+  br i1 %not_err446, label %after_check448, label %assign_optional447
 
-voiderr450:                                       ; preds = %noerr_block448, %guard_block447, %guard_block441, %guard_block435
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal451, ptr align 16 @.__const.27, i64 20, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x452, ptr align 16 %literal451, i64 20, i1 false)
-  %143 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x453, ptr align 16 %x452, i64 20, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x456, ptr align 16 %x453, i64 20, i1 false)
-  %144 = insertvalue %any undef, ptr %143, 0
-  %145 = insertvalue %any %144, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %146 = insertvalue %any undef, ptr %x456, 0
-  %147 = insertvalue %any %146, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
-  store %any %147, ptr %varargslots458, align 16
-  %148 = insertvalue %"any[]" undef, ptr %varargslots458, 0
-  %"$$temp459" = insertvalue %"any[]" %148, i64 1, 1
-  store %any %145, ptr %taddr461, align 8
-  %lo462 = load i64, ptr %taddr461, align 8
-  %ptradd463 = getelementptr inbounds i8, ptr %taddr461, i64 8
-  %hi464 = load ptr, ptr %ptradd463, align 8
-  store %"any[]" %"$$temp459", ptr %indirectarg465, align 8
-  %149 = call i64 @std.io.fprintf(ptr %retparam460, i64 %lo462, ptr %hi464, ptr @.str.28, i64 2, ptr byval(%"any[]") align 8 %indirectarg465)
-  %not_err466 = icmp eq i64 %149, 0
-  br i1 %not_err466, label %after_check468, label %assign_optional467
+assign_optional447:                               ; preds = %noerr_block444
+  store i64 %137, ptr %error_var445, align 8
+  br label %guard_block449
 
-assign_optional467:                               ; preds = %voiderr450
-  store i64 %149, ptr %error_var455, align 8
-  br label %guard_block469
+after_check448:                                   ; preds = %noerr_block444
+  br label %noerr_block450
 
-after_check468:                                   ; preds = %voiderr450
-  br label %noerr_block470
+guard_block449:                                   ; preds = %assign_optional447
+  br label %voiderr458
 
-guard_block469:                                   ; preds = %assign_optional467
-  br label %voiderr484
+noerr_block450:                                   ; preds = %after_check448
+  %138 = call i64 @std.io.File.flush(ptr %130)
+  %not_err452 = icmp eq i64 %138, 0
+  br i1 %not_err452, label %after_check454, label %assign_optional453
 
-noerr_block470:                                   ; preds = %after_check468
-  %150 = load i64, ptr %retparam460, align 8
-  store i64 %150, ptr %len454, align 8
-  %151 = call i64 @std.io.File.write_byte(ptr %143, i8 zeroext 10)
-  %not_err472 = icmp eq i64 %151, 0
+assign_optional453:                               ; preds = %noerr_block450
+  store i64 %138, ptr %error_var451, align 8
+  br label %guard_block455
+
+after_check454:                                   ; preds = %noerr_block450
+  br label %noerr_block456
+
+guard_block455:                                   ; preds = %assign_optional453
+  br label %voiderr458
+
+noerr_block456:                                   ; preds = %after_check454
+  %139 = load i64, ptr %len430, align 8
+  %add457 = add i64 %139, 1
+  br label %voiderr458
+
+voiderr458:                                       ; preds = %noerr_block456, %guard_block455, %guard_block449, %guard_block443
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal459, ptr align 16 @.__const.29, i64 28, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x460, ptr align 16 %literal459, i64 28, i1 false)
+  %140 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x461, ptr align 16 %x460, i64 28, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x464, ptr align 16 %x461, i64 28, i1 false)
+  %141 = insertvalue %any undef, ptr %140, 0
+  %142 = insertvalue %any %141, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %143 = insertvalue %any undef, ptr %x464, 0
+  %144 = insertvalue %any %143, i64 ptrtoint (ptr @"$ct.a7$int" to i64), 1
+  store %any %144, ptr %varargslots466, align 16
+  store %any %142, ptr %taddr468, align 8
+  %lo469 = load i64, ptr %taddr468, align 8
+  %ptradd470 = getelementptr inbounds i8, ptr %taddr468, i64 8
+  %hi471 = load ptr, ptr %ptradd470, align 8
+  %145 = call i64 @std.io.fprintf(ptr %retparam467, i64 %lo469, ptr %hi471, ptr @.str.30, i64 2, ptr %varargslots466, i64 1)
+  %not_err472 = icmp eq i64 %145, 0
   br i1 %not_err472, label %after_check474, label %assign_optional473
 
-assign_optional473:                               ; preds = %noerr_block470
-  store i64 %151, ptr %error_var471, align 8
+assign_optional473:                               ; preds = %voiderr458
+  store i64 %145, ptr %error_var463, align 8
   br label %guard_block475
 
-after_check474:                                   ; preds = %noerr_block470
+after_check474:                                   ; preds = %voiderr458
   br label %noerr_block476
 
 guard_block475:                                   ; preds = %assign_optional473
-  br label %voiderr484
+  br label %voiderr490
 
 noerr_block476:                                   ; preds = %after_check474
-  %152 = call i64 @std.io.File.flush(ptr %143)
-  %not_err478 = icmp eq i64 %152, 0
+  %146 = load i64, ptr %retparam467, align 8
+  store i64 %146, ptr %len462, align 8
+  %147 = call i64 @std.io.File.write_byte(ptr %140, i8 zeroext 10)
+  %not_err478 = icmp eq i64 %147, 0
   br i1 %not_err478, label %after_check480, label %assign_optional479
 
 assign_optional479:                               ; preds = %noerr_block476
-  store i64 %152, ptr %error_var477, align 8
+  store i64 %147, ptr %error_var477, align 8
   br label %guard_block481
 
 after_check480:                                   ; preds = %noerr_block476
   br label %noerr_block482
 
 guard_block481:                                   ; preds = %assign_optional479
-  br label %voiderr484
+  br label %voiderr490
 
 noerr_block482:                                   ; preds = %after_check480
-  %153 = load i64, ptr %len454, align 8
-  %add483 = add i64 %153, 1
-  br label %voiderr484
+  %148 = call i64 @std.io.File.flush(ptr %140)
+  %not_err484 = icmp eq i64 %148, 0
+  br i1 %not_err484, label %after_check486, label %assign_optional485
 
-voiderr484:                                       ; preds = %noerr_block482, %guard_block481, %guard_block475, %guard_block469
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal485, ptr align 16 @.__const.29, i64 28, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x486, ptr align 16 %literal485, i64 28, i1 false)
-  %154 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x487, ptr align 16 %x486, i64 28, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x490, ptr align 16 %x487, i64 28, i1 false)
-  %155 = insertvalue %any undef, ptr %154, 0
-  %156 = insertvalue %any %155, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %157 = insertvalue %any undef, ptr %x490, 0
-  %158 = insertvalue %any %157, i64 ptrtoint (ptr @"$ct.a7$int" to i64), 1
-  store %any %158, ptr %varargslots492, align 16
-  %159 = insertvalue %"any[]" undef, ptr %varargslots492, 0
-  %"$$temp493" = insertvalue %"any[]" %159, i64 1, 1
-  store %any %156, ptr %taddr495, align 8
-  %lo496 = load i64, ptr %taddr495, align 8
-  %ptradd497 = getelementptr inbounds i8, ptr %taddr495, i64 8
-  %hi498 = load ptr, ptr %ptradd497, align 8
-  store %"any[]" %"$$temp493", ptr %indirectarg499, align 8
-  %160 = call i64 @std.io.fprintf(ptr %retparam494, i64 %lo496, ptr %hi498, ptr @.str.30, i64 2, ptr byval(%"any[]") align 8 %indirectarg499)
-  %not_err500 = icmp eq i64 %160, 0
-  br i1 %not_err500, label %after_check502, label %assign_optional501
+assign_optional485:                               ; preds = %noerr_block482
+  store i64 %148, ptr %error_var483, align 8
+  br label %guard_block487
 
-assign_optional501:                               ; preds = %voiderr484
-  store i64 %160, ptr %error_var489, align 8
-  br label %guard_block503
+after_check486:                                   ; preds = %noerr_block482
+  br label %noerr_block488
 
-after_check502:                                   ; preds = %voiderr484
-  br label %noerr_block504
+guard_block487:                                   ; preds = %assign_optional485
+  br label %voiderr490
 
-guard_block503:                                   ; preds = %assign_optional501
-  br label %voiderr518
+noerr_block488:                                   ; preds = %after_check486
+  %149 = load i64, ptr %len462, align 8
+  %add489 = add i64 %149, 1
+  br label %voiderr490
 
-noerr_block504:                                   ; preds = %after_check502
-  %161 = load i64, ptr %retparam494, align 8
-  store i64 %161, ptr %len488, align 8
-  %162 = call i64 @std.io.File.write_byte(ptr %154, i8 zeroext 10)
-  %not_err506 = icmp eq i64 %162, 0
-  br i1 %not_err506, label %after_check508, label %assign_optional507
+voiderr490:                                       ; preds = %noerr_block488, %guard_block487, %guard_block481, %guard_block475
+  store i32 99, ptr %literal491, align 16
+  %ptradd492 = getelementptr inbounds i8, ptr %literal491, i64 4
+  store i32 0, ptr %ptradd492, align 4
+  %ptradd493 = getelementptr inbounds i8, ptr %literal491, i64 8
+  store i32 0, ptr %ptradd493, align 4
+  %ptradd494 = getelementptr inbounds i8, ptr %literal491, i64 12
+  store i32 1, ptr %ptradd494, align 4
+  %ptradd495 = getelementptr inbounds i8, ptr %literal491, i64 16
+  store i32 0, ptr %ptradd495, align 4
+  %ptradd496 = getelementptr inbounds i8, ptr %literal491, i64 20
+  store i32 98, ptr %ptradd496, align 4
+  %ptradd497 = getelementptr inbounds i8, ptr %literal491, i64 24
+  store i32 91, ptr %ptradd497, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x498, ptr align 16 %literal491, i64 28, i1 false)
+  %150 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x499, ptr align 16 %x498, i64 28, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x502, ptr align 16 %x499, i64 28, i1 false)
+  %151 = insertvalue %any undef, ptr %150, 0
+  %152 = insertvalue %any %151, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %153 = insertvalue %any undef, ptr %x502, 0
+  %154 = insertvalue %any %153, i64 ptrtoint (ptr @"$ct.a7$int" to i64), 1
+  store %any %154, ptr %varargslots504, align 16
+  store %any %152, ptr %taddr506, align 8
+  %lo507 = load i64, ptr %taddr506, align 8
+  %ptradd508 = getelementptr inbounds i8, ptr %taddr506, i64 8
+  %hi509 = load ptr, ptr %ptradd508, align 8
+  %155 = call i64 @std.io.fprintf(ptr %retparam505, i64 %lo507, ptr %hi509, ptr @.str.31, i64 2, ptr %varargslots504, i64 1)
+  %not_err510 = icmp eq i64 %155, 0
+  br i1 %not_err510, label %after_check512, label %assign_optional511
 
-assign_optional507:                               ; preds = %noerr_block504
-  store i64 %162, ptr %error_var505, align 8
-  br label %guard_block509
+assign_optional511:                               ; preds = %voiderr490
+  store i64 %155, ptr %error_var501, align 8
+  br label %guard_block513
 
-after_check508:                                   ; preds = %noerr_block504
-  br label %noerr_block510
+after_check512:                                   ; preds = %voiderr490
+  br label %noerr_block514
 
-guard_block509:                                   ; preds = %assign_optional507
-  br label %voiderr518
+guard_block513:                                   ; preds = %assign_optional511
+  br label %voiderr528
 
-noerr_block510:                                   ; preds = %after_check508
-  %163 = call i64 @std.io.File.flush(ptr %154)
-  %not_err512 = icmp eq i64 %163, 0
-  br i1 %not_err512, label %after_check514, label %assign_optional513
+noerr_block514:                                   ; preds = %after_check512
+  %156 = load i64, ptr %retparam505, align 8
+  store i64 %156, ptr %len500, align 8
+  %157 = call i64 @std.io.File.write_byte(ptr %150, i8 zeroext 10)
+  %not_err516 = icmp eq i64 %157, 0
+  br i1 %not_err516, label %after_check518, label %assign_optional517
 
-assign_optional513:                               ; preds = %noerr_block510
-  store i64 %163, ptr %error_var511, align 8
-  br label %guard_block515
+assign_optional517:                               ; preds = %noerr_block514
+  store i64 %157, ptr %error_var515, align 8
+  br label %guard_block519
 
-after_check514:                                   ; preds = %noerr_block510
-  br label %noerr_block516
+after_check518:                                   ; preds = %noerr_block514
+  br label %noerr_block520
 
-guard_block515:                                   ; preds = %assign_optional513
-  br label %voiderr518
+guard_block519:                                   ; preds = %assign_optional517
+  br label %voiderr528
 
-noerr_block516:                                   ; preds = %after_check514
-  %164 = load i64, ptr %len488, align 8
-  %add517 = add i64 %164, 1
-  br label %voiderr518
+noerr_block520:                                   ; preds = %after_check518
+  %158 = call i64 @std.io.File.flush(ptr %150)
+  %not_err522 = icmp eq i64 %158, 0
+  br i1 %not_err522, label %after_check524, label %assign_optional523
 
-voiderr518:                                       ; preds = %noerr_block516, %guard_block515, %guard_block509, %guard_block503
-  store i32 99, ptr %literal519, align 16
-  %ptradd520 = getelementptr inbounds i8, ptr %literal519, i64 4
-  store i32 0, ptr %ptradd520, align 4
-  %ptradd521 = getelementptr inbounds i8, ptr %literal519, i64 8
-  store i32 0, ptr %ptradd521, align 4
-  %ptradd522 = getelementptr inbounds i8, ptr %literal519, i64 12
-  store i32 1, ptr %ptradd522, align 4
-  %ptradd523 = getelementptr inbounds i8, ptr %literal519, i64 16
-  store i32 0, ptr %ptradd523, align 4
-  %ptradd524 = getelementptr inbounds i8, ptr %literal519, i64 20
-  store i32 98, ptr %ptradd524, align 4
-  %ptradd525 = getelementptr inbounds i8, ptr %literal519, i64 24
-  store i32 91, ptr %ptradd525, align 4
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x526, ptr align 16 %literal519, i64 28, i1 false)
-  %165 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x527, ptr align 16 %x526, i64 28, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x530, ptr align 16 %x527, i64 28, i1 false)
-  %166 = insertvalue %any undef, ptr %165, 0
-  %167 = insertvalue %any %166, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %168 = insertvalue %any undef, ptr %x530, 0
-  %169 = insertvalue %any %168, i64 ptrtoint (ptr @"$ct.a7$int" to i64), 1
-  store %any %169, ptr %varargslots532, align 16
-  %170 = insertvalue %"any[]" undef, ptr %varargslots532, 0
-  %"$$temp533" = insertvalue %"any[]" %170, i64 1, 1
-  store %any %167, ptr %taddr535, align 8
-  %lo536 = load i64, ptr %taddr535, align 8
-  %ptradd537 = getelementptr inbounds i8, ptr %taddr535, i64 8
-  %hi538 = load ptr, ptr %ptradd537, align 8
-  store %"any[]" %"$$temp533", ptr %indirectarg539, align 8
-  %171 = call i64 @std.io.fprintf(ptr %retparam534, i64 %lo536, ptr %hi538, ptr @.str.31, i64 2, ptr byval(%"any[]") align 8 %indirectarg539)
-  %not_err540 = icmp eq i64 %171, 0
-  br i1 %not_err540, label %after_check542, label %assign_optional541
+assign_optional523:                               ; preds = %noerr_block520
+  store i64 %158, ptr %error_var521, align 8
+  br label %guard_block525
 
-assign_optional541:                               ; preds = %voiderr518
-  store i64 %171, ptr %error_var529, align 8
-  br label %guard_block543
+after_check524:                                   ; preds = %noerr_block520
+  br label %noerr_block526
 
-after_check542:                                   ; preds = %voiderr518
-  br label %noerr_block544
+guard_block525:                                   ; preds = %assign_optional523
+  br label %voiderr528
 
-guard_block543:                                   ; preds = %assign_optional541
-  br label %voiderr558
+noerr_block526:                                   ; preds = %after_check524
+  %159 = load i64, ptr %len500, align 8
+  %add527 = add i64 %159, 1
+  br label %voiderr528
 
-noerr_block544:                                   ; preds = %after_check542
-  %172 = load i64, ptr %retparam534, align 8
-  store i64 %172, ptr %len528, align 8
-  %173 = call i64 @std.io.File.write_byte(ptr %165, i8 zeroext 10)
-  %not_err546 = icmp eq i64 %173, 0
-  br i1 %not_err546, label %after_check548, label %assign_optional547
+voiderr528:                                       ; preds = %noerr_block526, %guard_block525, %guard_block519, %guard_block513
+  store i32 0, ptr %literal529, align 16
+  %ptradd530 = getelementptr inbounds i8, ptr %literal529, i64 4
+  store i32 0, ptr %ptradd530, align 4
+  %ptradd531 = getelementptr inbounds i8, ptr %literal529, i64 8
+  store i32 0, ptr %ptradd531, align 4
+  %ptradd532 = getelementptr inbounds i8, ptr %literal529, i64 12
+  store i32 0, ptr %ptradd532, align 4
+  %ptradd533 = getelementptr inbounds i8, ptr %ptradd532, i64 4
+  store i32 0, ptr %ptradd533, align 4
+  %ptradd534 = getelementptr inbounds i8, ptr %ptradd532, i64 8
+  store i32 0, ptr %ptradd534, align 4
+  %ptradd535 = getelementptr inbounds i8, ptr %literal529, i64 24
+  store i32 0, ptr %ptradd535, align 4
+  %ptradd536 = getelementptr inbounds i8, ptr %ptradd535, i64 4
+  store i32 0, ptr %ptradd536, align 4
+  %ptradd537 = getelementptr inbounds i8, ptr %ptradd535, i64 8
+  store i32 0, ptr %ptradd537, align 4
+  %ptradd538 = getelementptr inbounds i8, ptr %ptradd535, i64 4
+  store i32 5, ptr %ptradd538, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x539, ptr align 16 %literal529, i64 36, i1 false)
+  %160 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x540, ptr align 16 %x539, i64 36, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x543, ptr align 16 %x540, i64 36, i1 false)
+  %161 = insertvalue %any undef, ptr %160, 0
+  %162 = insertvalue %any %161, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %163 = insertvalue %any undef, ptr %x543, 0
+  %164 = insertvalue %any %163, i64 ptrtoint (ptr @"$ct.a3$a3$int" to i64), 1
+  store %any %164, ptr %varargslots545, align 16
+  store %any %162, ptr %taddr547, align 8
+  %lo548 = load i64, ptr %taddr547, align 8
+  %ptradd549 = getelementptr inbounds i8, ptr %taddr547, i64 8
+  %hi550 = load ptr, ptr %ptradd549, align 8
+  %165 = call i64 @std.io.fprintf(ptr %retparam546, i64 %lo548, ptr %hi550, ptr @.str.32, i64 2, ptr %varargslots545, i64 1)
+  %not_err551 = icmp eq i64 %165, 0
+  br i1 %not_err551, label %after_check553, label %assign_optional552
 
-assign_optional547:                               ; preds = %noerr_block544
-  store i64 %173, ptr %error_var545, align 8
-  br label %guard_block549
+assign_optional552:                               ; preds = %voiderr528
+  store i64 %165, ptr %error_var542, align 8
+  br label %guard_block554
 
-after_check548:                                   ; preds = %noerr_block544
-  br label %noerr_block550
+after_check553:                                   ; preds = %voiderr528
+  br label %noerr_block555
 
-guard_block549:                                   ; preds = %assign_optional547
-  br label %voiderr558
+guard_block554:                                   ; preds = %assign_optional552
+  br label %voiderr569
 
-noerr_block550:                                   ; preds = %after_check548
-  %174 = call i64 @std.io.File.flush(ptr %165)
-  %not_err552 = icmp eq i64 %174, 0
-  br i1 %not_err552, label %after_check554, label %assign_optional553
+noerr_block555:                                   ; preds = %after_check553
+  %166 = load i64, ptr %retparam546, align 8
+  store i64 %166, ptr %len541, align 8
+  %167 = call i64 @std.io.File.write_byte(ptr %160, i8 zeroext 10)
+  %not_err557 = icmp eq i64 %167, 0
+  br i1 %not_err557, label %after_check559, label %assign_optional558
 
-assign_optional553:                               ; preds = %noerr_block550
-  store i64 %174, ptr %error_var551, align 8
-  br label %guard_block555
+assign_optional558:                               ; preds = %noerr_block555
+  store i64 %167, ptr %error_var556, align 8
+  br label %guard_block560
 
-after_check554:                                   ; preds = %noerr_block550
-  br label %noerr_block556
+after_check559:                                   ; preds = %noerr_block555
+  br label %noerr_block561
 
-guard_block555:                                   ; preds = %assign_optional553
-  br label %voiderr558
+guard_block560:                                   ; preds = %assign_optional558
+  br label %voiderr569
 
-noerr_block556:                                   ; preds = %after_check554
-  %175 = load i64, ptr %len528, align 8
-  %add557 = add i64 %175, 1
-  br label %voiderr558
+noerr_block561:                                   ; preds = %after_check559
+  %168 = call i64 @std.io.File.flush(ptr %160)
+  %not_err563 = icmp eq i64 %168, 0
+  br i1 %not_err563, label %after_check565, label %assign_optional564
 
-voiderr558:                                       ; preds = %noerr_block556, %guard_block555, %guard_block549, %guard_block543
-  store i32 0, ptr %literal559, align 16
-  %ptradd560 = getelementptr inbounds i8, ptr %literal559, i64 4
-  store i32 0, ptr %ptradd560, align 4
-  %ptradd561 = getelementptr inbounds i8, ptr %literal559, i64 8
-  store i32 0, ptr %ptradd561, align 4
-  %ptradd562 = getelementptr inbounds i8, ptr %literal559, i64 12
-  store i32 0, ptr %ptradd562, align 4
-  %ptradd563 = getelementptr inbounds i8, ptr %ptradd562, i64 4
-  store i32 0, ptr %ptradd563, align 4
-  %ptradd564 = getelementptr inbounds i8, ptr %ptradd562, i64 8
-  store i32 0, ptr %ptradd564, align 4
-  %ptradd565 = getelementptr inbounds i8, ptr %literal559, i64 24
-  store i32 0, ptr %ptradd565, align 4
-  %ptradd566 = getelementptr inbounds i8, ptr %ptradd565, i64 4
-  store i32 0, ptr %ptradd566, align 4
-  %ptradd567 = getelementptr inbounds i8, ptr %ptradd565, i64 8
-  store i32 0, ptr %ptradd567, align 4
-  %ptradd568 = getelementptr inbounds i8, ptr %ptradd565, i64 4
-  store i32 5, ptr %ptradd568, align 4
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x569, ptr align 16 %literal559, i64 36, i1 false)
-  %176 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x570, ptr align 16 %x569, i64 36, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %x573, ptr align 16 %x570, i64 36, i1 false)
-  %177 = insertvalue %any undef, ptr %176, 0
-  %178 = insertvalue %any %177, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %179 = insertvalue %any undef, ptr %x573, 0
-  %180 = insertvalue %any %179, i64 ptrtoint (ptr @"$ct.a3$a3$int" to i64), 1
-  store %any %180, ptr %varargslots575, align 16
-  %181 = insertvalue %"any[]" undef, ptr %varargslots575, 0
-  %"$$temp576" = insertvalue %"any[]" %181, i64 1, 1
-  store %any %178, ptr %taddr578, align 8
-  %lo579 = load i64, ptr %taddr578, align 8
-  %ptradd580 = getelementptr inbounds i8, ptr %taddr578, i64 8
-  %hi581 = load ptr, ptr %ptradd580, align 8
-  store %"any[]" %"$$temp576", ptr %indirectarg582, align 8
-  %182 = call i64 @std.io.fprintf(ptr %retparam577, i64 %lo579, ptr %hi581, ptr @.str.32, i64 2, ptr byval(%"any[]") align 8 %indirectarg582)
-  %not_err583 = icmp eq i64 %182, 0
-  br i1 %not_err583, label %after_check585, label %assign_optional584
+assign_optional564:                               ; preds = %noerr_block561
+  store i64 %168, ptr %error_var562, align 8
+  br label %guard_block566
 
-assign_optional584:                               ; preds = %voiderr558
-  store i64 %182, ptr %error_var572, align 8
-  br label %guard_block586
+after_check565:                                   ; preds = %noerr_block561
+  br label %noerr_block567
 
-after_check585:                                   ; preds = %voiderr558
-  br label %noerr_block587
+guard_block566:                                   ; preds = %assign_optional564
+  br label %voiderr569
 
-guard_block586:                                   ; preds = %assign_optional584
-  br label %voiderr601
+noerr_block567:                                   ; preds = %after_check565
+  %169 = load i64, ptr %len541, align 8
+  %add568 = add i64 %169, 1
+  br label %voiderr569
 
-noerr_block587:                                   ; preds = %after_check585
-  %183 = load i64, ptr %retparam577, align 8
-  store i64 %183, ptr %len571, align 8
-  %184 = call i64 @std.io.File.write_byte(ptr %176, i8 zeroext 10)
-  %not_err589 = icmp eq i64 %184, 0
-  br i1 %not_err589, label %after_check591, label %assign_optional590
+voiderr569:                                       ; preds = %noerr_block567, %guard_block566, %guard_block560, %guard_block554
+  store i32 0, ptr %literal570, align 4
+  %ptradd571 = getelementptr inbounds i8, ptr %literal570, i64 4
+  store i32 11, ptr %ptradd571, align 4
+  %ptradd572 = getelementptr inbounds i8, ptr %literal570, i64 8
+  store i32 0, ptr %ptradd572, align 4
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x573, ptr align 4 %literal570, i64 12, i1 false)
+  %170 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x574, ptr align 4 %x573, i64 12, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x577, ptr align 4 %x574, i64 12, i1 false)
+  %171 = insertvalue %any undef, ptr %170, 0
+  %172 = insertvalue %any %171, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %173 = insertvalue %any undef, ptr %x577, 0
+  %174 = insertvalue %any %173, i64 ptrtoint (ptr @"$ct.a3$test.Abc" to i64), 1
+  store %any %174, ptr %varargslots579, align 16
+  store %any %172, ptr %taddr581, align 8
+  %lo582 = load i64, ptr %taddr581, align 8
+  %ptradd583 = getelementptr inbounds i8, ptr %taddr581, i64 8
+  %hi584 = load ptr, ptr %ptradd583, align 8
+  %175 = call i64 @std.io.fprintf(ptr %retparam580, i64 %lo582, ptr %hi584, ptr @.str.33, i64 2, ptr %varargslots579, i64 1)
+  %not_err585 = icmp eq i64 %175, 0
+  br i1 %not_err585, label %after_check587, label %assign_optional586
 
-assign_optional590:                               ; preds = %noerr_block587
-  store i64 %184, ptr %error_var588, align 8
-  br label %guard_block592
+assign_optional586:                               ; preds = %voiderr569
+  store i64 %175, ptr %error_var576, align 8
+  br label %guard_block588
 
-after_check591:                                   ; preds = %noerr_block587
-  br label %noerr_block593
+after_check587:                                   ; preds = %voiderr569
+  br label %noerr_block589
 
-guard_block592:                                   ; preds = %assign_optional590
-  br label %voiderr601
+guard_block588:                                   ; preds = %assign_optional586
+  br label %voiderr603
 
-noerr_block593:                                   ; preds = %after_check591
-  %185 = call i64 @std.io.File.flush(ptr %176)
-  %not_err595 = icmp eq i64 %185, 0
-  br i1 %not_err595, label %after_check597, label %assign_optional596
+noerr_block589:                                   ; preds = %after_check587
+  %176 = load i64, ptr %retparam580, align 8
+  store i64 %176, ptr %len575, align 8
+  %177 = call i64 @std.io.File.write_byte(ptr %170, i8 zeroext 10)
+  %not_err591 = icmp eq i64 %177, 0
+  br i1 %not_err591, label %after_check593, label %assign_optional592
 
-assign_optional596:                               ; preds = %noerr_block593
-  store i64 %185, ptr %error_var594, align 8
-  br label %guard_block598
+assign_optional592:                               ; preds = %noerr_block589
+  store i64 %177, ptr %error_var590, align 8
+  br label %guard_block594
 
-after_check597:                                   ; preds = %noerr_block593
-  br label %noerr_block599
+after_check593:                                   ; preds = %noerr_block589
+  br label %noerr_block595
 
-guard_block598:                                   ; preds = %assign_optional596
-  br label %voiderr601
+guard_block594:                                   ; preds = %assign_optional592
+  br label %voiderr603
 
-noerr_block599:                                   ; preds = %after_check597
-  %186 = load i64, ptr %len571, align 8
-  %add600 = add i64 %186, 1
-  br label %voiderr601
+noerr_block595:                                   ; preds = %after_check593
+  %178 = call i64 @std.io.File.flush(ptr %170)
+  %not_err597 = icmp eq i64 %178, 0
+  br i1 %not_err597, label %after_check599, label %assign_optional598
 
-voiderr601:                                       ; preds = %noerr_block599, %guard_block598, %guard_block592, %guard_block586
-  store i32 0, ptr %literal602, align 4
-  %ptradd603 = getelementptr inbounds i8, ptr %literal602, i64 4
-  store i32 11, ptr %ptradd603, align 4
-  %ptradd604 = getelementptr inbounds i8, ptr %literal602, i64 8
-  store i32 0, ptr %ptradd604, align 4
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x605, ptr align 4 %literal602, i64 12, i1 false)
-  %187 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x606, ptr align 4 %x605, i64 12, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x609, ptr align 4 %x606, i64 12, i1 false)
-  %188 = insertvalue %any undef, ptr %187, 0
-  %189 = insertvalue %any %188, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %190 = insertvalue %any undef, ptr %x609, 0
-  %191 = insertvalue %any %190, i64 ptrtoint (ptr @"$ct.a3$test.Abc" to i64), 1
-  store %any %191, ptr %varargslots611, align 16
-  %192 = insertvalue %"any[]" undef, ptr %varargslots611, 0
-  %"$$temp612" = insertvalue %"any[]" %192, i64 1, 1
-  store %any %189, ptr %taddr614, align 8
-  %lo615 = load i64, ptr %taddr614, align 8
-  %ptradd616 = getelementptr inbounds i8, ptr %taddr614, i64 8
-  %hi617 = load ptr, ptr %ptradd616, align 8
-  store %"any[]" %"$$temp612", ptr %indirectarg618, align 8
-  %193 = call i64 @std.io.fprintf(ptr %retparam613, i64 %lo615, ptr %hi617, ptr @.str.33, i64 2, ptr byval(%"any[]") align 8 %indirectarg618)
-  %not_err619 = icmp eq i64 %193, 0
-  br i1 %not_err619, label %after_check621, label %assign_optional620
+assign_optional598:                               ; preds = %noerr_block595
+  store i64 %178, ptr %error_var596, align 8
+  br label %guard_block600
 
-assign_optional620:                               ; preds = %voiderr601
-  store i64 %193, ptr %error_var608, align 8
-  br label %guard_block622
+after_check599:                                   ; preds = %noerr_block595
+  br label %noerr_block601
 
-after_check621:                                   ; preds = %voiderr601
-  br label %noerr_block623
+guard_block600:                                   ; preds = %assign_optional598
+  br label %voiderr603
 
-guard_block622:                                   ; preds = %assign_optional620
-  br label %voiderr637
+noerr_block601:                                   ; preds = %after_check599
+  %179 = load i64, ptr %len575, align 8
+  %add602 = add i64 %179, 1
+  br label %voiderr603
 
-noerr_block623:                                   ; preds = %after_check621
-  %194 = load i64, ptr %retparam613, align 8
-  store i64 %194, ptr %len607, align 8
-  %195 = call i64 @std.io.File.write_byte(ptr %187, i8 zeroext 10)
-  %not_err625 = icmp eq i64 %195, 0
-  br i1 %not_err625, label %after_check627, label %assign_optional626
-
-assign_optional626:                               ; preds = %noerr_block623
-  store i64 %195, ptr %error_var624, align 8
-  br label %guard_block628
-
-after_check627:                                   ; preds = %noerr_block623
-  br label %noerr_block629
-
-guard_block628:                                   ; preds = %assign_optional626
-  br label %voiderr637
-
-noerr_block629:                                   ; preds = %after_check627
-  %196 = call i64 @std.io.File.flush(ptr %187)
-  %not_err631 = icmp eq i64 %196, 0
-  br i1 %not_err631, label %after_check633, label %assign_optional632
-
-assign_optional632:                               ; preds = %noerr_block629
-  store i64 %196, ptr %error_var630, align 8
-  br label %guard_block634
-
-after_check633:                                   ; preds = %noerr_block629
-  br label %noerr_block635
-
-guard_block634:                                   ; preds = %assign_optional632
-  br label %voiderr637
-
-noerr_block635:                                   ; preds = %after_check633
-  %197 = load i64, ptr %len607, align 8
-  %add636 = add i64 %197, 1
-  br label %voiderr637
-
-voiderr637:                                       ; preds = %noerr_block635, %guard_block634, %guard_block628, %guard_block622
+voiderr603:                                       ; preds = %noerr_block601, %guard_block600, %guard_block594, %guard_block588
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %y, ptr align 4 @.__const.34, i64 4, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x638, ptr align 4 %y, i64 4, i1 false)
-  %198 = call ptr @std.io.stdout()
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x639, ptr align 4 %x638, i64 4, i1 false)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x642, ptr align 4 %x639, i64 4, i1 false)
-  %199 = insertvalue %any undef, ptr %198, 0
-  %200 = insertvalue %any %199, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
-  %201 = insertvalue %any undef, ptr %x642, 0
-  %202 = insertvalue %any %201, i64 ptrtoint (ptr @"$ct.test.Abc" to i64), 1
-  store %any %202, ptr %varargslots644, align 16
-  %203 = insertvalue %"any[]" undef, ptr %varargslots644, 0
-  %"$$temp645" = insertvalue %"any[]" %203, i64 1, 1
-  store %any %200, ptr %taddr647, align 8
-  %lo648 = load i64, ptr %taddr647, align 8
-  %ptradd649 = getelementptr inbounds i8, ptr %taddr647, i64 8
-  %hi650 = load ptr, ptr %ptradd649, align 8
-  store %"any[]" %"$$temp645", ptr %indirectarg651, align 8
-  %204 = call i64 @std.io.fprintf(ptr %retparam646, i64 %lo648, ptr %hi650, ptr @.str.35, i64 2, ptr byval(%"any[]") align 8 %indirectarg651)
-  %not_err652 = icmp eq i64 %204, 0
-  br i1 %not_err652, label %after_check654, label %assign_optional653
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x604, ptr align 4 %y, i64 4, i1 false)
+  %180 = call ptr @std.io.stdout()
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x605, ptr align 4 %x604, i64 4, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x608, ptr align 4 %x605, i64 4, i1 false)
+  %181 = insertvalue %any undef, ptr %180, 0
+  %182 = insertvalue %any %181, i64 ptrtoint (ptr @"$ct.std.io.File" to i64), 1
+  %183 = insertvalue %any undef, ptr %x608, 0
+  %184 = insertvalue %any %183, i64 ptrtoint (ptr @"$ct.test.Abc" to i64), 1
+  store %any %184, ptr %varargslots610, align 16
+  store %any %182, ptr %taddr612, align 8
+  %lo613 = load i64, ptr %taddr612, align 8
+  %ptradd614 = getelementptr inbounds i8, ptr %taddr612, i64 8
+  %hi615 = load ptr, ptr %ptradd614, align 8
+  %185 = call i64 @std.io.fprintf(ptr %retparam611, i64 %lo613, ptr %hi615, ptr @.str.35, i64 2, ptr %varargslots610, i64 1)
+  %not_err616 = icmp eq i64 %185, 0
+  br i1 %not_err616, label %after_check618, label %assign_optional617
 
-assign_optional653:                               ; preds = %voiderr637
-  store i64 %204, ptr %error_var641, align 8
-  br label %guard_block655
+assign_optional617:                               ; preds = %voiderr603
+  store i64 %185, ptr %error_var607, align 8
+  br label %guard_block619
 
-after_check654:                                   ; preds = %voiderr637
-  br label %noerr_block656
+after_check618:                                   ; preds = %voiderr603
+  br label %noerr_block620
 
-guard_block655:                                   ; preds = %assign_optional653
-  br label %voiderr670
+guard_block619:                                   ; preds = %assign_optional617
+  br label %voiderr634
 
-noerr_block656:                                   ; preds = %after_check654
-  %205 = load i64, ptr %retparam646, align 8
-  store i64 %205, ptr %len640, align 8
-  %206 = call i64 @std.io.File.write_byte(ptr %198, i8 zeroext 10)
-  %not_err658 = icmp eq i64 %206, 0
-  br i1 %not_err658, label %after_check660, label %assign_optional659
+noerr_block620:                                   ; preds = %after_check618
+  %186 = load i64, ptr %retparam611, align 8
+  store i64 %186, ptr %len606, align 8
+  %187 = call i64 @std.io.File.write_byte(ptr %180, i8 zeroext 10)
+  %not_err622 = icmp eq i64 %187, 0
+  br i1 %not_err622, label %after_check624, label %assign_optional623
 
-assign_optional659:                               ; preds = %noerr_block656
-  store i64 %206, ptr %error_var657, align 8
-  br label %guard_block661
+assign_optional623:                               ; preds = %noerr_block620
+  store i64 %187, ptr %error_var621, align 8
+  br label %guard_block625
 
-after_check660:                                   ; preds = %noerr_block656
-  br label %noerr_block662
+after_check624:                                   ; preds = %noerr_block620
+  br label %noerr_block626
 
-guard_block661:                                   ; preds = %assign_optional659
-  br label %voiderr670
+guard_block625:                                   ; preds = %assign_optional623
+  br label %voiderr634
 
-noerr_block662:                                   ; preds = %after_check660
-  %207 = call i64 @std.io.File.flush(ptr %198)
-  %not_err664 = icmp eq i64 %207, 0
-  br i1 %not_err664, label %after_check666, label %assign_optional665
+noerr_block626:                                   ; preds = %after_check624
+  %188 = call i64 @std.io.File.flush(ptr %180)
+  %not_err628 = icmp eq i64 %188, 0
+  br i1 %not_err628, label %after_check630, label %assign_optional629
 
-assign_optional665:                               ; preds = %noerr_block662
-  store i64 %207, ptr %error_var663, align 8
-  br label %guard_block667
+assign_optional629:                               ; preds = %noerr_block626
+  store i64 %188, ptr %error_var627, align 8
+  br label %guard_block631
 
-after_check666:                                   ; preds = %noerr_block662
-  br label %noerr_block668
+after_check630:                                   ; preds = %noerr_block626
+  br label %noerr_block632
 
-guard_block667:                                   ; preds = %assign_optional665
-  br label %voiderr670
+guard_block631:                                   ; preds = %assign_optional629
+  br label %voiderr634
 
-noerr_block668:                                   ; preds = %after_check666
-  %208 = load i64, ptr %len640, align 8
-  %add669 = add i64 %208, 1
-  br label %voiderr670
+noerr_block632:                                   ; preds = %after_check630
+  %189 = load i64, ptr %len606, align 8
+  %add633 = add i64 %189, 1
+  br label %voiderr634
 
-voiderr670:                                       ; preds = %noerr_block668, %guard_block667, %guard_block661, %guard_block655
+voiderr634:                                       ; preds = %noerr_block632, %guard_block631, %guard_block625, %guard_block619
   ret i32 0
 }
 

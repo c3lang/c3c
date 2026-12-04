@@ -17,7 +17,7 @@ ABIArgInfo *abi_arg_new_direct_pair(AbiType low_type, AbiType high_type, ParamIn
 ABIArgInfo *abi_arg_new_direct(ParamInfo param);
 ABIArgInfo *abi_arg_new_direct_by_reg(bool by_reg, ParamInfo param);
 ABIArgInfo *abi_arg_new_expand(ParamInfo param);
-ABIArgInfo *abi_arg_new_direct_int_ext(Type *type_to_extend, ParamInfo param);
+ABIArgInfo *abi_arg_new_direct_int_ext(Type *int_to_extend, ParamInfo param);
 ABIArgInfo *abi_arg_new_direct_int_ext_by_reg(Type *int_to_extend, bool by_reg, ParamInfo param);
 ABIArgInfo *abi_arg_new_direct_coerce_int_ext_by_reg(Type *int_to_extend, bool by_reg, ParamInfo param);
 ABIArgInfo *abi_arg_new_direct_coerce_int_ext(Type *int_to_extend, ParamInfo param);

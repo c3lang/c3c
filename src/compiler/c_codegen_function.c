@@ -398,6 +398,11 @@ bool c_param_by_ref(Type *type)
 	return compiler.platform.os == OS_TYPE_WIN32 && c_type_is_resolved(type) && type_abi_alignment(type) >= 128;
 }
 
+bool c_param_is_split(Type *type)
+{
+	return c_type_is_resolved(type) && type_flatten(type)->type_kind == TYPE_SLICE;
+}
+
 // c == NULL: declares nothing.
 const char *c_signature_str(GenContext *c, Signature *sig, const char *declarator, CSigOpts opts)
 {
@@ -412,6 +417,15 @@ const char *c_signature_str(GenContext *c, Signature *sig, const char *declarato
 	{
 		Type *ptype = (i == 0 && opts.self_type) ? opts.self_type : c_decl_type(p);
 		if (c_type_is_zero_sized(ptype)) continue;
+		if (c_param_is_split(ptype))
+		{
+			Type *ptr_type = type_get_ptr(type_flatten(ptype)->array.base);
+			if (c) c_emit_type_forward_decl(c, ptr_type);
+			params = str_printf("%s%s%s%s, %s%s", params, count++ ? ", " : "", c_type_name(c, ptr_type), opts.names ? str_printf(" %s_ptr", opts.names[i]) : "",
+			                    c_type_name(c, type_sz), opts.names ? str_printf(" %s_len", opts.names[i]) : "");
+			arg_index++;
+			continue;
+		}
 		if (c) c_emit_type_forward_decl(c, ptype);
 		const char *tname = (opts.is_main && (arg_index == 1 || arg_index == 2)) ? "char**" : c_type_name(c, ptype);
 		if (c_param_by_ref(ptype)) tname = str_printf("%s*", tname);
@@ -616,7 +630,12 @@ void c_emit_function(GenContext *c, Decl *fn)
 				c_get_decl_fault_var(c, d);
 			}
 		}
-		if (c_param_by_ref(ptype))
+		if (c_param_is_split(ptype))
+		{
+			c_register_function_local(c, vid, ptype, false, d);
+			PRINTF("___var_%d.ptr = ___var_%d_ptr;\n___var_%d.len = ___var_%d_len;\n", vid, vid, vid, vid);
+		}
+		else if (c_param_by_ref(ptype))
 		{
 			c_register_function_local(c, vid, ptype, false, d);
 			PRINTF("__c3_memcpy(&___var_%d, ___ref_%d, sizeof(%s));\n", vid, vid, c_type_name(c, ptype));

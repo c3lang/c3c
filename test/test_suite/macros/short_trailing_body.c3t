@@ -44,15 +44,15 @@ entry:
   %5 = call ptr @std.io.stdout()
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %x1, ptr align 8 %x, i64 16, i1 false)
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %x2, ptr align 8 %x1, i64 16, i1 false)
-  %lo = load ptr, ptr %x2, align 8
+  %6 = load ptr, ptr %x2, align 8
   %ptradd = getelementptr inbounds i8, ptr %x2, i64 8
-  %hi = load i64, ptr %ptradd, align 8
-  %6 = call i64 @std.io.File.write(ptr %retparam, ptr %5, ptr %lo, i64 %hi)
-  %not_err = icmp eq i64 %6, 0
+  %7 = load i64, ptr %ptradd, align 8
+  %8 = call i64 @std.io.File.write(ptr %retparam, ptr %5, ptr %6, i64 %7)
+  %not_err = icmp eq i64 %8, 0
   br i1 %not_err, label %after_check, label %assign_optional
 
 assign_optional:                                  ; preds = %entry
-  store i64 %6, ptr %error_var, align 8
+  store i64 %8, ptr %error_var, align 8
   br label %guard_block
 
 after_check:                                      ; preds = %entry
@@ -62,14 +62,14 @@ guard_block:                                      ; preds = %assign_optional
   br label %voiderr
 
 noerr_block:                                      ; preds = %after_check
-  %7 = load i64, ptr %retparam, align 8
-  store i64 %7, ptr %len, align 8
-  %8 = call i64 @std.io.File.write_byte(ptr %5, i8 zeroext 10)
-  %not_err5 = icmp eq i64 %8, 0
+  %9 = load i64, ptr %retparam, align 8
+  store i64 %9, ptr %len, align 8
+  %10 = call i64 @std.io.File.write_byte(ptr %5, i8 zeroext 10)
+  %not_err5 = icmp eq i64 %10, 0
   br i1 %not_err5, label %after_check7, label %assign_optional6
 
 assign_optional6:                                 ; preds = %noerr_block
-  store i64 %8, ptr %error_var4, align 8
+  store i64 %10, ptr %error_var4, align 8
   br label %guard_block8
 
 after_check7:                                     ; preds = %noerr_block
@@ -79,12 +79,12 @@ guard_block8:                                     ; preds = %assign_optional6
   br label %voiderr
 
 noerr_block9:                                     ; preds = %after_check7
-  %9 = call i64 @std.io.File.flush(ptr %5)
-  %not_err11 = icmp eq i64 %9, 0
+  %11 = call i64 @std.io.File.flush(ptr %5)
+  %not_err11 = icmp eq i64 %11, 0
   br i1 %not_err11, label %after_check13, label %assign_optional12
 
 assign_optional12:                                ; preds = %noerr_block9
-  store i64 %9, ptr %error_var10, align 8
+  store i64 %11, ptr %error_var10, align 8
   br label %guard_block14
 
 after_check13:                                    ; preds = %noerr_block9
@@ -94,12 +94,12 @@ guard_block14:                                    ; preds = %assign_optional12
   br label %voiderr
 
 noerr_block15:                                    ; preds = %after_check13
-  %10 = load i64, ptr %len, align 8
-  %add = add i64 %10, 1
+  %12 = load i64, ptr %len, align 8
+  %add = add i64 %12, 1
   br label %voiderr
 
 voiderr:                                          ; preds = %noerr_block15, %guard_block14, %guard_block8, %guard_block
-  %11 = load ptr, ptr %state, align 8
-  call void @std.core.mem.allocators.pop_pool(ptr %11) #3
+  %13 = load ptr, ptr %state, align 8
+  call void @std.core.mem.allocators.pop_pool(ptr %13) #3
   ret i32 2
 }

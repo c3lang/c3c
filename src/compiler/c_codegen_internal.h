@@ -468,6 +468,7 @@ static inline bool c_type_has_typeid(Type *t)
 /* Expressions & Builtins */
 void c_emit_expr(GenContext *c, CValue *value, Expr *expr);
 bool c_param_by_ref(Type *type);
+bool c_param_is_split(Type *type);
 void c_emit_binary_op(GenContext *c, CValue *value, BinaryOp op, Type *expr_type, CValue left_value, CValue right_value, SourceLocId loc);
 void c_emit_ignored_expr(GenContext *c, Expr *expr);
 void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr);

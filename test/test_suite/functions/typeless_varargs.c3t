@@ -30,10 +30,10 @@ entry:
   store ptr %0, ptr %foo, align 8
   %ptradd = getelementptr inbounds i8, ptr %foo, i64 8
   store i64 %1, ptr %ptradd, align 8
-  %lo = load ptr, ptr %foo, align 8
+  %2 = load ptr, ptr %foo, align 8
   %ptradd1 = getelementptr inbounds i8, ptr %foo, i64 8
-  %hi = load i64, ptr %ptradd1, align 8
-  call void @test.test(ptr %lo, i64 %hi)
+  %3 = load i64, ptr %ptradd1, align 8
+  call void @test.test(ptr %2, i64 %3)
   ret void
 }
 

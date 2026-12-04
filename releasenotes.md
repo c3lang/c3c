@@ -30,6 +30,7 @@
 - Added `--soft-float` (x86/x64 only) and `--x86-stack-struct-return` (32-bit x86 only), matching the project options.
 - Added `--extension` to override the output file extension, like the `extension` project option.
 - `lengthof` no longer looks through inline struct members, matching `foreach`.
+- Slice parameters are now passed as a pointer and a length on all targets.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.
@@ -167,6 +168,9 @@
 - The `x86-stack-struct-return` project option was inverted: `true` returned small structs in registers. Projects that set it will change ABI.
 - Any unary operator in `@feat(...)` was interpreted as a '!'.
 - `lengthof` on an untyped list such as `{ 1, 2, 3 }` hit an assert. #3710
+- `@noalias` was always placed on the first parameter, and was taken from whichever function first had the same function type.
+- `@noalias` was rejected on a typedef of a pointer.
+- `@noalias` on the parameters of a function type is now an error; it had no effect.
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
