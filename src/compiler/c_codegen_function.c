@@ -615,11 +615,15 @@ void c_emit_function(GenContext *c, Decl *fn)
 	ByteBuffer *prev_buf = c->buffer;
 	c->buffer            = &body_buf;
 
+	// A split slice parameter arrives as ___var_N_ptr and ___var_N_len of an unnamed variable N. Suffixing the named
+	// variable instead could spell a global, as `foo_` + `_len` is the mangled `foo::len`.
+	VariableId *split_ids = NULL;
 	FOREACH(Decl *, d, sig->params)
 	{
 		Type *ptype = c_decl_type(d);
 		c_emit_type_forward_decl(c, ptype);
 		VariableId vid = c_create_variable(c);
+		vec_add(split_ids, c_param_is_split(ptype) ? c_create_variable(c) : 0);
 		if (d)
 		{
 			d = c_decl_unwrap(d);
@@ -633,7 +637,8 @@ void c_emit_function(GenContext *c, Decl *fn)
 		if (c_param_is_split(ptype))
 		{
 			c_register_function_local(c, vid, ptype, false, d);
-			PRINTF("___var_%d.ptr = ___var_%d_ptr;\n___var_%d.len = ___var_%d_len;\n", vid, vid, vid, vid);
+			VariableId split = split_ids[vec_size(split_ids) - 1];
+			PRINTF("___var_%d.ptr = ___var_%d_ptr;\n___var_%d.len = ___var_%d_len;\n", vid, split, vid, split);
 		}
 		else if (c_param_by_ref(ptype))
 		{
@@ -732,10 +737,10 @@ void c_emit_function(GenContext *c, Decl *fn)
 
 	bool is_weak       = fn->is_weak || decl_should_weaken(fn);
 	const char **names = NULL;
-	FOREACH(Decl *, d, sig->params)
+	FOREACH_IDX(i, Decl *, d, sig->params)
 	{
 		Decl *rd       = d ? c_decl_unwrap(d) : NULL;
-		VariableId vid = c_ptr_to_id(htable_get(&c->local_vars, rd));
+		VariableId vid = split_ids[i] ? split_ids[i] : c_ptr_to_id(htable_get(&c->local_vars, rd));
 		vec_add(names, str_printf(c_param_by_ref(c_decl_type(d)) ? "___ref_%d" : "___var_%d", vid));
 	}
 	// A NULL list means unnamed parameters, but ___ret_out still needs its name without parameters.
