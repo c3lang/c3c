@@ -7175,19 +7175,35 @@ void llvm_emit_enum_from_ord(GenContext *c, BEValue *value, Expr *expr)
 	{
 		llvm_value_rvalue(c, value);
 		BEValue check;
-		Decl *decl = type_flatten(expr->type)->decl;
+		Type *flat = type_flatten(expr->type);
+		bool is_vector = type_flat_is_vector(flat);
+		Decl *decl = (is_vector ? type_flatten(flat->array.base) : flat)->decl;
 		int max = vec_size(decl->enums.values);
-		if (type_is_signed(value->type))
+		BEValue low = *value;
+		BEValue high = *value;
+		if (is_vector)
 		{
-			llvm_emit_int_comp_zero(c, &check, value, BINARYOP_LT);
-			RETURN_ON_EMPTY_BLOCK(value);
-			llvm_emit_panic_on_true(c, check.value, PANIC_FN_ENUM_NEGATIVE, expr->loc, decl->name, value, NULL);
+			Type *ordinal_type = type_lowering(value->type)->array.base;
+			bool is_signed = type_is_signed(ordinal_type);
+			LLVMTypeRef vec_type = LLVMTypeOf(value->value);
+			LLVMValueRef vec = value->value;
+			if (is_signed)
+			{
+				llvm_value_set(&low, llvm_emit_call_intrinsic(c, intrinsic_id.vector_reduce_smin, &vec_type, 1, &vec, 1), ordinal_type);
+			}
+			llvm_value_set(&high, llvm_emit_call_intrinsic(c, is_signed ? intrinsic_id.vector_reduce_smax : intrinsic_id.vector_reduce_umax, &vec_type, 1, &vec, 1), ordinal_type);
 		}
-		LLVMValueRef val = llvm_const_int(c, value->type, max);
-		llvm_emit_int_comp_raw(c, &check, value->type, value->type, value->value, val, BINARYOP_GE);
+		if (type_is_signed(low.type))
+		{
+			llvm_emit_int_comp_zero(c, &check, &low, BINARYOP_LT);
+			RETURN_ON_EMPTY_BLOCK(value);
+			llvm_emit_panic_on_true(c, check.value, PANIC_FN_ENUM_NEGATIVE, expr->loc, decl->name, &low, NULL);
+		}
+		LLVMValueRef val = llvm_const_int(c, high.type, max);
+		llvm_emit_int_comp_raw(c, &check, high.type, high.type, high.value, val, BINARYOP_GE);
 		BEValue max_ordinal;
-		llvm_value_set(&max_ordinal, llvm_const_int(c, value->type, max - 1), value->type);
-		llvm_emit_panic_on_true(c, check.value, PANIC_FN_ENUM_RANGE, expr->loc, decl->name, value, &max_ordinal);
+		llvm_value_set(&max_ordinal, llvm_const_int(c, high.type, max - 1), high.type);
+		llvm_emit_panic_on_true(c, check.value, PANIC_FN_ENUM_RANGE, expr->loc, decl->name, &high, &max_ordinal);
 	}
 
 	// We might need to extend or truncate.

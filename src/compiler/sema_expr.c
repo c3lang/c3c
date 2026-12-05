@@ -3872,6 +3872,21 @@ bool sema_expr_analyse_general_call(SemaContext *context, Expr *expr, Decl *decl
 	}
 }
 
+static bool sema_check_const_ordinal(SemaContext *context, Expr *key, Int to_convert, Decl *decl)
+{
+	if (int_is_neg(to_convert))
+	{
+		RETURN_SEMA_ERROR(key, "'from_ordinal' doesn't work on negative numbers.");
+	}
+	int max_enums = vec_size(decl->enums.values);
+	Int max = {.i.low = max_enums, .type = TYPE_I32};
+	if (int_comp(to_convert, max, BINARYOP_GE))
+	{
+		RETURN_SEMA_ERROR(key, "The ordinal '%s' exceeds the max ordinal '%d'.", int_to_str(to_convert, 10, false), max_enums - 1);
+	}
+	return true;
+}
+
 INLINE bool sema_expr_analyse_from_ordinal(SemaContext *context, Expr *expr, Expr *tag)
 {
 	Expr **args = expr->call_expr.arguments;
@@ -3880,24 +3895,36 @@ INLINE bool sema_expr_analyse_from_ordinal(SemaContext *context, Expr *expr, Exp
 	if (arg_count != 1) RETURN_SEMA_ERROR(expr, "Expected a single integer argument to 'from_ordinal'.");
 	Expr *key = args[0];
 	if (!sema_analyse_expr_rvalue(context, key)) return false;
-	if (!type_is_integer(key->type))
+	Type *flat = type_flatten(key->type);
+	bool is_vector = type_kind_is_real_vector(flat->type_kind);
+	if (!type_is_integer(is_vector ? type_flatten(flat->array.base) : key->type))
 	{
 		RETURN_SEMA_ERROR(key, "The ordinal should be an integer.");
 	}
 	bool is_const_enum = decl->decl_kind == DECL_CONSTSET;
+	if (is_vector)
+	{
+		if (is_const_enum) RETURN_SEMA_ERROR(key, "'from_ordinal' on constsets does not take vectors.");
+		Type *enum_vector = type_get_vector(decl->type, flat->type_kind, flat->array.len);
+		if (sema_cast_const(key))
+		{
+			for (ArrayIndex i = 0; i < flat->array.len; i++)
+			{
+				if (!sema_check_const_ordinal(context, key, expr_from_const_expr_at_index(key, i)->const_expr.ixx, decl)) return false;
+			}
+			cast_no_check(key, enum_vector, false);
+			expr_replace(expr, key);
+			return true;
+		}
+		expr->expr_kind = EXPR_ENUM_FROM_ORD;
+		expr->inner_expr = key;
+		expr->type = enum_vector;
+		return true;
+	}
 	if (sema_cast_const(key))
 	{
 		Int to_convert = key->const_expr.ixx;
-		if (int_is_neg(to_convert))
-		{
-			RETURN_SEMA_ERROR(key, "'from_ordinal' doesn't work on negative numbers.");
-		}
-		int max_enums = vec_size(decl->enums.values);
-		Int max = {.i.low = max_enums, .type = TYPE_U32};
-		if (int_comp(to_convert, max, BINARYOP_GE))
-		{
-			RETURN_SEMA_ERROR(key, "The ordinal '%s' exceeds the max ordinal '%d'.", int_to_str(to_convert, 10, false), max_enums - 1);
-		}
+		if (!sema_check_const_ordinal(context, key, to_convert, decl)) return false;
 		if (is_const_enum)
 		{
 			Expr *val = decl->enums.values[to_convert.i.low]->enum_constant.value;
@@ -7469,6 +7496,18 @@ CHECK_DEEPER:
 		expr_replace(expr, current_parent);
 		return true;
 	}
+	if (kw == kw_ordinal && type_kind_is_real_vector(flat_kind) && type_flatten(flat_type->array.base)->type_kind == TYPE_ENUM)
+	{
+		if (is_ref)
+		{
+			if (missing_ref) goto MISSING_REF;
+			RETURN_SEMA_ERROR(expr, "The ordinal is a value, it can't be assigned to or have its address taken.");
+		}
+		Type *ordinal_type = type_get_vector(type_base(flat_type->array.base), flat_kind, flat_type->array.len);
+		cast_no_check(current_parent, ordinal_type, IS_OPTIONAL(current_parent));
+		expr_replace(expr, current_parent);
+		return true;
+	}
 	if (kw == kw_description)
 	{
 		if (flat_type->type_kind == TYPE_CONSTSET)
@@ -10687,7 +10726,8 @@ static inline bool sema_expr_analyse_incdec(SemaContext *context, Expr *expr, bo
 	if (type->type_kind)
 	{
 		// 5. We can only inc/dec numbers or pointers.
-		if (type->type_kind != TYPE_ENUM && !type_underlying_may_add_sub(type) && !type_kind_is_real_vector(type->type_kind))
+		Type *element = type_kind_is_real_vector(type->type_kind) ? type_flatten(type->array.base) : type;
+		if (element->type_kind != TYPE_ENUM && !type_underlying_may_add_sub(element))
 		{
 			CHECK_ON_DEFINED(failed_ref);
 			RETURN_SEMA_ERROR(inner, "The expression must be a vector, enum, number or a pointer.");

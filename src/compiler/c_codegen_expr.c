@@ -1807,19 +1807,43 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 			if (expr->expr_kind == EXPR_ENUM_FROM_ORD && safe_mode_enabled())
 			{
 				// The ordinal must be in 0 ..< number of enum values.
-				Decl *decl            = type_flatten(expr->type)->decl;
+				Type *flat            = type_flatten(expr->type);
+				Type *lowered         = c_safe_type_lower(inner_val.type);
+				bool is_vector        = c_type_is_vec_or_arr(lowered);
+				Decl *decl            = (is_vector ? type_flatten(flat->array.base) : flat)->decl;
 				unsigned count        = vec_size(decl->enums.values);
-				Type *ordinal_type    = c_safe_type_lower(inner_val.type);
-				const char *ordinal   = str_printf("___var_%d", inner_val.var);
-				CPanicValue ord_value = { ordinal, ordinal_type };
-				CPanicValue max_value = { c_int_value_str(c, ordinal_type, count - 1), ordinal_type };
-				if (type_is_signed(ordinal_type))
+				Type *ordinal_type    = is_vector ? c_safe_type_lower(lowered->array.base) : lowered;
+				bool is_signed        = type_is_signed(ordinal_type);
+				const char *low       = str_printf("___var_%d", inner_val.var);
+				const char *high      = low;
+				if (is_vector)
 				{
-					c_emit_panic_if(c, c_binary_str(BINARYOP_LT, ordinal_type, ordinal, c_int_value_str(c, ordinal_type, 0)),
-					                PANIC_FN_ENUM_NEGATIVE, expr->loc, decl->name, &ord_value, NULL);
+					const char *name = c_type_name(c, ordinal_type);
+					low  = str_printf("___var_%d", c_emit_temp_var(c, NULL, ordinal_type));
+					high = str_printf("___var_%d", c_emit_temp_var(c, NULL, ordinal_type));
+					for (ArrayIndex k = 0; k < lowered->array.len; k++)
+					{
+						const char *lane = str_printf("___var_%d.ptr[%u]", inner_val.var, (unsigned)k);
+						if (!k)
+						{
+							PRINTF("%s %s = %s;\n", name, low, lane);
+							PRINTF("%s %s = %s;\n", name, high, lane);
+							continue;
+						}
+						if (is_signed) PRINTF("if (%s) %s = %s;\n", c_binary_str(BINARYOP_LT, ordinal_type, lane, low), low, lane);
+						PRINTF("if (%s) %s = %s;\n", c_binary_str(BINARYOP_GT, ordinal_type, lane, high), high, lane);
+					}
 				}
-				c_emit_panic_if(c, c_binary_str(BINARYOP_GE, ordinal_type, ordinal, c_int_value_str(c, ordinal_type, count)),
-				                PANIC_FN_ENUM_RANGE, expr->loc, decl->name, &ord_value, &max_value);
+				CPanicValue low_value  = { low, ordinal_type };
+				CPanicValue high_value = { high, ordinal_type };
+				CPanicValue max_value  = { c_int_value_str(c, ordinal_type, count - 1), ordinal_type };
+				if (is_signed)
+				{
+					c_emit_panic_if(c, c_binary_str(BINARYOP_LT, ordinal_type, low, c_int_value_str(c, ordinal_type, 0)),
+					                PANIC_FN_ENUM_NEGATIVE, expr->loc, decl->name, &low_value, NULL);
+				}
+				c_emit_panic_if(c, c_binary_str(BINARYOP_GE, ordinal_type, high, c_int_value_str(c, ordinal_type, count)),
+				                PANIC_FN_ENUM_RANGE, expr->loc, decl->name, &high_value, &max_value);
 			}
 
 			if (inner_val.var != 0 && !c_type_is_aggregate(target_type) && inner_val.type &&

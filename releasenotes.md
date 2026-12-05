@@ -32,6 +32,7 @@
 - `lengthof` no longer looks through inline struct members, matching `foreach`.
 - Slice parameters are now passed as a pointer and a length on all targets.
 - Allow logging to select full path with `-D LOG_FULL_PATH`.
+- `.ordinal` works on enum vectors, and `Enum::from_ordinal` accepts integer vectors. #2222
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.
@@ -172,6 +173,10 @@
 - `@noalias` was always placed on the first parameter, and was taken from whichever function first had the same function type.
 - `@noalias` was rejected on a typedef of a pointer.
 - `@noalias` on the parameters of a function type is now an error; it had no effect.
+- `++` / `--` on a `bool` vector crashed the compiler, and on a `fault` or `typeid` vector it was accepted. #2222
+- Casting a non-constant enum vector to an integer vector crashed the compiler.
+- Casting an integer vector to an enum vector did not check the ordinals in safe mode.
+- Casting a constant integer vector with an out-of-range ordinal to an enum vector hit an assert instead of giving an error.
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
