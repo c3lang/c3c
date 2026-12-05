@@ -6286,10 +6286,6 @@ static inline bool sema_create_const_min(Expr *expr, Type *type, Type *flat)
 			case TYPE_F64:
 				expr->const_expr.fxx.f = -DBL_MAX;
 				break;
-			case TYPE_F128:
-				REMINDER("Float 128 not complete");
-				expr->const_expr.fxx.f = -DBL_MAX;
-				break;
 			default:
 				UNREACHABLE
 		}
@@ -6613,10 +6609,6 @@ static inline bool sema_create_const_max(Expr *expr, Type *type, Type *flat)
 				expr->const_expr.fxx.f = FLT_MAX;
 				break;
 			case TYPE_F64:
-				expr->const_expr.fxx.f = DBL_MAX;
-				break;
-			case TYPE_F128:
-				REMINDER("Float 128 not complete");
 				expr->const_expr.fxx.f = DBL_MAX;
 				break;
 			default:

@@ -428,7 +428,6 @@ bool parse_path_prefix(ParseContext *c, Path** path_ref)
  *		| FLOAT
  *		| DOUBLE
  *		| FLOAT16
- *		| FLOAT128
  *		| TYPE_IDENT
  *		| path_prefix TYPE_IDENT
  *		| CT_TYPE_IDENT

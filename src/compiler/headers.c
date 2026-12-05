@@ -146,9 +146,6 @@ static void header_print_type(HeaderContext *c, Type *type)
 		case TYPE_F64:
 			PRINTF("double");
 			return;
-		case TYPE_F128:
-			PRINTF("__float128");
-			return;
 		case TYPE_TYPEID:
 			PRINTF("c3typeid_t");
 			return;

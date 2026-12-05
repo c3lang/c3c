@@ -59,14 +59,11 @@ Design:
 
 Known issues:
 
-1. float128 lowers to double: 8 bytes in C but 16 to c3c, so the layout of a struct with one differs from c3c's,
-   and it has double's precision.
-
-2. cl.exe: inline assembly is emitted as GNU extended asm, which cl.exe rejects (#error). A compiler with neither
+1. cl.exe: inline assembly is emitted as GNU extended asm, which cl.exe rejects (#error). A compiler with neither
    GNU constructors nor MSVC's .CRT$XC* table never runs @finalizer, and runs @init and runtime global initializers
    only from an entry point (__c3_init_runtime), so a C3 static library linked into a C program gets none.
 
-3. tcc miscompiles structs aligned to 32 or more passed by value (the callee reads zeros); not worked around, as the
+2. tcc miscompiles structs aligned to 32 or more passed by value (the callee reads zeros); not worked around, as the
    C must not depend on the compiler.
 */
 

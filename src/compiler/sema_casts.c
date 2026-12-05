@@ -2950,7 +2950,6 @@ static ConvGroup group_from_type[TYPE_LAST + 1] = {
 	[TYPE_BF16]             = CONV_FLOAT,
 	[TYPE_F32]              = CONV_FLOAT,
 	[TYPE_F64]              = CONV_FLOAT,
-	[TYPE_F128]             = CONV_FLOAT,
 	[TYPE_ANY]              = CONV_ANY,
 	[TYPE_INTERFACE]        = CONV_INTERFACE,
 	[TYPE_ANYFAULT]         = CONV_ANYFAULT,

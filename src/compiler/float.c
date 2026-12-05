@@ -15,8 +15,6 @@ static int precision_bits(TypeKind kind)
 			return 24;
 		case TYPE_F64:
 			return 53;
-		case TYPE_F128:
-			return 113;
 		default:
 			UNREACHABLE
 	}
@@ -34,8 +32,6 @@ static int max_exponent(TypeKind kind)
 			return 127;
 		case TYPE_F64:
 			return 1023;
-		case TYPE_F128:
-			return 16383;
 		default:
 			UNREACHABLE
 	}
@@ -53,8 +49,6 @@ static int min_exponent(TypeKind kind)
 			return -126;
 		case TYPE_F64:
 			return -1022;
-		case TYPE_F128:
-			return -16382;
 		default:
 			UNREACHABLE
 	}
@@ -111,7 +105,6 @@ Float float_neg(Float op)
 	return op;
 }
 
-static char *err_invalid_float_width = "The float width is not valid, it must be one of 16, 32, 64 and 128.";
 static char *err_float_out_of_range = "The float value is out of range.";
 static char *err_float_format_invalid = "The float format is invalid.";
 static char *err_hex_float_format_invalid = "Hex floating points must end with 'p' or 'P' and a valid exponent, e.g. 0x1.0p10 or 0x1.0P10.";

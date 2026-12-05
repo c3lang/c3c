@@ -518,7 +518,6 @@ static bool c_const_init_bytes(ConstInitializer *init, uint8_t *bytes)
 					return true;
 				case CONST_FLOAT:
 				{
-					if (type->type_kind == TYPE_F128) return false;
 					c_put_int_bytes(bytes, (Int128){ 0, c_float_const_bits(type, ec->fxx.f) }, size);
 					return true;
 				}
@@ -1849,7 +1848,6 @@ void c_emit_runtime_header(const char *dir)
 	if (compiler.platform.big_endian) fputs("#define __C3_BIG_ENDIAN 1\n", f);
 	fwrite(c_runtime_header_boilerplate, 1, c_runtime_header_boilerplate_len, f);
 
-	// float128 has no C form of its size yet.
 	Type *scalars[] = { type_bool, type_ichar, type_short, type_int, type_long, type_i128, type_float16, type_bfloat, type_float, type_double, type_voidptr };
 	for (size_t i = 0; i < ELEMENTLEN(scalars); i++)
 	{

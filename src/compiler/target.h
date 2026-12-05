@@ -149,7 +149,6 @@ typedef struct
 	bool emulated_tls;
 	bool tls_supported;
 	bool asm_supported;
-	bool float128;
 	bool float16;
 	bool vec128i;
 	bool vec64i;
