@@ -31,6 +31,7 @@
 - Added `--extension` to override the output file extension, like the `extension` project option.
 - `lengthof` no longer looks through inline struct members, matching `foreach`.
 - Slice parameters are now passed as a pointer and a length on all targets.
+- Allow logging to select full path with `-D LOG_FULL_PATH`.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.

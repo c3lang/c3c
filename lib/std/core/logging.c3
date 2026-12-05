@@ -2,7 +2,9 @@ module std::core::log;
 import std::io, std::thread, std::time, std::math::random;
 
 <* Whether log calls capture the file/function/line of the call site. *>
-const FULL_LOG = env::COMPILER_SAFE_MODE || $feat(FULL_LOG);
+const FULL_LOG = env::COMPILER_SAFE_MODE || $feat(FULL_LOG | LOG_FULL_PATH);
+<* Whether log calls report the full source path on the build machine instead of the file name. Implies `FULL_LOG`. *>
+const LOG_FULL_PATH = $feat(LOG_FULL_PATH);
 
 <* An identifier for a log category, used to filter and label log output. Backed by a `char`, so valid values range 0-255. *>
 typedef LogCategory = inline char;
@@ -65,9 +67,9 @@ interface Logger
 	 @param priority : "The severity of the message"
 	 @param category : "The category the message was logged under"
 	 @param tag : "The tag active at the log call site, see `@tag_scope`"
-	 @param file : "The source file of the log call site, empty unless `FULL_LOG` is enabled"
-	 @param function : "The function of the log call site, empty unless `FULL_LOG` is enabled"
-	 @param line : "The line of the log call site, 0 unless `FULL_LOG` is enabled"
+	 @param file : "The source file of the log call site, empty unless `FULL_LOG` or `LOG_FULL_PATH` is enabled. `LOG_FULL_PATH` enables the full path on the build machine."
+	 @param function : "The function of the log call site, empty unless `FULL_LOG` or `LOG_FULL_PATH` is enabled."
+	 @param line : "The line of the log call site, 0 unless `FULL_LOG` or `LOG_FULL_PATH` is enabled."
 	 @param fmt : "The (unformatted) format string passed to the log call"
 	 @param args : "The arguments referenced by `fmt`"
 	*>
@@ -250,11 +252,14 @@ macro void init()
 *>
 macro void call_log(LogPriority prio, LogCategory category, String fmt, args...)
 {
-	$if FULL_LOG:
-	call_log_internal(prio, category, $$FILE, $$FUNC, $$LINE, fmt, args);
-	$else
-	call_log_internal(prio, category, "", "", 0, fmt, args);
-	$endif
+	$switch:
+		$case LOG_FULL_PATH:
+			call_log_internal(prio, category, $$FILEPATH, $$FUNC, $$LINE, fmt, args);
+		$case FULL_LOG:
+			call_log_internal(prio, category, $$FILE, $$FUNC, $$LINE, fmt, args);
+		$default:
+			call_log_internal(prio, category, "", "", 0, fmt, args);
+	$endswitch
 }
 
 <*
