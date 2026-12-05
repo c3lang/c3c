@@ -1351,7 +1351,7 @@ static void llvm_emit_param_attributes(GenContext *c, LLVMValueRef function, ABI
 		case ABI_ARG_DIRECT:
 			if (decl && decl->var.no_alias)
 			{
-				llvm_attribute_add(c, function, attribute_id.noalias, 1);
+				llvm_attribute_add(c, function, attribute_id.noalias, index);
 			}
 			break;
 		case ABI_ARG_EXPAND:
@@ -1465,12 +1465,14 @@ void llvm_append_function_attributes(GenContext *c, Decl *decl)
 	llvm_attribute_add_string(c, function, "no-trapping-math", "true", -1);
 	int offset = prototype->ret_rewrite == RET_OPTIONAL_VALUE ? 1 : 0;
 
-	Signature *sig = prototype->raw_type->function.signature;
+	Decl **params = decl->func_decl.signature.params;
 	for (int i = offset; i < prototype->param_count; i++)
 	{
 		ABIArgInfo *info = prototype->abi_args[i];
-		Decl *param_decl = sig->params[i - offset];
-		llvm_emit_param_attributes(c, function, info, false, info->param_index_start + 1, info->param_index_end, param_decl);
+		llvm_emit_param_attributes(c, function, info, false, info->param_index_start + 1, info->param_index_end, *(params++));
+		if (info->rewrite != PARAM_RW_EXPAND_ELEMENTS) continue;
+		info = prototype->abi_args[++i];
+		llvm_emit_param_attributes(c, function, info, false, info->param_index_start + 1, info->param_index_end, NULL);
 	}
 	// We ignore decl->func_decl.attr_inline and place it in every call instead.
 	if (decl->func_decl.attr_noinline)

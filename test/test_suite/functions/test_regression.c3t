@@ -505,11 +505,11 @@ loop.exit8:                                       ; preds = %loop.cond2
   %39 = insertvalue %"int[]" %38, i64 4, 1
   %40 = call i32 @test.sum_us(ptr %x, i64 4)
   %41 = call i32 (ptr, ...) @printf(ptr @.str.16, i32 %40)
-  %lo = load ptr, ptr %z, align 8
+  %42 = load ptr, ptr %z, align 8
   %ptradd10 = getelementptr inbounds i8, ptr %z, i64 8
-  %hi = load i64, ptr %ptradd10, align 8
-  %42 = call i32 @test.sum_us(ptr %lo, i64 %hi)
-  %43 = call i32 (ptr, ...) @printf(ptr @.str.17, i32 %42)
+  %43 = load i64, ptr %ptradd10, align 8
+  %44 = call i32 @test.sum_us(ptr %42, i64 %43)
+  %45 = call i32 (ptr, ...) @printf(ptr @.str.17, i32 %44)
   store i32 1, ptr %varargslots, align 16
   %ptradd11 = getelementptr inbounds i8, ptr %varargslots, i64 4
   store i32 2, ptr %ptradd11, align 4
@@ -517,13 +517,13 @@ loop.exit8:                                       ; preds = %loop.cond2
   store i32 4, ptr %ptradd12, align 4
   %ptradd13 = getelementptr inbounds i8, ptr %varargslots, i64 12
   store i32 5, ptr %ptradd13, align 4
-  %44 = call i32 @test.sum_us(ptr %varargslots, i64 4)
-  %45 = call i32 (ptr, ...) @printf(ptr @.str.18, i32 %44)
+  %46 = call i32 @test.sum_us(ptr %varargslots, i64 4)
+  %47 = call i32 (ptr, ...) @printf(ptr @.str.18, i32 %46)
   store i32 1, ptr %varargslots14, align 4
-  %46 = call i32 @test.sum_us(ptr %varargslots14, i64 1)
-  %47 = call i32 (ptr, ...) @printf(ptr @.str.19, i32 %46)
-  %48 = call i32 @test.sum_us(ptr null, i64 0)
-  %49 = call i32 (ptr, ...) @printf(ptr @.str.20, i32 %48)
+  %48 = call i32 @test.sum_us(ptr %varargslots14, i64 1)
+  %49 = call i32 (ptr, ...) @printf(ptr @.str.19, i32 %48)
+  %50 = call i32 @test.sum_us(ptr null, i64 0)
+  %51 = call i32 (ptr, ...) @printf(ptr @.str.20, i32 %50)
   store ptr null, ptr %a1, align 8
   store ptr null, ptr %b2, align 8
   ret void

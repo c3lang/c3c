@@ -357,74 +357,80 @@ if.exit:                                          ; preds = %entry
   ret i32 %4
 }
 
-define i32 @test.sum_us(ptr align 8 %0) #0 {
+define i32 @test.sum_us(ptr %0, i64 %1) #0 {
 entry:
+  %x = alloca %"int[]", align 8
   %sum = alloca i32, align 4
-  %indirectarg = alloca %"int[]", align 8
+  store ptr %0, ptr %x, align 8
+  %ptradd = getelementptr inbounds i8, ptr %x, i64 8
+  store i64 %1, ptr %ptradd, align 8
   store i32 0, ptr %sum, align 4
-  %ptradd = getelementptr inbounds i8, ptr %0, i64 8
-  %1 = load i64, ptr %ptradd, align 8
-  %eq = icmp eq i64 %1, 0
+  %ptradd1 = getelementptr inbounds i8, ptr %x, i64 8
+  %2 = load i64, ptr %ptradd1, align 8
+  %eq = icmp eq i64 %2, 0
   br i1 %eq, label %if.then, label %if.exit
 
 if.then:                                          ; preds = %entry
   ret i32 0
 
 if.exit:                                          ; preds = %entry
-  %2 = load i32, ptr %sum, align 4
-  %3 = load ptr, ptr %0, align 8
-  %4 = load i32, ptr %3, align 4
-  %5 = load %"int[]", ptr %0, align 8
-  %6 = extractvalue %"int[]" %5, 0
-  %7 = extractvalue %"int[]" %5, 1
-  %sub = sub i64 %7, 1
-  %8 = add i64 %sub, 1
-  %size = sub i64 %8, 1
-  %ptradd1 = getelementptr inbounds i8, ptr %6, i64 4
-  %9 = insertvalue %"int[]" undef, ptr %ptradd1, 0
-  %10 = insertvalue %"int[]" %9, i64 %size, 1
-  store %"int[]" %10, ptr %indirectarg, align 8
-  %11 = call i32 @test.sum_us(ptr align 8 %indirectarg)
-  %add = add i32 %4, %11
-  %add2 = add i32 %2, %add
-  store i32 %add2, ptr %sum, align 4
-  %12 = load i32, ptr %sum, align 4
-  ret i32 %12
+  %3 = load i32, ptr %sum, align 4
+  %4 = load ptr, ptr %x, align 8
+  %5 = load i32, ptr %4, align 4
+  %6 = load %"int[]", ptr %x, align 8
+  %7 = extractvalue %"int[]" %6, 0
+  %8 = extractvalue %"int[]" %6, 1
+  %sub = sub i64 %8, 1
+  %9 = add i64 %sub, 1
+  %size = sub i64 %9, 1
+  %ptradd2 = getelementptr inbounds i8, ptr %7, i64 4
+  %10 = insertvalue %"int[]" undef, ptr %ptradd2, 0
+  %11 = insertvalue %"int[]" %10, i64 %size, 1
+  %12 = call i32 @test.sum_us(ptr %ptradd2, i64 %size)
+  %add = add i32 %5, %12
+  %add3 = add i32 %3, %add
+  store i32 %add3, ptr %sum, align 4
+  %13 = load i32, ptr %sum, align 4
+  ret i32 %13
 }
 
-define i32 @test.sumd(ptr align 8 %0) #0 {
+define i32 @test.sumd(ptr %0, i64 %1) #0 {
 entry:
+  %x = alloca %"int[]", align 8
   %sum = alloca i32, align 4
   %i = alloca i32, align 4
+  store ptr %0, ptr %x, align 8
+  %ptradd = getelementptr inbounds i8, ptr %x, i64 8
+  store i64 %1, ptr %ptradd, align 8
   store i32 0, ptr %sum, align 4
   store i32 0, ptr %i, align 4
   br label %loop.cond
 
 loop.cond:                                        ; preds = %loop.body, %entry
-  %1 = load i32, ptr %i, align 4
-  %sext = sext i32 %1 to i64
-  %ptradd = getelementptr inbounds i8, ptr %0, i64 8
-  %2 = load i64, ptr %ptradd, align 8
-  %lt = icmp slt i64 %sext, %2
+  %2 = load i32, ptr %i, align 4
+  %sext = sext i32 %2 to i64
+  %ptradd1 = getelementptr inbounds i8, ptr %x, i64 8
+  %3 = load i64, ptr %ptradd1, align 8
+  %lt = icmp slt i64 %sext, %3
   br i1 %lt, label %loop.body, label %loop.exit
 
 loop.body:                                        ; preds = %loop.cond
-  %3 = load i32, ptr %sum, align 4
-  %4 = load ptr, ptr %0, align 8
-  %5 = load i32, ptr %i, align 4
-  %sext1 = sext i32 %5 to i64
-  %ptroffset = getelementptr inbounds [4 x i8], ptr %4, i64 %sext1
-  %6 = load i32, ptr %ptroffset, align 4
-  %add = add i32 %3, %6
+  %4 = load i32, ptr %sum, align 4
+  %5 = load ptr, ptr %x, align 8
+  %6 = load i32, ptr %i, align 4
+  %sext2 = sext i32 %6 to i64
+  %ptroffset = getelementptr inbounds [4 x i8], ptr %5, i64 %sext2
+  %7 = load i32, ptr %ptroffset, align 4
+  %add = add i32 %4, %7
   store i32 %add, ptr %sum, align 4
-  %7 = load i32, ptr %i, align 4
-  %add2 = add i32 %7, 1
-  store i32 %add2, ptr %i, align 4
+  %8 = load i32, ptr %i, align 4
+  %add3 = add i32 %8, 1
+  store i32 %add3, ptr %i, align 4
   br label %loop.cond
 
 loop.exit:                                        ; preds = %loop.cond
-  %8 = load i32, ptr %sum, align 4
-  ret i32 %8
+  %9 = load i32, ptr %sum, align 4
+  ret i32 %9
 }
 
 define void @test.main() #0 {
@@ -439,16 +445,10 @@ entry:
   %ddx = alloca %Foo, align 4
   %fro = alloca i32, align 4
   %x = alloca [4 x i32], align 16
-  %indirectarg = alloca %"int[]", align 8
   %z = alloca %"int[]", align 8
   %de = alloca [3 x i32], align 4
-  %indirectarg10 = alloca %"int[]", align 8
-  %indirectarg11 = alloca %"int[]", align 8
   %varargslots = alloca [4 x i32], align 16
-  %indirectarg15 = alloca %"int[]", align 8
-  %varargslots16 = alloca [1 x i32], align 4
-  %indirectarg18 = alloca %"int[]", align 8
-  %indirectarg19 = alloca %"int[]", align 8
+  %varargslots14 = alloca [1 x i32], align 4
   %a1 = alloca ptr, align 8
   %b2 = alloca ptr, align 8
   %0 = call i32 @test.test_static()
@@ -535,8 +535,7 @@ loop.exit8:                                       ; preds = %loop.cond2
   %29 = load i32, ptr %fro, align 4
   %30 = insertvalue %"int[]" undef, ptr %x, 0
   %31 = insertvalue %"int[]" %30, i64 4, 1
-  store %"int[]" %31, ptr %indirectarg, align 8
-  %32 = call i32 @test.sum_us(ptr align 8 %indirectarg)
+  %32 = call i32 @test.sum_us(ptr %x, i64 4)
   %33 = call i32 (ptr, ...) @printf(ptr @.str.13, i32 %32)
   %add9 = add i32 %29, %33
   store i32 %add9, ptr %fro, align 4
@@ -548,34 +547,26 @@ loop.exit8:                                       ; preds = %loop.cond2
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %de, ptr align 4 @.__const.15, i64 12, i1 false)
   %38 = insertvalue %"int[]" undef, ptr %x, 0
   %39 = insertvalue %"int[]" %38, i64 4, 1
-  store %"int[]" %39, ptr %indirectarg10, align 8
-  %40 = call i32 @test.sum_us(ptr align 8 %indirectarg10)
+  %40 = call i32 @test.sum_us(ptr %x, i64 4)
   %41 = call i32 (ptr, ...) @printf(ptr @.str.16, i32 %40)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %indirectarg11, ptr align 8 %z, i64 16, i1 false)
-  %42 = call i32 @test.sum_us(ptr align 8 %indirectarg11)
-  %43 = call i32 (ptr, ...) @printf(ptr @.str.17, i32 %42)
+  %42 = load ptr, ptr %z, align 8
+  %ptradd10 = getelementptr inbounds i8, ptr %z, i64 8
+  %43 = load i64, ptr %ptradd10, align 8
+  %44 = call i32 @test.sum_us(ptr %42, i64 %43)
+  %45 = call i32 (ptr, ...) @printf(ptr @.str.17, i32 %44)
   store i32 1, ptr %varargslots, align 16
-  %ptradd12 = getelementptr inbounds i8, ptr %varargslots, i64 4
-  store i32 2, ptr %ptradd12, align 4
-  %ptradd13 = getelementptr inbounds i8, ptr %varargslots, i64 8
-  store i32 4, ptr %ptradd13, align 4
-  %ptradd14 = getelementptr inbounds i8, ptr %varargslots, i64 12
-  store i32 5, ptr %ptradd14, align 4
-  %44 = insertvalue %"int[]" undef, ptr %varargslots, 0
-  %"$$temp" = insertvalue %"int[]" %44, i64 4, 1
-  store %"int[]" %"$$temp", ptr %indirectarg15, align 8
-  %45 = call i32 @test.sum_us(ptr align 8 %indirectarg15)
-  %46 = call i32 (ptr, ...) @printf(ptr @.str.18, i32 %45)
-  store i32 1, ptr %varargslots16, align 4
-  %47 = insertvalue %"int[]" undef, ptr %varargslots16, 0
-  %"$$temp17" = insertvalue %"int[]" %47, i64 1, 1
-  store %"int[]" %"$$temp17", ptr %indirectarg18, align 8
-  %48 = call i32 @test.sum_us(ptr align 8 %indirectarg18)
+  %ptradd11 = getelementptr inbounds i8, ptr %varargslots, i64 4
+  store i32 2, ptr %ptradd11, align 4
+  %ptradd12 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i32 4, ptr %ptradd12, align 4
+  %ptradd13 = getelementptr inbounds i8, ptr %varargslots, i64 12
+  store i32 5, ptr %ptradd13, align 4
+  %46 = call i32 @test.sum_us(ptr %varargslots, i64 4)
+  %47 = call i32 (ptr, ...) @printf(ptr @.str.18, i32 %46)
+  store i32 1, ptr %varargslots14, align 4
+  %48 = call i32 @test.sum_us(ptr %varargslots14, i64 1)
   %49 = call i32 (ptr, ...) @printf(ptr @.str.19, i32 %48)
-  store ptr null, ptr %indirectarg19, align 8
-  %ptradd20 = getelementptr inbounds i8, ptr %indirectarg19, i64 8
-  store i64 0, ptr %ptradd20, align 8
-  %50 = call i32 @test.sum_us(ptr align 8 %indirectarg19)
+  %50 = call i32 @test.sum_us(ptr null, i64 0)
   %51 = call i32 (ptr, ...) @printf(ptr @.str.20, i32 %50)
   store ptr null, ptr %a1, align 8
   store ptr null, ptr %b2, align 8

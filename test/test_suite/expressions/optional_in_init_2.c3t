@@ -32,7 +32,7 @@ fn void main()
 
 /* #expect: abc.ll
 
-define weak i64 @"abc.TextTemplate$text_test.Foo$.init"(ptr %0, [2 x i64] %1, [2 x i64] %2, [2 x i64] %3, [2 x i64] %4) #0 {
+define weak i64 @"abc.TextTemplate$text_test.Foo$.init"(ptr %0, ptr %1, i64 %2, ptr %3, i64 %4, ptr %5, i64 %6, [2 x i64] %7) #0 {
 entry:
   %.anon = alloca %"char[]", align 8
   %tag_start = alloca %"char[]", align 8
@@ -40,19 +40,25 @@ entry:
   %using = alloca %any, align 8
   %.assign_list = alloca %"TextTemplate{Foo}", align 8
   %error_var = alloca i64, align 8
-  store [2 x i64] %1, ptr %.anon, align 8
-  store [2 x i64] %2, ptr %tag_start, align 8
-  store [2 x i64] %3, ptr %tag_end, align 8
-  store [2 x i64] %4, ptr %using, align 8
+  store ptr %1, ptr %.anon, align 8
+  %ptradd = getelementptr inbounds i8, ptr %.anon, i64 8
+  store i64 %2, ptr %ptradd, align 8
+  store ptr %3, ptr %tag_start, align 8
+  %ptradd1 = getelementptr inbounds i8, ptr %tag_start, i64 8
+  store i64 %4, ptr %ptradd1, align 8
+  store ptr %5, ptr %tag_end, align 8
+  %ptradd2 = getelementptr inbounds i8, ptr %tag_end, i64 8
+  store i64 %6, ptr %ptradd2, align 8
+  store [2 x i64] %7, ptr %using, align 8
   call void @llvm.memset.p0.i64(ptr align 8 %.assign_list, i8 0, i64 32, i1 false)
   store i64 ptrtoint (ptr @std.io.EOF to i64), ptr %error_var, align 8
   br label %guard_block
 
 guard_block:                                      ; preds = %entry
-  %5 = load i64, ptr %error_var, align 8
-  ret i64 %5
+  %8 = load i64, ptr %error_var, align 8
+  ret i64 %8
 }
-define weak i64 @"abc.TextTemplate$text_test.Bar$.init"(ptr %0, [2 x i64] %1, [2 x i64] %2, [2 x i64] %3, [2 x i64] %4) #0 {
+define weak i64 @"abc.TextTemplate$text_test.Bar$.init"(ptr %0, ptr %1, i64 %2, ptr %3, i64 %4, ptr %5, i64 %6, [2 x i64] %7) #0 {
 entry:
   %.anon = alloca %"char[]", align 8
   %tag_start = alloca %"char[]", align 8
@@ -60,15 +66,21 @@ entry:
   %using = alloca %any, align 8
   %.assign_list = alloca %"TextTemplate{Bar}", align 8
   %error_var = alloca i64, align 8
-  store [2 x i64] %1, ptr %.anon, align 8
-  store [2 x i64] %2, ptr %tag_start, align 8
-  store [2 x i64] %3, ptr %tag_end, align 8
-  store [2 x i64] %4, ptr %using, align 8
+  store ptr %1, ptr %.anon, align 8
+  %ptradd = getelementptr inbounds i8, ptr %.anon, i64 8
+  store i64 %2, ptr %ptradd, align 8
+  store ptr %3, ptr %tag_start, align 8
+  %ptradd1 = getelementptr inbounds i8, ptr %tag_start, i64 8
+  store i64 %4, ptr %ptradd1, align 8
+  store ptr %5, ptr %tag_end, align 8
+  %ptradd2 = getelementptr inbounds i8, ptr %tag_end, i64 8
+  store i64 %6, ptr %ptradd2, align 8
+  store [2 x i64] %7, ptr %using, align 8
   call void @llvm.memset.p0.i64(ptr align 8 %.assign_list, i8 0, i64 32, i1 false)
   store i64 ptrtoint (ptr @std.io.EOF to i64), ptr %error_var, align 8
   br label %guard_block
 
 guard_block:                                      ; preds = %entry
-  %5 = load i64, ptr %error_var, align 8
-  ret i64 %5
+  %8 = load i64, ptr %error_var, align 8
+  ret i64 %8
 }

@@ -71,42 +71,38 @@ entry:
   %ptradd12 = getelementptr inbounds i8, ptr %17, i64 4
   %18 = insertvalue %"int[]" undef, ptr %ptradd12, 0
   %19 = insertvalue %"int[]" %18, i64 2, 1
-  %20 = extractvalue %"int[]" %19, 0
-  %21 = insertvalue %any undef, ptr %20, 0
-  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  store %any %22, ptr %varargslots11, align 16
-  %23 = extractvalue %"int[]" %19, 0
-  %ptradd13 = getelementptr inbounds i8, ptr %23, i64 4
-  %24 = insertvalue %any undef, ptr %ptradd13, 0
-  %25 = insertvalue %any %24, i64 ptrtoint (ptr @"$ct.int" to i64), 1
+  %20 = insertvalue %any undef, ptr %ptradd12, 0
+  %21 = insertvalue %any %20, i64 ptrtoint (ptr @"$ct.int" to i64), 1
+  store %any %21, ptr %varargslots11, align 16
+  %ptradd13 = getelementptr inbounds i8, ptr %ptradd12, i64 4
+  %22 = insertvalue %any undef, ptr %ptradd13, 0
+  %23 = insertvalue %any %22, i64 ptrtoint (ptr @"$ct.int" to i64), 1
   %ptradd14 = getelementptr inbounds i8, ptr %varargslots11, i64 16
-  store %any %25, ptr %ptradd14, align 16
+  store %any %23, ptr %ptradd14, align 16
   call void @foo(ptr %varargslots11, i64 2)
   store i32 1, ptr %taddr16, align 4
-  %26 = insertvalue %any undef, ptr %taddr16, 0
-  %27 = insertvalue %any %26, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  store %any %27, ptr %varargslots15, align 16
-  %28 = load %"int[]", ptr %z, align 8
-  %29 = extractvalue %"int[]" %28, 0
-  %ptradd17 = getelementptr inbounds i8, ptr %29, i64 4
-  %30 = insertvalue %"int[]" undef, ptr %ptradd17, 0
-  %31 = insertvalue %"int[]" %30, i64 2, 1
-  %32 = extractvalue %"int[]" %31, 0
-  %33 = insertvalue %any undef, ptr %32, 0
-  %34 = insertvalue %any %33, i64 ptrtoint (ptr @"$ct.int" to i64), 1
+  %24 = insertvalue %any undef, ptr %taddr16, 0
+  %25 = insertvalue %any %24, i64 ptrtoint (ptr @"$ct.int" to i64), 1
+  store %any %25, ptr %varargslots15, align 16
+  %26 = load %"int[]", ptr %z, align 8
+  %27 = extractvalue %"int[]" %26, 0
+  %ptradd17 = getelementptr inbounds i8, ptr %27, i64 4
+  %28 = insertvalue %"int[]" undef, ptr %ptradd17, 0
+  %29 = insertvalue %"int[]" %28, i64 2, 1
+  %30 = insertvalue %any undef, ptr %ptradd17, 0
+  %31 = insertvalue %any %30, i64 ptrtoint (ptr @"$ct.int" to i64), 1
   %ptradd18 = getelementptr inbounds i8, ptr %varargslots15, i64 16
-  store %any %34, ptr %ptradd18, align 16
-  %35 = extractvalue %"int[]" %31, 0
-  %ptradd19 = getelementptr inbounds i8, ptr %35, i64 4
-  %36 = insertvalue %any undef, ptr %ptradd19, 0
-  %37 = insertvalue %any %36, i64 ptrtoint (ptr @"$ct.int" to i64), 1
+  store %any %31, ptr %ptradd18, align 16
+  %ptradd19 = getelementptr inbounds i8, ptr %ptradd17, i64 4
+  %32 = insertvalue %any undef, ptr %ptradd19, 0
+  %33 = insertvalue %any %32, i64 ptrtoint (ptr @"$ct.int" to i64), 1
   %ptradd20 = getelementptr inbounds i8, ptr %varargslots15, i64 32
-  store %any %37, ptr %ptradd20, align 16
+  store %any %33, ptr %ptradd20, align 16
   store i32 5, ptr %taddr21, align 4
-  %38 = insertvalue %any undef, ptr %taddr21, 0
-  %39 = insertvalue %any %38, i64 ptrtoint (ptr @"$ct.int" to i64), 1
+  %34 = insertvalue %any undef, ptr %taddr21, 0
+  %35 = insertvalue %any %34, i64 ptrtoint (ptr @"$ct.int" to i64), 1
   %ptradd22 = getelementptr inbounds i8, ptr %varargslots15, i64 48
-  store %any %39, ptr %ptradd22, align 16
+  store %any %35, ptr %ptradd22, align 16
   call void @foo(ptr %varargslots15, i64 4)
   ret void
 }

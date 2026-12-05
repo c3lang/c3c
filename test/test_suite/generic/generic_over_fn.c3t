@@ -117,12 +117,12 @@ loop.body:                                        ; preds = %loop.cond
   store i64 %15, ptr %len, align 8
   %16 = load i64, ptr %len, align 8
   %sub = sub i64 %16, 1
-  %lo = load ptr, ptr %list, align 8
+  %17 = load ptr, ptr %list, align 8
   %ptradd10 = getelementptr inbounds i8, ptr %list, i64 8
-  %hi = load i64, ptr %ptradd10, align 8
-  call void @"test_generic.sort$sa$int$fn$int$int$$int$$"(ptr %lo, i64 %hi, i64 0, i64 %sub, ptr @sort_test.cmp_int_value)
-  %17 = load i64, ptr %.anon, align 8
-  %addnsw = add nsw i64 %17, 1
+  %18 = load i64, ptr %ptradd10, align 8
+  call void @"test_generic.sort$sa$int$fn$int$int$$int$$"(ptr %17, i64 %18, i64 0, i64 %sub, ptr @sort_test.cmp_int_value)
+  %19 = load i64, ptr %.anon, align 8
+  %addnsw = add nsw i64 %19, 1
   store i64 %addnsw, ptr %.anon, align 8
   br label %loop.cond
 
@@ -189,12 +189,12 @@ loop.body:                                        ; preds = %loop.cond
   store i64 %15, ptr %len, align 8
   %16 = load i64, ptr %len, align 8
   %sub = sub i64 %16, 1
-  %lo = load ptr, ptr %list, align 8
+  %17 = load ptr, ptr %list, align 8
   %ptradd10 = getelementptr inbounds i8, ptr %list, i64 8
-  %hi = load i64, ptr %ptradd10, align 8
-  call void @"test_generic.sort$sa$int$fn$int$int$$int$$"(ptr %lo, i64 %hi, i64 0, i64 %sub, ptr @sort_test.cmp_int_value2)
-  %17 = load i64, ptr %.anon, align 8
-  %addnsw = add nsw i64 %17, 1
+  %18 = load i64, ptr %ptradd10, align 8
+  call void @"test_generic.sort$sa$int$fn$int$int$$int$$"(ptr %17, i64 %18, i64 0, i64 %sub, ptr @sort_test.cmp_int_value2)
+  %19 = load i64, ptr %.anon, align 8
+  %addnsw = add nsw i64 %19, 1
   store i64 %addnsw, ptr %.anon, align 8
   br label %loop.cond
 

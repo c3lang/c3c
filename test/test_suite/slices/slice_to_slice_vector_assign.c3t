@@ -49,82 +49,70 @@ entry:
   %ptradd1 = getelementptr inbounds i8, ptr %y, i64 4
   %2 = insertvalue %"int[]" undef, ptr %ptradd1, 0
   %3 = insertvalue %"int[]" %2, i64 3, 1
-  %4 = extractvalue %"int[]" %3, 0
-  %5 = extractvalue %"int[]" %1, 0
-  %6 = extractvalue %"int[]" %1, 1
-  %7 = mul i64 %6, 4
-  call void @llvm.memmove.p0.p0.i64(ptr align 4 %4, ptr align 4 %5, i64 %7, i1 false)
-  %8 = insertvalue %any undef, ptr %y, 0
-  %9 = insertvalue %any %8, i64 ptrtoint (ptr @"$ct.v6$int" to i64), 1
-  store %any %9, ptr %varargslots, align 16
-  %10 = insertvalue %any undef, ptr %z, 0
-  %11 = insertvalue %any %10, i64 ptrtoint (ptr @"$ct.v7$int" to i64), 1
+  call void @llvm.memmove.p0.p0.i64(ptr align 4 %ptradd1, ptr align 4 %ptradd, i64 12, i1 false)
+  %4 = insertvalue %any undef, ptr %y, 0
+  %5 = insertvalue %any %4, i64 ptrtoint (ptr @"$ct.v6$int" to i64), 1
+  store %any %5, ptr %varargslots, align 16
+  %6 = insertvalue %any undef, ptr %z, 0
+  %7 = insertvalue %any %6, i64 ptrtoint (ptr @"$ct.v7$int" to i64), 1
   %ptradd2 = getelementptr inbounds i8, ptr %varargslots, i64 16
-  store %any %11, ptr %ptradd2, align 16
-  %12 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 5, ptr %varargslots, i64 2)
+  store %any %7, ptr %ptradd2, align 16
+  %8 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 5, ptr %varargslots, i64 2)
   %ptradd3 = getelementptr inbounds i8, ptr %z, i64 20
-  %13 = insertvalue %"int[]" undef, ptr %ptradd3, 0
-  %14 = insertvalue %"int[]" %13, i64 2, 1
+  %9 = insertvalue %"int[]" undef, ptr %ptradd3, 0
+  %10 = insertvalue %"int[]" %9, i64 2, 1
   %ptradd4 = getelementptr inbounds i8, ptr %y, i64 16
-  %15 = insertvalue %"int[]" undef, ptr %ptradd4, 0
-  %16 = insertvalue %"int[]" %15, i64 2, 1
-  %17 = extractvalue %"int[]" %16, 0
-  %18 = extractvalue %"int[]" %14, 0
-  %19 = extractvalue %"int[]" %14, 1
-  %20 = mul i64 %19, 4
-  call void @llvm.memmove.p0.p0.i64(ptr align 4 %17, ptr align 4 %18, i64 %20, i1 false)
-  %21 = insertvalue %any undef, ptr %y, 0
-  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.v6$int" to i64), 1
-  store %any %22, ptr %varargslots5, align 16
-  %23 = insertvalue %any undef, ptr %z, 0
-  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.v7$int" to i64), 1
+  %11 = insertvalue %"int[]" undef, ptr %ptradd4, 0
+  %12 = insertvalue %"int[]" %11, i64 2, 1
+  call void @llvm.memmove.p0.p0.i64(ptr align 4 %ptradd4, ptr align 4 %ptradd3, i64 8, i1 false)
+  %13 = insertvalue %any undef, ptr %y, 0
+  %14 = insertvalue %any %13, i64 ptrtoint (ptr @"$ct.v6$int" to i64), 1
+  store %any %14, ptr %varargslots5, align 16
+  %15 = insertvalue %any undef, ptr %z, 0
+  %16 = insertvalue %any %15, i64 ptrtoint (ptr @"$ct.v7$int" to i64), 1
   %ptradd6 = getelementptr inbounds i8, ptr %varargslots5, i64 16
-  store %any %24, ptr %ptradd6, align 16
-  %25 = call i64 @std.io.printfn(ptr %retparam7, ptr @.str.1, i64 5, ptr %varargslots5, i64 2)
+  store %any %16, ptr %ptradd6, align 16
+  %17 = call i64 @std.io.printfn(ptr %retparam7, ptr @.str.1, i64 5, ptr %varargslots5, i64 2)
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %literal8, ptr align 4 @.__const, i64 4, i1 false)
-  %26 = insertvalue %"int[]" undef, ptr %literal8, 0
-  %27 = insertvalue %"int[]" %26, i64 1, 1
-  store %"int[]" %27, ptr %literal, align 16
-  %28 = insertvalue %"int[][]" undef, ptr %literal, 0
-  %29 = insertvalue %"int[][]" %28, i64 1, 1
-  store %"int[][]" %29, ptr %a, align 8
+  %18 = insertvalue %"int[]" undef, ptr %literal8, 0
+  %19 = insertvalue %"int[]" %18, i64 1, 1
+  store %"int[]" %19, ptr %literal, align 16
+  %20 = insertvalue %"int[][]" undef, ptr %literal, 0
+  %21 = insertvalue %"int[][]" %20, i64 1, 1
+  store %"int[][]" %21, ptr %a, align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %literal10, ptr align 4 @.__const.2, i64 4, i1 false)
-  %30 = insertvalue %"int[]" undef, ptr %literal10, 0
-  %31 = insertvalue %"int[]" %30, i64 1, 1
-  store %"int[]" %31, ptr %literal9, align 16
-  %32 = insertvalue %"int[][]" undef, ptr %literal9, 0
-  %33 = insertvalue %"int[][]" %32, i64 1, 1
-  store %"int[][]" %33, ptr %b, align 8
-  %34 = insertvalue %any undef, ptr %a, 0
-  %35 = insertvalue %any %34, i64 ptrtoint (ptr @"$ct.sa$sa$int" to i64), 1
-  store %any %35, ptr %varargslots11, align 16
-  %36 = call i64 @std.io.printfn(ptr %retparam12, ptr @.str.3, i64 2, ptr %varargslots11, i64 1)
-  %37 = load %"int[][]", ptr %b, align 8
-  %38 = extractvalue %"int[][]" %37, 0
-  %39 = insertvalue %"int[][]" undef, ptr %38, 0
-  %40 = insertvalue %"int[][]" %39, i64 1, 1
-  %41 = load %"int[][]", ptr %a, align 8
-  %42 = extractvalue %"int[][]" %41, 0
-  %43 = insertvalue %"int[][]" undef, ptr %42, 0
-  %44 = insertvalue %"int[][]" %43, i64 1, 1
-  %45 = extractvalue %"int[][]" %44, 0
-  %46 = extractvalue %"int[][]" %40, 0
-  %47 = extractvalue %"int[][]" %40, 1
-  %48 = mul i64 %47, 16
-  call void @llvm.memmove.p0.p0.i64(ptr align 8 %45, ptr align 8 %46, i64 %48, i1 false)
-  %49 = insertvalue %any undef, ptr %a, 0
-  %50 = insertvalue %any %49, i64 ptrtoint (ptr @"$ct.sa$sa$int" to i64), 1
-  store %any %50, ptr %varargslots13, align 16
-  %51 = call i64 @std.io.printfn(ptr %retparam14, ptr @.str.4, i64 2, ptr %varargslots13, i64 1)
+  %22 = insertvalue %"int[]" undef, ptr %literal10, 0
+  %23 = insertvalue %"int[]" %22, i64 1, 1
+  store %"int[]" %23, ptr %literal9, align 16
+  %24 = insertvalue %"int[][]" undef, ptr %literal9, 0
+  %25 = insertvalue %"int[][]" %24, i64 1, 1
+  store %"int[][]" %25, ptr %b, align 8
+  %26 = insertvalue %any undef, ptr %a, 0
+  %27 = insertvalue %any %26, i64 ptrtoint (ptr @"$ct.sa$sa$int" to i64), 1
+  store %any %27, ptr %varargslots11, align 16
+  %28 = call i64 @std.io.printfn(ptr %retparam12, ptr @.str.3, i64 2, ptr %varargslots11, i64 1)
+  %29 = load %"int[][]", ptr %b, align 8
+  %30 = extractvalue %"int[][]" %29, 0
+  %31 = insertvalue %"int[][]" undef, ptr %30, 0
+  %32 = insertvalue %"int[][]" %31, i64 1, 1
+  %33 = load %"int[][]", ptr %a, align 8
+  %34 = extractvalue %"int[][]" %33, 0
+  %35 = insertvalue %"int[][]" undef, ptr %34, 0
+  %36 = insertvalue %"int[][]" %35, i64 1, 1
+  call void @llvm.memmove.p0.p0.i64(ptr align 8 %34, ptr align 8 %30, i64 16, i1 false)
+  %37 = insertvalue %any undef, ptr %a, 0
+  %38 = insertvalue %any %37, i64 ptrtoint (ptr @"$ct.sa$sa$int" to i64), 1
+  store %any %38, ptr %varargslots13, align 16
+  %39 = call i64 @std.io.printfn(ptr %retparam14, ptr @.str.4, i64 2, ptr %varargslots13, i64 1)
   %ptradd15 = getelementptr inbounds i8, ptr %y, i64 8
-  %52 = insertvalue %"int[]" undef, ptr %ptradd15, 0
-  %53 = insertvalue %"int[]" %52, i64 3, 1
-  %54 = load %"int[][]", ptr %a, align 8
-  %55 = extractvalue %"int[][]" %54, 0
-  store %"int[]" %53, ptr %55, align 8
-  %56 = insertvalue %any undef, ptr %a, 0
-  %57 = insertvalue %any %56, i64 ptrtoint (ptr @"$ct.sa$sa$int" to i64), 1
-  store %any %57, ptr %varargslots16, align 16
-  %58 = call i64 @std.io.printfn(ptr %retparam17, ptr @.str.5, i64 2, ptr %varargslots16, i64 1)
+  %40 = insertvalue %"int[]" undef, ptr %ptradd15, 0
+  %41 = insertvalue %"int[]" %40, i64 3, 1
+  %42 = load %"int[][]", ptr %a, align 8
+  %43 = extractvalue %"int[][]" %42, 0
+  store %"int[]" %41, ptr %43, align 8
+  %44 = insertvalue %any undef, ptr %a, 0
+  %45 = insertvalue %any %44, i64 ptrtoint (ptr @"$ct.sa$sa$int" to i64), 1
+  store %any %45, ptr %varargslots16, align 16
+  %46 = call i64 @std.io.printfn(ptr %retparam17, ptr @.str.5, i64 2, ptr %varargslots16, i64 1)
   ret void
 }

@@ -502,11 +502,11 @@ void c_emit_string_literal(GenContext *c, const char *bytes, ArrayIndex len)
 	PRINT("\"");
 }
 
-static void c_emit_string_slice(GenContext *c, const char *str)
+static void c_emit_string_ptr_len(GenContext *c, const char *str)
 {
-	PRINTF("(%s){(uint8_t*)", c_type_name(c, type_get_slice(type_char)));
+	PRINT("(uint8_t*)");
 	c_emit_string_literal(c, str, (ArrayIndex)strlen(str));
-	PRINTF(", %zu}", strlen(str));
+	PRINTF(", %zu", strlen(str));
 }
 
 // Call the panic function then abort. `args` is a C expression for an `any*` holding `arg_count` format arguments.
@@ -518,22 +518,22 @@ static void c_emit_panic_call(GenContext *c, const char *summary, SourceLocId lo
 	const char *funcname = c->cur_func_name ? c->cur_func_name : (c->cur_func_decl ? c->cur_func_decl->name : "");
 	const char *panic_name = c_get_decl_name(compiler.context.panic_var);
 	c_emit_global_decl(c, compiler.context.panic_var);
-	const char *str_slice  = c_type_name(c, type_get_slice(type_char));
-	const char *any_slice  = c_type_name(c, type_get_slice(type_any));
-	PRINTF("if (%s) { ((void (*)(%s, %s, %s, int32_t, %s, %s))%s)(", panic_name, str_slice, str_slice, str_slice, str_slice, any_slice, panic_name);
-	c_emit_string_slice(c, summary);
+	const char *str_params = str_printf("uint8_t*, %s", c_type_name(c, type_sz));
+	const char *any_params = str_printf("%s*, %s", c_type_name(c, type_any), c_type_name(c, type_sz));
+	PRINTF("if (%s) { ((void (*)(%s, %s, %s, int32_t, %s, %s))%s)(", panic_name, str_params, str_params, str_params, str_params, any_params, panic_name);
+	c_emit_string_ptr_len(c, summary);
 	PRINT(", ");
-	c_emit_string_slice(c, use_location && file ? file->name : "");
+	c_emit_string_ptr_len(c, use_location && file ? file->name : "");
 	PRINT(", ");
-	c_emit_string_slice(c, use_location ? funcname : "");
+	c_emit_string_ptr_len(c, use_location ? funcname : "");
 	PRINTF(", %u, ", use_location && location ? location->row : 0);
 	if (format)
 	{
-		c_emit_string_slice(c, format);
-		PRINTF(", (%s){ .ptr = %s, .len = %d }); } __c3_abort();\n", any_slice, args, arg_count);
+		c_emit_string_ptr_len(c, format);
+		PRINTF(", %s, %d); } __c3_abort();\n", args, arg_count);
 		return;
 	}
-	PRINTF("(%s){0}, (%s){0}); } __c3_abort();\n", str_slice, any_slice);
+	PRINT("0, 0, 0, 0); } __c3_abort();\n");
 }
 
 // Compiler-rt traps instead of calling the panic function.
@@ -602,9 +602,9 @@ void c_emit_panic_fn(GenContext *c, PanicFunction id, SourceLocId loc, const cha
 		{
 			for (int j = 0; j < text_count; j++)
 			{
-				PRINTF("%s __c3_panic_arg%d = ", c_type_name(c, type_get_slice(type_char)), count);
-				c_emit_string_slice(c, texts[j]);
-				PRINT(";\n");
+				PRINTF("%s __c3_panic_arg%d = { ", c_type_name(c, type_get_slice(type_char)), count);
+				c_emit_string_ptr_len(c, texts[j]);
+				PRINT(" };\n");
 				typeids[count++] = c_typeid_ref(c, type_string);
 			}
 		}
@@ -618,9 +618,9 @@ void c_emit_panic_fn(GenContext *c, PanicFunction id, SourceLocId loc, const cha
 	{
 		for (int j = 0; j < text_count; j++)
 		{
-			PRINTF("%s __c3_panic_arg%d = ", c_type_name(c, type_get_slice(type_char)), count);
-			c_emit_string_slice(c, texts[j]);
-			PRINT(";\n");
+			PRINTF("%s __c3_panic_arg%d = { ", c_type_name(c, type_get_slice(type_char)), count);
+			c_emit_string_ptr_len(c, texts[j]);
+			PRINT(" };\n");
 			typeids[count++] = c_typeid_ref(c, type_string);
 		}
 	}

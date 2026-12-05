@@ -49,7 +49,7 @@ jumpblock:                                        ; preds = %switch.entry
 
 switch.case:                                      ; preds = %jumpblock
   %2 = call ptr @std.io.stdout()
-  %3 = call i64 @std.io.File.write(ptr %retparam, ptr %2, [2 x i64] [i64 ptrtoint (ptr @.str to i64), i64 10])
+  %3 = call i64 @std.io.File.write(ptr %retparam, ptr %2, ptr @.str, i64 10)
   %not_err = icmp eq i64 %3, 0
   br i1 %not_err, label %after_check, label %assign_optional
 
@@ -117,7 +117,7 @@ jumpblock16:                                      ; preds = %switch.entry15
   indirectbr ptr %target19, [label %switch.case20, label %switch.exit]
 
 switch.case20:                                    ; preds = %jumpblock16
-  %11 = call i64 @std.io.printfn(ptr %retparam21, [2 x i64] [i64 ptrtoint (ptr @.str.2 to i64), i64 24], [2 x i64] zeroinitializer)
+  %11 = call i64 @std.io.printfn(ptr %retparam21, ptr @.str.2, i64 24, ptr null, i64 0)
   br label %switch.exit
 
 switch.exit:                                      ; preds = %jumpblock16, %switch.case20, %switch.entry15

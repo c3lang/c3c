@@ -596,8 +596,6 @@ typedef struct
 			union
 			{
 				uint32_t priority;
-				DeclId interface_method;
-				DeclId default_method;
 				Decl **generated_lambda;
 				Decl **lambda_ct_parameters;
 			};

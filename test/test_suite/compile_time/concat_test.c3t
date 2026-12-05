@@ -76,7 +76,6 @@ entry:
   %taddr = alloca %"int[]", align 8
   %retparam = alloca i64, align 8
   %taddr2 = alloca %any, align 8
-  %indirectarg = alloca %"any[]", align 8
   %error_var3 = alloca i64, align 8
   %error_var9 = alloca i64, align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal, ptr align 16 @.__const, i64 20, i1 false)
@@ -89,19 +88,16 @@ entry:
   %5 = insertvalue %any undef, ptr %taddr, 0
   %6 = insertvalue %any %5, i64 ptrtoint (ptr @"$ct.sa$int" to i64), 1
   store %any %6, ptr %varargslots, align 16
-  %7 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %"$$temp" = insertvalue %"any[]" %7, i64 1, 1
   store %any %4, ptr %taddr2, align 8
   %lo = load i64, ptr %taddr2, align 8
   %ptradd = getelementptr inbounds i8, ptr %taddr2, i64 8
   %hi = load ptr, ptr %ptradd, align 8
-  store %"any[]" %"$$temp", ptr %indirectarg, align 8
-  %8 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str, i64 2, ptr byval(%"any[]") align 8 %indirectarg)
-  %not_err = icmp eq i64 %8, 0
+  %7 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str, i64 2, ptr %varargslots, i64 1)
+  %not_err = icmp eq i64 %7, 0
   br i1 %not_err, label %after_check, label %assign_optional
 
 assign_optional:                                  ; preds = %entry
-  store i64 %8, ptr %error_var, align 8
+  store i64 %7, ptr %error_var, align 8
   br label %guard_block
 
 after_check:                                      ; preds = %entry
@@ -111,14 +107,14 @@ guard_block:                                      ; preds = %assign_optional
   br label %voiderr
 
 noerr_block:                                      ; preds = %after_check
-  %9 = load i64, ptr %retparam, align 8
-  store i64 %9, ptr %len, align 8
-  %10 = call i64 @std.io.File.write_byte(ptr %2, i8 zeroext 10)
-  %not_err4 = icmp eq i64 %10, 0
+  %8 = load i64, ptr %retparam, align 8
+  store i64 %8, ptr %len, align 8
+  %9 = call i64 @std.io.File.write_byte(ptr %2, i8 zeroext 10)
+  %not_err4 = icmp eq i64 %9, 0
   br i1 %not_err4, label %after_check6, label %assign_optional5
 
 assign_optional5:                                 ; preds = %noerr_block
-  store i64 %10, ptr %error_var3, align 8
+  store i64 %9, ptr %error_var3, align 8
   br label %guard_block7
 
 after_check6:                                     ; preds = %noerr_block
@@ -128,12 +124,12 @@ guard_block7:                                     ; preds = %assign_optional5
   br label %voiderr
 
 noerr_block8:                                     ; preds = %after_check6
-  %11 = call i64 @std.io.File.flush(ptr %2)
-  %not_err10 = icmp eq i64 %11, 0
+  %10 = call i64 @std.io.File.flush(ptr %2)
+  %not_err10 = icmp eq i64 %10, 0
   br i1 %not_err10, label %after_check12, label %assign_optional11
 
 assign_optional11:                                ; preds = %noerr_block8
-  store i64 %11, ptr %error_var9, align 8
+  store i64 %10, ptr %error_var9, align 8
   br label %guard_block13
 
 after_check12:                                    ; preds = %noerr_block8
@@ -143,8 +139,8 @@ guard_block13:                                    ; preds = %assign_optional11
   br label %voiderr
 
 noerr_block14:                                    ; preds = %after_check12
-  %12 = load i64, ptr %len, align 8
-  %add = add i64 %12, 1
+  %11 = load i64, ptr %len, align 8
+  %add = add i64 %11, 1
   br label %voiderr
 
 voiderr:                                          ; preds = %noerr_block14, %guard_block13, %guard_block7, %guard_block
@@ -160,7 +156,6 @@ entry:
   %taddr = alloca %"int[]", align 8
   %retparam = alloca i64, align 8
   %taddr2 = alloca %any, align 8
-  %indirectarg = alloca %"any[]", align 8
   %error_var3 = alloca i64, align 8
   %error_var9 = alloca i64, align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal, ptr align 16 @.__const.5, i64 28, i1 false)
@@ -173,19 +168,16 @@ entry:
   %5 = insertvalue %any undef, ptr %taddr, 0
   %6 = insertvalue %any %5, i64 ptrtoint (ptr @"$ct.sa$int" to i64), 1
   store %any %6, ptr %varargslots, align 16
-  %7 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %"$$temp" = insertvalue %"any[]" %7, i64 1, 1
   store %any %4, ptr %taddr2, align 8
   %lo = load i64, ptr %taddr2, align 8
   %ptradd = getelementptr inbounds i8, ptr %taddr2, i64 8
   %hi = load ptr, ptr %ptradd, align 8
-  store %"any[]" %"$$temp", ptr %indirectarg, align 8
-  %8 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str.6, i64 2, ptr byval(%"any[]") align 8 %indirectarg)
-  %not_err = icmp eq i64 %8, 0
+  %7 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str.6, i64 2, ptr %varargslots, i64 1)
+  %not_err = icmp eq i64 %7, 0
   br i1 %not_err, label %after_check, label %assign_optional
 
 assign_optional:                                  ; preds = %entry
-  store i64 %8, ptr %error_var, align 8
+  store i64 %7, ptr %error_var, align 8
   br label %guard_block
 
 after_check:                                      ; preds = %entry
@@ -195,14 +187,14 @@ guard_block:                                      ; preds = %assign_optional
   br label %voiderr
 
 noerr_block:                                      ; preds = %after_check
-  %9 = load i64, ptr %retparam, align 8
-  store i64 %9, ptr %len, align 8
-  %10 = call i64 @std.io.File.write_byte(ptr %2, i8 zeroext 10)
-  %not_err4 = icmp eq i64 %10, 0
+  %8 = load i64, ptr %retparam, align 8
+  store i64 %8, ptr %len, align 8
+  %9 = call i64 @std.io.File.write_byte(ptr %2, i8 zeroext 10)
+  %not_err4 = icmp eq i64 %9, 0
   br i1 %not_err4, label %after_check6, label %assign_optional5
 
 assign_optional5:                                 ; preds = %noerr_block
-  store i64 %10, ptr %error_var3, align 8
+  store i64 %9, ptr %error_var3, align 8
   br label %guard_block7
 
 after_check6:                                     ; preds = %noerr_block
@@ -212,12 +204,12 @@ guard_block7:                                     ; preds = %assign_optional5
   br label %voiderr
 
 noerr_block8:                                     ; preds = %after_check6
-  %11 = call i64 @std.io.File.flush(ptr %2)
-  %not_err10 = icmp eq i64 %11, 0
+  %10 = call i64 @std.io.File.flush(ptr %2)
+  %not_err10 = icmp eq i64 %10, 0
   br i1 %not_err10, label %after_check12, label %assign_optional11
 
 assign_optional11:                                ; preds = %noerr_block8
-  store i64 %11, ptr %error_var9, align 8
+  store i64 %10, ptr %error_var9, align 8
   br label %guard_block13
 
 after_check12:                                    ; preds = %noerr_block8
@@ -227,8 +219,8 @@ guard_block13:                                    ; preds = %assign_optional11
   br label %voiderr
 
 noerr_block14:                                    ; preds = %after_check12
-  %12 = load i64, ptr %len, align 8
-  %add = add i64 %12, 1
+  %11 = load i64, ptr %len, align 8
+  %add = add i64 %11, 1
   br label %voiderr
 
 voiderr:                                          ; preds = %noerr_block14, %guard_block13, %guard_block7, %guard_block
@@ -246,7 +238,6 @@ entry:
   %varargslots = alloca [1 x %any], align 16
   %retparam = alloca i64, align 8
   %taddr = alloca %any, align 8
-  %indirectarg = alloca %"any[]", align 8
   %error_var4 = alloca i64, align 8
   %error_var10 = alloca i64, align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal, ptr align 16 @.__const.7, i64 20, i1 false)
@@ -259,19 +250,16 @@ entry:
   %3 = insertvalue %any undef, ptr %x2, 0
   %4 = insertvalue %any %3, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
   store %any %4, ptr %varargslots, align 16
-  %5 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %"$$temp" = insertvalue %"any[]" %5, i64 1, 1
   store %any %2, ptr %taddr, align 8
   %lo = load i64, ptr %taddr, align 8
   %ptradd = getelementptr inbounds i8, ptr %taddr, i64 8
   %hi = load ptr, ptr %ptradd, align 8
-  store %"any[]" %"$$temp", ptr %indirectarg, align 8
-  %6 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str.8, i64 2, ptr byval(%"any[]") align 8 %indirectarg)
-  %not_err = icmp eq i64 %6, 0
+  %5 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str.8, i64 2, ptr %varargslots, i64 1)
+  %not_err = icmp eq i64 %5, 0
   br i1 %not_err, label %after_check, label %assign_optional
 
 assign_optional:                                  ; preds = %entry
-  store i64 %6, ptr %error_var, align 8
+  store i64 %5, ptr %error_var, align 8
   br label %guard_block
 
 after_check:                                      ; preds = %entry
@@ -281,14 +269,14 @@ guard_block:                                      ; preds = %assign_optional
   br label %voiderr
 
 noerr_block:                                      ; preds = %after_check
-  %7 = load i64, ptr %retparam, align 8
-  store i64 %7, ptr %len, align 8
-  %8 = call i64 @std.io.File.write_byte(ptr %0, i8 zeroext 10)
-  %not_err5 = icmp eq i64 %8, 0
+  %6 = load i64, ptr %retparam, align 8
+  store i64 %6, ptr %len, align 8
+  %7 = call i64 @std.io.File.write_byte(ptr %0, i8 zeroext 10)
+  %not_err5 = icmp eq i64 %7, 0
   br i1 %not_err5, label %after_check7, label %assign_optional6
 
 assign_optional6:                                 ; preds = %noerr_block
-  store i64 %8, ptr %error_var4, align 8
+  store i64 %7, ptr %error_var4, align 8
   br label %guard_block8
 
 after_check7:                                     ; preds = %noerr_block
@@ -298,12 +286,12 @@ guard_block8:                                     ; preds = %assign_optional6
   br label %voiderr
 
 noerr_block9:                                     ; preds = %after_check7
-  %9 = call i64 @std.io.File.flush(ptr %0)
-  %not_err11 = icmp eq i64 %9, 0
+  %8 = call i64 @std.io.File.flush(ptr %0)
+  %not_err11 = icmp eq i64 %8, 0
   br i1 %not_err11, label %after_check13, label %assign_optional12
 
 assign_optional12:                                ; preds = %noerr_block9
-  store i64 %9, ptr %error_var10, align 8
+  store i64 %8, ptr %error_var10, align 8
   br label %guard_block14
 
 after_check13:                                    ; preds = %noerr_block9
@@ -313,8 +301,8 @@ guard_block14:                                    ; preds = %assign_optional12
   br label %voiderr
 
 noerr_block15:                                    ; preds = %after_check13
-  %10 = load i64, ptr %len, align 8
-  %add = add i64 %10, 1
+  %9 = load i64, ptr %len, align 8
+  %add = add i64 %9, 1
   br label %voiderr
 
 voiderr:                                          ; preds = %noerr_block15, %guard_block14, %guard_block8, %guard_block
@@ -332,7 +320,6 @@ entry:
   %varargslots = alloca [1 x %any], align 16
   %retparam = alloca i64, align 8
   %taddr = alloca %any, align 8
-  %indirectarg = alloca %"any[]", align 8
   %error_var4 = alloca i64, align 8
   %error_var10 = alloca i64, align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %literal, ptr align 16 @.__const.9, i64 20, i1 false)
@@ -345,19 +332,16 @@ entry:
   %3 = insertvalue %any undef, ptr %x2, 0
   %4 = insertvalue %any %3, i64 ptrtoint (ptr @"$ct.a5$int" to i64), 1
   store %any %4, ptr %varargslots, align 16
-  %5 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %"$$temp" = insertvalue %"any[]" %5, i64 1, 1
   store %any %2, ptr %taddr, align 8
   %lo = load i64, ptr %taddr, align 8
   %ptradd = getelementptr inbounds i8, ptr %taddr, i64 8
   %hi = load ptr, ptr %ptradd, align 8
-  store %"any[]" %"$$temp", ptr %indirectarg, align 8
-  %6 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str.10, i64 2, ptr byval(%"any[]") align 8 %indirectarg)
-  %not_err = icmp eq i64 %6, 0
+  %5 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str.10, i64 2, ptr %varargslots, i64 1)
+  %not_err = icmp eq i64 %5, 0
   br i1 %not_err, label %after_check, label %assign_optional
 
 assign_optional:                                  ; preds = %entry
-  store i64 %6, ptr %error_var, align 8
+  store i64 %5, ptr %error_var, align 8
   br label %guard_block
 
 after_check:                                      ; preds = %entry
@@ -367,14 +351,14 @@ guard_block:                                      ; preds = %assign_optional
   br label %voiderr
 
 noerr_block:                                      ; preds = %after_check
-  %7 = load i64, ptr %retparam, align 8
-  store i64 %7, ptr %len, align 8
-  %8 = call i64 @std.io.File.write_byte(ptr %0, i8 zeroext 10)
-  %not_err5 = icmp eq i64 %8, 0
+  %6 = load i64, ptr %retparam, align 8
+  store i64 %6, ptr %len, align 8
+  %7 = call i64 @std.io.File.write_byte(ptr %0, i8 zeroext 10)
+  %not_err5 = icmp eq i64 %7, 0
   br i1 %not_err5, label %after_check7, label %assign_optional6
 
 assign_optional6:                                 ; preds = %noerr_block
-  store i64 %8, ptr %error_var4, align 8
+  store i64 %7, ptr %error_var4, align 8
   br label %guard_block8
 
 after_check7:                                     ; preds = %noerr_block
@@ -384,12 +368,12 @@ guard_block8:                                     ; preds = %assign_optional6
   br label %voiderr
 
 noerr_block9:                                     ; preds = %after_check7
-  %9 = call i64 @std.io.File.flush(ptr %0)
-  %not_err11 = icmp eq i64 %9, 0
+  %8 = call i64 @std.io.File.flush(ptr %0)
+  %not_err11 = icmp eq i64 %8, 0
   br i1 %not_err11, label %after_check13, label %assign_optional12
 
 assign_optional12:                                ; preds = %noerr_block9
-  store i64 %9, ptr %error_var10, align 8
+  store i64 %8, ptr %error_var10, align 8
   br label %guard_block14
 
 after_check13:                                    ; preds = %noerr_block9
@@ -399,8 +383,8 @@ guard_block14:                                    ; preds = %assign_optional12
   br label %voiderr
 
 noerr_block15:                                    ; preds = %after_check13
-  %10 = load i64, ptr %len, align 8
-  %add = add i64 %10, 1
+  %9 = load i64, ptr %len, align 8
+  %add = add i64 %9, 1
   br label %voiderr
 
 voiderr:                                          ; preds = %noerr_block15, %guard_block14, %guard_block8, %guard_block

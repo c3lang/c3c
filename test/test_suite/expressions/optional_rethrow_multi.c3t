@@ -83,17 +83,17 @@ entry:
   store ptr %0, ptr %url, align 8
   %ptradd = getelementptr inbounds i8, ptr %url, i64 8
   store i64 %1, ptr %ptradd, align 8
-  %lo = load ptr, ptr %url, align 8
+  %2 = load ptr, ptr %url, align 8
   %ptradd1 = getelementptr inbounds i8, ptr %url, i64 8
-  %hi = load i64, ptr %ptradd1, align 8
-  %2 = call i64 @test.readDoc(ptr %retparam, ptr %lo, i64 %hi)
-  %not_err = icmp eq i64 %2, 0
+  %3 = load i64, ptr %ptradd1, align 8
+  %4 = call i64 @test.readDoc(ptr %retparam, ptr %2, i64 %3)
+  %not_err = icmp eq i64 %4, 0
   br i1 %not_err, label %after_check, label %else_block
 
 after_check:                                      ; preds = %entry
-  %3 = load ptr, ptr %retparam, align 8
-  %4 = call ptr @test.buildSummary(ptr %3)
-  store ptr %4, ptr %result, align 8
+  %5 = load ptr, ptr %retparam, align 8
+  %6 = call ptr @test.buildSummary(ptr %5)
+  store ptr %6, ptr %result, align 8
   br label %phi_block
 
 else_block:                                       ; preds = %entry
@@ -102,8 +102,8 @@ else_block:                                       ; preds = %entry
 
 phi_block:                                        ; preds = %else_block, %after_check
   %val = phi ptr [ %result, %after_check ], [ %literal, %else_block ]
-  %5 = load ptr, ptr %val, align 8
-  ret ptr %5
+  %7 = load ptr, ptr %val, align 8
+  ret ptr %7
 }
 
 define void @test.main() #0 {
@@ -133,14 +133,14 @@ loop.body:                                        ; preds = %loop.cond
 
 checkok:                                          ; preds = %loop.body
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %url, ptr align 8 %ptroffset, i64 16, i1 false)
-  %lo = load ptr, ptr %url, align 8
+  %8 = load ptr, ptr %url, align 8
   %ptradd = getelementptr inbounds i8, ptr %url, i64 8
-  %hi = load i64, ptr %ptradd, align 8
-  %8 = call ptr @test.readAndBuildSummary(ptr %lo, i64 %hi)
-  store ptr %8, ptr %result, align 8
+  %9 = load i64, ptr %ptradd, align 8
+  %10 = call ptr @test.readAndBuildSummary(ptr %8, i64 %9)
+  store ptr %10, ptr %result, align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %summary, ptr align 8 %result, i64 8, i1 false)
-  %9 = load i64, ptr %.anon, align 8
-  %addnsw = add nsw i64 %9, 1
+  %11 = load i64, ptr %.anon, align 8
+  %addnsw = add nsw i64 %11, 1
   store i64 %addnsw, ptr %.anon, align 8
   br label %loop.cond
 

@@ -36,7 +36,6 @@ entry:
   store i8 0, ptr %ptradd4, align 1
   %0 = insertvalue %"char[]" undef, ptr %bar, 0
   %1 = insertvalue %"char[]" %0, i64 5, 1
-  %2 = extractvalue %"char[]" %1, 0
-  call void @llvm.memmove.p0.p0.i64(ptr align 1 %2, ptr align 1 @.str.1, i64 5, i1 false)
+  call void @llvm.memmove.p0.p0.i64(ptr align 1 %bar, ptr align 1 @.str.1, i64 5, i1 false)
   ret i32 0
 }

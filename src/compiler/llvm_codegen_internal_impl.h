@@ -161,6 +161,11 @@ INLINE LLVMValueRef llvm_emit_extract_value(GenContext *c, LLVMValueRef agg, int
 			return LLVMBuildExtractElement(c->builder, agg, LLVMConstInt(c->size_type, index, false), "");
 		case LLVMArrayTypeKind:
 		case LLVMStructTypeKind:
+			while (LLVMIsAInsertValueInst(agg) && LLVMGetNumIndices(agg) == 1)
+			{
+				if (LLVMGetIndices(agg)[0] == (unsigned)index) return LLVMGetOperand(agg, 1);
+				agg = LLVMGetOperand(agg, 0);
+			}
 			return LLVMBuildExtractValue(c->builder, agg, index, "");
 		default:
 			UNREACHABLE;

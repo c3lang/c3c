@@ -1632,11 +1632,13 @@ static void llvm_emit_panic_call(GenContext *c, LLVMValueRef *panic_args, BEValu
 	LLVMValueRef actual_args[16];
 	int count = 0;
 	ABIArgInfo **abi_args = prototype->abi_args;
+	Decl **params = prototype->raw_type->function.signature->params;
 	for (int i = 0; i < 5; i++)
 	{
-		Type *type = type_lowering(abi_args[i]->original_type);
+		Type *type = type_lowering(params[i]->type);
 		BEValue value = { .value = panic_args[i] ? panic_args[i] : LLVMConstNull(c->chars_type), .type = type };
-		llvm_emit_panic_parameter(c, actual_args, &count, abi_args[i], i, &value);
+		llvm_emit_panic_parameter(c, actual_args, &count, *abi_args, i, &value);
+		abi_args += (*abi_args)->rewrite == PARAM_RW_EXPAND_ELEMENTS ? 2 : 1;
 	}
 
 	BEValue value;
@@ -1652,7 +1654,7 @@ static void llvm_emit_panic_call(GenContext *c, LLVMValueRef *panic_args, BEValu
 		llvm_value_set(&value, llvm_get_zero(c, any_slice), any_slice);
 	}
 	// Emit the any[]
-	llvm_emit_panic_parameter(c, actual_args, &count, abi_args[5], 5, &value);
+	llvm_emit_panic_parameter(c, actual_args, &count, *abi_args, 5, &value);
 
 	// Calling directly to function or through pointer.
 	BEValue func;

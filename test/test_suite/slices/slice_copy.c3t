@@ -28,13 +28,7 @@ checkok:                                          ; preds = %entry
 checkok2:                                         ; preds = %checkok
   %4 = insertvalue %"char[]" undef, ptr %1, 0
   %5 = insertvalue %"char[]" %4, i64 3, 1
-  %6 = extractvalue %"char[]" %5, 0
-  %7 = extractvalue %"char[]" %5, 1
-  %ne = icmp ne i64 %7, 3
-  br i1 %ne, label %panic3, label %checkok4
-
-checkok4:                                         ; preds = %checkok2
-  call void @llvm.memmove.p0.p0.i64(ptr align 1 %6, ptr align 1 @.str.1, i64 3, i1 false)
+  call void @llvm.memmove.p0.p0.i64(ptr align 1 %1, ptr align 1 @.str.1, i64 3, i1 false)
   ret i32 0
 
 panic:                                            ; preds = %entry
@@ -45,7 +39,4 @@ panic1:                                           ; preds = %checkok
   call void @std.core.runtime.panics.slice_end.long.long(ptr @.panic_str, ptr @.panic_str.2, i32 7, i64 2, i64 %2) #4
   unreachable
 
-panic3:                                           ; preds = %checkok2
-  call void @std.core.runtime.panics.slice_copy.long.long(ptr @.panic_str, ptr @.panic_str.2, i32 7, i64 %7, i64 3) #4
-  unreachable
 }
