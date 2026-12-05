@@ -178,6 +178,7 @@
 - Casting a non-constant enum vector to an integer vector crashed the compiler.
 - Casting an integer vector to an enum vector did not check the ordinals in safe mode.
 - Casting a constant integer vector with an out-of-range ordinal to an enum vector hit an assert instead of giving an error.
+- `-P` crashed on `extern const` declarations. #3594
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
