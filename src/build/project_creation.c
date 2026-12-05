@@ -342,6 +342,10 @@ void create_project(BuildOptions *build_options)
 	chdir_or_fail(build_options, build_options->project_name);
 
 CREATE:
+	if (file_exists("project.json"))
+	{
+		error_exit("Cannot initialize project: 'project.json' already exists in the current directory.");
+	}
 	create_file_or_fail(build_options, ".gitignore", GITIGNORE_TEMPLATE);
 	create_file_or_fail(build_options, "LICENSE", NULL);
 	create_file_or_fail(build_options, "README.md", NULL);
