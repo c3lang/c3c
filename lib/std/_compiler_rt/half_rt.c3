@@ -1,16 +1,21 @@
 <*
  float16 and bfloat conversions, which LLVM calls on targets without instructions for them.
  Only bitcasts touch the 16-bit types here: any arithmetic on them would call these functions.
- Not on wasm, where LLVM crashes on them (bfloat, and float16 before LLVM 21).
+ On wasm, LLVM crashes on 16-bit float parameters (bfloat, and float16 before LLVM 21), and it
+ passes float16 to these as an i32, so the float16 ones take and return ushort there instead.
 *>
-module compiler_rt @feat(!WASM);
+module compiler_rt;
 
-fn float __extendhfsf2(float16 a) @cname("__extendhfsf2") @weak => (float)half_to_double(bitcast(a, ushort), 10);
-fn double __extendhfdf2(float16 a) @cname("__extendhfdf2") @weak => half_to_double(bitcast(a, ushort), 10);
-fn float16 __truncsfhf2(float a) @cname("__truncsfhf2") @weak => bitcast(double_to_half(a, 10), float16);
-fn float16 __truncdfhf2(double a) @cname("__truncdfhf2") @weak => bitcast(double_to_half(a, 10), float16);
-fn bfloat __truncsfbf2(float a) @cname("__truncsfbf2") @weak => bitcast(double_to_half(a, 7), bfloat);
-fn bfloat __truncdfbf2(double a) @cname("__truncdfbf2") @weak => bitcast(double_to_half(a, 7), bfloat);
+fn float __extendhfsf2(float16 a) @cname("__extendhfsf2") @weak @feat(!WASM) => (float)half_to_double(bitcast(a, ushort), 10);
+fn double __extendhfdf2(float16 a) @cname("__extendhfdf2") @weak @feat(!WASM) => half_to_double(bitcast(a, ushort), 10);
+fn float16 __truncsfhf2(float a) @cname("__truncsfhf2") @weak @feat(!WASM) => bitcast(double_to_half(a, 10), float16);
+fn float16 __truncdfhf2(double a) @cname("__truncdfhf2") @weak @feat(!WASM) => bitcast(double_to_half(a, 10), float16);
+fn bfloat __truncsfbf2(float a) @cname("__truncsfbf2") @weak @feat(!WASM) => bitcast(double_to_half(a, 7), bfloat);
+fn bfloat __truncdfbf2(double a) @cname("__truncdfbf2") @weak @feat(!WASM) => bitcast(double_to_half(a, 7), bfloat);
+
+fn float __extendhfsf2_wasm(ushort a) @cname("__extendhfsf2") @weak @feat(WASM) => (float)half_to_double(a, 10);
+fn ushort __truncsfhf2_wasm(float a) @cname("__truncsfhf2") @weak @feat(WASM) => double_to_half(a, 10);
+fn ushort __truncdfhf2_wasm(double a) @cname("__truncdfhf2") @weak @feat(WASM) => double_to_half(a, 10);
 
 <*
  The 16-bit float with a sign bit, `$mant` mantissa bits and the exponent in between, as a double.

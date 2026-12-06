@@ -7171,9 +7171,31 @@ static void llvm_emit_ext_trunc(GenContext *c, BEValue *value, Expr *expr)
 	if (type_is_floatlike(to_type))
 	{
 		// Float or float vectors
-		val = type_convert_will_trunc(to_type, value->type)
-		      ? LLVMBuildFPTrunc(c->builder, llvm_value_raw(*value), llvm_get_type(c, to_type), "fpfptrunc")
-		      : LLVMBuildFPExt(c->builder, llvm_value_raw(*value), llvm_get_type(c, to_type), "fpfpext");
+		Type *from = type_lowering(value->type);
+		bool is_vec = type_kind_is_real_vector(from->type_kind);
+		if (type_convert_will_trunc(to_type, value->type))
+		{
+			val = LLVMBuildFPTrunc(c->builder, llvm_value_raw(*value), to, "fpfptrunc");
+		}
+		else if ((is_vec ? from->array.base : from)->type_kind == TYPE_BF16
+			&& (compiler.platform.arch == ARCH_TYPE_WASM32 || compiler.platform.arch == ARCH_TYPE_WASM64))
+		{
+			// ---- NOTE THIS CODE: the LLVM wasm backend can't select a bf16 extload, so widen through i32.
+			Type *ushort_type = is_vec ? type_get_vector_from_vector(type_ushort, from) : type_ushort;
+			Type *uint_type = is_vec ? type_get_vector_from_vector(type_uint, from) : type_uint;
+			Type *float_type = is_vec ? type_get_vector_from_vector(type_float, from) : type_float;
+			LLVMValueRef shift = llvm_const_int(c, type_uint, 16);
+			if (is_vec) shift = llvm_emit_const_vector(shift, from->array.len);
+			val = LLVMBuildBitCast(c->builder, llvm_value_raw(*value), llvm_get_type(c, ushort_type), "");
+			val = llvm_zext_trunc(c, val, llvm_get_type(c, uint_type));
+			val = llvm_emit_shl(c, val, shift);
+			val = LLVMBuildBitCast(c->builder, val, llvm_get_type(c, float_type), "");
+			if (LLVMTypeOf(val) != to) val = LLVMBuildFPExt(c->builder, val, to, "fpfpext");
+		}
+		else
+		{
+			val = LLVMBuildFPExt(c->builder, llvm_value_raw(*value), to, "fpfpext");
+		}
 	}
 	else
 	{

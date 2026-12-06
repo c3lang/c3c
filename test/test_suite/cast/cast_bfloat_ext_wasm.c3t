@@ -1,0 +1,35 @@
+// #target: wasm32
+module test;
+
+fn double to_double(bfloat* b) => *b;
+fn float to_float(bfloat* b) => *b;
+fn double[<4>] to_double_vector(bfloat[<4>]* b) => *b;
+
+/* #expect: test.ll
+
+define double @test.to_double(ptr %0)
+  %1 = load bfloat, ptr %0, align 2
+  %2 = bitcast bfloat %1 to i16
+  %zext = zext i16 %2 to i32
+  %shl = shl i32 %zext, 16
+  %3 = bitcast i32 %shl to float
+  %fpfpext = fpext float %3 to double
+  ret double %fpfpext
+}
+
+define float @test.to_float(ptr %0)
+  %1 = load bfloat, ptr %0, align 2
+  %2 = bitcast bfloat %1 to i16
+  %zext = zext i16 %2 to i32
+  %shl = shl i32 %zext, 16
+  %3 = bitcast i32 %shl to float
+  ret float %3
+}
+
+define void @test.to_double_vector(ptr noalias sret([4 x double]) align 8 %0, ptr %1)
+  %2 = load <4 x bfloat>, ptr %1, align 2
+  %3 = bitcast <4 x bfloat> %2 to <4 x i16>
+  %zext = zext <4 x i16> %3 to <4 x i32>
+  %shl = shl <4 x i32> %zext,
+  %4 = bitcast <4 x i32> %shl to <4 x float>
+  %fpfpext = fpext <4 x float> %4 to <4 x double>
