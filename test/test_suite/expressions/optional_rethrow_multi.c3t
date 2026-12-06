@@ -39,6 +39,7 @@ fn void main()
 }
 
 /* #expect: test.ll
+
 define i64 @test.readDoc(ptr %0, ptr %1, i64 %2) #0 {
 entry:
   %.anon = alloca %"char[]", align 8
@@ -58,7 +59,6 @@ entry:
   %4 = load ptr, ptr %str, align 8
   store i64 ptrtoint (ptr @std.io.EOF to i64), ptr %error_var3, align 8
   br label %guard_block
-
 guard_block:                                      ; preds = %entry
   %5 = load i64, ptr %error_var3, align 8
   ret i64 %5
@@ -89,17 +89,14 @@ entry:
   %4 = call i64 @test.readDoc(ptr %retparam, ptr %2, i64 %3)
   %not_err = icmp eq i64 %4, 0
   br i1 %not_err, label %after_check, label %else_block
-
 after_check:                                      ; preds = %entry
   %5 = load ptr, ptr %retparam, align 8
   %6 = call ptr @test.buildSummary(ptr %5)
   store ptr %6, ptr %result, align 8
   br label %phi_block
-
 else_block:                                       ; preds = %entry
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %literal, ptr align 8 @.__const, i64 8, i1 false)
   br label %phi_block
-
 phi_block:                                        ; preds = %else_block, %after_check
   %val = phi ptr [ %result, %after_check ], [ %literal, %else_block ]
   %7 = load ptr, ptr %val, align 8
@@ -112,42 +109,38 @@ entry:
   %url = alloca %"char[]", align 8
   %summary = alloca %Summary, align 8
   %result = alloca %Summary, align 8
-  %0 = load %"char[][]", ptr @test.main.URLS, align 8
-  %1 = extractvalue %"char[][]" %0, 0
-  %2 = extractvalue %"char[][]" %0, 1
+  %0 = load ptr, ptr @test.main.URLS, align 8
+  %1 = load i64, ptr getelementptr inbounds (i8, ptr @test.main.URLS, i64 8), align 8
+  %2 = insertvalue %"char[][]" undef, ptr %0, 0
+  %3 = insertvalue %"char[][]" %2, i64 %1, 1
   store i64 0, ptr %.anon, align 8
   br label %loop.cond
-
 loop.cond:                                        ; preds = %checkok, %entry
-  %3 = load i64, ptr %.anon, align 8
-  %lt = icmp slt i64 %3, %2
-  br i1 %lt, label %loop.body, label %loop.exit
-
-loop.body:                                        ; preds = %loop.cond
   %4 = load i64, ptr %.anon, align 8
-  %ptroffset = getelementptr inbounds [16 x i8], ptr %1, i64 %4
-  %5 = ptrtoint ptr %ptroffset to i64
-  %6 = and i64 %5, 7
-  %7 = icmp ne i64 %6, 0
-  br i1 %7, label %panic, label %checkok
-
+  %lt = icmp slt i64 %4, %1
+  br i1 %lt, label %loop.body, label %loop.exit
+loop.body:                                        ; preds = %loop.cond
+  %5 = load i64, ptr %.anon, align 8
+  %ptroffset = getelementptr inbounds [16 x i8], ptr %0, i64 %5
+  %6 = ptrtoint ptr %ptroffset to i64
+  %7 = and i64 %6, 7
+  %8 = icmp ne i64 %7, 0
+  br i1 %8, label %panic, label %checkok
 checkok:                                          ; preds = %loop.body
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %url, ptr align 8 %ptroffset, i64 16, i1 false)
-  %8 = load ptr, ptr %url, align 8
+  %9 = load ptr, ptr %url, align 8
   %ptradd = getelementptr inbounds i8, ptr %url, i64 8
-  %9 = load i64, ptr %ptradd, align 8
-  %10 = call ptr @test.readAndBuildSummary(ptr %8, i64 %9)
-  store ptr %10, ptr %result, align 8
+  %10 = load i64, ptr %ptradd, align 8
+  %11 = call ptr @test.readAndBuildSummary(ptr %9, i64 %10)
+  store ptr %11, ptr %result, align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %summary, ptr align 8 %result, i64 8, i1 false)
-  %11 = load i64, ptr %.anon, align 8
-  %addnsw = add nsw i64 %11, 1
+  %12 = load i64, ptr %.anon, align 8
+  %addnsw = add nsw i64 %12, 1
   store i64 %addnsw, ptr %.anon, align 8
   br label %loop.cond
-
 loop.exit:                                        ; preds = %loop.cond
   ret void
-
 panic:                                            ; preds = %loop.body
-  call void @std.core.runtime.panics.unaligned.long.long(ptr @.panic_str, ptr @.panic_str.1, i32 33, i64 8, i64 %6) #4
+  call void @std.core.runtime.panics.unaligned.long.long(ptr @.panic_str, ptr @.panic_str.1, i32 33, i64 8, i64 %7) #4
   unreachable
 }

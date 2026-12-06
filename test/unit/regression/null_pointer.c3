@@ -30,7 +30,7 @@ fn void test_panic_handler(String summary, String file, String function, int lin
 // which requires the caller function's entry stack pointer (sponentry) to be passed as the
 // frame parameter to _setjmpex. Until a compiler intrinsic (e.g. `$$sponentry` / `llvm.sponentry`)
 // is implemented to provide this, calling longjmp across frames triggers STATUS_BAD_STACK (0xC0000028).
-fn void test_null_deref_panic() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM)
+fn void test_null_deref_panic() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM) @feat(SAFE_MODE)
 {
 	PanicFn saved = builtin::panic;
 	builtin::panic = &test_panic_handler;
@@ -46,7 +46,7 @@ fn void test_null_deref_panic() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM)
 	assert(panicked && panic_msg.contains("Dereference of null pointer"), "dereferencing null pointer should panic");
 }
 
-fn void test_null_compound_assign_panic() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM)
+fn void test_null_compound_assign_panic() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM) @feat(SAFE_MODE)
 {
 	PanicFn saved = builtin::panic;
 	builtin::panic = &test_panic_handler;
@@ -61,7 +61,7 @@ fn void test_null_compound_assign_panic() @test @feat(!(WIN32 & AARCH64)) @feat(
 	assert(panicked && panic_msg.contains("Dereference of null pointer"), "compound assign through null pointer should panic");
 }
 
-fn void test_null_inc_dec_panic() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM)
+fn void test_null_inc_dec_panic() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM) @feat(SAFE_MODE)
 {
 	PanicFn saved = builtin::panic;
 	builtin::panic = &test_panic_handler;

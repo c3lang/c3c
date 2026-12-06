@@ -15,7 +15,6 @@
 #define SLICE_MAX_UNROLL 4
 
 extern const char *varargslots_name;
-extern const char *temp_name;
 
 #define PANIC_SLOT_COUNT 11
 
@@ -26,6 +25,7 @@ typedef enum
 	BE_ADDRESS_OPTIONAL,
 	BE_BOOLEAN,
 	BE_BOOLVECTOR,
+	BE_PAIR,
 } BackendValueKind;
 
 typedef struct
@@ -34,7 +34,11 @@ typedef struct
 	AlignSize alignment;
 	LoweredType *type; // Should never be a distinct or canonical type.
 	LLVMValueRef value;
-	LLVMValueRef optional;
+	union
+	{
+		LLVMValueRef optional;
+		LLVMValueRef value2;
+	};
 } BEValue;
 
 typedef struct DebugFile_
@@ -398,6 +402,12 @@ void llvm_value_set_decl_address(GenContext *c, BEValue *value, Decl *decl);
 void llvm_value_set_decl(GenContext *c, BEValue *value, Decl *decl);
 void llvm_value_fold_optional(GenContext *c, BEValue *value);
 void llvm_value_struct_gep(GenContext *c, BEValue *element, BEValue *struct_pointer, int index);
+INLINE LLVMValueRef llvm_value_raw(BEValue value) { ASSERT(value.kind != BE_PAIR); return value.value; }
+INLINE LLVMValueRef llvm_value_first(BEValue value) { ASSERT(value.kind == BE_PAIR); return value.value; }
+INLINE LLVMValueRef llvm_value_second(BEValue value) { ASSERT(value.kind == BE_PAIR); return value.value2; }
+INLINE void llvm_value_set_raw(BEValue *value, LLVMValueRef raw) { value->value = raw; if (value->kind == BE_PAIR) value->kind = BE_VALUE; }
+void llvm_value_set_pair(BEValue *value, LLVMValueRef first, LLVMValueRef second, Type *type);
+void llvm_value_fold_pair(GenContext *c, BEValue *value);
 INLINE bool llvm_value_is_addr(BEValue *value) { return value->kind == BE_ADDRESS || value->kind == BE_ADDRESS_OPTIONAL; }
 INLINE bool llvm_value_is_bool(BEValue *value) { return value->kind == BE_BOOLEAN; }
 INLINE void llvm_value_bitcast(GenContext *c, BEValue *value, Type *type);
@@ -516,7 +526,6 @@ LLVMValueRef llvm_load_value_store(GenContext *c, BEValue *value);
 // -- Store ---
 LLVMValueRef llvm_store(GenContext *c, BEValue *destination, BEValue *value);
 LLVMValueRef llvm_store_single(GenContext *c, BEValue *destination, BEValue *value);
-LLVMValueRef llvm_store_split_fields(GenContext *c, LLVMValueRef pointer, LLVMValueRef value, AlignSize alignment);
 LLVMValueRef llvm_store_zero(GenContext *c, BEValue *ref);
 void llvm_store_no_fault(GenContext *c, BEValue *ref);
 INLINE LLVMValueRef llvm_store_raw(GenContext *c, BEValue *destination, LLVMValueRef raw_value);

@@ -284,7 +284,7 @@ static inline void llvm_process_parameter_value(GenContext *c, Decl *decl, ABIAr
 			if (decl->is_value)
 			{
 				llvm_value_rvalue(c, &value);
-				decl->backend_value = value.value;
+				decl->backend_value = llvm_value_raw(value);
 			}
 			else
 			{
@@ -367,7 +367,7 @@ void llvm_emit_return_abi(GenContext *c, BEValue *return_value, BEValue *optiona
 
 		if (return_value && prototype->ret_rewrite == RET_OPTIONAL_VALUE)
 		{
-			ASSERT(return_value->value);
+			ASSERT(return_value->kind == BE_PAIR || llvm_value_raw(*return_value));
 			llvm_store_to_ptr_aligned(c, c->return_out, return_value, type_alloca_alignment(return_value->type));
 		}
 		return_out = c->optional_out;
@@ -400,7 +400,7 @@ void llvm_emit_return_abi(GenContext *c, BEValue *return_value, BEValue *optiona
 			// Pick the return as an address.
 			assert(return_value);
 			llvm_value_addr(c, return_value);
-			LLVMValueRef addr = return_value->value;
+			LLVMValueRef addr = llvm_value_raw(*return_value);
 			AlignSize align = return_value->alignment;
 			LLVMValueRef lo = llvm_load(c, llvm_get_type(c, info->coerce_expand.lo), addr, align, "");
 			LLVMTypeRef type2 = llvm_coerce_expand_hi_offset(c, &addr, info, &align);

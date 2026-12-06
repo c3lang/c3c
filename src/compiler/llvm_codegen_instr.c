@@ -15,7 +15,7 @@ void llvm_emit_cond_br(GenContext *context, BEValue *value, LLVMBasicBlockRef th
 {
 	ASSERT(context->current_block);
 	ASSERT(value->kind == BE_BOOLEAN);
-	LLVMBuildCondBr(context->builder, value->value, then_block, else_block);
+	LLVMBuildCondBr(context->builder, llvm_value_raw(*value), then_block, else_block);
 	context->current_block = NULL;
 }
 

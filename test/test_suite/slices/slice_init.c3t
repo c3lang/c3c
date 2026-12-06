@@ -22,14 +22,10 @@ entry:
   %sretparam1 = alloca [20 x float], align 4
   call void @foo.get(ptr sret([20 x float]) align 4 %sretparam)
   %ptradd = getelementptr inbounds i8, ptr %sretparam, i64 4
-  %0 = insertvalue %"float[]" undef, ptr %ptradd, 0
-  %1 = insertvalue %"float[]" %0, i64 4, 1
-  %2 = load <4 x float>, ptr %ptradd, align 4
-  store <4 x float> %2, ptr %x, align 16
+  %0 = load <4 x float>, ptr %ptradd, align 4
+  store <4 x float> %0, ptr %x, align 16
   call void @foo.get(ptr sret([20 x float]) align 4 %sretparam1)
   %ptradd2 = getelementptr inbounds i8, ptr %sretparam1, i64 8
-  %3 = insertvalue %"float[]" undef, ptr %ptradd2, 0
-  %4 = insertvalue %"float[]" %3, i64 4, 1
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %y, ptr align 4 %ptradd2, i64 16, i1 false)
   ret void
 }

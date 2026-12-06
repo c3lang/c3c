@@ -67,46 +67,48 @@ entry:
   %mul14 = mul i32 %12, 3
   %add15 = add i32 %11, %mul14
   store i32 %add15, ptr @rawsplat.x, align 4
-  %13 = insertvalue %"int[]" undef, ptr %y, 0
-  %14 = insertvalue %"int[]" %13, i64 3, 1
-  store %"int[]" %14, ptr %z, align 8
-  %15 = load %"int[]", ptr %z, align 8
-  %16 = extractvalue %"int[]" %15, 0
-  %ptradd16 = getelementptr inbounds i8, ptr %16, i64 4
-  %17 = insertvalue %"int[]" undef, ptr %ptradd16, 0
-  %18 = insertvalue %"int[]" %17, i64 2, 1
+  store ptr %y, ptr %z, align 8
+  %ptradd16 = getelementptr inbounds i8, ptr %z, i64 8
+  store i64 3, ptr %ptradd16, align 8
+  %13 = load ptr, ptr %z, align 8
+  %ptradd17 = getelementptr inbounds i8, ptr %z, i64 8
+  %14 = load i64, ptr %ptradd17, align 8
+  %ptradd18 = getelementptr inbounds i8, ptr %13, i64 4
+  %15 = insertvalue %"int[]" undef, ptr %ptradd18, 0
+  %16 = insertvalue %"int[]" %15, i64 2, 1
+  %17 = load i32, ptr @rawsplat.x, align 4
+  %18 = load i32, ptr %ptradd18, align 4
+  %mul19 = mul i32 %18, 0
+  %add20 = add i32 %17, %mul19
+  store i32 %add20, ptr @rawsplat.x, align 4
   %19 = load i32, ptr @rawsplat.x, align 4
-  %20 = load i32, ptr %ptradd16, align 4
-  %mul17 = mul i32 %20, 0
-  %add18 = add i32 %19, %mul17
-  store i32 %add18, ptr @rawsplat.x, align 4
-  %21 = load i32, ptr @rawsplat.x, align 4
-  %ptradd19 = getelementptr inbounds i8, ptr %ptradd16, i64 4
-  %22 = load i32, ptr %ptradd19, align 4
-  %mul20 = mul i32 %22, 1
-  %add21 = add i32 %21, %mul20
-  store i32 %add21, ptr @rawsplat.x, align 4
-  %23 = load %"int[]", ptr %z, align 8
-  %24 = extractvalue %"int[]" %23, 0
-  %ptradd22 = getelementptr inbounds i8, ptr %24, i64 4
-  %25 = insertvalue %"int[]" undef, ptr %ptradd22, 0
-  %26 = insertvalue %"int[]" %25, i64 2, 1
-  %27 = load i32, ptr @rawsplat.x, align 4
-  %add23 = add i32 %27, 0
+  %ptradd21 = getelementptr inbounds i8, ptr %ptradd18, i64 4
+  %20 = load i32, ptr %ptradd21, align 4
+  %mul22 = mul i32 %20, 1
+  %add23 = add i32 %19, %mul22
   store i32 %add23, ptr @rawsplat.x, align 4
-  %28 = load i32, ptr @rawsplat.x, align 4
-  %29 = load i32, ptr %ptradd22, align 4
-  %mul24 = mul i32 %29, 1
-  %add25 = add i32 %28, %mul24
-  store i32 %add25, ptr @rawsplat.x, align 4
-  %30 = load i32, ptr @rawsplat.x, align 4
-  %ptradd26 = getelementptr inbounds i8, ptr %ptradd22, i64 4
-  %31 = load i32, ptr %ptradd26, align 4
-  %mul27 = mul i32 %31, 2
-  %add28 = add i32 %30, %mul27
+  %21 = load ptr, ptr %z, align 8
+  %ptradd24 = getelementptr inbounds i8, ptr %z, i64 8
+  %22 = load i64, ptr %ptradd24, align 8
+  %ptradd25 = getelementptr inbounds i8, ptr %21, i64 4
+  %23 = insertvalue %"int[]" undef, ptr %ptradd25, 0
+  %24 = insertvalue %"int[]" %23, i64 2, 1
+  %25 = load i32, ptr @rawsplat.x, align 4
+  %add26 = add i32 %25, 0
+  store i32 %add26, ptr @rawsplat.x, align 4
+  %26 = load i32, ptr @rawsplat.x, align 4
+  %27 = load i32, ptr %ptradd25, align 4
+  %mul27 = mul i32 %27, 1
+  %add28 = add i32 %26, %mul27
   store i32 %add28, ptr @rawsplat.x, align 4
-  %32 = load i32, ptr @rawsplat.x, align 4
-  %add29 = add i32 %32, 15
-  store i32 %add29, ptr @rawsplat.x, align 4
+  %28 = load i32, ptr @rawsplat.x, align 4
+  %ptradd29 = getelementptr inbounds i8, ptr %ptradd25, i64 4
+  %29 = load i32, ptr %ptradd29, align 4
+  %mul30 = mul i32 %29, 2
+  %add31 = add i32 %28, %mul30
+  store i32 %add31, ptr @rawsplat.x, align 4
+  %30 = load i32, ptr @rawsplat.x, align 4
+  %add32 = add i32 %30, 15
+  store i32 %add32, ptr @rawsplat.x, align 4
   ret void
 }

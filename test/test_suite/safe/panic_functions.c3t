@@ -133,7 +133,9 @@ call void @std.core.runtime.panics.assert(ptr @.panic_str, ptr @.panic_str.11, i
 define void @assert_message(i32 %0)
 call void @std.core.runtime.panics.message(ptr @.panic_str, ptr @.panic_str.12, i32 24, ptr @.panic_str.13)
 define void @assert_args(i32 %0)
-call void @"std.core.runtime.panics.assert_args.sa$any$"(ptr @.panic_str, ptr @.panic_str.14, i32 26, ptr @.panic_str.15, %"any[]" %4)
+  %1 = insertvalue %"any[]" undef, ptr %varargslots, 0
+  %2 = insertvalue %"any[]" %1, i64 1, 1
+  call void @"std.core.runtime.panics.assert_args.sa$any$"(ptr @.panic_str, ptr @.panic_str.14, i32 26, ptr @.panic_str.15, %"any[]" %2) #4
 define void @null_method(ptr %0)
 call void @std.core.runtime.panics.null_method(ptr @.panic_str, ptr @.panic_str.16, i32 9)
 define void @ref_arg(ptr %0)
@@ -193,17 +195,21 @@ define i32 @index_ichar(ptr %0, i8 signext %1)
 call void @std.core.runtime.panics.deref.long.long(ptr @.panic_str, ptr @.panic_str.41, i32 51, ptr @.panic_str.42, i64 %2, i64 4)
 call void @std.core.runtime.panics.index.long.long(ptr @.panic_str, ptr @.panic_str.41, i32 51, i64 %sext, i64 3)
 define [2 x i64] @slice_start(ptr %0, i64 %1, i32 %2)
-call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.43, i32 52, i64 3, i64 %sext, i64 undef, i64 %5)
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.43, i32 52, i64 3, i64 %sext, i64 undef, i64 %4) #4
 define [2 x i64] @slice_range(ptr %0, i64 %1, i32 %2, i32 %3)
-call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.44, i32 53, i64 3, i64 %sext, i64 undef, i64 %6)
-call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.44, i32 53, i64 48, i64 %sext, i64 %sext1, i64 %6)
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.44, i32 53, i64 3, i64 %sext, i64 undef, i64 %5) #4
+panic3:                                           ; preds = %checkok
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.44, i32 53, i64 48, i64 %sext, i64 %sext2, i64 %5) #4
 define [2 x i64] @slice_len(ptr %0, i64 %1, i32 %2, i32 %3)
-call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.45, i32 54, i64 3, i64 %sext, i64 undef, i64 %6)
-call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.45, i32 54, i64 12, i64 %sext, i64 %add, i64 %6)
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.45, i32 54, i64 3, i64 %sext, i64 undef, i64 %5) #4
+panic3:                                           ; preds = %checkok
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.45, i32 54, i64 12, i64 %sext, i64 %add, i64 %5) #4
 define void @slice_copy(ptr %0, i64 %1, ptr %2, i64 %3)
-call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 3, i64 0, i64 undef, i64 %6)
-call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 3, i64 0, i64 undef, i64 %12)
-call void @std.core.runtime.panics.slice_copy.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 %size4, i64 %size)
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 3, i64 0, i64 undef, i64 %5) #4
+panic4:                                           ; preds = %checkok
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 3, i64 0, i64 undef, i64 %8) #4
+panic7:                                           ; preds = %checkok5
+  call void @std.core.runtime.panics.slice_copy.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 %size6, i64 %size) #4
 define i32 @enum_int(i32 %0)
 call void @std.core.runtime.panics.enum_negative.long(ptr @.panic_str, ptr @.panic_str.47, i32 56, ptr @.panic_str.48, i64 %1)
 call void @std.core.runtime.panics.enum_range.long.long(ptr @.panic_str, ptr @.panic_str.47, i32 56, ptr @.panic_str.48, i64 %2, i64 1)
@@ -272,180 +278,247 @@ define weak ptr @.dyn_search(ptr %0, i128 %1) unnamed_addr
 @.panic_msg.50 = internal constant [88 x i8] c"Attempting to convert %d to enum '%s' failed as the value exceeds the max ordinal (%d).\00"
 
 define weak void @std.core.runtime.panics.ref_param(ptr %0, ptr %1, i32 %2, ptr %3)
-  %20 = insertvalue %any %19, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %23(ptr @.panic_msg, i64 55, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.1, i64 60, ptr %varargslots, i64 1)
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd1, align 8
+  %13 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %13(ptr @.panic_msg, i64 55, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.1, i64 60, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.deref.long.long(ptr %0, ptr %1, i32 %2, ptr %3, i64 %4, i64 %5)
-  %21 = icmp eq i64 %4, 0
-  br i1 %21, label %null, label %unaligned
+  %8 = zext i32 %6 to i64
+  %9 = load i32, ptr %1, align 4
+  %10 = getelementptr inbounds i8, ptr %1, i64 4
+  %11 = zext i32 %9 to i64
+  %12 = load i32, ptr %3, align 4
+  %13 = getelementptr inbounds i8, ptr %3, i64 4
+  %14 = zext i32 %12 to i64
+  %15 = icmp eq i64 %4, 0
+  br i1 %15, label %null, label %unaligned
 null:                                             ; preds = %entry
-  store %"char[]" %20, ptr %taddr, align 8
-  %22 = insertvalue %any undef, ptr %taddr, 0
-  %23 = insertvalue %any %22, i64 ptrtoint (ptr @"$ct.String" to i64), 1
+  store ptr %13, ptr %taddr, align 8
+  %ptradd = getelementptr inbounds i8, ptr %taddr, i64 8
+  store i64 %14, ptr %ptradd, align 8
   store ptr %taddr, ptr %varargslots, align 8
-  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
-  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd, align 8
-  %24 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %25 = insertvalue %"any[]" %24, i64 1, 1
-  %26 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %26(ptr @.panic_msg.2, i64 27, ptr %7, i64 %9, ptr %12, i64 %14, i32 %2, ptr @.panic_msg.3, i64 43, ptr %varargslots, i64 1)
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd1, align 8
+  %16 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %16(ptr @.panic_msg.2, i64 27, ptr %7, i64 %8, ptr %10, i64 %11, i32 %2, ptr @.panic_msg.3, i64 43, ptr %varargslots, i64 1)
   call void @llvm.trap()
   unreachable
 unaligned:                                        ; preds = %entry
-  %27 = sub i64 %5, 1
-  %28 = and i64 %4, %27
-  store i64 %5, ptr %taddr1, align 8
-  %29 = insertvalue %any undef, ptr %taddr1, 0
-  %30 = insertvalue %any %29, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store i64 %28, ptr %taddr2, align 8
-  %31 = insertvalue %any undef, ptr %taddr2, 0
-  %32 = insertvalue %any %31, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store ptr %taddr1, ptr %varargslots3, align 8
-  %ptradd4 = getelementptr inbounds i8, ptr %varargslots3, i64 8
-  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd4, align 8
-  %ptradd5 = getelementptr inbounds i8, ptr %varargslots3, i64 16
-  store ptr %taddr2, ptr %ptradd5, align 8
-  %ptradd6 = getelementptr inbounds i8, ptr %ptradd5, i64 8
-  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd6, align 8
-  %33 = insertvalue %"any[]" undef, ptr %varargslots3, 0
-  %34 = insertvalue %"any[]" %33, i64 2, 1
-  %35 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %35(ptr @.panic_msg.4, i64 33, ptr %7, i64 %9, ptr %12, i64 %14, i32 %2, ptr @.panic_msg.5, i64 82, ptr %varargslots3, i64 2)
+  %17 = sub i64 %5, 1
+  %18 = and i64 %4, %17
+  store i64 %5, ptr %taddr2, align 8
+  store i64 %18, ptr %taddr3, align 8
+  store ptr %taddr2, ptr %varargslots4, align 8
+  %ptradd5 = getelementptr inbounds i8, ptr %varargslots4, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd5, align 8
+  %ptradd6 = getelementptr inbounds i8, ptr %varargslots4, i64 16
+  store ptr %taddr3, ptr %ptradd6, align 8
+  %ptradd7 = getelementptr inbounds i8, ptr %ptradd6, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd7, align 8
+  %19 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %19(ptr @.panic_msg.4, i64 33, ptr %7, i64 %8, ptr %10, i64 %11, i32 %2, ptr @.panic_msg.5, i64 82, ptr %varargslots4, i64 2)
   call void @llvm.trap()
   unreachable
 
 define weak void @std.core.runtime.panics.require(ptr %0, ptr %1, i32 %2, ptr %3)
-  %20 = insertvalue %any %19, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %23(ptr @.panic_msg.6, i64 17, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.7, i64 23, ptr %varargslots, i64 1)
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd1, align 8
+  %13 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %13(ptr @.panic_msg.6, i64 17, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.7, i64 23, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.require_message(ptr %0, ptr %1, i32 %2, ptr %3, ptr %4)
-  %26 = insertvalue %any %25, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  %28 = insertvalue %any %27, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %31(ptr @.panic_msg.6, i64 17, ptr %6, i64 %8, ptr %11, i64 %13, i32 %2, ptr @.panic_msg.8, i64 29, ptr %varargslots, i64 2)
+  %ptradd4 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %taddr1, ptr %ptradd4, align 8
+  %ptradd5 = getelementptr inbounds i8, ptr %ptradd4, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd5, align 8
+  %17 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %17(ptr @.panic_msg.6, i64 17, ptr %6, i64 %7, ptr %9, i64 %10, i32 %2, ptr @.panic_msg.8, i64 29, ptr %varargslots, i64 2)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.ensure(ptr %0, ptr %1, i32 %2, ptr %3)
-  %20 = insertvalue %any %19, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %23(ptr @.panic_msg.9, i64 16, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.10, i64 22, ptr %varargslots, i64 1)
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd1, align 8
+  %13 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %13(ptr @.panic_msg.9, i64 16, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.10, i64 22, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.ensure_message(ptr %0, ptr %1, i32 %2, ptr %3, ptr %4)
-  %26 = insertvalue %any %25, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  %28 = insertvalue %any %27, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %31(ptr @.panic_msg.9, i64 16, ptr %6, i64 %8, ptr %11, i64 %13, i32 %2, ptr @.panic_msg.11, i64 28, ptr %varargslots, i64 2)
+  %ptradd4 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %taddr1, ptr %ptradd4, align 8
+  %ptradd5 = getelementptr inbounds i8, ptr %ptradd4, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd5, align 8
+  %17 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %17(ptr @.panic_msg.9, i64 16, ptr %6, i64 %7, ptr %9, i64 %10, i32 %2, ptr @.panic_msg.11, i64 28, ptr %varargslots, i64 2)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.assert(ptr %0, ptr %1, i32 %2, ptr %3)
-  %20 = insertvalue %any %19, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %23(ptr @.panic_msg.12, i64 13, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.13, i64 19, ptr %varargslots, i64 1)
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd1, align 8
+  %13 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %13(ptr @.panic_msg.12, i64 13, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.13, i64 19, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.message(ptr %0, ptr %1, i32 %2, ptr %3)
-  %19 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %19(ptr %15, i64 %17, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  %6 = zext i32 %4 to i64
+  %7 = load i32, ptr %1, align 4
+  %8 = getelementptr inbounds i8, ptr %1, i64 4
+  %9 = zext i32 %7 to i64
+  %10 = load i32, ptr %3, align 4
+  %11 = getelementptr inbounds i8, ptr %3, i64 4
+  %12 = zext i32 %10 to i64
+  %13 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %13(ptr %11, i64 %12, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr null, i64 0, ptr null, i64 0)
   call void @llvm.trap()
   unreachable
 
 define weak void @"std.core.runtime.panics.assert_args.sa$any$"(ptr %0, ptr %1, i32 %2, ptr %3, %"any[]" %4)
-  %20 = extractvalue %"any[]" %4, 0
-  %21 = extractvalue %"any[]" %4, 1
-  %22 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %22(ptr @.panic_msg.14, i64 16, ptr %6, i64 %8, ptr %11, i64 %13, i32 %2, ptr %16, i64 %18, ptr %20, i64 %21)
+  %7 = zext i32 %5 to i64
+  %8 = load i32, ptr %1, align 4
+  %9 = getelementptr inbounds i8, ptr %1, i64 4
+  %10 = zext i32 %8 to i64
+  %11 = load i32, ptr %3, align 4
+  %12 = getelementptr inbounds i8, ptr %3, i64 4
+  %13 = zext i32 %11 to i64
+  %14 = extractvalue %"any[]" %4, 0
+  %15 = extractvalue %"any[]" %4, 1
+  %16 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %16(ptr @.panic_msg.14, i64 16, ptr %6, i64 %7, ptr %9, i64 %10, i32 %2, ptr %12, i64 %13, ptr %14, i64 %15)
   call void @llvm.trap()
   unreachable
 
 define weak void @std.core.runtime.panics.null_method(ptr %0, ptr %1, i32 %2)
-  call void %13(ptr @.panic_msg.15, i64 32, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.15, i64 32, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.ref_arg(ptr %0, ptr %1, i32 %2)
-  call void %13(ptr @.panic_msg.16, i64 37, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.16, i64 37, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.null_function(ptr %0, ptr %1, i32 %2, ptr %3)
-  %20 = insertvalue %any %19, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %23(ptr @.panic_msg.17, i64 29, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.18, i64 45, ptr %varargslots, i64 1)
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd1, align 8
+  %13 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %13(ptr @.panic_msg.17, i64 29, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.18, i64 45, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.no_method(ptr %0, ptr %1, i32 %2, ptr %3)
-  %20 = insertvalue %any %19, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %23(ptr @.panic_msg.19, i64 34, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.20, i64 39, ptr %varargslots, i64 1)
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd1, align 8
+  %13 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %13(ptr @.panic_msg.19, i64 34, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.20, i64 39, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.div_zero(ptr %0, ptr %1, i32 %2)
-  call void %13(ptr @.panic_msg.21, i64 17, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.21, i64 17, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.rem_zero(ptr %0, ptr %1, i32 %2)
-  call void %13(ptr @.panic_msg.22, i64 10, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.22, i64 10, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.infinite_loop(ptr %0, ptr %1, i32 %2)
-  call void %13(ptr @.panic_msg.23, i64 19, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.23, i64 19, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.access_inner(ptr %0, ptr %1, i32 %2)
-  call void %13(ptr @.panic_msg.24, i64 49, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.24, i64 49, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.access_names(ptr %0, ptr %1, i32 %2)
-  call void %13(ptr @.panic_msg.25, i64 51, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.25, i64 51, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.access_len(ptr %0, ptr %1, i32 %2)
-  call void %13(ptr @.panic_msg.26, i64 43, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.26, i64 43, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.unwrap.fault(ptr %0, ptr %1, i32 %2, i64 %3)
-  %15 = insertvalue %any %14, i64 ptrtoint (ptr @"$ct.fault" to i64), 1
-  call void %18(ptr @.panic_msg.27, i64 20, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.28, i64 36, ptr %varargslots, i64 1)
+  %10 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %10(ptr @.panic_msg.27, i64 20, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.28, i64 36, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.shift.long(ptr %0, ptr %1, i32 %2, i64 %3)
-  %15 = insertvalue %any %14, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  call void %18(ptr @.panic_msg.29, i64 13, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.30, i64 35, ptr %varargslots, i64 1)
+  %10 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %10(ptr @.panic_msg.29, i64 13, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.30, i64 35, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.shift.ulong(ptr %0, ptr %1, i32 %2, i64 %3)
-  %15 = insertvalue %any %14, i64 ptrtoint (ptr @"$ct.ulong" to i64), 1
-  call void %18(ptr @.panic_msg.29, i64 13, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.30, i64 35, ptr %varargslots, i64 1)
+  %10 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %10(ptr @.panic_msg.29, i64 13, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.30, i64 35, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.shift.int128(ptr %0, ptr %1, i32 %2, i128 %3)
-  %15 = insertvalue %any %14, i64 ptrtoint (ptr @"$ct.int128" to i64), 1
-  call void %18(ptr @.panic_msg.29, i64 13, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.30, i64 35, ptr %varargslots, i64 1)
+  %10 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %10(ptr @.panic_msg.29, i64 13, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.30, i64 35, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.shift.uint128(ptr %0, ptr %1, i32 %2, i128 %3)
-  %15 = insertvalue %any %14, i64 ptrtoint (ptr @"$ct.uint128" to i64), 1
-  call void %18(ptr @.panic_msg.29, i64 13, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr @.panic_msg.30, i64 35, ptr %varargslots, i64 1)
+  %10 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %10(ptr @.panic_msg.29, i64 13, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr @.panic_msg.30, i64 35, ptr %varargslots, i64 1)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.index.long.long(ptr %0, ptr %1, i32 %2, i64 %3, i64 %4)
-  %15 = icmp slt i64 %3, 0
-  br i1 %15, label %panic, label %next
+  %7 = zext i32 %5 to i64
+  %8 = load i32, ptr %1, align 4
+  %9 = getelementptr inbounds i8, ptr %1, i64 4
+  %10 = zext i32 %8 to i64
+  %11 = icmp slt i64 %3, 0
+  br i1 %11, label %panic, label %next
 panic:                                            ; preds = %entry
   store i64 %3, ptr %taddr, align 8
-  %16 = insertvalue %any undef, ptr %taddr, 0
-  %17 = insertvalue %any %16, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store ptr %taddr, ptr %varargslots, align 8
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd, align 8
-  %18 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %19 = insertvalue %"any[]" %18, i64 1, 1
-  %20 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %20(ptr @.panic_msg.31, i64 23, ptr %6, i64 %8, ptr %11, i64 %13, i32 %2, ptr @.panic_msg.32, i64 38, ptr %varargslots, i64 1)
+  %12 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %12(ptr @.panic_msg.31, i64 23, ptr %6, i64 %7, ptr %9, i64 %10, i32 %2, ptr @.panic_msg.32, i64 38, ptr %varargslots, i64 1)
   call void @llvm.trap()
   unreachable
 next:                                             ; preds = %entry
   store i64 %4, ptr %taddr, align 8
-  %21 = insertvalue %any undef, ptr %taddr, 0
-  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store i64 %3, ptr %taddr1, align 8
-  %23 = insertvalue %any undef, ptr %taddr1, 0
-  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store ptr %taddr, ptr %varargslots2, align 8
   %ptradd3 = getelementptr inbounds i8, ptr %varargslots2, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd3, align 8
@@ -453,32 +526,29 @@ next:                                             ; preds = %entry
   store ptr %taddr1, ptr %ptradd4, align 8
   %ptradd5 = getelementptr inbounds i8, ptr %ptradd4, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd5, align 8
-  %25 = insertvalue %"any[]" undef, ptr %varargslots2, 0
-  %26 = insertvalue %"any[]" %25, i64 2, 1
-  %27 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %27(ptr @.panic_msg.33, i64 25, ptr %6, i64 %8, ptr %11, i64 %13, i32 %2, ptr @.panic_msg.34, i64 59, ptr %varargslots2, i64 2)
+  %13 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %13(ptr @.panic_msg.33, i64 25, ptr %6, i64 %7, ptr %9, i64 %10, i32 %2, ptr @.panic_msg.34, i64 59, ptr %varargslots2, i64 2)
   call void @llvm.trap()
   unreachable
 
 define weak void @std.core.runtime.panics.unaligned.long.long(ptr %0, ptr %1, i32 %2, i64 %3, i64 %4)
-  %16 = insertvalue %any %15, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  %18 = insertvalue %any %17, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  call void %21(ptr @.panic_msg.4, i64 33, ptr %6, i64 %8, ptr %11, i64 %13, i32 %2, ptr @.panic_msg.5, i64 82, ptr %varargslots, i64 2)
+  %11 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %11(ptr @.panic_msg.4, i64 33, ptr %6, i64 %7, ptr %9, i64 %10, i32 %2, ptr @.panic_msg.5, i64 82, ptr %varargslots, i64 2)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.slice.long.long.long.long(ptr %0, ptr %1, i32 %2, i64 %3, i64 %4, i64 %5, i64 %6)
-  %17 = icmp sgt i64 %4, %6
-  %18 = and i64 %3, 1
-  %19 = icmp ne i64 %18, 0
-  %20 = and i1 %19, %17
-  br i1 %20, label %panic, label %next
+  %9 = zext i32 %7 to i64
+  %10 = load i32, ptr %1, align 4
+  %11 = getelementptr inbounds i8, ptr %1, i64 4
+  %12 = zext i32 %10 to i64
+  %13 = icmp sgt i64 %4, %6
+  %14 = and i64 %3, 1
+  %15 = icmp ne i64 %14, 0
+  %16 = and i1 %15, %13
+  br i1 %16, label %panic, label %next
 panic:                                            ; preds = %entry
   store i64 %6, ptr %taddr, align 8
-  %21 = insertvalue %any undef, ptr %taddr, 0
-  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store i64 %4, ptr %taddr1, align 8
-  %23 = insertvalue %any undef, ptr %taddr1, 0
-  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store ptr %taddr, ptr %varargslots, align 8
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd, align 8
@@ -486,47 +556,35 @@ panic:                                            ; preds = %entry
   store ptr %taddr1, ptr %ptradd2, align 8
   %ptradd3 = getelementptr inbounds i8, ptr %ptradd2, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd3, align 8
-  %25 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %26 = insertvalue %"any[]" %25, i64 2, 1
-  %27 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %27(ptr @.panic_msg.35, i64 23, ptr %8, i64 %10, ptr %13, i64 %15, i32 %2, ptr @.panic_msg.36, i64 61, ptr %varargslots, i64 2)
+  %17 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %17(ptr @.panic_msg.35, i64 23, ptr %8, i64 %9, ptr %11, i64 %12, i32 %2, ptr @.panic_msg.36, i64 61, ptr %varargslots, i64 2)
   call void @llvm.trap()
   unreachable
 next:                                             ; preds = %entry
-  %28 = icmp slt i64 %4, 0
-  %29 = and i64 %3, 2
-  %30 = icmp ne i64 %29, 0
-  %31 = and i1 %30, %28
-  br i1 %31, label %panic4, label %next7
+  %18 = icmp slt i64 %4, 0
+  %19 = and i64 %3, 2
+  %20 = icmp ne i64 %19, 0
+  %21 = and i1 %20, %18
+  br i1 %21, label %panic4, label %next7
 panic4:                                           ; preds = %next
   store i64 %4, ptr %taddr, align 8
-  %32 = insertvalue %any undef, ptr %taddr, 0
-  %33 = insertvalue %any %32, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store ptr %taddr, ptr %varargslots5, align 8
   %ptradd6 = getelementptr inbounds i8, ptr %varargslots5, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd6, align 8
-  %34 = insertvalue %"any[]" undef, ptr %varargslots5, 0
-  %35 = insertvalue %"any[]" %34, i64 1, 1
-  %36 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %36(ptr @.panic_msg.37, i64 14, ptr %8, i64 %10, ptr %13, i64 %15, i32 %2, ptr @.panic_msg.38, i64 22, ptr %varargslots5, i64 1)
+  %22 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %22(ptr @.panic_msg.37, i64 14, ptr %8, i64 %9, ptr %11, i64 %12, i32 %2, ptr @.panic_msg.38, i64 22, ptr %varargslots5, i64 1)
   call void @llvm.trap()
   unreachable
-  %42 = insertvalue %any undef, ptr %taddr, 0
-  %43 = insertvalue %any %42, i64 ptrtoint (ptr @"$ct.long" to i64), 1
+  store i64 %27, ptr %taddr, align 8
   store ptr %taddr, ptr %varargslots5, align 8
   %ptradd9 = getelementptr inbounds i8, ptr %varargslots5, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd9, align 8
-  %44 = insertvalue %"any[]" undef, ptr %varargslots5, 0
-  %45 = insertvalue %"any[]" %44, i64 1, 1
-  %46 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %46(ptr @.panic_msg.39, i64 21, ptr %8, i64 %10, ptr %13, i64 %15, i32 %2, ptr @.panic_msg.40, i64 43, ptr %varargslots5, i64 1)
+  %28 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %28(ptr @.panic_msg.39, i64 21, ptr %8, i64 %9, ptr %11, i64 %12, i32 %2, ptr @.panic_msg.40, i64 43, ptr %varargslots5, i64 1)
   call void @llvm.trap()
   unreachable
-  %52 = insertvalue %any undef, ptr %taddr, 0
-  %53 = insertvalue %any %52, i64 ptrtoint (ptr @"$ct.long" to i64), 1
+  store i64 %33, ptr %taddr, align 8
   store i64 %6, ptr %taddr1, align 8
-  %54 = insertvalue %any undef, ptr %taddr1, 0
-  %55 = insertvalue %any %54, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store ptr %taddr, ptr %varargslots, align 8
   %ptradd12 = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd12, align 8
@@ -534,26 +592,20 @@ panic4:                                           ; preds = %next
   store ptr %taddr1, ptr %ptradd13, align 8
   %ptradd14 = getelementptr inbounds i8, ptr %ptradd13, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd14, align 8
-  %56 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %57 = insertvalue %"any[]" %56, i64 2, 1
-  %58 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %58(ptr @.panic_msg.41, i64 23, ptr %8, i64 %10, ptr %13, i64 %15, i32 %2, ptr @.panic_msg.42, i64 60, ptr %varargslots, i64 2)
+  %34 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %34(ptr @.panic_msg.41, i64 23, ptr %8, i64 %9, ptr %11, i64 %12, i32 %2, ptr @.panic_msg.42, i64 60, ptr %varargslots, i64 2)
   call void @llvm.trap()
   unreachable
 next15:                                           ; preds = %next10
-  %59 = add i64 %5, 1
-  %60 = icmp sgt i64 %4, %59
-  %61 = and i64 %3, 16
-  %62 = icmp ne i64 %61, 0
-  %63 = and i1 %62, %60
-  br i1 %63, label %panic16, label %next20
+  %35 = add i64 %5, 1
+  %36 = icmp sgt i64 %4, %35
+  %37 = and i64 %3, 16
+  %38 = icmp ne i64 %37, 0
+  %39 = and i1 %38, %36
+  br i1 %39, label %panic16, label %next20
 panic16:                                          ; preds = %next15
   store i64 %4, ptr %taddr, align 8
-  %64 = insertvalue %any undef, ptr %taddr, 0
-  %65 = insertvalue %any %64, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store i64 %5, ptr %taddr1, align 8
-  %66 = insertvalue %any undef, ptr %taddr1, 0
-  %67 = insertvalue %any %66, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store ptr %taddr, ptr %varargslots, align 8
   %ptradd17 = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd17, align 8
@@ -561,25 +613,19 @@ panic16:                                          ; preds = %next15
   store ptr %taddr1, ptr %ptradd18, align 8
   %ptradd19 = getelementptr inbounds i8, ptr %ptradd18, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd19, align 8
-  %68 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %69 = insertvalue %"any[]" %68, i64 2, 1
-  %70 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %70(ptr @.panic_msg.43, i64 13, ptr %8, i64 %10, ptr %13, i64 %15, i32 %2, ptr @.panic_msg.44, i64 35, ptr %varargslots, i64 2)
+  %40 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %40(ptr @.panic_msg.43, i64 13, ptr %8, i64 %9, ptr %11, i64 %12, i32 %2, ptr @.panic_msg.44, i64 35, ptr %varargslots, i64 2)
   call void @llvm.trap()
   unreachable
 next20:                                           ; preds = %next15
-  %71 = icmp sge i64 %5, %6
-  %72 = and i64 %3, 32
-  %73 = icmp ne i64 %72, 0
-  %74 = and i1 %73, %71
-  br i1 %74, label %panic21, label %next25
+  %41 = icmp sge i64 %5, %6
+  %42 = and i64 %3, 32
+  %43 = icmp ne i64 %42, 0
+  %44 = and i1 %43, %41
+  br i1 %44, label %panic21, label %next25
 panic21:                                          ; preds = %next20
   store i64 %5, ptr %taddr, align 8
-  %75 = insertvalue %any undef, ptr %taddr, 0
-  %76 = insertvalue %any %75, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store i64 %6, ptr %taddr1, align 8
-  %77 = insertvalue %any undef, ptr %taddr1, 0
-  %78 = insertvalue %any %77, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store ptr %taddr, ptr %varargslots, align 8
   %ptradd22 = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd22, align 8
@@ -587,19 +633,13 @@ panic21:                                          ; preds = %next20
   store ptr %taddr1, ptr %ptradd23, align 8
   %ptradd24 = getelementptr inbounds i8, ptr %ptradd23, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd24, align 8
-  %79 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %80 = insertvalue %"any[]" %79, i64 2, 1
-  %81 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %81(ptr @.panic_msg.41, i64 23, ptr %8, i64 %10, ptr %13, i64 %15, i32 %2, ptr @.panic_msg.42, i64 60, ptr %varargslots, i64 2)
+  %45 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %45(ptr @.panic_msg.41, i64 23, ptr %8, i64 %9, ptr %11, i64 %12, i32 %2, ptr @.panic_msg.42, i64 60, ptr %varargslots, i64 2)
   call void @llvm.trap()
   unreachable
 next25:                                           ; preds = %next20
   store i64 %4, ptr %taddr, align 8
-  %82 = insertvalue %any undef, ptr %taddr, 0
-  %83 = insertvalue %any %82, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store i64 %5, ptr %taddr1, align 8
-  %84 = insertvalue %any undef, ptr %taddr1, 0
-  %85 = insertvalue %any %84, i64 ptrtoint (ptr @"$ct.long" to i64), 1
   store ptr %taddr, ptr %varargslots, align 8
   %ptradd26 = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd26, align 8
@@ -607,55 +647,94 @@ next25:                                           ; preds = %next20
   store ptr %taddr1, ptr %ptradd27, align 8
   %ptradd28 = getelementptr inbounds i8, ptr %ptradd27, i64 8
   store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd28, align 8
-  %86 = insertvalue %"any[]" undef, ptr %varargslots, 0
-  %87 = insertvalue %"any[]" %86, i64 2, 1
-  %88 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %88(ptr @.panic_msg.43, i64 13, ptr %8, i64 %10, ptr %13, i64 %15, i32 %2, ptr @.panic_msg.44, i64 35, ptr %varargslots, i64 2)
+  %46 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %46(ptr @.panic_msg.43, i64 13, ptr %8, i64 %9, ptr %11, i64 %12, i32 %2, ptr @.panic_msg.44, i64 35, ptr %varargslots, i64 2)
   call void @llvm.trap()
   unreachable
 
 define weak void @std.core.runtime.panics.slice_copy.long.long(ptr %0, ptr %1, i32 %2, i64 %3, i64 %4)
-  %16 = insertvalue %any %15, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  %18 = insertvalue %any %17, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  call void %21(ptr @.panic_msg.45, i64 15, ptr %6, i64 %8, ptr %11, i64 %13, i32 %2, ptr @.panic_msg.46, i64 38, ptr %varargslots, i64 2)
+  %11 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %11(ptr @.panic_msg.45, i64 15, ptr %6, i64 %7, ptr %9, i64 %10, i32 %2, ptr @.panic_msg.46, i64 38, ptr %varargslots, i64 2)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.enum_negative.long(ptr %0, ptr %1, i32 %2, ptr %3, i64 %4)
-  %21 = insertvalue %any %20, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  %23 = insertvalue %any %22, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %26(ptr @.panic_msg.47, i64 49, ptr %6, i64 %8, ptr %11, i64 %13, i32 %2, ptr @.panic_msg.48, i64 61, ptr %varargslots, i64 2)
+  %ptradd2 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd2, align 8
+  %ptradd3 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %taddr1, ptr %ptradd3, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %ptradd3, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd4, align 8
+  %14 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %14(ptr @.panic_msg.47, i64 49, ptr %6, i64 %7, ptr %9, i64 %10, i32 %2, ptr @.panic_msg.48, i64 61, ptr %varargslots, i64 2)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.enum_range.long.long(ptr %0, ptr %1, i32 %2, ptr %3, i64 %4, i64 %5)
-  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  %26 = insertvalue %any %25, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  call void %29(ptr @.panic_msg.49, i64 33, ptr %7, i64 %9, ptr %12, i64 %14, i32 %2, ptr @.panic_msg.50, i64 87, ptr %varargslots, i64 3)
+  %ptradd3 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd3, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %taddr1, ptr %ptradd4, align 8
+  %ptradd5 = getelementptr inbounds i8, ptr %ptradd4, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd5, align 8
+  %ptradd6 = getelementptr inbounds i8, ptr %varargslots, i64 32
+  store ptr %taddr2, ptr %ptradd6, align 8
+  %ptradd7 = getelementptr inbounds i8, ptr %ptradd6, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd7, align 8
+  %15 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %15(ptr @.panic_msg.49, i64 33, ptr %7, i64 %8, ptr %10, i64 %11, i32 %2, ptr @.panic_msg.50, i64 87, ptr %varargslots, i64 3)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.enum_range.ulong.ulong(ptr %0, ptr %1, i32 %2, ptr %3, i64 %4, i64 %5)
-  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.ulong" to i64), 1
-  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  %26 = insertvalue %any %25, i64 ptrtoint (ptr @"$ct.ulong" to i64), 1
-  call void %29(ptr @.panic_msg.49, i64 33, ptr %7, i64 %9, ptr %12, i64 %14, i32 %2, ptr @.panic_msg.50, i64 87, ptr %varargslots, i64 3)
+  %ptradd3 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.ulong" to i64), ptr %ptradd3, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %taddr1, ptr %ptradd4, align 8
+  %ptradd5 = getelementptr inbounds i8, ptr %ptradd4, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd5, align 8
+  %ptradd6 = getelementptr inbounds i8, ptr %varargslots, i64 32
+  store ptr %taddr2, ptr %ptradd6, align 8
+  %ptradd7 = getelementptr inbounds i8, ptr %ptradd6, i64 8
+  store i64 ptrtoint (ptr @"$ct.ulong" to i64), ptr %ptradd7, align 8
+  %15 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %15(ptr @.panic_msg.49, i64 33, ptr %7, i64 %8, ptr %10, i64 %11, i32 %2, ptr @.panic_msg.50, i64 87, ptr %varargslots, i64 3)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.enum_negative.int128(ptr %0, ptr %1, i32 %2, ptr %3, i128 %4)
-  %21 = insertvalue %any %20, i64 ptrtoint (ptr @"$ct.int128" to i64), 1
-  %23 = insertvalue %any %22, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  call void %26(ptr @.panic_msg.47, i64 49, ptr %6, i64 %8, ptr %11, i64 %13, i32 %2, ptr @.panic_msg.48, i64 61, ptr %varargslots, i64 2)
+  %ptradd2 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.int128" to i64), ptr %ptradd2, align 8
+  %ptradd3 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %taddr1, ptr %ptradd3, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %ptradd3, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd4, align 8
+  %14 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %14(ptr @.panic_msg.47, i64 49, ptr %6, i64 %7, ptr %9, i64 %10, i32 %2, ptr @.panic_msg.48, i64 61, ptr %varargslots, i64 2)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.enum_range.int128.int128(ptr %0, ptr %1, i32 %2, ptr %3, i128 %4, i128 %5)
-  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.int128" to i64), 1
-  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  %26 = insertvalue %any %25, i64 ptrtoint (ptr @"$ct.int128" to i64), 1
-  call void %29(ptr @.panic_msg.49, i64 33, ptr %7, i64 %9, ptr %12, i64 %14, i32 %2, ptr @.panic_msg.50, i64 87, ptr %varargslots, i64 3)
+  %ptradd3 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.int128" to i64), ptr %ptradd3, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %taddr1, ptr %ptradd4, align 8
+  %ptradd5 = getelementptr inbounds i8, ptr %ptradd4, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd5, align 8
+  %ptradd6 = getelementptr inbounds i8, ptr %varargslots, i64 32
+  store ptr %taddr2, ptr %ptradd6, align 8
+  %ptradd7 = getelementptr inbounds i8, ptr %ptradd6, i64 8
+  store i64 ptrtoint (ptr @"$ct.int128" to i64), ptr %ptradd7, align 8
+  %15 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %15(ptr @.panic_msg.49, i64 33, ptr %7, i64 %8, ptr %10, i64 %11, i32 %2, ptr @.panic_msg.50, i64 87, ptr %varargslots, i64 3)
   call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.enum_range.uint128.uint128(ptr %0, ptr %1, i32 %2, ptr %3, i128 %4, i128 %5)
-  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.uint128" to i64), 1
-  %24 = insertvalue %any %23, i64 ptrtoint (ptr @"$ct.String" to i64), 1
-  %26 = insertvalue %any %25, i64 ptrtoint (ptr @"$ct.uint128" to i64), 1
-  call void %29(ptr @.panic_msg.49, i64 33, ptr %7, i64 %9, ptr %12, i64 %14, i32 %2, ptr @.panic_msg.50, i64 87, ptr %varargslots, i64 3)
+  %ptradd3 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint128" to i64), ptr %ptradd3, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %taddr1, ptr %ptradd4, align 8
+  %ptradd5 = getelementptr inbounds i8, ptr %ptradd4, i64 8
+  store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd5, align 8
+  %ptradd6 = getelementptr inbounds i8, ptr %varargslots, i64 32
+  store ptr %taddr2, ptr %ptradd6, align 8
+  %ptradd7 = getelementptr inbounds i8, ptr %ptradd6, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint128" to i64), ptr %ptradd7, align 8
+  %15 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %15(ptr @.panic_msg.49, i64 33, ptr %7, i64 %8, ptr %10, i64 %11, i32 %2, ptr @.panic_msg.50, i64 87, ptr %varargslots, i64 3)
   call void @llvm.trap()

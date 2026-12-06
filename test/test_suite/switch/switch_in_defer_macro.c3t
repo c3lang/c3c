@@ -678,7 +678,6 @@ fn void test()
 %"Trie{Token, ushort}" = type { %"List{TrieNode{Token, ushort}}" }
 %"List{TrieNode{Token, ushort}}" = type { i64, i64, %any, ptr }
 %.anon = type { %"char[]" }
-
 @"$ct.lexer_test.UintTest" = linkonce global %.introspect { i8 10, i64 0, ptr null, i64 24, i64 0, i64 2, [0 x i64] zeroinitializer }, align 8
 @.enum.KEYWORD1 = internal constant [9 x i8] c"KEYWORD1\00", align 1
 @.enum.KEYWORD2 = internal constant [9 x i8] c"KEYWORD2\00", align 1
@@ -704,7 +703,6 @@ define zeroext i8 @lexer_test.is_ident_char(i64 %0, i8 zeroext %1) #0 {
 entry:
   %eq = icmp eq i64 %0, 0
   br i1 %eq, label %and.rhs, label %and.phi
-
 and.rhs:                                          ; preds = %entry
   %zext = zext i8 %1 to i64
   %ptroffset = getelementptr inbounds [2 x i8], ptr @std.core.ascii.ASCII_LOOKUP, i64 %zext
@@ -714,15 +712,12 @@ and.rhs:                                          ; preds = %entry
   %trunc = trunc i16 %3 to i8
   %4 = trunc i8 %trunc to i1
   br label %and.phi
-
 and.phi:                                          ; preds = %and.rhs, %entry
   %val = phi i1 [ false, %entry ], [ %4, %and.rhs ]
   br i1 %val, label %or.phi, label %or.rhs
-
 or.rhs:                                           ; preds = %and.phi
   %gt = icmp ugt i64 %0, 0
   br i1 %gt, label %and.rhs1, label %and.phi6
-
 and.rhs1:                                         ; preds = %or.rhs
   %zext2 = zext i8 %1 to i64
   %ptroffset3 = getelementptr inbounds [2 x i8], ptr @std.core.ascii.ASCII_LOOKUP, i64 %zext2
@@ -732,17 +727,14 @@ and.rhs1:                                         ; preds = %or.rhs
   %trunc5 = trunc i16 %6 to i8
   %7 = trunc i8 %trunc5 to i1
   br label %and.phi6
-
 and.phi6:                                         ; preds = %and.rhs1, %or.rhs
   %val7 = phi i1 [ false, %or.rhs ], [ %7, %and.rhs1 ]
   br label %or.phi
-
 or.phi:                                           ; preds = %and.phi6, %and.phi
   %val8 = phi i1 [ true, %and.phi ], [ %val7, %and.phi6 ]
   %8 = zext i1 %val8 to i8
   ret i8 %8
 }
-
 ; Function Attrs: nounwind ssp uwtable
 define i64 @lexer_test.lex_uint() #0 {
 entry:
@@ -754,84 +746,75 @@ entry:
   %error_var = alloca i64, align 8
   %taddr = alloca %any, align 8
   %kind = alloca i8, align 1
-  %error_var6 = alloca i64, align 8
+  %error_var8 = alloca i64, align 8
   %retparam = alloca i8, align 1
   store ptr null, ptr %tcases, align 8
   %ptradd = getelementptr inbounds i8, ptr %tcases, i64 8
   store i64 0, ptr %ptradd, align 8
-  %0 = load %"UintTest[]", ptr %tcases, align 8
-  %1 = extractvalue %"UintTest[]" %0, 0
-  %2 = extractvalue %"UintTest[]" %0, 1
+  %0 = load ptr, ptr %tcases, align 8
+  %ptradd1 = getelementptr inbounds i8, ptr %tcases, i64 8
+  %1 = load i64, ptr %ptradd1, align 8
+  %2 = insertvalue %"UintTest[]" undef, ptr %0, 0
+  %3 = insertvalue %"UintTest[]" %2, i64 %1, 1
   store i64 0, ptr %.anon, align 8
   br label %loop.cond
-
-loop.cond:                                        ; preds = %noerr_block11, %entry
-  %3 = load i64, ptr %.anon, align 8
-  %lt = icmp slt i64 %3, %2
-  br i1 %lt, label %loop.body, label %loop.exit
-
-loop.body:                                        ; preds = %loop.cond
+loop.cond:                                        ; preds = %noerr_block13, %entry
   %4 = load i64, ptr %.anon, align 8
-  %ptroffset = getelementptr inbounds [24 x i8], ptr %1, i64 %4
+  %lt = icmp slt i64 %4, %1
+  br i1 %lt, label %loop.body, label %loop.exit
+loop.body:                                        ; preds = %loop.cond
+  %5 = load i64, ptr %.anon, align 8
+  %ptroffset = getelementptr inbounds [24 x i8], ptr %0, i64 %5
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %tc, ptr align 8 %ptroffset, i64 24, i1 false)
   call void @llvm.memset.p0.i64(ptr align 8 %br, i8 0, i64 24, i1 false)
   call void @llvm.memset.p0.i64(ptr align 8 %lex, i8 0, i64 128, i1 false)
-  %5 = load ptr, ptr %tc, align 8
-  %ptradd1 = getelementptr inbounds i8, ptr %tc, i64 8
-  %6 = load i64, ptr %ptradd1, align 8
-  %7 = call ptr @std.io.ByteReader.init(ptr %br, ptr %5, i64 %6)
-  %8 = insertvalue %any undef, ptr %7, 0
-  %9 = insertvalue %any %8, i64 ptrtoint (ptr @"$ct.std.io.ByteReader" to i64), 1
-  %10 = call ptr @llvm.threadlocal.address.p0(ptr @std.core.mem.allocators.thread_allocator)
-  store %any %9, ptr %taddr, align 8
+  %6 = load ptr, ptr %tc, align 8
+  %ptradd2 = getelementptr inbounds i8, ptr %tc, i64 8
+  %7 = load i64, ptr %ptradd2, align 8
+  %8 = call ptr @std.io.ByteReader.init(ptr %br, ptr %6, i64 %7)
+  %9 = call ptr @llvm.threadlocal.address.p0(ptr @std.core.mem.allocators.thread_allocator)
+  store ptr %8, ptr %taddr, align 8
+  %ptradd3 = getelementptr inbounds i8, ptr %taddr, i64 8
+  store i64 ptrtoint (ptr @"$ct.std.io.ByteReader" to i64), ptr %ptradd3, align 8
   %lo = load i64, ptr %taddr, align 8
-  %ptradd2 = getelementptr inbounds i8, ptr %taddr, i64 8
-  %hi = load ptr, ptr %ptradd2, align 8
-  %lo3 = load i64, ptr %10, align 8
-  %ptradd4 = getelementptr inbounds i8, ptr %10, i64 8
-  %hi5 = load ptr, ptr %ptradd4, align 8
-  %11 = call i64 @"lexer.Lexer$lexer_test.Token$lexer_test.Comment$.init"(ptr %lex, i64 %lo, ptr %hi, ptr @lexer_test.is_ident_char, i64 %lo3, ptr %hi5)
-  %not_err = icmp eq i64 %11, 0
+  %ptradd4 = getelementptr inbounds i8, ptr %taddr, i64 8
+  %hi = load ptr, ptr %ptradd4, align 8
+  %lo5 = load i64, ptr %9, align 8
+  %ptradd6 = getelementptr inbounds i8, ptr %9, i64 8
+  %hi7 = load ptr, ptr %ptradd6, align 8
+  %10 = call i64 @"lexer.Lexer$lexer_test.Token$lexer_test.Comment$.init"(ptr %lex, i64 %lo, ptr %hi, ptr @lexer_test.is_ident_char, i64 %lo5, ptr %hi7)
+  %not_err = icmp eq i64 %10, 0
   br i1 %not_err, label %after_check, label %assign_optional
-
 assign_optional:                                  ; preds = %loop.body
-  store i64 %11, ptr %error_var, align 8
+  store i64 %10, ptr %error_var, align 8
   br label %guard_block
-
 after_check:                                      ; preds = %loop.body
   br label %noerr_block
-
 guard_block:                                      ; preds = %assign_optional
-  %12 = load i64, ptr %error_var, align 8
-  ret i64 %12
-
+  %11 = load i64, ptr %error_var, align 8
+  ret i64 %11
 noerr_block:                                      ; preds = %after_check
-  %13 = call i64 @"lexer.Lexer$lexer_test.Token$lexer_test.Comment$.next"(ptr %retparam, ptr %lex)
-  %not_err7 = icmp eq i64 %13, 0
-  br i1 %not_err7, label %after_check9, label %assign_optional8
-
-assign_optional8:                                 ; preds = %noerr_block
-  store i64 %13, ptr %error_var6, align 8
-  br label %guard_block10
-
-after_check9:                                     ; preds = %noerr_block
-  br label %noerr_block11
-
-guard_block10:                                    ; preds = %assign_optional8
-  %14 = load i64, ptr %error_var6, align 8
-  ret i64 %14
-
-noerr_block11:                                    ; preds = %after_check9
-  %15 = load i8, ptr %retparam, align 1
-  store i8 %15, ptr %kind, align 1
-  %16 = load i8, ptr %kind, align 1
-  %eq = icmp eq i8 %16, 1
+  %12 = call i64 @"lexer.Lexer$lexer_test.Token$lexer_test.Comment$.next"(ptr %retparam, ptr %lex)
+  %not_err9 = icmp eq i64 %12, 0
+  br i1 %not_err9, label %after_check11, label %assign_optional10
+assign_optional10:                                ; preds = %noerr_block
+  store i64 %12, ptr %error_var8, align 8
+  br label %guard_block12
+after_check11:                                    ; preds = %noerr_block
+  br label %noerr_block13
+guard_block12:                                    ; preds = %assign_optional10
+  %13 = load i64, ptr %error_var8, align 8
+  ret i64 %13
+noerr_block13:                                    ; preds = %after_check11
+  %14 = load i8, ptr %retparam, align 1
+  store i8 %14, ptr %kind, align 1
+  %15 = load i8, ptr %kind, align 1
+  %eq = icmp eq i8 %15, 1
   call void @llvm.assume(i1 %eq)
-  %17 = load i64, ptr %.anon, align 8
-  %addnsw = add nsw i64 %17, 1
+  %16 = load i64, ptr %.anon, align 8
+  %addnsw = add nsw i64 %16, 1
   store i64 %addnsw, ptr %.anon, align 8
   br label %loop.cond
-
 loop.exit:                                        ; preds = %loop.cond
   ret i64 0
 }

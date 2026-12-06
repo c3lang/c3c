@@ -254,131 +254,293 @@ define weak ptr @.dyn_search(ptr %0, i128 %1) unnamed_addr
 @.panic_msg.28 = internal constant [34 x i8] c"Failed integer to enum conversion\00"
 
 define weak void @std.core.runtime.panics.ref_param.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg, i64 55, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg, i64 55, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.null_pointer.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.1, i64 27, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.1, i64 27, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.unaligned(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.2, i64 33, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.2, i64 33, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.require.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.3, i64 17, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.3, i64 17, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.require_message.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.3, i64 17, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.3, i64 17, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.ensure.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.4, i64 16, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.4, i64 16, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.ensure_message.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.4, i64 16, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.4, i64 16, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.assert.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.5, i64 13, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.5, i64 13, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.message(ptr %0, ptr %1, i32 %2, ptr %3)
-  %19 = load ptr, ptr @std.core.builtin.panic, align 8
-  call void %19(ptr %15, i64 %17, ptr %5, i64 %7, ptr %10, i64 %12, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
-unreachable
+  %6 = zext i32 %4 to i64
+  %7 = load i32, ptr %1, align 4
+  %8 = getelementptr inbounds i8, ptr %1, i64 4
+  %9 = zext i32 %7 to i64
+  %10 = load i32, ptr %3, align 4
+  %11 = getelementptr inbounds i8, ptr %3, i64 4
+  %12 = zext i32 %10 to i64
+  %13 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %13(ptr %11, i64 %12, ptr %5, i64 %6, ptr %8, i64 %9, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
+  unreachable
 
 define weak void @std.core.runtime.panics.assert_args.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.6, i64 16, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.6, i64 16, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.null_method(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.7, i64 32, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.7, i64 32, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.ref_arg(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.8, i64 37, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.8, i64 37, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.null_function.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.9, i64 29, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.9, i64 29, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.no_method.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.10, i64 34, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.10, i64 34, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.div_zero(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.11, i64 17, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.11, i64 17, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.rem_zero(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.12, i64 10, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.12, i64 10, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.infinite_loop(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.13, i64 19, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.13, i64 19, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.access_inner(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.14, i64 49, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.14, i64 49, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.access_names(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.15, i64 51, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.15, i64 51, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.access_len(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.16, i64 43, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.16, i64 43, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.unwrap(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.17, i64 20, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.17, i64 20, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.shift(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.18, i64 13, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.18, i64 13, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.index_negative(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.19, i64 23, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.19, i64 23, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.index_bounds(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.20, i64 25, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.20, i64 25, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.slice_start(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.21, i64 23, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.21, i64 23, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.slice_start_negative(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.22, i64 14, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.22, i64 14, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.slice_range_negative(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.23, i64 13, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.23, i64 13, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.slice_end(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.24, i64 23, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.24, i64 23, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.slice_len_negative(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.25, i64 21, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.25, i64 21, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.slice_copy(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.26, i64 15, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.26, i64 15, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.enum_negative.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.27, i64 49, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.27, i64 49, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()
 
 define weak void @std.core.runtime.panics.enum_range.nofmt(ptr %0, ptr %1, i32 %2)
-call void %13(ptr @.panic_msg.28, i64 33, ptr %4, i64 %6, ptr %9, i64 %11, i32 %2, ptr null, i64 0, ptr null, i64 0)
-call void @llvm.trap()
+  %5 = zext i32 %3 to i64
+  %6 = load i32, ptr %1, align 4
+  %7 = getelementptr inbounds i8, ptr %1, i64 4
+  %8 = zext i32 %6 to i64
+  %9 = load ptr, ptr @std.core.builtin.panic, align 8
+  call void %9(ptr @.panic_msg.28, i64 33, ptr %4, i64 %5, ptr %7, i64 %8, i32 %2, ptr null, i64 0, ptr null, i64 0)
+  call void @llvm.trap()

@@ -15,11 +15,9 @@ fn void test()
 
 /* #expect: splat.ll
 
-
 %"int[]" = type { ptr, i64 }
 
 declare i32 @sum_us(ptr, i64) #0
-
 ; Function Attrs:
 define void @splat.test() #0 {
 entry:
@@ -33,16 +31,14 @@ entry:
   store i32 3, ptr %ptradd1, align 4
   %0 = call i32 @sum_us(ptr %varargslots, i64 3)
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x, ptr align 4 @.__const, i64 12, i1 false)
-  %1 = insertvalue %"int[]" undef, ptr %x, 0
-  %2 = insertvalue %"int[]" %1, i64 3, 1
-  store %"int[]" %2, ptr %z, align 8
-  %3 = insertvalue %"int[]" undef, ptr %x, 0
-  %4 = insertvalue %"int[]" %3, i64 3, 1
-  %5 = call i32 @sum_us(ptr %x, i64 3)
-  %6 = load ptr, ptr %z, align 8
+  store ptr %x, ptr %z, align 8
   %ptradd2 = getelementptr inbounds i8, ptr %z, i64 8
-  %7 = load i64, ptr %ptradd2, align 8
-  %8 = call i32 @sum_us(ptr %6, i64 %7)
-  %9 = call i32 @sum_us(ptr null, i64 0)
+  store i64 3, ptr %ptradd2, align 8
+  %1 = call i32 @sum_us(ptr %x, i64 3)
+  %2 = load ptr, ptr %z, align 8
+  %ptradd3 = getelementptr inbounds i8, ptr %z, i64 8
+  %3 = load i64, ptr %ptradd3, align 8
+  %4 = call i32 @sum_us(ptr %2, i64 %3)
+  %5 = call i32 @sum_us(ptr null, i64 0)
   ret void
 }

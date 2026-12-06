@@ -10,7 +10,6 @@
 #include <llvm-c/Linker.h>
 #include <llvm-c/Transforms/PassBuilder.h>
 const char *varargslots_name = "varargslots";
-const char *temp_name = "$$temp";
 
 static void llvm_emit_constructors_and_destructors(GenContext *c);
 static void llvm_codegen_setup(void);
@@ -424,7 +423,7 @@ LLVMValueRef llvm_emit_const_initializer(GenContext *c, ConstInitializer *const_
 					// Let's look at the old offset.
 					ByteSize old_offset = members[i - 1]->offset;
 					// What is the expected offset we would get?
-					ByteSize new_offset = is_packed ? old_offset + prev_size : aligned_offset((AlignSize)old_offset + prev_size, llvm_abi_alignment(c, element_type));
+					ByteSize new_offset = is_packed ? old_offset + prev_size : aligned_offset((AlignSize)(old_offset + prev_size), llvm_abi_alignment(c, element_type));
 					// Add the padding we have built in.
 					new_offset += member->padding;
 					// If this offset is too small, add const padding.
@@ -491,7 +490,7 @@ void llvm_emit_ptr_from_array(GenContext *c, BEValue *value)
 			llvm_value_rvalue(c, &member);
 			llvm_value_set_address(c,
 			                       value,
-			                       member.value,
+			                       llvm_value_raw(member),
 			                       type_get_ptr(value->type->array.base), type_abi_alignment(value->type->array.base));
 			return;
 		}
@@ -839,7 +838,7 @@ BEValue llvm_emit_alloca_b(GenContext *c, Type *type, const char *name)
 	type = type_lowering(type);
 	if (type->type_kind == TYPE_VECTOR)
 	{
-		type = type_get_vector(type->array.base, TYPE_SIMD_VECTOR, type->array.len);
+		type = type_get_vector(type->array.base, TYPE_SIMD_VECTOR, (int)type->array.len);
 	}
 	LLVMTypeRef llvm_type = llvm_get_type(c, type);
 	AlignSize alignment = type_alloca_alignment(type);
@@ -1070,7 +1069,7 @@ void llvm_value_set_int(GenContext *c, BEValue *value, Type *type, uint64_t i)
 
 bool llvm_value_is_const(BEValue *value)
 {
-	return LLVMIsConstant(value->value);
+	return LLVMIsConstant(llvm_value_raw(*value));
 }
 
 void llvm_value_set_decl(GenContext *c, BEValue *value, Decl *decl)
