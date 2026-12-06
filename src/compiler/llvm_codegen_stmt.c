@@ -1993,10 +1993,10 @@ void llvm_emit_panic_function_body(GenContext *c, PanicFunction id, Type **types
 			                              panic_args, value_type, PANIC_FN_SLICE_START, len, start);
 			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_START_NEGATIVE, LLVMBuildICmp(c->builder, LLVMIntSLT, start, LLVMConstNull(LLVMTypeOf(start)), "")),
 			                              panic_args, value_type, PANIC_FN_SLICE_START_NEGATIVE, start, NULL);
-			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_LEN_NEGATIVE, LLVMBuildICmp(c->builder, gt, start, end, "")),
-			                              panic_args, value_type, PANIC_FN_SLICE_LEN_NEGATIVE, LLVMBuildSub(c->builder, end, start, ""), NULL);
-			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_LEN_END, LLVMBuildICmp(c->builder, gt, end, len, "")),
-			                              panic_args, value_type, PANIC_FN_SLICE_END, LLVMBuildSub(c->builder, end, one, ""), len);
+			LLVMValueRef failed = llvm_panic_function_failed(c, checks, SLICE_CHECK_LEN_NEGATIVE, LLVMBuildICmp(c->builder, gt, start, end, ""));
+			llvm_emit_panic_function_case(c, failed, panic_args, value_type, PANIC_FN_SLICE_LEN_NEGATIVE, LLVMBuildSub(c->builder, end, start, ""), NULL);
+			failed = llvm_panic_function_failed(c, checks, SLICE_CHECK_LEN_END, LLVMBuildICmp(c->builder, gt, end, len, ""));
+			llvm_emit_panic_function_case(c, failed, panic_args, value_type, PANIC_FN_SLICE_END, LLVMBuildSub(c->builder, end, one, ""), len);
 			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_RANGE_NEGATIVE, LLVMBuildICmp(c->builder, gt, start, LLVMBuildAdd(c->builder, end, one, ""), "")),
 			                              panic_args, value_type, PANIC_FN_SLICE_RANGE_NEGATIVE, start, end);
 			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_RANGE_END, LLVMBuildICmp(c->builder, ge, end, len, "")),
