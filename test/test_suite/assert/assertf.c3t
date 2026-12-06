@@ -6,7 +6,7 @@ fn void main()
 {
 	for (usz i = 0; i < 100000000; i++)
 	{
-		assert(i != 2, "Test %s %s", i, (sz)i * 2);
+		assert(i != 2, "Test %s %s", i, (sz)i * 2, );
 	}
 }
 

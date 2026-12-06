@@ -34,6 +34,7 @@
 - Allow logging to select full path with `-D LOG_FULL_PATH`.
 - `.ordinal` works on enum vectors, and `Enum::from_ordinal` accepts integer vectors. #2222
 - `float128` is removed.
+- Allow trailing ',' in assert. #3708
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.
