@@ -38,7 +38,8 @@ fn bool Uuid.variant_is_rfc9562(self) => self.variant() & 0b1100_0000 == 0b1000_
 
 <*
  @return "The UUID version number"
- @require self.variant_is_rfc9562() @pure
+ @require self.variant_is_rfc9562()
+ @pure
 *>
 fn int Uuid.version(self) => self[6] >> 4;
 
