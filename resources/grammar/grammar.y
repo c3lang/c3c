@@ -1208,11 +1208,13 @@ ct_if_stmt
 
 assert_expr_list
 	: expr
+	| expr ','
 	| expr ',' assert_expr_list
 	;
 
 assert_stmt
 	: ASSERT '(' expr ')' ';'
+	| ASSERT '(' expr ',' ')' ';'
 	| ASSERT '(' expr ',' assert_expr_list ')' ';'
 	;
 
