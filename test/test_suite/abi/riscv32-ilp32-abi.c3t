@@ -22,7 +22,7 @@ struct Large {
 // Scalars passed on the stack should not have signext/zeroext attributes
 // (they are anyext).
 
-fn int f_scalar_stack_1(int a, long b, float c, double d, float128 e,
+fn int f_scalar_stack_1(int a, long b, float c, double d, int128 e,
                      char f, ichar g, char h) {
   return g + h;
 }
@@ -31,7 +31,7 @@ fn int f_scalar_stack_1(int a, long b, float c, double d, float128 e,
 // the presence of large return values that consume a register due to the need
 // to pass a pointer.
 
-fn Large f_scalar_stack_2(float a, long b, double c, float128 d,
+fn Large f_scalar_stack_2(float a, long b, double c, int128 d,
                               char e, ichar f, char g) {
   return {(int)a, e, f, g};
 }
@@ -40,7 +40,7 @@ fn Large f_scalar_stack_2(float a, long b, double c, float128 d,
 // they would be if passed via registers.
 
 fn void f_scalar_stack_3(double a, long b, double c, long d, int e,
-                      long f, float g, double h, float128 i) {}
+                      long f, float g, double h, int128 i) {}
 
 fn void f_agg_stack(double a, long b, double c, long d, Tiny e,
                  Small f, Small_aligned g, Large h) {}
@@ -48,7 +48,7 @@ fn void f_agg_stack(double a, long b, double c, long d, Tiny e,
 /* #expect: test.ll
 
 
-define i32 @test.f_scalar_stack_1(i32 %0, i64 %1, float %2, double %3, fp128 %4, i8 zeroext %5, i8 %6, i8 %7) #0 {
+define i32 @test.f_scalar_stack_1(i32 %0, i64 %1, float %2, double %3, i128 %4, i8 zeroext %5, i8 %6, i8 %7) #0 {
 entry:
   %sext = sext i8 %6 to i32
   %zext = zext i8 %7 to i32
@@ -57,7 +57,7 @@ entry:
 }
 
 ; Function Attrs:
-define void @test.f_scalar_stack_2(ptr noalias sret(%Large) align 4 %0, float %1, i64 %2, double %3, fp128 %4, i8 zeroext %5, i8 %6, i8 %7) #0 {
+define void @test.f_scalar_stack_2(ptr noalias sret(%Large) align 4 %0, float %1, i64 %2, double %3, i128 %4, i8 zeroext %5, i8 %6, i8 %7) #0 {
 entry:
   %literal = alloca %Large, align 4
   %fpsi = fptosi float %1 to i32
@@ -76,7 +76,7 @@ entry:
 }
 
 ; Function Attrs:
-define void @test.f_scalar_stack_3(double %0, i64 %1, double %2, i64 %3, i32 %4, i64 %5, float %6, double %7, fp128 %8) #0 {
+define void @test.f_scalar_stack_3(double %0, i64 %1, double %2, i64 %3, i32 %4, i64 %5, float %6, double %7, i128 %8) #0 {
 entry:
   ret void
 }

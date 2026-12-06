@@ -21,6 +21,7 @@ macro InStream.foo(&self)
 
 
 /* #expect: oups.ll
+
 define void @oups.main() #0 {
 entry:
   %r = alloca %ByteReader, align 8
@@ -34,87 +35,71 @@ entry:
   %err = alloca i64, align 8
   store ptr null, ptr %.cachedtype, align 8
   call void @llvm.memset.p0.i64(ptr align 8 %r, i8 0, i64 24, i1 false)
-  %0 = insertvalue %any undef, ptr %r, 0
-  %1 = insertvalue %any %0, i64 ptrtoint (ptr @"$ct.std.io.ByteReader" to i64), 1
-  store %any %1, ptr %s, align 8
+  store ptr %r, ptr %s, align 8
+  %ptradd = getelementptr inbounds i8, ptr %s, i64 8
+  store i64 ptrtoint (ptr @"$ct.std.io.ByteReader" to i64), ptr %ptradd, align 8
   %ne = icmp ne ptr %s, null
   call void @llvm.assume(i1 %ne)
-  %ptradd = getelementptr inbounds i8, ptr %s, i64 8
-  %2 = load i64, ptr %ptradd, align 8
-  %3 = inttoptr i64 %2 to ptr
-  %4 = load ptr, ptr %.cachedtype, align 8
-  %5 = icmp eq ptr %3, %4
-  br i1 %5, label %cache_hit, label %cache_miss
-
+  %ptradd1 = getelementptr inbounds i8, ptr %s, i64 8
+  %0 = load i64, ptr %ptradd1, align 8
+  %1 = inttoptr i64 %0 to ptr
+  %2 = load ptr, ptr %.cachedtype, align 8
+  %3 = icmp eq ptr %1, %2
+  br i1 %3, label %cache_hit, label %cache_miss
 cache_miss:                                       ; preds = %entry
-  %6 = call ptr @.dyn_search(ptr %3,
-  store ptr %6, ptr %.inlinecache, align 8
-  store ptr %3, ptr %.cachedtype, align 8
-  br label %8
-
+  %4 = call ptr @.dyn_search(ptr %1, i128 12076940351924919)
+  store ptr %4, ptr %.inlinecache, align 8
+  store ptr %1, ptr %.cachedtype, align 8
+  br label %6
 cache_hit:                                        ; preds = %entry
-  %7 = load ptr, ptr %.inlinecache, align 8
-  br label %8
-
-8:                                                ; preds = %cache_hit, %cache_miss
-  %fn_phi = phi ptr [ %7, %cache_hit ], [ %6, %cache_miss ]
-  %9 = icmp eq ptr %fn_phi, null
-  br i1 %9, label %missing_function, label %match
-
-missing_function:                                 ; preds = %8
+  %5 = load ptr, ptr %.inlinecache, align 8
+  br label %6
+6:                                                ; preds = %cache_hit, %cache_miss
+  %fn_phi = phi ptr [ %5, %cache_hit ], [ %4, %cache_miss ]
+  %7 = icmp eq ptr %fn_phi, null
+  br i1 %7, label %missing_function, label %match
+missing_function:                                 ; preds = %6
   call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.1, i32 13, ptr @.panic_str.2) #4
   unreachable
-
-match:                                            ; preds = %8
-  %10 = load ptr, ptr %s, align 8
-  %11 = call i64 %fn_phi(ptr %retparam, ptr %10)
-  %not_err = icmp eq i64 %11, 0
+match:                                            ; preds = %6
+  %8 = load ptr, ptr %s, align 8
+  %9 = call i64 %fn_phi(ptr %retparam, ptr %8)
+  %not_err = icmp eq i64 %9, 0
   br i1 %not_err, label %after_check, label %assign_optional
-
 assign_optional:                                  ; preds = %match
-  store i64 %11, ptr %c.f, align 8
+  store i64 %9, ptr %c.f, align 8
   br label %after_assign
-
 after_check:                                      ; preds = %match
-  %12 = load i8, ptr %retparam, align 1
-  store i8 %12, ptr %c, align 1
+  %10 = load i8, ptr %retparam, align 1
+  store i8 %10, ptr %c, align 1
   store i64 0, ptr %c.f, align 8
   br label %after_assign
-
 after_assign:                                     ; preds = %after_check, %assign_optional
   br label %testblock
-
 testblock:                                        ; preds = %after_assign
   %optval = load i64, ptr %c.f, align 8
-  %not_err1 = icmp eq i64 %optval, 0
-  br i1 %not_err1, label %after_check3, label %assign_optional2
-
-assign_optional2:                                 ; preds = %testblock
+  %not_err2 = icmp eq i64 %optval, 0
+  br i1 %not_err2, label %after_check4, label %assign_optional3
+assign_optional3:                                 ; preds = %testblock
   store i64 %optval, ptr %err, align 8
   br label %end_block
-
-after_check3:                                     ; preds = %testblock
+after_check4:                                     ; preds = %testblock
   store i64 0, ptr %err, align 8
   br label %end_block
-
-end_block:                                        ; preds = %after_check3, %assign_optional2
-  %13 = load i64, ptr %err, align 8
-  %i2b = icmp ne i64 %13, 0
+end_block:                                        ; preds = %after_check4, %assign_optional3
+  %11 = load i64, ptr %err, align 8
+  %i2b = icmp ne i64 %11, 0
   br i1 %i2b, label %if.then, label %if.exit
-
 if.then:                                          ; preds = %end_block
-  %14 = load i64, ptr %err, align 8
-  store i64 %14, ptr %error_var, align 8
+  %12 = load i64, ptr %err, align 8
+  store i64 %12, ptr %error_var, align 8
   br label %panic_block
-
 if.exit:                                          ; preds = %end_block
   br label %noerr_block
-
 panic_block:                                      ; preds = %if.then
-  %15 = load i64, ptr %error_var, align 8
-  call void @std.core.runtime.panics.unwrap.fault(ptr @.panic_str, ptr @.panic_str.1, i32 8, i64 %15) #4
+  %13 = load i64, ptr %error_var, align 8
+  call void @std.core.runtime.panics.unwrap.fault(ptr @.panic_str, ptr @.panic_str.1, i32 8, i64 %13) #4
   unreachable
-
 noerr_block:                                      ; preds = %if.exit
   ret void
 }

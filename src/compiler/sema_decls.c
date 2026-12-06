@@ -1478,10 +1478,19 @@ static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, 
 				return decl_poison(param);
 			}
 		}
-		if (type_info && param->var.no_alias && !type_is_pointer(param->type) && type_flatten(param->type)->type_kind != TYPE_SLICE)
+		if (type_info && param->var.no_alias)
 		{
-			SEMA_ERROR(param, "The parameter was set to @noalias, but it was neither a slice nor a pointer. You need to either remove '@noalias' or use pointer/slice type.");
-			return decl_poison(param);
+			if (decl->decl_kind == DECL_FNTYPE)
+			{
+				SEMA_ERROR(param, "'@noalias' cannot be used on the parameters of a function type.");
+				return decl_poison(param);
+			}
+			TypeKind kind = type_flatten(param->type)->type_kind;
+			if (kind != TYPE_POINTER && kind != TYPE_SLICE)
+			{
+				SEMA_ERROR(param, "The parameter was set to @noalias, but it was neither a slice nor a pointer. You need to either remove '@noalias' or use pointer/slice type.");
+				return decl_poison(param);
+			}
 		}
 		switch (var_kind)
 		{
@@ -3185,11 +3194,6 @@ static inline bool sema_analyse_method(SemaContext *context, Decl *decl)
 		{
 			ASSERT(implemented_method->resolve_status == RESOLVE_DONE);
 			if (!sema_compare_method_with_interface(context, decl, implemented_method)) return false;
-			decl->func_decl.interface_method = declid(implemented_method);
-		}
-		else
-		{
-			decl->func_decl.interface_method = 0;
 		}
 	}
 	// Is it an operator?
@@ -4360,7 +4364,7 @@ static inline BoolErr sema_evaluate_feature(Expr *expr)
 
 static inline BoolErr sema_evaluate_feature_expression(Expr *expr)
 {
-	if (expr->expr_kind == EXPR_UNARY && expr->unary_expr.operator)
+	if (expr->expr_kind == EXPR_UNARY && expr->unary_expr.operator == UNARYOP_NOT)
 	{
 		switch (sema_evaluate_feature_expression(expr->unary_expr.expr))
 		{

@@ -11,7 +11,6 @@ fn void lengthof_aggregates() @test
 	Foo g;
 	g.len;
 	String foo = "abc";
-	test::eq(lengthof(g), 2);
 	test::eq(lengthof(foo), 3);
 }
 

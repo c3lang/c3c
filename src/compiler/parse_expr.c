@@ -1930,9 +1930,6 @@ static Expr *parse_double(ParseContext *c, Expr *left, SourceLoc *lhs_start UNUS
 	number->const_expr.fxx = f;
 	switch (number->const_expr.fxx.type)
 	{
-		case TYPE_F128:
-			number->type = type_f128;
-			break;
 		case TYPE_F64:
 			number->type = type_double;
 			break;
@@ -2150,7 +2147,6 @@ ParseRule rules[TOKEN_EOF + 1] = {
 		[TOKEN_DOUBLE] = { parse_type_identifier, NULL, PREC_NONE },
 		[TOKEN_BFLOAT] = { parse_type_identifier, NULL, PREC_NONE },
 		[TOKEN_FLOAT16] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_FLOAT128] = { parse_type_identifier, NULL, PREC_NONE },
 		[TOKEN_VOID] = { parse_type_identifier, NULL, PREC_NONE },
 		[TOKEN_TYPEID] = { parse_type_identifier, NULL, PREC_NONE },
 		[TOKEN_FAULT] = { parse_type_identifier, NULL, PREC_NONE },

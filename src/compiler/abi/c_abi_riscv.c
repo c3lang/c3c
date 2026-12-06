@@ -257,13 +257,13 @@ void c_abi_func_create_riscv(FunctionPrototype *prototype, ParamInfo *params, in
 
 	// IsRetIndirect is true if classifyArgumentType indicated the value should
 	// be passed indirect, or if the type size is a scalar greater than 2*XLen
-	// and not a complex type with elements <= FLen. e.g. fp128 is passed direct
+	// and not a complex type with elements <= FLen. e.g. i128 is passed direct
 	// in LLVM IR, relying on the backend lowering code to rewrite the argument
 	// list and pass indirectly on RV32.
 	bool is_ret_indirect = abi_arg_is_indirect(ret_abi);
 	if (type_is_scalar(ret_type) && type_size(ret_type) > 2 * compiler.platform.riscv.xlen)
 	{
-		// Normal scalar > 2 * XLen, e.g. f128 on RV32
+		// Normal scalar > 2 * XLen, e.g. i128 on RV32
 		is_ret_indirect = true;
 	}
 	// Clang: We must track the number of GPRs used in order to conform to the RISC-V

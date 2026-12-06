@@ -31,9 +31,7 @@ entry:
   br label %loop.cond
 
 loop.cond:                                        ; preds = %loop.inc, %entry
-  %2 = extractvalue %"Vector3[]" %1, 1
-  %lt = icmp slt i64 0, %2
-  br i1 %lt, label %loop.inc, label %loop.exit
+  br i1 true, label %loop.inc, label %loop.exit
 
 loop.inc:                                         ; preds = %loop.cond
   br label %loop.cond

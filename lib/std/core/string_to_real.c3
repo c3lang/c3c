@@ -462,8 +462,6 @@ macro _string_to_real(String chars, $Type) @private
 	$case double:
 		const int BITS = math::DOUBLE_MANT_DIG;
 		const int EMIN = math::DOUBLE_MIN_EXP - BITS;
-	$case float128:
-		$error "Not yet supported";
 	$default:
 		$error "Unexpected type";
 	$endswitch

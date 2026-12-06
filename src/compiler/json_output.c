@@ -454,7 +454,7 @@ static inline void emit_constants(FILE *file)
                     }
                     fputs("\",\n", file);
                     fputs("\t\t\t\"value\": \"", file);
-                    print_var_expr(file, decl->var.init_expr);
+                    if (decl->var.init_expr) print_var_expr(file, decl->var.init_expr);
                     fputs("\"\n\t\t}", file);
 		FOREACH_DECL_END;
 	}

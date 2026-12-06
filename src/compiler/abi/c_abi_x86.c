@@ -419,7 +419,7 @@ static inline ABIArgInfo *x86_classify_aggregate(CallABI call, Regs *regs, Type 
  */
 static ABIArgInfo *x86_classify_primitives(CallABI call, Regs *regs, Type *type, ParamInfo param)
 {
-	// f128 i128 u128 on stack.
+	// i128 u128 on stack.
 	if (type_size(type) > 8) return x86_create_indirect_result(regs, type, BY_VAL_SKIP, param);
 
 	bool in_reg = x86_try_put_primitive_in_reg(call, regs, type);

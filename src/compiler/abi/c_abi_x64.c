@@ -403,10 +403,6 @@ static void x64_classify(Type *type, ByteSize offset_base, X64Class *lo_class, X
 		case TYPE_F64:
 			*current = CLASS_SSE;
 			break;
-		case TYPE_F128:
-			*lo_class = CLASS_SSE;
-			*hi_class = CLASS_SSEUP;
-			break;
 		case TYPE_POINTER:
 		case TYPE_FUNC_PTR:
 			*current = CLASS_INTEGER;
@@ -679,8 +675,6 @@ static AbiType x64_get_byte_vector_type(Type *type)
 		}
 		return abi_type_get(type);
 	}
-
-	if (type->type_kind == TYPE_F128) return abi_type_get(type);
 
 	int size = type_size(type);
 

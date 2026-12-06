@@ -398,6 +398,11 @@ bool c_param_by_ref(Type *type)
 	return compiler.platform.os == OS_TYPE_WIN32 && c_type_is_resolved(type) && type_abi_alignment(type) >= 128;
 }
 
+bool c_param_is_split(Type *type)
+{
+	return c_type_is_resolved(type) && type_flatten(type)->type_kind == TYPE_SLICE;
+}
+
 // c == NULL: declares nothing.
 const char *c_signature_str(GenContext *c, Signature *sig, const char *declarator, CSigOpts opts)
 {
@@ -412,6 +417,15 @@ const char *c_signature_str(GenContext *c, Signature *sig, const char *declarato
 	{
 		Type *ptype = (i == 0 && opts.self_type) ? opts.self_type : c_decl_type(p);
 		if (c_type_is_zero_sized(ptype)) continue;
+		if (c_param_is_split(ptype))
+		{
+			Type *ptr_type = type_get_ptr(type_flatten(ptype)->array.base);
+			if (c) c_emit_type_forward_decl(c, ptr_type);
+			params = str_printf("%s%s%s%s, %s%s", params, count++ ? ", " : "", c_type_name(c, ptr_type), opts.names ? str_printf(" %s_ptr", opts.names[i]) : "",
+			                    c_type_name(c, type_sz), opts.names ? str_printf(" %s_len", opts.names[i]) : "");
+			arg_index++;
+			continue;
+		}
 		if (c) c_emit_type_forward_decl(c, ptype);
 		const char *tname = (opts.is_main && (arg_index == 1 || arg_index == 2)) ? "char**" : c_type_name(c, ptype);
 		if (c_param_by_ref(ptype)) tname = str_printf("%s*", tname);
@@ -601,11 +615,15 @@ void c_emit_function(GenContext *c, Decl *fn)
 	ByteBuffer *prev_buf = c->buffer;
 	c->buffer            = &body_buf;
 
+	// A split slice parameter arrives as ___var_N_ptr and ___var_N_len of an unnamed variable N. Suffixing the named
+	// variable instead could spell a global, as `foo_` + `_len` is the mangled `foo::len`.
+	VariableId *split_ids = NULL;
 	FOREACH(Decl *, d, sig->params)
 	{
 		Type *ptype = c_decl_type(d);
 		c_emit_type_forward_decl(c, ptype);
 		VariableId vid = c_create_variable(c);
+		vec_add(split_ids, c_param_is_split(ptype) ? c_create_variable(c) : 0);
 		if (d)
 		{
 			d = c_decl_unwrap(d);
@@ -616,7 +634,13 @@ void c_emit_function(GenContext *c, Decl *fn)
 				c_get_decl_fault_var(c, d);
 			}
 		}
-		if (c_param_by_ref(ptype))
+		if (c_param_is_split(ptype))
+		{
+			c_register_function_local(c, vid, ptype, false, d);
+			VariableId split = split_ids[vec_size(split_ids) - 1];
+			PRINTF("___var_%d.ptr = ___var_%d_ptr;\n___var_%d.len = ___var_%d_len;\n", vid, split, vid, split);
+		}
+		else if (c_param_by_ref(ptype))
 		{
 			c_register_function_local(c, vid, ptype, false, d);
 			PRINTF("__c3_memcpy(&___var_%d, ___ref_%d, sizeof(%s));\n", vid, vid, c_type_name(c, ptype));
@@ -713,10 +737,10 @@ void c_emit_function(GenContext *c, Decl *fn)
 
 	bool is_weak       = fn->is_weak || decl_should_weaken(fn);
 	const char **names = NULL;
-	FOREACH(Decl *, d, sig->params)
+	FOREACH_IDX(i, Decl *, d, sig->params)
 	{
 		Decl *rd       = d ? c_decl_unwrap(d) : NULL;
-		VariableId vid = c_ptr_to_id(htable_get(&c->local_vars, rd));
+		VariableId vid = split_ids[i] ? split_ids[i] : c_ptr_to_id(htable_get(&c->local_vars, rd));
 		vec_add(names, str_printf(c_param_by_ref(c_decl_type(d)) ? "___ref_%d" : "___var_%d", vid));
 	}
 	// A NULL list means unnamed parameters, but ___ret_out still needs its name without parameters.

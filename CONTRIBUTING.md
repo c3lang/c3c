@@ -16,16 +16,21 @@ The C3 language is essentially the language specification. You can contribute to
 3. Help working on the language specification.
 4. Help working on the grammar.
 
+As a guiding principle: when designing a language, it's not about what features you can add, 
+but what features you cannot afford to leave out.
+
 ## 2. How to contribute to the C3 compiler
 
-The C3 compiler consists for the compiler itself + test suites for testing the compiler. 
+The C3 compiler consists of the compiler itself + test suites for testing the compiler.
 You can contribute by:
 
-1. File bugs (by far the most important thing).
+1. File bug reports (by far the most important thing).
 2. Suggest improved diagnostics / error messages.
 3. Refactoring existing code (needs deep understanding of the compiler).
 4. Add support for more architectures.
 5. Add support for more backends.
+6. Fix known bugs.
+7. Implement *accepted* enhancement requests. (Note that PRs implementing enhancement requests not marked *accepted* are unlikely to be merged.)
 
 ## 3. How to contribute to the standard library
 

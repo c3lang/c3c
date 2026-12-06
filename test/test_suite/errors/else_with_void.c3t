@@ -34,16 +34,16 @@ entry:
   store ptr @.str.1, ptr %test_index, align 8
   %ptradd = getelementptr inbounds i8, ptr %test_index, i64 8
   store i64 5, ptr %ptradd, align 8
-  %lo = load ptr, ptr %test_index, align 8
+  %2 = load ptr, ptr %test_index, align 8
   %ptradd1 = getelementptr inbounds i8, ptr %test_index, i64 8
-  %hi = load i64, ptr %ptradd1, align 8
-  %2 = call i64 @"std.collections.map.HashMap$String$fn$void$String$$.get"(ptr %retparam, ptr %map, ptr %lo, i64 %hi)
-  %not_err = icmp eq i64 %2, 0
+  %3 = load i64, ptr %ptradd1, align 8
+  %4 = call i64 @"std.collections.map.HashMap$String$fn$void$String$$.get"(ptr %retparam, ptr %map, ptr %2, i64 %3)
+  %not_err = icmp eq i64 %4, 0
   br i1 %not_err, label %after_check, label %else_block
 
 after_check:                                      ; preds = %entry
-  %3 = load ptr, ptr %retparam, align 8
-  call void %3(ptr @.str.2, i64 11)
+  %5 = load ptr, ptr %retparam, align 8
+  call void %5(ptr @.str.2, i64 11)
   br label %phi_block
 
 else_block:                                       ; preds = %entry

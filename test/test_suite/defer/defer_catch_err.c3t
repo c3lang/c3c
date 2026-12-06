@@ -44,20 +44,16 @@ entry:
   %0 = call i64 @foo.test(ptr %retparam)
   %not_err = icmp eq i64 %0, 0
   br i1 %not_err, label %after_check, label %assign_optional
-
 assign_optional:                                  ; preds = %entry
   store i64 %0, ptr %error_var, align 8
   br label %guard_block
-
 after_check:                                      ; preds = %entry
   br label %noerr_block
-
 guard_block:                                      ; preds = %assign_optional
   %1 = load i64, ptr %error_var, align 8
   store i64 %1, ptr %err, align 8
   %2 = load i64, ptr %error_var, align 8
   ret i64 %2
-
 noerr_block:                                      ; preds = %after_check
   ret i64 0
 }
@@ -74,81 +70,73 @@ entry:
   %retparam = alloca i64, align 8
   %err3 = alloca i64, align 8
   %varargslots4 = alloca [1 x %any], align 16
-  %retparam5 = alloca i64, align 8
-  %x8 = alloca i32, align 4
-  %x.f9 = alloca i64, align 8
+  %retparam6 = alloca i64, align 8
+  %x9 = alloca i32, align 4
+  %x.f10 = alloca i64, align 8
   %reterr = alloca i64, align 8
-  %err14 = alloca i64, align 8
-  %varargslots15 = alloca [1 x %any], align 16
-  %retparam16 = alloca i64, align 8
-  %err19 = alloca i64, align 8
-  %varargslots20 = alloca [1 x %any], align 16
-  %retparam21 = alloca i64, align 8
+  %err15 = alloca i64, align 8
+  %varargslots16 = alloca [1 x %any], align 16
+  %retparam18 = alloca i64, align 8
+  %err21 = alloca i64, align 8
+  %varargslots22 = alloca [1 x %any], align 16
+  %retparam24 = alloca i64, align 8
   store i64 ptrtoint (ptr @std.core.builtin.NOT_FOUND to i64), ptr %x.f, align 8
   %optval = load i64, ptr %x.f, align 8
   %not_err = icmp eq i64 %optval, 0
   br i1 %not_err, label %after_check, label %assign_optional
-
 assign_optional:                                  ; preds = %entry
   store i64 %optval, ptr %z.f, align 8
   br label %opt_block_cleanup
-
 after_check:                                      ; preds = %entry
   %1 = load i32, ptr %x, align 4
   store i32 %1, ptr %blockret, align 4
   br label %expr_block.exit
-
 opt_block_cleanup:                                ; preds = %assign_optional
   %2 = load i64, ptr %z.f, align 8
   store i64 %2, ptr %err, align 8
-  %3 = insertvalue %any undef, ptr %err, 0
-  %4 = insertvalue %any %3, i64 ptrtoint (ptr @"$ct.fault" to i64), 1
-  store %any %4, ptr %varargslots, align 16
-  %5 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 6, ptr %varargslots, i64 1)
+  store ptr %err, ptr %varargslots, align 16
+  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.fault" to i64), ptr %ptradd, align 8
+  %3 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 6, ptr %varargslots, i64 1)
   store i64 ptrtoint (ptr @foo.FOO to i64), ptr %err, align 8
-  %6 = load i64, ptr %z.f, align 8
-  store i64 %6, ptr %err3, align 8
-  %7 = insertvalue %any undef, ptr %err3, 0
-  %8 = insertvalue %any %7, i64 ptrtoint (ptr @"$ct.fault" to i64), 1
-  store %any %8, ptr %varargslots4, align 16
-  %9 = call i64 @std.io.printfn(ptr %retparam5, ptr @.str.1, i64 8, ptr %varargslots4, i64 1)
+  %4 = load i64, ptr %z.f, align 8
+  store i64 %4, ptr %err3, align 8
+  store ptr %err3, ptr %varargslots4, align 16
+  %ptradd5 = getelementptr inbounds i8, ptr %varargslots4, i64 8
+  store i64 ptrtoint (ptr @"$ct.fault" to i64), ptr %ptradd5, align 8
+  %5 = call i64 @std.io.printfn(ptr %retparam6, ptr @.str.1, i64 8, ptr %varargslots4, i64 1)
   br label %after_assign
-
 expr_block.exit:                                  ; preds = %after_check
-  %10 = load i32, ptr %blockret, align 4
-  store i32 %10, ptr %z, align 4
+  %6 = load i32, ptr %blockret, align 4
+  store i32 %6, ptr %z, align 4
   store i64 0, ptr %z.f, align 8
   br label %after_assign
-
 after_assign:                                     ; preds = %expr_block.exit, %opt_block_cleanup
-  store i64 ptrtoint (ptr @std.core.builtin.NOT_FOUND to i64), ptr %x.f9, align 8
-  %optval10 = load i64, ptr %x.f9, align 8
-  %not_err11 = icmp eq i64 %optval10, 0
-  br i1 %not_err11, label %after_check13, label %assign_optional12
-
-assign_optional12:                                ; preds = %after_assign
-  store i64 %optval10, ptr %reterr, align 8
+  store i64 ptrtoint (ptr @std.core.builtin.NOT_FOUND to i64), ptr %x.f10, align 8
+  %optval11 = load i64, ptr %x.f10, align 8
+  %not_err12 = icmp eq i64 %optval11, 0
+  br i1 %not_err12, label %after_check14, label %assign_optional13
+assign_optional13:                                ; preds = %after_assign
+  store i64 %optval11, ptr %reterr, align 8
   br label %err_retblock
-
-after_check13:                                    ; preds = %after_assign
-  %11 = load i32, ptr %x8, align 4
-  store i32 %11, ptr %0, align 4
+after_check14:                                    ; preds = %after_assign
+  %7 = load i32, ptr %x9, align 4
+  store i32 %7, ptr %0, align 4
   ret i64 0
-
-err_retblock:                                     ; preds = %assign_optional12
+err_retblock:                                     ; preds = %assign_optional13
+  %8 = load i64, ptr %reterr, align 8
+  store i64 %8, ptr %err15, align 8
+  store ptr %err15, ptr %varargslots16, align 16
+  %ptradd17 = getelementptr inbounds i8, ptr %varargslots16, i64 8
+  store i64 ptrtoint (ptr @"$ct.fault" to i64), ptr %ptradd17, align 8
+  %9 = call i64 @std.io.printfn(ptr %retparam18, ptr @.str.3, i64 6, ptr %varargslots16, i64 1)
+  store i64 ptrtoint (ptr @foo.FOO to i64), ptr %err15, align 8
+  %10 = load i64, ptr %reterr, align 8
+  store i64 %10, ptr %err21, align 8
+  store ptr %err21, ptr %varargslots22, align 16
+  %ptradd23 = getelementptr inbounds i8, ptr %varargslots22, i64 8
+  store i64 ptrtoint (ptr @"$ct.fault" to i64), ptr %ptradd23, align 8
+  %11 = call i64 @std.io.printfn(ptr %retparam24, ptr @.str.4, i64 8, ptr %varargslots22, i64 1)
   %12 = load i64, ptr %reterr, align 8
-  store i64 %12, ptr %err14, align 8
-  %13 = insertvalue %any undef, ptr %err14, 0
-  %14 = insertvalue %any %13, i64 ptrtoint (ptr @"$ct.fault" to i64), 1
-  store %any %14, ptr %varargslots15, align 16
-  %15 = call i64 @std.io.printfn(ptr %retparam16, ptr @.str.3, i64 6, ptr %varargslots15, i64 1)
-  store i64 ptrtoint (ptr @foo.FOO to i64), ptr %err14, align 8
-  %16 = load i64, ptr %reterr, align 8
-  store i64 %16, ptr %err19, align 8
-  %17 = insertvalue %any undef, ptr %err19, 0
-  %18 = insertvalue %any %17, i64 ptrtoint (ptr @"$ct.fault" to i64), 1
-  store %any %18, ptr %varargslots20, align 16
-  %19 = call i64 @std.io.printfn(ptr %retparam21, ptr @.str.4, i64 8, ptr %varargslots20, i64 1)
-  %20 = load i64, ptr %reterr, align 8
-  ret i64 %20
+  ret i64 %12
 }

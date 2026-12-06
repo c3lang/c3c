@@ -317,24 +317,24 @@ if.exit:                                          ; preds = %if.then, %entry
   %4 = call i32 (ptr, ...) @printf(ptr @.str.14)
   %5 = load i32, ptr %n, align 4
   %mul = mul i32 %5, 2
-  %lo = load ptr, ptr @fasta.alu, align 8
-  %hi = load i64, ptr getelementptr inbounds (i8, ptr @fasta.alu, i64 8), align 8
-  call void @fasta.repeat_fasta(ptr %lo, i64 %hi, i32 %mul)
-  %6 = call i32 (ptr, ...) @printf(ptr @.str.15)
-  %7 = load i32, ptr %n, align 4
-  %mul1 = mul i32 %7, 3
-  %lo2 = load ptr, ptr @fasta.iub, align 8
-  %hi3 = load i64, ptr getelementptr inbounds (i8, ptr @fasta.iub, i64 8), align 8
-  %lo4 = load ptr, ptr @fasta.iub_p, align 8
-  %hi5 = load i64, ptr getelementptr inbounds (i8, ptr @fasta.iub_p, i64 8), align 8
-  call void @fasta.random_fasta(ptr %lo2, i64 %hi3, ptr %lo4, i64 %hi5, i32 %mul1)
-  %8 = call i32 (ptr, ...) @printf(ptr @.str.16)
+  %6 = load ptr, ptr @fasta.alu, align 8
+  %7 = load i64, ptr getelementptr inbounds (i8, ptr @fasta.alu, i64 8), align 8
+  call void @fasta.repeat_fasta(ptr %6, i64 %7, i32 %mul)
+  %8 = call i32 (ptr, ...) @printf(ptr @.str.15)
   %9 = load i32, ptr %n, align 4
-  %mul6 = mul i32 %9, 5
-  %lo7 = load ptr, ptr @fasta.homosapiens, align 8
-  %hi8 = load i64, ptr getelementptr inbounds (i8, ptr @fasta.homosapiens, i64 8), align 8
-  %lo9 = load ptr, ptr @fasta.homosapiens_p, align 8
-  %hi10 = load i64, ptr getelementptr inbounds (i8, ptr @fasta.homosapiens_p, i64 8), align 8
-  call void @fasta.random_fasta(ptr %lo7, i64 %hi8, ptr %lo9, i64 %hi10, i32 %mul6)
+  %mul1 = mul i32 %9, 3
+  %10 = load ptr, ptr @fasta.iub, align 8
+  %11 = load i64, ptr getelementptr inbounds (i8, ptr @fasta.iub, i64 8), align 8
+  %12 = load ptr, ptr @fasta.iub_p, align 8
+  %13 = load i64, ptr getelementptr inbounds (i8, ptr @fasta.iub_p, i64 8), align 8
+  call void @fasta.random_fasta(ptr %10, i64 %11, ptr %12, i64 %13, i32 %mul1)
+  %14 = call i32 (ptr, ...) @printf(ptr @.str.16)
+  %15 = load i32, ptr %n, align 4
+  %mul2 = mul i32 %15, 5
+  %16 = load ptr, ptr @fasta.homosapiens, align 8
+  %17 = load i64, ptr getelementptr inbounds (i8, ptr @fasta.homosapiens, i64 8), align 8
+  %18 = load ptr, ptr @fasta.homosapiens_p, align 8
+  %19 = load i64, ptr getelementptr inbounds (i8, ptr @fasta.homosapiens_p, i64 8), align 8
+  call void @fasta.random_fasta(ptr %16, i64 %17, ptr %18, i64 %19, i32 %mul2)
   ret i32 0
 }
