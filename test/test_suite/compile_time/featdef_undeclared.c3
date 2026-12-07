@@ -1,0 +1,8 @@
+module test;
+$featdef DECLARED;
+
+fn void test()
+{
+	$assert !$feat(DECLARED);
+	$assert !$feat(UNDECLARED); // #warning: This feature has not been defined
+}

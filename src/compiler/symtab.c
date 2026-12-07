@@ -189,7 +189,6 @@ void symtab_init(uint32_t capacity)
 	builtin_feats[BF_LITTLE_ENDIAN] = KW_DEF("LITTLE_ENDIAN");
 	builtin_feats[BF_MACOS] = KW_DEF("MACOS");
 	builtin_feats[BF_MSAN] = KW_DEF("MSAN");
-	builtin_feats[BF_NATIVE_F128] = KW_DEF("NATIVE_F128");
 	builtin_feats[BF_NATIVE_F16] = KW_DEF("NATIVE_F16");
 	builtin_feats[BF_NATIVE_I128] = KW_DEF("NATIVE_I128");
 	builtin_feats[BF_NETBSD] = KW_DEF("NETBSD");

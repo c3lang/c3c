@@ -3525,16 +3525,6 @@ static Decl *parse_feat(ParseContext *c)
 	{
 		ASSIGN_EXPR_OR_RET(decl->var.init_expr, parse_expr(c), poisoned_decl);
 	}
-	else if (try_consume(c, TOKEN_DEFAULT))
-	{
-		if (!tok_is(c, TOKEN_TRUE) && !tok_is(c, TOKEN_FALSE))
-		{
-			PRINT_ERROR_HERE("Expected 'true' or 'false' after 'default'.");
-			return poisoned_decl;
-		}
-		decl->var.defaulted = tok_is(c, TOKEN_TRUE);
-		advance(c);
-	}
 	CONSUME_OR_RET(TOKEN_EOS, poisoned_decl);
 	vec_add(compiler.context.feature_defs, decl);
 	return NULL;

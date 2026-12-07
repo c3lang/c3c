@@ -41,7 +41,7 @@ Vmem sourceloc_arena;
 
 
 static bool resolve_feature_defs(void);
-static bool feature_def_expr_is_same(Expr *a, Expr *b);
+
 static bool feature_def_resolve(Decl *decl);
 
 const char* c3_suffix_list[3] = { ".c3", ".c3t", ".c3i" };
@@ -1854,34 +1854,13 @@ const char *compiler_date_to_iso(void)
 	return iso;
 }
 
-static bool feature_def_expr_is_same(Expr *a, Expr *b)
-{
-	if (!a || !b) return a == b;
-	if (a->expr_kind != b->expr_kind) return false;
-	switch (a->expr_kind)
-	{
-		case EXPR_UNARY:
-			return a->unary_expr.operator == b->unary_expr.operator
-				&& feature_def_expr_is_same(a->unary_expr.expr, b->unary_expr.expr);
-		case EXPR_BINARY:
-			return a->binary_expr.operator == b->binary_expr.operator
-				&& feature_def_expr_is_same(exprptr(a->binary_expr.left), exprptr(b->binary_expr.left))
-				&& feature_def_expr_is_same(exprptr(a->binary_expr.right), exprptr(b->binary_expr.right));
-		case EXPR_UNRESOLVED_IDENTIFIER:
-			return a->unresolved_ident_expr.ident == b->unresolved_ident_expr.ident
-				&& a->unresolved_ident_expr.path == b->unresolved_ident_expr.path;
-		default:
-			return false;
-	}
-}
-
 static BoolErr feature_def_eval_expr(Expr *expr)
 {
 	switch (expr->expr_kind)
 	{
 		case EXPR_CONST:
 			if (expr->const_expr.const_kind != CONST_BOOL) break;
-			RETURN_PRINT_ERROR_AT(BOOL_ERR, expr, "A derived feature may only refer to other features, use 'default true' or 'default false' for a constant.");
+			RETURN_PRINT_ERROR_AT(BOOL_ERR, expr, "A derived feature may only refer to other features.");
 		case EXPR_UNARY:
 			if (expr->unary_expr.operator != UNARYOP_NOT) break;
 			return bool_err_negate(feature_def_eval_expr(expr->unary_expr.expr));
@@ -1929,7 +1908,7 @@ static bool feature_def_resolve(Decl *decl)
 	}
 	decl->resolve_status = RESOLVE_RUNNING;
 	Expr *expr = decl->var.init_expr;
-	BoolErr value = expr ? feature_def_eval_expr(expr) : (BoolErr)decl->var.defaulted;
+	BoolErr value = expr ? feature_def_eval_expr(expr) : BOOL_FALSE;
 	if (value == BOOL_ERR) return decl_poison(decl);
 	decl->resolve_status = RESOLVE_DONE;
 	if (value != BOOL_TRUE) return true;
@@ -1958,9 +1937,13 @@ static bool resolve_feature_defs(void)
 			PRINT_ERROR_AT(decl, "'%s' is a built-in feature and cannot be redeclared.", name);
 			goto NEXT_FAIL;
 		}
-		if (prev->var.defaulted == decl->var.defaulted && feature_def_expr_is_same(prev->var.init_expr, decl->var.init_expr)) continue;
-		PRINT_ERROR_AT(decl, "'%s' was already declared with a different default.", name);
-		sema_note_prev_at(prev->loc, "The previous declaration was here.");
+		if (prev->var.init_expr || decl->var.init_expr)
+		{
+			PRINT_ERROR_AT(decl, "'%s' was already declared, and derived $featdefs may only be declared once.", name);
+			sema_note_prev_at(prev->loc, "The previous declaration was here.");
+			goto NEXT_FAIL;
+		}
+		continue;
 	NEXT_FAIL:;
 		success = false;
 	}
@@ -1973,7 +1956,12 @@ static bool resolve_feature_defs(void)
 	FOREACH(const char *, removed, compiler.build.removed_feature_list)
 	{
 		Decl *decl = htable_get(&compiler.context.feature_def_table, (void *)symtab_preset(removed, TOKEN_CONST_IDENT));
-		if (!decl || decl == feature_builtin_decl || !decl->var.init_expr) continue;
+		if (decl == feature_builtin_decl)
+		{
+			error_exit("'%s' is a built-in feature and cannot be removed with '-U'.", removed);
+			continue;
+		}
+		if (!decl || !decl->var.init_expr) continue;
 		PRINT_ERROR_AT(decl, "'%s' is a derived feature (declared with '=') and cannot be removed with '-U'.", decl->name);
 		success = false;
 	}
@@ -1981,13 +1969,19 @@ static bool resolve_feature_defs(void)
 	{
 		const char *name = symtab_preset(feature_flag, TOKEN_CONST_IDENT);
 		Decl *decl = htable_get(&compiler.context.feature_def_table, (void *)name);
-		if (decl && decl != feature_builtin_decl && decl->var.init_expr)
+		if (decl)
 		{
-			PRINT_ERROR_AT(decl, "'%s' is a derived feature (declared with '=') and cannot be set with '-D' or the project 'features'.", name);
-			success = false;
+			if (decl == feature_builtin_decl)
+			{
+				error_exit("'%s' is a compiler builtin feature and cannot be set with '-D' or added as a project 'feature'", name);
+			}
+			if (decl->var.init_expr)
+			{
+				PRINT_ERROR_AT(decl, "'%s' is a derived feature (declared with '=') and cannot be set with '-D' or added as a project 'feature'.", name);
+				success = false;
+			}
 			continue;
 		}
-		if (decl) continue;
 		switch (compiler.build.warnings.unknown_feature)
 		{
 			case WARNING_WARN:

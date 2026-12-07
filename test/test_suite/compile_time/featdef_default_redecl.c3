@@ -1,3 +1,3 @@
 module test;
-$featdef B default true;
-$featdef B; // #error: already declared with a different default
+$featdef B = @feat(WIN32);
+$featdef B; // #error: 'B' was already declared, and derived $featdefs may only be declared once.

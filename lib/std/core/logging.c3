@@ -10,6 +10,9 @@ const LOG_FULL_PATH = $feat(LOG_FULL_PATH);
 <* Enable full log outside of safe mode *>
 $featdef FULL_LOG;
 
+<* Enble full log path *>
+$featdef LOG_FULL_PATH;
+
 <* An identifier for a log category, used to filter and label log output. Backed by a `char`, so valid values range 0-255. *>
 typedef LogCategory = inline char;
 <* A short tag attached to log output for correlation, e.g. via `@tag_scope`. *>
