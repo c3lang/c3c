@@ -2198,6 +2198,9 @@ typedef struct
 	double exec_time;
 	double script_time;
 	const char *base_dir;
+	char old_path[PATH_MAX + 1];
+	char script_path[PATH_MAX + 1];
+	char exec_path[PATH_MAX + 1];
 } CompilerState;
 
 extern CompilerState compiler;
@@ -2576,10 +2579,10 @@ const char *build_base_name(void);
 
 void global_context_clear_errors(void);
 void global_context_add_type(Type *type);
-void global_context_add_decl(Decl *type_decl);
+void global_context_add_decl(Decl *decl);
 void global_context_replace_decl(Decl *old, Decl *new_symbol);
 
-void linking_add_link(Linking *linker, const char *link);
+void linking_add_link(Linking *linking, const char *link);
 const char *static_lib_name(void);
 
 Module *compiler_find_or_create_module(Path *module_name);

@@ -1,4 +1,4 @@
-// Copyright (c) 2019 Christoffer Lerno. All rights reserved.
+// Copyright (c) 2019-2026 Christoffer Lerno. All rights reserved.
 // Use of this source code is governed by the GNU LGPLv3.0 license
 // a copy of which can be found in the LICENSE file.
 
@@ -39,56 +39,56 @@ Vmem decl_arena;
 Vmem type_info_arena;
 Vmem sourceloc_arena;
 
-
-static bool resolve_feature_defs(void);
-
-static bool feature_def_resolve(Decl *decl);
-
 const char* c3_suffix_list[3] = { ".c3", ".c3t", ".c3i" };
 
 const PanicFunctionDescriptor panic_fn_desc[PANIC_FN_COUNT] = {
-	[PANIC_FN_MESSAGE] = { "message", .text_count = 1 },
-	[PANIC_FN_ASSERT] = { "assert", "Assert \"%s\" failed.", "Assert failed", .text_count = 1 },
-	[PANIC_FN_ASSERT_VIOLATION] = { "assert_violation", "Assert violation" },
-	[PANIC_FN_ASSERT_ARGS] = { "assert_args", NULL, "Assert violation", .text_count = 1, .value_count = 1 },
-	[PANIC_FN_REQUIRE] = { "require", "@require \"%s\" violated.", "@require violated", .text_count = 1 },
-	[PANIC_FN_REQUIRE_MESSAGE] = { "require_message", "@require \"%s\" violated: '%s'.", "@require violated", .text_count = 2 },
-	[PANIC_FN_ENSURE] = { "ensure", "@ensure \"%s\" violated.", "@ensure violated", .text_count = 1 },
-	[PANIC_FN_ENSURE_MESSAGE] = { "ensure_message", "@ensure \"%s\" violated: '%s'.", "@ensure violated", .text_count = 2 },
-	[PANIC_FN_REF_PARAM] = { "ref_param", "Reference parameter '%s' was passed a null pointer argument.", "Reference parameter was passed a null pointer argument.", .text_count = 1 },
-	[PANIC_FN_REF_ARG] = { "ref_arg", "Passed null to a ref ('&') parameter." },
-	[PANIC_FN_NULL_METHOD] = { "null_method", "Called a method on a null value." },
-	[PANIC_FN_NULL_POINTER] = { "null_pointer", "Dereference of null pointer, '%s' was null.", "Dereference of null pointer", .text_count = 1 },
-	[PANIC_FN_DEREF] = { "deref", .text_count = 1, .value_count = 2 },
-	[PANIC_FN_NULL_FUNCTION] = { "null_function", "Calling null function pointer, '%s' was null.", "Calling null function pointer", .text_count = 1 },
-	[PANIC_FN_NO_METHOD] = { "no_method", "No method '%s' could be found on target", "No method could be found on target", .text_count = 1 },
-	[PANIC_FN_ADD_OVERFLOW] = { "add_overflow", "Addition overflow" },
-	[PANIC_FN_SUB_OVERFLOW] = { "sub_overflow", "Subtraction overflow" },
-	[PANIC_FN_MUL_OVERFLOW] = { "mul_overflow", "Integer multiplication overflow" },
-	[PANIC_FN_NEG_OVERFLOW] = { "neg_overflow", "Signed negation overflow" },
-	[PANIC_FN_DIV_ZERO] = { "div_zero", "Division by zero." },
-	[PANIC_FN_REM_ZERO] = { "rem_zero", "% by zero." },
-	[PANIC_FN_INFINITE_LOOP] = { "infinite_loop", "Infinite loop found" },
-	[PANIC_FN_ACCESS_INNER] = { "access_inner", "Attempted to access 'inner' on non composite type" },
-	[PANIC_FN_ACCESS_NAMES] = { "access_names", "Attempted to access 'names' on non enum/fault type." },
-	[PANIC_FN_ACCESS_LEN] = { "access_len", "Attempted to access 'len' on non array type" },
-	[PANIC_FN_UNALIGNED] = { "unaligned", "Unaligned access: ptr %% %s = %s, use mem::load / mem::store for unaligned access.", "Unaligned pointer access detected", .value_count = 2 },
-	[PANIC_FN_UNWRAP] = { "unwrap", "Unexpected fault '%s' was unwrapped!", "Force unwrap failed!", .value_count = 1 },
-	[PANIC_FN_SHIFT] = { "shift", "Shift amount out of range (was %s).", "Invalid shift", .value_count = 1 },
-	[PANIC_FN_INDEX] = { "index", .value_count = 2 },
-	[PANIC_FN_INDEX_NEGATIVE] = { "index_negative", "Negative array indexing (index was %d)", "Negative array indexing", .value_count = 1 },
-	[PANIC_FN_INDEX_BOUNDS] = { "index_bounds", "Array index out of bounds (array had size %d, index was %d)", "Array index out of bounds", .value_count = 2 },
-	[PANIC_FN_SLICE] = { "slice", .value_count = 4 },
-	[PANIC_FN_SLICE_START] = { "slice_start", "Index exceeds array length (array had size %d, index was %d).", "Index exceeds array len", .value_count = 2 },
-	[PANIC_FN_SLICE_START_NEGATIVE] = { "slice_start_negative", "Negative indexing (%d)", "Negative value", .value_count = 1 },
-	[PANIC_FN_SLICE_LEN_NEGATIVE] = { "slice_len_negative", "Negative value (%d) given for slice length.", "Negative slice length", .value_count = 1 },
-	[PANIC_FN_SLICE_END] = { "slice_end", "End index out of bounds (end index of %d exceeds size of %d)", "End index out of bounds", .value_count = 2 },
-	[PANIC_FN_SLICE_RANGE_NEGATIVE] = { "slice_range_negative", "Negative size (slice was: [%d..%d])", "Negative size", .value_count = 2 },
-	[PANIC_FN_SLICE_COPY] = { "slice_copy", "Slice copy length mismatch (%d != %d).", "Length mismatch", .value_count = 2 },
-	[PANIC_FN_ENUM_NEGATIVE] = { "enum_negative", "Attempt to convert a negative value (%d) to enum '%s' failed.", "Attempt to convert negative value to enum failed.", .text_count = 1, .value_count = 1 },
-	[PANIC_FN_ENUM_RANGE] = { "enum_range", "Attempting to convert %d to enum '%s' failed as the value exceeds the max ordinal (%d).", "Failed integer to enum conversion", .text_count = 1, .value_count = 2 },
+	[PANIC_FN_MESSAGE] =              { .name = "message", .text_count = 1 },
+	[PANIC_FN_ASSERT] =               { .name = "assert", .format = "Assert \"%s\" failed.", .summary = "Assert failed", .text_count = 1 },
+	[PANIC_FN_ASSERT_VIOLATION] =     { .name = "assert_violation", .format = "Assert violation" },
+	[PANIC_FN_ASSERT_ARGS] =          { .name = "assert_args", .format = NULL, .summary = "Assert violation", .text_count = 1, .value_count = 1 },
+	[PANIC_FN_REQUIRE] =              { .name = "require", .format = "@require \"%s\" violated.", .summary = "@require violated", .text_count = 1 },
+	[PANIC_FN_REQUIRE_MESSAGE] =      { .name = "require_message", .format = "@require \"%s\" violated: '%s'.", .summary = "@require violated", .text_count = 2 },
+	[PANIC_FN_ENSURE] =               { .name = "ensure", .format = "@ensure \"%s\" violated.", .summary = "@ensure violated", .text_count = 1 },
+	[PANIC_FN_ENSURE_MESSAGE] =       { .name = "ensure_message", .format = "@ensure \"%s\" violated: '%s'.", .summary = "@ensure violated", .text_count = 2 },
+	[PANIC_FN_REF_PARAM] =            { .name = "ref_param", .format = "Reference parameter '%s' was passed a null pointer argument.", .summary = "Reference parameter was passed a null pointer argument.", .text_count = 1 },
+	[PANIC_FN_REF_ARG] =              { .name = "ref_arg", .format = "Passed null to a ref ('&') parameter." },
+	[PANIC_FN_NULL_METHOD] =          { .name = "null_method", .format = "Called a method on a null value." },
+	[PANIC_FN_NULL_POINTER] =         { .name = "null_pointer", .format = "Dereference of null pointer, '%s' was null.", .summary = "Dereference of null pointer", .text_count = 1 },
+	[PANIC_FN_DEREF] =                { .name = "deref", .text_count = 1, .value_count = 2 },
+	[PANIC_FN_NULL_FUNCTION] =        { .name = "null_function", .format = "Calling null function pointer, '%s' was null.", .summary = "Calling null function pointer", .text_count = 1 },
+	[PANIC_FN_NO_METHOD] =            { .name = "no_method", .format = "No method '%s' could be found on target", .summary = "No method could be found on target", .text_count = 1 },
+	[PANIC_FN_ADD_OVERFLOW] =         { .name = "add_overflow", .format = "Addition overflow" },
+	[PANIC_FN_SUB_OVERFLOW] =         { .name = "sub_overflow", .format = "Subtraction overflow" },
+	[PANIC_FN_MUL_OVERFLOW] =         { .name = "mul_overflow", .format = "Integer multiplication overflow" },
+	[PANIC_FN_NEG_OVERFLOW] =         { .name = "neg_overflow", .format = "Signed negation overflow" },
+	[PANIC_FN_DIV_ZERO] =             { .name = "div_zero", .format = "Division by zero." },
+	[PANIC_FN_REM_ZERO] =             { .name = "rem_zero", .format = "% by zero." },
+	[PANIC_FN_INFINITE_LOOP] =        { .name = "infinite_loop", .format = "Infinite loop found" },
+	[PANIC_FN_ACCESS_INNER] =         { .name = "access_inner", .format = "Attempted to access 'inner' on non composite type" },
+	[PANIC_FN_ACCESS_NAMES] =         { .name = "access_names", .format = "Attempted to access 'names' on non enum/fault type." },
+	[PANIC_FN_ACCESS_LEN] =           { .name = "access_len", .format = "Attempted to access 'len' on non array type" },
+	[PANIC_FN_UNALIGNED] =            { .name = "unaligned", .format = "Unaligned access: ptr %% %s = %s, use mem::load / mem::store for unaligned access.", .summary = "Unaligned pointer access detected", .value_count = 2 },
+	[PANIC_FN_UNWRAP] =               { .name = "unwrap", .format = "Unexpected fault '%s' was unwrapped!", .summary = "Force unwrap failed!", .value_count = 1 },
+	[PANIC_FN_SHIFT] =                { .name = "shift", .format = "Shift amount out of range (was %s).", .summary = "Invalid shift", .value_count = 1 },
+	[PANIC_FN_INDEX] =                { .name = "index", .value_count = 2 },
+	[PANIC_FN_INDEX_NEGATIVE] =       { .name = "index_negative", .format = "Negative array indexing (index was %d)", .summary = "Negative array indexing", .value_count = 1 },
+	[PANIC_FN_INDEX_BOUNDS] =         { .name = "index_bounds", .format = "Array index out of bounds (array had size %d, index was %d)", .summary = "Array index out of bounds", .value_count = 2 },
+	[PANIC_FN_SLICE] =                { .name = "slice", .value_count = 4 },
+	[PANIC_FN_SLICE_START] =          { .name = "slice_start", .format = "Index exceeds array length (array had size %d, index was %d).", .summary = "Index exceeds array len", .value_count = 2 },
+	[PANIC_FN_SLICE_START_NEGATIVE] = { .name = "slice_start_negative", .format = "Negative indexing (%d)", .summary = "Negative value", .value_count = 1 },
+	[PANIC_FN_SLICE_LEN_NEGATIVE] =   { .name = "slice_len_negative", .format = "Negative value (%d) given for slice length.", .summary = "Negative slice length", .value_count = 1 },
+	[PANIC_FN_SLICE_END] =            { .name = "slice_end", .format = "End index out of bounds (end index of %d exceeds size of %d)", .summary = "End index out of bounds", .value_count = 2 },
+	[PANIC_FN_SLICE_RANGE_NEGATIVE] = { .name = "slice_range_negative", .format = "Negative size (slice was: [%d..%d])", .summary = "Negative size", .value_count = 2 },
+	[PANIC_FN_SLICE_COPY] =           { .name = "slice_copy", .format = "Slice copy length mismatch (%d != %d).", .summary = "Length mismatch", .value_count = 2 },
+	[PANIC_FN_ENUM_NEGATIVE] =        { .name = "enum_negative", .format = "Attempt to convert a negative value (%d) to enum '%s' failed.", .summary = "Attempt to convert negative value to enum failed.", .text_count = 1, .value_count = 1 },
+	[PANIC_FN_ENUM_RANGE] =           { .name = "enum_range", .format = "Attempting to convert %d to enum '%s' failed as the value exceeds the max ordinal (%d).", .summary = "Failed integer to enum conversion", .text_count = 1, .value_count = 2 },
 };
 
+static void clean_obj_files(void);
+static void compiler_compile(void);
+static void delete_object_files(const char **files, size_t count);
+static bool feature_def_resolve(Decl *decl);
+static bool resolve_feature_defs(void);
 
 static const char *out_name(void)
 {
@@ -257,7 +257,7 @@ static bool thread_compile_task_timed(void *compile_data)
 static Task *compile_data_task(CompileData *data, bool (*compile)(void *compile_data))
 {
 	data->compile = compile;
-	data->task = (Task){ compiler.build.collect_stats ? &thread_compile_task_timed : compile, data };
+	data->task = (Task){ .task = compiler.build.collect_stats ? &thread_compile_task_timed : compile, .arg = data };
 	return &data->task;
 }
 
@@ -345,11 +345,11 @@ static void free_arenas(void)
 {
 	if (compiler.build.collect_stats)
 	{
-		compiler.stats.ast_memory = ast_arena.allocated;
-		compiler.stats.decl_memory = decl_arena.allocated;
-		compiler.stats.expr_memory = expr_arena.allocated;
-		compiler.stats.type_info_memory = type_info_arena.allocated;
-		compiler.stats.sourceloc_memory = sourceloc_arena.allocated;
+		compiler.stats.ast_memory = (int64_t)ast_arena.allocated;
+		compiler.stats.decl_memory = (int64_t)decl_arena.allocated;
+		compiler.stats.expr_memory = (int64_t)expr_arena.allocated;
+		compiler.stats.type_info_memory = (int64_t)type_info_arena.allocated;
+		compiler.stats.sourceloc_memory = (int64_t)sourceloc_arena.allocated;
 	}
 
 	ast_arena_free();
@@ -359,7 +359,7 @@ static void free_arenas(void)
 	sourceloc_arena_free();
 }
 
-void delete_object_files(const char **files, size_t count)
+static void delete_object_files(const char **files, size_t count)
 {
 	if (compiler.build.keep_object_files) return;
 	for (size_t i = 0; i < count; i++)
@@ -612,7 +612,7 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 	return true;
 }
 
-void compiler_compile(void)
+static void compiler_compile(void)
 {
 	if (compiler.build.lsp_output)
 	{
@@ -1018,7 +1018,7 @@ void compile_target(BuildOptions *options)
 	compile();
 }
 
-void clean_obj_files(void)
+static void clean_obj_files(void)
 {
 	file_delete_all_files_in_dir_with_suffix(compiler.build.ir_file_dir, ".ll");
 	file_delete_all_files_in_dir_with_suffix(compiler.build.asm_file_dir, ".s");
@@ -1582,27 +1582,23 @@ static int jump_buffer_size(void)
 	UNREACHABLE
 }
 
-char old_path[PATH_MAX + 1];
-char script_path[PATH_MAX + 1];
-char exec_path[PATH_MAX + 1];
-
 void setup_exec_paths(const char **old_dir_ref, const char **script_dir_ref, const char **exec_dir_ref)
 {
-	getcwd(old_path, PATH_MAX);
-	*old_dir_ref = old_path;
-	*exec_dir_ref = *script_dir_ref = old_path;
+	getcwd(compiler.old_path, PATH_MAX);
+	*old_dir_ref = compiler.old_path;
+	*exec_dir_ref = *script_dir_ref = compiler.old_path;
 	if (compiler.build.script_dir)
 	{
 		if (!dir_change(compiler.build.script_dir)) error_exit("Failed to open script dir '%s'", compiler.build.script_dir);
-		getcwd(script_path, PATH_MAX);
-		*exec_dir_ref = *script_dir_ref = script_path;
-		dir_change(old_path);
+		getcwd(compiler.script_path, PATH_MAX);
+		*exec_dir_ref = *script_dir_ref = compiler.script_path;
+		dir_change(compiler.old_path);
 	}
 	if (compiler.build.exec_dir)
 	{
 		if (!dir_change(compiler.build.exec_dir)) error_exit("Failed to open exec dir '%s'", compiler.build.exec_dir);
-		getcwd(exec_path, PATH_MAX);
-		*exec_dir_ref = exec_path;
+		getcwd(compiler.exec_path, PATH_MAX);
+		*exec_dir_ref = compiler.exec_path;
 	}
 }
 
@@ -1679,7 +1675,7 @@ PRINT_SCRIPT:;
 			printf("%.*s\n", (int)out_len, out);
 		}
 	}
-	dir_change(old_path);
+	dir_change(compiler.old_path);
 
 	// Restore the env values in reverse order
 	// in case we have ABC=1, ABC=2 because otherwise
@@ -1801,7 +1797,7 @@ static void check_sanitizer_options(BuildTarget *target)
 
 }
 
-const char *compiler_date_to_iso(void)
+static const char *compiler_date_to_iso(void)
 {
 	const char *comp_date = __DATE__;
 	static char iso[11] = "2000-01-01";
@@ -2340,7 +2336,7 @@ Module *compiler_find_or_create_module(Path *module_name)
 	// Set up the module.
 	module = CALLOCS(Module);
 	module->name = module_name;
-	module->inlined_at = (InliningSpan) { 0, NULL };
+	module->inlined_at = (InliningSpan) { .loc = 0 };
 	Path *rt = &compiler.context.compiler_rt_path;
 	module->is_compiler_rt = module_name->len >= rt->len && !memcmp(module_name->module, rt->module, rt->len)
 	                         && (module_name->len == rt->len || module_name->module[rt->len] == ':');
@@ -2382,30 +2378,6 @@ const char *scratch_buffer_interned_as(TokenType* type)
 {
 	return symtab_add(sb_current->str, sb_current->len,
 					  fnv1a(sb_current->str, sb_current->len), type);
-}
-
-void scratch_buffer_append_native_safe_path(const char *data, int len)
-{
-#if PLATFORM_WINDOWS
-	scratch_buffer_append("\"");
-	for (int i = 0; i < len; i++)
-	{
-		char c = data[i];
-		switch (c)
-		{
-			case '/':
-			case '\\':
-				scratch_buffer_append("\\");
-				break;
-			default:
-				scratch_buffer_append_char(c);
-				break;
-		}
-	}
-	scratch_buffer_append("\"");
-#else
-	scratch_buffer_append_len(data, len);
-#endif
 }
 
 File *compile_and_invoke(const char *file, const char *args, const char *stdin_data, size_t limit)
@@ -2536,30 +2508,6 @@ bool cc_is_clang(const char *cc)
 	return strstr(cc, "clang") != NULL || strstr(cc, "zig") != NULL;
 }
 
-static bool is_posix(OsType os)
-{
-	switch (os)
-	{
-		case OS_TYPE_IOS:
-		case OS_TYPE_MACOSX:
-		case OS_TYPE_WATCHOS:
-		case OS_TYPE_TVOS:
-		case OS_TYPE_NETBSD:
-		case OS_TYPE_LINUX:
-		case OS_TYPE_KFREEBSD:
-		case OS_TYPE_FREEBSD:
-		case OS_TYPE_OPENBSD:
-		case OS_TYPE_SOLARIS:
-		case OS_TYPE_ANDROID:
-			return true;
-		case OS_TYPE_WIN32:
-		case OS_TYPE_WASI:
-		case OS_TYPE_EMSCRIPTEN:
-			return false;
-		default:
-			return false;
-	}
-}
 void print_build_env(void)
 {
 	char path[PATH_MAX + 1];

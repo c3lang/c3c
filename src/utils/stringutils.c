@@ -613,7 +613,7 @@ void scratch_buffer_printf(const char *format, ...)
 		error_exit("Scratch buffer size (%d chars) exceeded", MAX_STRING_BUFFER - 1);
 	}
 	va_end(args);
-	sb_current->len += len_needed;
+	sb_current->len += (int)len_needed;
 }
 
 void scratch_buffer_append_in_quote(const char *string)
@@ -630,9 +630,35 @@ void scratch_buffer_append_in_quote(const char *string)
 			case '\\':
 				scratch_buffer_append("\\\\");
 				continue;
+			default:
+				scratch_buffer_append_char(c);
+				break;
 		}
-		scratch_buffer_append_char(c);
 	}
+}
+
+void scratch_buffer_append_native_safe_path(const char *data, int len)
+{
+#if PLATFORM_WINDOWS
+	scratch_buffer_append("\"");
+	for (int i = 0; i < len; i++)
+	{
+		char c = data[i];
+		switch (c)
+		{
+			case '/':
+			case '\\':
+				scratch_buffer_append("\\");
+				break;
+			default:
+				scratch_buffer_append_char(c);
+				break;
+		}
+	}
+	scratch_buffer_append("\"");
+#else
+	scratch_buffer_append_len(data, len);
+#endif
 }
 
 void scratch_buffer_append_remove_space(const char *start, int len)
