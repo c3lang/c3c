@@ -35,6 +35,7 @@
 - `.ordinal` works on enum vectors, and `Enum::from_ordinal` accepts integer vectors. #2222
 - `float128` is removed.
 - Allow trailing ',' in assert. #3708
+- Add `$featdef` to define the definable features.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.

@@ -1,8 +1,10 @@
-//
-// Created by Christoffer Lerno on 2019-08-24.
-//
+// Copyright (c) 2019-2026 Christoffer Lerno. All rights reserved.
+// Use of this source code is governed by the GNU LGPLv3.0 license
+// a copy of which can be found in the LICENSE file.
 
 #include "compiler_internal.h"
+
+static void decl_register(CompilationUnit *unit, Decl *decl);
 
 CompilationUnit *unit_create(File *file)
 {
@@ -12,7 +14,6 @@ CompilationUnit *unit_create(File *file)
 	htable_init(&unit->local_symbols, 1024);
 	return unit;
 }
-
 
 static inline bool create_module_or_check_name(CompilationUnit *unit, Path *module_name)
 {
@@ -116,7 +117,8 @@ INLINE bool decl_old_should_be_removed(Decl *old, Decl *decl)
 {
 	return old->is_weak && !decl->is_weak;
 }
-void decl_register(CompilationUnit *unit, Decl *decl)
+
+static void decl_register(CompilationUnit *unit, Decl *decl)
 {
 	if (decl->is_templated)
 	{
@@ -138,7 +140,7 @@ void decl_register(CompilationUnit *unit, Decl *decl)
 
 	Decl *old;
 	Decl *replaced_symbol = NULL;
-	if ((old = htable_set(&unit->local_symbols, (void*)decl->name, decl)))
+	if ((old = htable_set(&unit->local_symbols, (void*)decl->name, decl))) // NOLINT
 	{
 		if (old->decl_kind != decl->decl_kind) goto SHADOW_LOCAL;
 		// If we have a weak symbol we can replace it
@@ -177,7 +179,7 @@ SHADOW_LOCAL:
 		return;
 	}
 WEAK_LOCAL:
-	if ((old = htable_set(&unit->module->symbols, (void*)decl->name, decl)))
+	if ((old = htable_set(&unit->module->symbols, (void*)decl->name, decl))) // NOLINT
 	{
 		if (old->visibility == VISIBLE_LOCAL && decl->visibility == VISIBLE_LOCAL) return;
 		if (old->decl_kind != decl->decl_kind) goto SHADOW_MODULE;
@@ -222,7 +224,7 @@ WEAK_LOCAL:
 SHADOW_MODULE:
 		if (old->visibility == VISIBLE_LOCAL)
 		{
-			sema_shadow_error(NULL, old, decl);
+			sema_shadow_error(NULL, old, decl); // NOLINT
 		}
 		else
 		{

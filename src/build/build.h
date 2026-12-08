@@ -100,14 +100,15 @@ typedef enum
 
 typedef struct
 {
-	WarningLevel deprecation;
-	WarningLevel methods_not_resolved;
-	WarningLevel dead_code;
-	WarningLevel method_visibility;
 	WarningLevel builtin;
+	WarningLevel dead_code;
+	WarningLevel deprecation;
+	WarningLevel method_visibility;
+	WarningLevel methods_not_resolved;
 	WarningLevel recursive_contracts;
-	WarningLevel unused_parameter;
+	WarningLevel unknown_feature;
 	WarningLevel unused_local;
+	WarningLevel unused_parameter;
 } Warnings;
 
 typedef enum
@@ -559,6 +560,7 @@ typedef struct
 	const char **depends_on;
 	AuthorEntry *authors;
 	const char **feature_list;
+	const char **removed_feature_list;
 	const char *custom_linker_path;
 	Warnings warnings;
 	struct

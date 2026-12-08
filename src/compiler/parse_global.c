@@ -62,6 +62,7 @@ void recover_top_level(ParseContext *c)
 			case TOKEN_ASM:
 			case TOKEN_CT_ASSERT:
 			case TOKEN_CT_ERROR:
+			case TOKEN_CT_FEATDEF:
 			case TOKEN_DOCS_START:
 			case TOKEN_CT_IDENT:
 			case TOKEN_CT_IF:
@@ -3508,6 +3509,27 @@ static Decl *parse_ct_include(ParseContext *c)
 }
 
 
+static Decl *parse_feat(ParseContext *c)
+{
+	advance_and_verify(c, TOKEN_CT_FEATDEF);
+	if (!tok_is(c, TOKEN_CONST_IDENT))
+	{
+		PRINT_ERROR_HERE("Expected a feature name, like '$featdef MY_FEATURE;'.");
+		return poisoned_decl;
+	}
+	Decl *decl = decl_new_var_loc(symstr(c), &c->span, NULL, VARDECL_CONST);
+	decl->unit = c->unit;
+	decl->docs = decl_from_contract_description(&c->contracts);
+	advance(c);
+	if (try_consume(c, TOKEN_EQ))
+	{
+		ASSIGN_EXPR_OR_RET(decl->var.init_expr, parse_expr(c), poisoned_decl);
+	}
+	CONSUME_OR_RET(TOKEN_EOS, poisoned_decl);
+	vec_add(compiler.context.feature_defs, decl);
+	return NULL;
+}
+
 static Decl *parse_expand(ParseContext *c)
 {
 	Decl *decl = decl_new_loc(DECL_CT_EXPAND, NULL, c->span);
@@ -3614,6 +3636,12 @@ Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
 					print_error_at(c->unit->module->name->loc, "This file begins with an auto-generated module '%s', which isn't compatible with having other module sections, please start the file with an explicit 'module'.",
 						c->unit->module->name->module);
 					sema_note_prev_at(make_loc(c->span), "This declaration creates the next module section.");
+					FOREACH(Decl *, feature, compiler.context.feature_defs)
+					{
+						if (feature->unit != c->unit) continue;
+						sema_note_prev_at(feature->loc, "'$featdef' must be placed after 'module'.");
+						break;
+					}
 					c->unit->module_generated = false;
 					return poisoned_decl;
 				}
@@ -3657,6 +3685,14 @@ Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
 				decl->ct_assert_decl = ast;
 				return decl;
 			}
+		case TOKEN_CT_FEATDEF:
+			if (c->contracts.has_contracts) goto CONTRACT_NOT_ALLOWED;
+			if (!context_out)
+			{
+				PRINT_ERROR_HERE("'$featdef' is not valid inside an include.");
+				return poisoned_decl;
+			}
+			return parse_feat(c);
 		case TOKEN_CT_ERROR:
 		{
 			if (c->contracts.has_contracts) goto CONTRACT_NOT_ALLOWED;

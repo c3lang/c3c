@@ -131,7 +131,7 @@ static ABIArgInfo *aarch64_classify_argument_type(ParamInfo param)
 
 	// Homogeneous Floating-point Aggregates (HFAs) need to be expanded.
 	Type *base = NULL;
-	int members = 0;
+	ArrayIndex members = 0;
 	if (type_is_homogeneous_aggregate(type, &base, &members))
 	{
 		ASSERT(members < 128);
@@ -208,7 +208,7 @@ ABIArgInfo *aarch64_classify_return_type(ParamInfo param, bool variadic)
 	if (!size) return abi_arg_ignore();
 
 	Type *base = NULL;
-	int members = 0;
+	ArrayIndex members = 0;
 	if (type_is_homogeneous_aggregate(type, &base, &members) &&
 		!(compiler.platform.arch == ARCH_TYPE_AARCH64_32 && variadic))
 	{

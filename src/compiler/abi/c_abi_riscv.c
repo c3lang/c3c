@@ -1,11 +1,11 @@
-// Copyright (c) 2020-2025 Christoffer Lerno. All rights reserved.
+// Copyright (c) 2020-2026 Christoffer Lerno. All rights reserved.
 // Use of this source code is governed by a LGPLv3.0
 // a copy of which can be found in the LICENSE file.
 
 #include "compiler/c_abi_internal.h"
 
 
-static ABIArgInfo *riscv_coerce_and_expand_fpcc_struct(AbiType field1, int field1_offset, AbiType field2, int field2_offset, ParamInfo param)
+static ABIArgInfo *riscv_coerce_and_expand_fpcc_struct(AbiType field1, int field1_offset UNUSED, AbiType field2, int field2_offset, ParamInfo param)
 {
 	if (!abi_type_is_valid(field2))
 	{
@@ -18,7 +18,7 @@ static ABIArgInfo *riscv_coerce_and_expand_fpcc_struct(AbiType field1, int field
 	{
 		return abi_arg_new_expand_coerce_pair(field1.type, field2.type, field2_offset, true, param);
 	}
-	return abi_arg_new_expand_coerce_pair(field1.type, field2.type, field2_offset / abi_size, false, param);
+	return abi_arg_new_expand_coerce_pair(field1.type, field2.type, (int)(field2_offset / abi_size), false, param);
 }
 
 static bool riscv_detect_fpcc_struct_internal(Type *type, int current_offset, AbiType *field1_ref, int *field1_offset, AbiType *field2_ref, int *field2_offset)
@@ -174,9 +174,9 @@ static ABIArgInfo *riscv_classify_argument_type(ParamInfo param, bool is_fixed, 
 	int needed_gprs = 1;
 	if (!is_fixed && alignment == 2 * xlen)
 	{
-		needed_gprs = 2 + (*gprs % 2U);
+		needed_gprs = 2 + (*gprs % 2);
 	}
-	else if (size > xlen && size <= 2 * xlen)
+	else if (size > xlen && size <= (ByteSize)2 * xlen)
 	{
 		needed_gprs = 2;
 	}
@@ -206,7 +206,7 @@ static ABIArgInfo *riscv_classify_argument_type(ParamInfo param, bool is_fixed, 
 
 	// Aggregates which are <= 2*XLen will be passed in registers if possible,
 	// so coerce to integers.
-	if (size <= 2 * xlen)
+	if (size <= (ByteSize)2 * xlen)
 	{
 		// Use a single XLen int if possible, 2*XLen if 2*XLen alignment is
 		// required, and a 2-field XLen array if only XLen alignment is required.
@@ -218,7 +218,7 @@ static ABIArgInfo *riscv_classify_argument_type(ParamInfo param, bool is_fixed, 
 		{
 			return abi_arg_new_direct_coerce_type_bits(xlen * 16, param);
 		}
-		Type *ret_type = type_int_unsigned_by_bitsize(xlen * 8);
+		Type *ret_type = type_int_unsigned_by_bitsize((ByteSize)xlen * 8);
 		return abi_arg_new_direct_coerce_type(abi_type_get(type_get_array(ret_type, 2)), param);
 	}
 	return abi_arg_new_indirect_not_by_val(type, param);
@@ -236,7 +236,8 @@ static ABIArgInfo *riscv_classify_return(ParamInfo param)
 	// classifyArgumentType.
 	return riscv_classify_argument_type(param, true, &arg_gpr_left, &arg_fpr_left);
 }
-ABIArgInfo **riscv_create_params(ParamInfo* params, int param_count, bool is_fixed, int *arg_gprs_left, int *arg_fprs_left)
+
+static ABIArgInfo **riscv_create_params(ParamInfo* params, int param_count, bool is_fixed, int *arg_gprs_left, int *arg_fprs_left)
 {
 	if (!param_count) return NULL;
 	ABIArgInfo **args = MALLOC(sizeof(ABIArgInfo) * param_count);

@@ -1,10 +1,23 @@
 // Copyright (c) 2026 Christoffer Lernö. All rights reserved.
 // Use of this source code is governed by the MIT license
 // a copy of which can be found in the LICENSE_STDLIB file.
-module std::gfx @feat(MACOS, LINUX, BSD, WASM, WIN32) @feat(!(BSD | LINUX) | WAYLAND | !NO_X11);
+module std::gfx @feat(GFX_ENABLED);
 import std::math, std::os, std::os::darwin, libc, std::time, std::collections::enummap;
 import std::gfx::x11 @public, std::gfx::egl @public, std::gfx::gl @public;
 import std::gfx::wl @public;
+
+<* Enables Wayland (on BSD / Linux) *>
+$featdef WAYLAND;
+
+<* Disables X11 (on BSD / Linux) *>
+$featdef NO_X11;
+
+<* Compile with WGPU support *>
+$featdef WGPU;
+
+<* Enable graphics *>
+$featdef GFX_ENABLED = (MACOS | WIN32 | WASM) | ((LINUX | BSD) & (WAYLAND | !NO_X11));
+
 
 // The GFX module provides basic window handling across multiple platforms.
 // This implementation was strongly based on RGFW 2.0 by Riley Mabb

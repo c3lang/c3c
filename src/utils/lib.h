@@ -212,6 +212,7 @@ void scratch_buffer_append_signed_int(int64_t i);
 void scratch_buffer_append_double(double d);
 void scratch_buffer_append_shell_escaped(const char *string);
 void scratch_buffer_append_cmd_argument(const char *string);
+void scratch_buffer_append_native_safe_path(const char *data, int len);
 UNUSED void scratch_buffer_append_unsigned_int(uint64_t i);
 void scratch_buffer_printf(const char *format, ...);
 char *scratch_buffer_to_string(void);

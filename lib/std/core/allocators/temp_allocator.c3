@@ -1,6 +1,9 @@
 module std::core::mem::allocators @feat(!POSIX & !WIN32, !VMEM_TEMP);
 import std::io, std::math;
 
+<* Enable the Vmem based temp allocator *>
+$featdef VMEM_TEMP;
+
 // This implements the temp allocator.
 // The temp allocator is a specialized allocator only intended for use where
 // the allocation is strictly stack-like.

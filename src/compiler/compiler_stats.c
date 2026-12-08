@@ -266,48 +266,51 @@ static const char *str_dup_or_null(const char *str)
 
 static void stats_report_phases(StatsReport *report)
 {
+	#define ADD_PHASE(a__, b__, c__) phases[count++] = (StatsPhase) { .name = a__, .time = b__, .part_of = c__ }
 	const CompilerStats *stats = report->stats;
 	StatsPhase *phases = report->phases;
 	int count = 0;
 	double start = 0;
 	if (stats->init_time >= 0)
 	{
-		phases[count++] = (StatsPhase) { "Initialization", stats->init_time - compiler.script_time, NULL };
-		if (compiler.script_time > 0) phases[count++] = (StatsPhase) { "Scripts", compiler.script_time, NULL };
+		ADD_PHASE("Initialization", stats->init_time - compiler.script_time, NULL);
+		if (compiler.script_time > 0) ADD_PHASE("Scripts", compiler.script_time, NULL);
 		start = stats->init_time;
 	}
 	if (stats->parsing_time >= 0)
 	{
-		phases[count++] = (StatsPhase) { "Parsing", stats->parsing_time - start, NULL };
+		ADD_PHASE("Parsing", stats->parsing_time - start, NULL);
 		start = stats->parsing_time;
 	}
 	if (stats->sema_time >= 0)
 	{
-		phases[count++] = (StatsPhase) { "Semantic analysis", stats->sema_time - start, NULL };
-		if (stats->generic_time > 0) phases[count++] = (StatsPhase) { "Generic instantiation", stats->generic_time, "Semantic analysis" };
-		if (compiler.exec_time > 0) phases[count++] = (StatsPhase) { "$exec scripts", compiler.exec_time, "Semantic analysis" };
-		if (stats->static_analysis_time > 0) phases[count++] = (StatsPhase) { "Static analysis", stats->static_analysis_time, "Semantic analysis" };
+		ADD_PHASE("Semantic analysis", stats->sema_time - start, NULL);
+		if (stats->generic_time > 0) ADD_PHASE("Generic instantiation", stats->generic_time, "Semantic analysis");
+		if (compiler.exec_time > 0) ADD_PHASE("$exec scripts", compiler.exec_time, "Semantic analysis");
+		if (stats->static_analysis_time > 0) ADD_PHASE("Static analysis", stats->static_analysis_time, "Semantic analysis");
 		start = stats->sema_time;
 	}
 	report->frontend_time = start;
 	if (stats->ir_gen_time >= 0)
 	{
-		phases[count++] = (StatsPhase) { "IR generation", stats->ir_gen_time - start, NULL };
+		ADD_PHASE("IR generation", stats->ir_gen_time - start, NULL);
 		start = stats->ir_gen_time;
 	}
 	if (stats->codegen_time >= 0)
 	{
 		report->codegen_wall_time = stats->codegen_time - start;
-		phases[count++] = (StatsPhase) { "Codegen", report->codegen_wall_time, NULL };
+		ADD_PHASE("Codegen", report->codegen_wall_time, NULL);
 		start = stats->codegen_time;
 	}
 	if (stats->link_time >= 0)
 	{
-		phases[count++] = (StatsPhase) { "Linking", stats->link_time - start, NULL };
+		ADD_PHASE("Linking", stats->link_time - start, NULL);
 		start = stats->link_time;
 	}
 	report->wall_time = start;
 	report->phase_count = count;
+
+	#undef ADD_PHASE
 }
 
 static void stats_report_finalize(StatsReport *report)
@@ -343,11 +346,11 @@ static void stats_report_finalize(StatsReport *report)
 	report->has_module_codegen = report->has_ir && stats->codegen_time >= 0 && !report->single_module;
 
 	StatsNode *nodes = report->nodes;
-	nodes[0] = (StatsNode) { "Ast", sizeof(Ast), stats->ast_memory };
-	nodes[1] = (StatsNode) { "Decl", sizeof(Decl), stats->decl_memory };
-	nodes[2] = (StatsNode) { "Expr", sizeof(Expr), stats->expr_memory };
-	nodes[3] = (StatsNode) { "TypeInfo", sizeof(TypeInfo), stats->type_info_memory };
-	nodes[4] = (StatsNode) { "SourceLoc", sizeof(SourceLoc), stats->sourceloc_memory };
+	nodes[0] = (StatsNode) { .name = "Ast",       .size = sizeof(Ast),       .memory = stats->ast_memory };
+	nodes[1] = (StatsNode) { .name = "Decl",      .size = sizeof(Decl),      .memory = stats->decl_memory };
+	nodes[2] = (StatsNode) { .name = "Expr",      .size = sizeof(Expr),      .memory = stats->expr_memory };
+	nodes[3] = (StatsNode) { .name = "TypeInfo",  .size = sizeof(TypeInfo),  .memory = stats->type_info_memory };
+	nodes[4] = (StatsNode) { .name = "SourceLoc", .size = sizeof(SourceLoc), .memory = stats->sourceloc_memory };
 	for (int i = 0; i < STATS_NODES; i++)
 	{
 		report->node_memory += nodes[i].memory;
