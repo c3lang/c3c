@@ -35,54 +35,54 @@ entry:
   %retparam = alloca i64, align 8
   %varargslots1 = alloca [1 x %any], align 16
   %taddr2 = alloca i8, align 1
-  %retparam3 = alloca i64, align 8
-  %varargslots4 = alloca [1 x %any], align 16
-  %taddr5 = alloca i8, align 1
-  %retparam6 = alloca i64, align 8
+  %retparam4 = alloca i64, align 8
+  %varargslots5 = alloca [1 x %any], align 16
+  %taddr6 = alloca i8, align 1
+  %retparam8 = alloca i64, align 8
   %set2 = alloca i32, align 4
-  %varargslots7 = alloca [1 x %any], align 16
-  %taddr8 = alloca i8, align 1
-  %retparam9 = alloca i64, align 8
-  %varargslots10 = alloca [1 x %any], align 16
-  %taddr11 = alloca i8, align 1
+  %varargslots9 = alloca [1 x %any], align 16
+  %taddr10 = alloca i8, align 1
   %retparam12 = alloca i64, align 8
+  %varargslots13 = alloca [1 x %any], align 16
+  %taddr14 = alloca i8, align 1
+  %retparam16 = alloca i64, align 8
   store i32 0, ptr %set, align 4
   %0 = call i8 @"std.collections.enumset.EnumSet$test.Abc$.has"(ptr %set, i32 1)
   store i8 %0, ptr %taddr, align 1
-  %1 = insertvalue %any undef, ptr %taddr, 0
-  %2 = insertvalue %any %1, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  store %any %2, ptr %varargslots, align 16
-  %3 = call i64 @std.io.printf(ptr %retparam, ptr @.str, i64 14, ptr %varargslots, i64 1)
+  store ptr %taddr, ptr %varargslots, align 16
+  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd, align 8
+  %1 = call i64 @std.io.printf(ptr %retparam, ptr @.str, i64 14, ptr %varargslots, i64 1)
   call void @"std.collections.enumset.EnumSet$test.Abc$.add"(ptr %set, i32 0)
-  %4 = call i8 @"std.collections.enumset.EnumSet$test.Abc$.has"(ptr %set, i32 1)
-  store i8 %4, ptr %taddr2, align 1
-  %5 = insertvalue %any undef, ptr %taddr2, 0
-  %6 = insertvalue %any %5, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  store %any %6, ptr %varargslots1, align 16
-  %7 = call i64 @std.io.printf(ptr %retparam3, ptr @.str.1, i64 14, ptr %varargslots1, i64 1)
+  %2 = call i8 @"std.collections.enumset.EnumSet$test.Abc$.has"(ptr %set, i32 1)
+  store i8 %2, ptr %taddr2, align 1
+  store ptr %taddr2, ptr %varargslots1, align 16
+  %ptradd3 = getelementptr inbounds i8, ptr %varargslots1, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd3, align 8
+  %3 = call i64 @std.io.printf(ptr %retparam4, ptr @.str.1, i64 14, ptr %varargslots1, i64 1)
   call void @"std.collections.enumset.EnumSet$test.Abc$.add"(ptr %set, i32 1)
-  %8 = call i8 @"std.collections.enumset.EnumSet$test.Abc$.has"(ptr %set, i32 1)
-  store i8 %8, ptr %taddr5, align 1
-  %9 = insertvalue %any undef, ptr %taddr5, 0
-  %10 = insertvalue %any %9, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  store %any %10, ptr %varargslots4, align 16
-  %11 = call i64 @std.io.printf(ptr %retparam6, ptr @.str.2, i64 14, ptr %varargslots4, i64 1)
+  %4 = call i8 @"std.collections.enumset.EnumSet$test.Abc$.has"(ptr %set, i32 1)
+  store i8 %4, ptr %taddr6, align 1
+  store ptr %taddr6, ptr %varargslots5, align 16
+  %ptradd7 = getelementptr inbounds i8, ptr %varargslots5, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd7, align 8
+  %5 = call i64 @std.io.printf(ptr %retparam8, ptr @.str.2, i64 14, ptr %varargslots5, i64 1)
   store i32 0, ptr %set2, align 4
-  %12 = load i32, ptr %set, align 4
-  call void @"std.collections.enumset.EnumSet$test.Abc$.add_all"(ptr %set2, i32 %12)
-  %13 = call i8 @"std.collections.enumset.EnumSet$test.Abc$.has"(ptr %set2, i32 1)
-  store i8 %13, ptr %taddr8, align 1
-  %14 = insertvalue %any undef, ptr %taddr8, 0
-  %15 = insertvalue %any %14, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  store %any %15, ptr %varargslots7, align 16
-  %16 = call i64 @std.io.printf(ptr %retparam9, ptr @.str.3, i64 14, ptr %varargslots7, i64 1)
-  %17 = load i32, ptr %set2, align 4
-  call void @"std.collections.enumset.EnumSet$test.Abc$.remove_all"(ptr %set, i32 %17)
-  %18 = call i8 @"std.collections.enumset.EnumSet$test.Abc$.has"(ptr %set, i32 1)
-  store i8 %18, ptr %taddr11, align 1
-  %19 = insertvalue %any undef, ptr %taddr11, 0
-  %20 = insertvalue %any %19, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  store %any %20, ptr %varargslots10, align 16
-  %21 = call i64 @std.io.printf(ptr %retparam12, ptr @.str.4, i64 14, ptr %varargslots10, i64 1)
+  %6 = load i32, ptr %set, align 4
+  call void @"std.collections.enumset.EnumSet$test.Abc$.add_all"(ptr %set2, i32 %6)
+  %7 = call i8 @"std.collections.enumset.EnumSet$test.Abc$.has"(ptr %set2, i32 1)
+  store i8 %7, ptr %taddr10, align 1
+  store ptr %taddr10, ptr %varargslots9, align 16
+  %ptradd11 = getelementptr inbounds i8, ptr %varargslots9, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd11, align 8
+  %8 = call i64 @std.io.printf(ptr %retparam12, ptr @.str.3, i64 14, ptr %varargslots9, i64 1)
+  %9 = load i32, ptr %set2, align 4
+  call void @"std.collections.enumset.EnumSet$test.Abc$.remove_all"(ptr %set, i32 %9)
+  %10 = call i8 @"std.collections.enumset.EnumSet$test.Abc$.has"(ptr %set, i32 1)
+  store i8 %10, ptr %taddr14, align 1
+  store ptr %taddr14, ptr %varargslots13, align 16
+  %ptradd15 = getelementptr inbounds i8, ptr %varargslots13, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd15, align 8
+  %11 = call i64 @std.io.printf(ptr %retparam16, ptr @.str.4, i64 14, ptr %varargslots13, i64 1)
   ret void
 }

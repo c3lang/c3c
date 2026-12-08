@@ -1,0 +1,23 @@
+// #target: linux-x64
+module test;
+
+typedef Ints = int[];
+typedef IntPtr = int*;
+
+fn void f1(int* a @noalias, int* b) { *a = *b; }
+fn void f2(int* a, int* b @noalias) { *a = *b; }
+fn void f3(int* a, int* b) { *a = *b; }
+fn void g1(int[] a @noalias, int[] b) { a[0] = b[0]; }
+fn void g2(int[] a, int[] b @noalias) { a[0] = b[0]; }
+fn int? h1(int[] a @noalias, int* b @noalias) { return a[0] + *b; }
+fn void t1(Ints a @noalias, IntPtr p @noalias) { a[0] = *(int*)p; }
+
+/* #expect: test.ll
+
+define void @test.f1(ptr noalias %0, ptr %1)
+define void @test.f2(ptr %0, ptr noalias %1)
+define void @test.f3(ptr %0, ptr %1)
+define void @test.g1(ptr noalias %0, i64 %1, ptr %2, i64 %3)
+define void @test.g2(ptr %0, i64 %1, ptr noalias %2, i64 %3)
+define i64 @test.h1(ptr %0, ptr noalias %1, i64 %2, ptr noalias %3)
+define void @test.t1(ptr noalias %0, i64 %1, ptr noalias %2)

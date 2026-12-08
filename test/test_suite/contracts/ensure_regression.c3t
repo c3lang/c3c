@@ -20,45 +20,43 @@ fn int main()
 }
 
 /* #expect: test.ll
+
 define { ptr, i64 } @test.test(ptr %0, i64 %1, i64 %2) #0 {
 entry:
   %buf = alloca %"char[]", align 8
   %taddr = alloca %"char[]", align 8
-  %taddr6 = alloca %"char[]", align 8
+  %taddr7 = alloca %"char[]", align 8
   store ptr %0, ptr %buf, align 8
   %ptradd = getelementptr inbounds i8, ptr %buf, i64 8
   store i64 %1, ptr %ptradd, align 8
   %eq = icmp eq i64 %2, 0
   br i1 %eq, label %if.then, label %if.exit
-
 if.then:                                          ; preds = %entry
   %eq1 = icmp eq i64 0, %2
   br i1 %eq1, label %assert_ok, label %assert_fail
-
 assert_fail:                                      ; preds = %if.then
   call void @std.core.runtime.panics.ensure(ptr @.panic_str, ptr @.panic_str.1, i32 8, ptr @.panic_str.2) #3
   unreachable
-
 assert_ok:                                        ; preds = %if.then
   store ptr null, ptr %taddr, align 8
   %ptradd2 = getelementptr inbounds i8, ptr %taddr, i64 8
   store i64 0, ptr %ptradd2, align 8
   %3 = load { ptr, i64 }, ptr %taddr, align 8
   ret { ptr, i64 } %3
-
 if.exit:                                          ; preds = %entry
-  %4 = load %"char[]", ptr %buf, align 8
-  %5 = extractvalue %"char[]" %4, 1
-  %eq3 = icmp eq i64 %5, %2
-  br i1 %eq3, label %assert_ok5, label %assert_fail4
-
-assert_fail4:                                     ; preds = %if.exit
+  %4 = load ptr, ptr %buf, align 8
+  %ptradd3 = getelementptr inbounds i8, ptr %buf, i64 8
+  %5 = load i64, ptr %ptradd3, align 8
+  %eq4 = icmp eq i64 %5, %2
+  br i1 %eq4, label %assert_ok6, label %assert_fail5
+assert_fail5:                                     ; preds = %if.exit
   call void @std.core.runtime.panics.ensure(ptr @.panic_str, ptr @.panic_str.1, i32 9, ptr @.panic_str.2) #3
   unreachable
-
-assert_ok5:                                       ; preds = %if.exit
-  store %"char[]" %4, ptr %taddr6, align 8
-  %6 = load { ptr, i64 }, ptr %taddr6, align 8
+assert_ok6:                                       ; preds = %if.exit
+  store ptr %4, ptr %taddr7, align 8
+  %ptradd8 = getelementptr inbounds i8, ptr %taddr7, i64 8
+  store i64 %5, ptr %ptradd8, align 8
+  %6 = load { ptr, i64 }, ptr %taddr7, align 8
   ret { ptr, i64 } %6
 }
 
@@ -67,9 +65,7 @@ entry:
   %buf = alloca [128 x i8], align 16
   %result = alloca %"char[]", align 8
   call void @llvm.memset.p0.i64(ptr align 16 %buf, i8 0, i64 128, i1 false)
-  %0 = insertvalue %"char[]" undef, ptr %buf, 0
-  %1 = insertvalue %"char[]" %0, i64 128, 1
-  %2 = call { ptr, i64 } @test.test(ptr %buf, i64 128, i64 128)
-  store { ptr, i64 } %2, ptr %result, align 8
+  %0 = call { ptr, i64 } @test.test(ptr %buf, i64 128, i64 128)
+  store { ptr, i64 } %0, ptr %result, align 8
   ret i32 0
 }

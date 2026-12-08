@@ -239,8 +239,7 @@ const char *c_type_name(GenContext *c, Type *type)
 		case TYPE_F16: return "__c3_f16";
 		case TYPE_BF16: return "__c3_bf16";
 		case TYPE_F32: return "float";
-		case TYPE_F64:
-		case TYPE_F128: return "double";
+		case TYPE_F64: return "double";
 		case TYPE_ANYFAULT: return "c3fault_t";
 		case TYPE_TYPEID: return "c3typeid_t";
 		case TYPE_ANY:

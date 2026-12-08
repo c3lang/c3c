@@ -61,7 +61,7 @@ entry:
   %j = alloca i32, align 4
   %switch10 = alloca i32, align 4
   store i32 %0, ptr %x, align 4
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str to i64), i64 3])
+  call void @test.print(ptr @.str, i64 3)
   %1 = load i32, ptr %x, align 4
   store i32 %1, ptr %switch, align 4
   br label %switch.entry
@@ -86,13 +86,13 @@ switch.entry2:                                    ; preds = %switch.case
   ]
 
 switch.case3:                                     ; preds = %switch.entry2
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.1 to i64), i64 1])
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.2 to i64), i64 3])
+  call void @test.print(ptr @.str.1, i64 1)
+  call void @test.print(ptr @.str.2, i64 3)
   br label %switch.case4
 
 switch.exit:                                      ; preds = %switch.entry2
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.3 to i64), i64 3])
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.4 to i64), i64 3])
+  call void @test.print(ptr @.str.3, i64 3)
+  call void @test.print(ptr @.str.4, i64 3)
   br label %switch.exit14
 
 switch.case4:                                     ; preds = %switch.entry, %switch.case3
@@ -111,13 +111,13 @@ switch.case7:                                     ; preds = %switch.entry6
   store i32 2, ptr %j, align 4
   %7 = load i32, ptr %j, align 4
   store i32 %7, ptr %switch, align 4
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.5 to i64), i64 1])
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.6 to i64), i64 3])
+  call void @test.print(ptr @.str.5, i64 1)
+  call void @test.print(ptr @.str.6, i64 3)
   br label %switch.entry
 
 switch.exit8:                                     ; preds = %switch.entry6
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.7 to i64), i64 3])
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.8 to i64), i64 3])
+  call void @test.print(ptr @.str.7, i64 3)
+  call void @test.print(ptr @.str.8, i64 3)
   br label %switch.exit14
 
 switch.case9:                                     ; preds = %switch.entry
@@ -133,12 +133,12 @@ switch.entry11:                                   ; preds = %switch.case9
   ]
 
 switch.case12:                                    ; preds = %switch.entry11
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.9 to i64), i64 1])
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.10 to i64), i64 3])
+  call void @test.print(ptr @.str.9, i64 1)
+  call void @test.print(ptr @.str.10, i64 3)
   br label %switch.exit14
 
 switch.exit13:                                    ; preds = %switch.entry11
-  call void @test.print([2 x i64] [i64 ptrtoint (ptr @.str.11 to i64), i64 3])
+  call void @test.print(ptr @.str.11, i64 3)
   br label %switch.exit14
 
 switch.exit14:                                    ; preds = %switch.exit13, %switch.case12, %switch.exit8, %switch.exit, %switch.entry

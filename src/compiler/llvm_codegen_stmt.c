@@ -95,7 +95,8 @@ void llvm_emit_local_decl(GenContext *c, Decl *decl, BEValue *value)
 			}
 
 			decl->is_value = true;
-			decl->backend_value = value->value;
+			llvm_value_fold_pair(c, value);
+			decl->backend_value = llvm_value_raw(*value);
 			return;
 		}
 		case VARDECL_UNWRAPPED:
@@ -119,7 +120,8 @@ void llvm_emit_local_decl(GenContext *c, Decl *decl, BEValue *value)
 		ASSERT(decl->var.init_expr);
 		llvm_emit_expr(c, value, decl->var.init_expr);
 		llvm_value_rvalue(c, value);
-		decl->backend_value = value->value;
+		llvm_value_fold_pair(c, value);
+		decl->backend_value = llvm_value_raw(*value);
 		decl->is_value = true;
 		return;
 	}
@@ -132,7 +134,7 @@ void llvm_emit_local_decl(GenContext *c, Decl *decl, BEValue *value)
 		scratch_buffer_clear();
 		scratch_buffer_append(decl->name ? decl->name : "anon");
 		scratch_buffer_append(".f");
-		decl->var.optional_ref = llvm_emit_alloca_b(c, type_fault, scratch_buffer_to_string()).value;
+		decl->var.optional_ref = llvm_value_raw(llvm_emit_alloca_b(c, type_fault, scratch_buffer_to_string()));
 		// Only clear out the result if the assignment isn't an optional.
 	}
 
@@ -144,7 +146,7 @@ void llvm_emit_local_decl(GenContext *c, Decl *decl, BEValue *value)
 		// Pretend to be normal.
 		value->kind = BE_ADDRESS;
 		BEValue res = llvm_emit_assign_expr(c, value, NULL, decl->var.init_expr, decl->var.optional_ref, true);
-		if (!is_optional && res.value)
+		if (!is_optional && (res.kind == BE_PAIR || llvm_value_raw(res)))
 		{
 			*value = res;
 			return;
@@ -251,7 +253,7 @@ static inline void llvm_emit_return(GenContext *c, Ast *ast)
 			llvm_value_rvalue(c, &be_value);
 			BEValue error_out_ref = llvm_emit_alloca_b(c, type_fault, "reterr");
 			llvm_store(c, &error_out_ref, &be_value);
-			PUSH_DEFER_ERROR(error_out_ref.value);
+			PUSH_DEFER_ERROR(llvm_value_raw(error_out_ref));
 			llvm_emit_statement_chain(c, ast->return_stmt.cleanup_fail);
 			POP_DEFER_ERROR();
 			EMIT_LOC(c, ast);
@@ -268,7 +270,7 @@ static inline void llvm_emit_return(GenContext *c, Ast *ast)
 	{
 		error_return_block = llvm_basic_block_new(c, "err_retblock");
 		error_out_ref = llvm_emit_alloca_b(c, type_fault, "reterr");
-		c->catch = (OptionalCatch) { error_out_ref.value, error_return_block };
+		c->catch = (OptionalCatch) { llvm_value_raw(error_out_ref), error_return_block };
 	}
 
 	bool has_return_value = ast->return_stmt.expr != NULL;
@@ -317,7 +319,7 @@ static inline void llvm_emit_return(GenContext *c, Ast *ast)
 	if (error_return_block && LLVMGetFirstUse(LLVMBasicBlockAsValue(error_return_block)))
 	{
 		llvm_emit_block(c, error_return_block);
-		PUSH_DEFER_ERROR(error_out_ref.value);
+		PUSH_DEFER_ERROR(llvm_value_raw(error_out_ref));
 		llvm_emit_statement_chain(c, ast->return_stmt.cleanup_fail);
 		POP_DEFER_ERROR();
 		EMIT_LOC(c, ast);
@@ -334,7 +336,7 @@ static inline void llvm_emit_block_exit_return(GenContext *c, Ast *ast)
 	if (!exit->block_error_var && ast->return_stmt.cleanup_catch)
 	{
 		error_out_ref = llvm_emit_alloca_b(c, type_fault, "defer_block_fault");
-		exit->block_error_var = error_out_ref.value;
+		exit->block_error_var = llvm_value_raw(error_out_ref);
 	}
 
 	PUSH_CATCH_VAR_BLOCK(exit->block_error_var, exit->block_optional_exit);
@@ -362,7 +364,7 @@ static inline void llvm_emit_block_exit_return(GenContext *c, Ast *ast)
 	AstId err_cleanup = err_cleanup_block && cleanup_fail ? astid(copy_ast_defer(astptr(cleanup_fail))) : 0;
 
 	if (!c->current_block || llvm_basic_block_is_unused(c->current_block)) goto CLEANUP_BLOCK;
-	if (exit->block_return_out && return_value.value)
+	if (exit->block_return_out && (return_value.kind == BE_PAIR || llvm_value_raw(return_value)))
 	{
 		llvm_store_to_ptr_aligned(c, exit->block_return_out, &return_value, type_alloca_alignment(return_value.type));
 	}
@@ -385,7 +387,7 @@ CLEANUP_BLOCK:
 	{
 		llvm_emit_jmp(c, exit->block_return_exit);
 	}
-	if (error_out_ref.value)
+	if (llvm_value_raw(error_out_ref))
 	{
 		exit->block_error_var = NULL;
 	}
@@ -450,9 +452,9 @@ static void llvm_emit_if_stmt(GenContext *c, Ast *ast)
 
 	ASSERT(llvm_value_is_bool(&be_value));
 
-	if (LLVMIsAConstantInt(be_value.value) && then_block != else_block)
+	if (LLVMIsAConstantInt(llvm_value_raw(be_value)) && then_block != else_block)
 	{
-		if (LLVMConstIntGetZExtValue(be_value.value))
+		if (LLVMConstIntGetZExtValue(llvm_value_raw(be_value)))
 		{
 			llvm_emit_br(c, then_block);
 			else_block = exit_block;
@@ -806,13 +808,13 @@ static LLVMValueRef llvm_emit_switch_jump_stmt(GenContext *c,
 	ASSERT(llvm_value_is_const(&min_val));
 	llvm_value_rvalue(c, switch_value);
 	llvm_value_rvalue(c, &min_val);
-	LLVMValueRef min = min_val.value;
+	LLVMValueRef min = llvm_value_raw(min_val);
 	if (!LLVMIsConstant(min) || !LLVMIsNull(min))
 	{
-		switch_value->value = LLVMBuildSub(c->builder, switch_value->value, min_val.value, "");
+		llvm_value_set_raw(switch_value, LLVMBuildSub(c->builder, llvm_value_raw(*switch_value), llvm_value_raw(min_val), ""));
 	}
 	switch_value->type = type_int_unsigned_by_bitsize(type_bit_size(type_lowering(switch_value->type)));
-	LLVMValueRef is_valid = LLVMBuildICmp(c->builder, LLVMIntUGT, switch_value->value, llvm_const_int(c, switch_value->type, count - 1), "");
+	LLVMValueRef is_valid = LLVMBuildICmp(c->builder, LLVMIntUGT, llvm_value_raw(*switch_value), llvm_const_int(c, switch_value->type, count - 1), "");
 	LLVMBasicBlockRef switch_block = llvm_basic_block_new(c, "jumpblock");
 	LLVMBuildCondBr(c->builder, is_valid, default_block, switch_block);
 	c->current_block = NULL;
@@ -1059,7 +1061,7 @@ static void llvm_emit_switch_body(GenContext *c, BEValue *switch_value, Ast *swi
 	}
 	ASSERT(!is_typeid);
 
-	LLVMValueRef switch_stmt = LLVMBuildSwitch(c->builder, switch_current_val.value, default_case ? default_case->case_stmt.backend_block : exit_block, case_count);
+	LLVMValueRef switch_stmt = LLVMBuildSwitch(c->builder, llvm_value_raw(switch_current_val), default_case ? default_case->case_stmt.backend_block : exit_block, case_count);
 	c->current_block = NULL;
 	for (int i = 0; i < case_count; i++)
 	{
@@ -1072,7 +1074,7 @@ static void llvm_emit_switch_body(GenContext *c, BEValue *switch_value, Ast *swi
 			ASSERT(expr_is_const(from));
 			llvm_emit_expr(c, &be_value, from);
 			llvm_value_rvalue(c, &be_value);
-			LLVMValueRef case_value = be_value.value;
+			LLVMValueRef case_value = llvm_value_raw(be_value);
 			LLVMAddCase(switch_stmt, case_value, block);
 			Expr *to_expr = exprptrzero(case_stmt->case_stmt.to_expr);
 			if (to_expr)
@@ -1080,7 +1082,7 @@ static void llvm_emit_switch_body(GenContext *c, BEValue *switch_value, Ast *swi
 				BEValue to_value;
 				llvm_emit_expr(c, &to_value, to_expr);
 				llvm_value_rvalue(c, &to_value);
-				LLVMValueRef to = to_value.value;
+				LLVMValueRef to = llvm_value_raw(to_value);
 				ASSERT(LLVMIsAConstant(to));
 				LLVMValueRef one = llvm_const_int(c, to_value.type, 1);
 				while (LLVMConstIntGetZExtValue(LLVMBuildICmp(c->builder, LLVMIntEQ, to, case_value, "")) != 1)
@@ -1389,8 +1391,8 @@ static inline void llvm_emit_asm_block_stmt(GenContext *c, Ast *ast)
 				pointer_type[param_count] = llvm_get_type(c, value.type);
 				value.type = type_get_ptr(value.type);
 				llvm_value_rvalue(c, &value);
-				param_types[param_count] = LLVMTypeOf(value.value);
-				args[param_count++] = value.value;
+				param_types[param_count] = LLVMTypeOf(llvm_value_raw(value));
+				args[param_count++] = llvm_value_raw(value);
 				continue;
 			}
 			ASSERT(var->kind == ASM_ARG_REGVAR);
@@ -1452,8 +1454,8 @@ static inline void llvm_emit_asm_block_stmt(GenContext *c, Ast *ast)
 					TODO
 			}
 			llvm_value_rvalue(c, &value);
-			param_types[param_count] = LLVMTypeOf(value.value);
-			args[param_count++] = value.value;
+			param_types[param_count] = LLVMTypeOf(llvm_value_raw(value));
+			args[param_count++] = llvm_value_raw(value);
 		}
 
 
@@ -1583,19 +1585,11 @@ static BEValue llvm_panic_slot(GenContext *c, int index, Type *type, AlignSize a
 		c->panic_slots_func = c->cur_func.ref;
 	}
 	BEValue *slot = &c->panic_slots[index];
-	if (!slot->value || slot->type != type_lowering(type) || slot->alignment != alignment)
+	if (!llvm_value_raw(*slot) || slot->type != type_lowering(type) || slot->alignment != alignment)
 	{
 		*slot = llvm_emit_alloca_b_realign(c, type, alignment, name);
 	}
 	return *slot;
-}
-
-static void llvm_store_split(GenContext *c, BEValue *dest, BEValue *value)
-{
-	if (llvm_value_is_addr(value) || !llvm_store_split_fields(c, dest->value, value->value, dest->alignment))
-	{
-		llvm_store(c, dest, value);
-	}
 }
 
 static void llvm_emit_panic_parameter(GenContext *c, LLVMValueRef *args, int *count, ABIArgInfo *info, int index, BEValue *value)
@@ -1606,8 +1600,8 @@ static void llvm_emit_panic_parameter(GenContext *c, LLVMValueRef *args, int *co
 		return;
 	}
 	BEValue indirect = llvm_panic_slot(c, index, info->original_type, info->indirect.alignment, "panicarg");
-	llvm_store_split(c, &indirect, value);
-	args[(*count)++] = indirect.value;
+	llvm_store(c, &indirect, value);
+	args[(*count)++] = llvm_value_raw(indirect);
 }
 
 static void llvm_emit_panic_any_slice(GenContext *c, BEValue* res, BEValue *anys, int count)
@@ -1619,24 +1613,26 @@ static void llvm_emit_panic_any_slice(GenContext *c, BEValue* res, BEValue *anys
 	for (int i = 0; i < count; i++)
 	{
 		BEValue slot = llvm_emit_array_gep(c, &array_ref, i);
-		llvm_store_split(c, &slot, &anys[i]);
+		llvm_store(c, &slot, &anys[i]);
 	}
-	llvm_value_aggregate_two(c, res, type_get_slice(type_any), array_ref.value, LLVMConstInt(c->size_type, count, false));
+	llvm_value_aggregate_two(c, res, type_get_slice(type_any), llvm_value_raw(array_ref), LLVMConstInt(c->size_type, count, false));
 }
 
 // Used internally in panic functions to generate a call to the panic function / function pointer.
-static void llvm_emit_panic_call(GenContext *c, LLVMValueRef *panic_args, BEValue *args)
+static void llvm_emit_panic_call(GenContext *c, BEValue *panic_args, BEValue *args)
 {
 	bool is_fn = c->panic_var->decl_kind == DECL_FUNC;
 	FunctionPrototype *prototype = type_get_resolved_prototype(is_fn ? c->panic_var->type : c->panic_var->type->canonical->pointer);
 	LLVMValueRef actual_args[16];
 	int count = 0;
 	ABIArgInfo **abi_args = prototype->abi_args;
+	Decl **params = prototype->raw_type->function.signature->params;
 	for (int i = 0; i < 5; i++)
 	{
-		Type *type = type_lowering(abi_args[i]->original_type);
-		BEValue value = { .value = panic_args[i] ? panic_args[i] : LLVMConstNull(c->chars_type), .type = type };
-		llvm_emit_panic_parameter(c, actual_args, &count, abi_args[i], i, &value);
+		BEValue value = panic_args[i];
+		value.type = type_lowering(params[i]->type);
+		llvm_emit_panic_parameter(c, actual_args, &count, *abi_args, i, &value);
+		abi_args += (*abi_args)->rewrite == PARAM_RW_EXPAND_ELEMENTS ? 2 : 1;
 	}
 
 	BEValue value;
@@ -1652,13 +1648,13 @@ static void llvm_emit_panic_call(GenContext *c, LLVMValueRef *panic_args, BEValu
 		llvm_value_set(&value, llvm_get_zero(c, any_slice), any_slice);
 	}
 	// Emit the any[]
-	llvm_emit_panic_parameter(c, actual_args, &count, abi_args[5], 5, &value);
+	llvm_emit_panic_parameter(c, actual_args, &count, *abi_args, 5, &value);
 
 	// Calling directly to function or through pointer.
-	BEValue func;
+	BEValue func = { 0 };
 	if (is_fn)
 	{
-		func.value = llvm_get_ref(c, c->panic_var);
+		llvm_value_set_raw(&func, llvm_get_ref(c, c->panic_var));
 	}
 	else
 	{
@@ -1669,7 +1665,7 @@ static void llvm_emit_panic_call(GenContext *c, LLVMValueRef *panic_args, BEValu
 	// panicfn(...); $$trap; $$unreachable;
 	BEValue res;
 	if (c->debug.builder) llvm_emit_debug_location(c, 0);
-	llvm_emit_raw_call(c, &res, prototype, llvm_func_type(c, prototype), func.value, actual_args,
+	llvm_emit_raw_call(c, &res, prototype, llvm_func_type(c, prototype), llvm_value_raw(func), actual_args,
 					   count, 0, NULL, false, NULL, false);
 	llvm_emit_call_intrinsic(c, intrinsic_id.trap, NULL, 0, NULL, 0);
 	llvm_emit_unreachable(c);
@@ -1799,9 +1795,10 @@ void llvm_emit_panic(GenContext *c, PanicFunction id, SourceLocId loc, const cha
 		BEValue *value = &values[i];
 		llvm_value_fold_optional(c, value);
 		llvm_value_rvalue(c, value);
+		llvm_value_fold_pair(c, value);
 		// Widens to long, to reduce the number of variants, consider widen to int only
 		types[i] = panic_value_type(value->type);
-		args[count++] = llvm_panic_value_widen(c, value->value, value->type, types[i]);
+		args[count++] = llvm_panic_value_widen(c, llvm_value_raw(*value), value->type, types[i]);
 	}
 	LLVMValueRef func = llvm_get_panic_function(c, id, types);
 	LLVMValueRef call = LLVMBuildCall2(c->builder, LLVMGlobalGetValueType(func), func, args, (unsigned)count, "");
@@ -1814,9 +1811,9 @@ void llvm_emit_panic(GenContext *c, PanicFunction id, SourceLocId loc, const cha
 static LLVMBasicBlockRef llvm_emit_panic_block(GenContext *c, BEValue *value)
 {
 	bool always_panic = false;
-	if (LLVMIsAConstantInt(value->value))
+	if (LLVMIsAConstantInt(llvm_value_raw(*value)))
 	{
-		if (!LLVMConstIntGetZExtValue(value->value)) return NULL;
+		if (!LLVMConstIntGetZExtValue(llvm_value_raw(*value))) return NULL;
 		always_panic = true;
 	}
 	if (llvm_is_global_eval(c) || !c->current_block) return NULL;
@@ -1828,7 +1825,7 @@ static LLVMBasicBlockRef llvm_emit_panic_block(GenContext *c, BEValue *value)
 	}
 	else
 	{
-		if (compiler.build.optlevel != OPTIMIZATION_NONE) value->value = llvm_emit_expect_false(c, value);
+		if (compiler.build.optlevel != OPTIMIZATION_NONE) llvm_value_set_raw(value, llvm_emit_expect_false(c, value));
 		llvm_emit_cond_br(c, value, panic_block, ok_block);
 	}
 	llvm_emit_block(c, panic_block);
@@ -1850,35 +1847,43 @@ void llvm_emit_panic_function_check(GenContext *c, LLVMValueRef failed, PanicFun
 }
 
 // Extract a panic pascal-style string into a String.
-static LLVMValueRef llvm_panic_pascal_string_param(GenContext *c, LLVMValueRef param)
+static BEValue llvm_panic_pascal_string_param(GenContext *c, LLVMValueRef param)
 {
 	LLVMValueRef len = LLVMBuildLoad2(c->builder, LLVMInt32TypeInContext(c->context), param, "");
 	LLVMSetAlignment(len, 4);
 	LLVMValueRef offset = LLVMConstInt(c->size_type, 4, false);
 	LLVMValueRef ptr = LLVMBuildInBoundsGEP2(c->builder, c->byte_type, param, &offset, 1, "");
-	LLVMValueRef value = LLVMBuildInsertValue(c->builder, LLVMGetUndef(c->chars_type), ptr, 0, "");
-	return LLVMBuildInsertValue(c->builder, value, LLVMBuildIntCast2(c->builder, len, c->size_type, false, ""), 1, "");
+	BEValue value;
+	llvm_value_set_pair(&value, ptr, LLVMBuildIntCast2(c->builder, len, c->size_type, false, ""), type_string);
+	return value;
 }
 
 // Add an any entry.
-static BEValue llvm_panic_value_any(GenContext *c, int index, Type *type, LLVMValueRef value)
+static BEValue llvm_panic_value_any(GenContext *c, int index, Type *type, BEValue *value)
 {
 	BEValue var = llvm_panic_slot(c, 6 + index, type, type_alloca_alignment(type), "taddr");
-	llvm_store_to_ptr_raw_aligned(c, var.value, value, var.alignment);
+	llvm_store(c, &var, value);
 	llvm_emit_any_from_value(c, &var, type);
 	return var;
 }
 
-static void llvm_emit_panic_with_format(GenContext *c, LLVMValueRef *panic_args, PanicFunction id, BEValue *values, int count)
+static BEValue llvm_panic_int_any(GenContext *c, int index, Type *type, LLVMValueRef value)
 {
-	panic_args[0] = llvm_emit_string_const(c, panic_fn_desc[id].summary, ".panic_msg");
-	panic_args[4] = llvm_emit_string_const(c, panic_fn_desc[id].format, ".panic_msg");
+	BEValue be_value;
+	llvm_value_set(&be_value, value, type);
+	return llvm_panic_value_any(c, index, type, &be_value);
+}
+
+static void llvm_emit_panic_with_format(GenContext *c, BEValue *panic_args, PanicFunction id, BEValue *values, int count)
+{
+	llvm_value_set(&panic_args[0], llvm_emit_string_const(c, panic_fn_desc[id].summary, ".panic_msg"), type_string);
+	llvm_value_set(&panic_args[4], llvm_emit_string_const(c, panic_fn_desc[id].format, ".panic_msg"), type_string);
 	BEValue args;
 	llvm_emit_panic_any_slice(c, &args, values, count);
 	llvm_emit_panic_call(c, panic_args, &args);
 }
 
-static void llvm_emit_panic_function_case(GenContext *c, LLVMValueRef failed, LLVMValueRef *panic_args, Type *type, PanicFunction id,
+static void llvm_emit_panic_function_case(GenContext *c, LLVMValueRef failed, BEValue *panic_args, Type *type, PanicFunction id,
                                           LLVMValueRef value_1, LLVMValueRef value_2)
 {
 	LLVMBasicBlockRef next_block = NULL;
@@ -1889,8 +1894,8 @@ static void llvm_emit_panic_function_case(GenContext *c, LLVMValueRef failed, LL
 		llvm_emit_cond_br_raw(c, failed, panic_block, next_block);
 		llvm_emit_block(c, panic_block);
 	}
-	BEValue values[2] = { llvm_panic_value_any(c, 0, type, value_1) };
-	if (value_2) values[1] = llvm_panic_value_any(c, 1, type, value_2);
+	BEValue values[2] = { llvm_panic_int_any(c, 0, type, value_1) };
+	if (value_2) values[1] = llvm_panic_int_any(c, 1, type, value_2);
 	llvm_emit_panic_with_format(c, panic_args, id, values, value_2 ? 2 : 1);
 	if (next_block) llvm_emit_block(c, next_block);
 }
@@ -1905,11 +1910,12 @@ static LLVMValueRef llvm_panic_function_failed(GenContext *c, LLVMValueRef check
 void llvm_emit_panic_function_body(GenContext *c, PanicFunction id, Type **types, LLVMValueRef func)
 {
 	const PanicFunctionDescriptor *info = &panic_fn_desc[id];
-	LLVMValueRef panic_args[5] = { NULL,
-	                               llvm_panic_pascal_string_param(c, LLVMGetParam(func, 0)), // file
-	                               llvm_panic_pascal_string_param(c, LLVMGetParam(func, 1)), // function
-	                               LLVMGetParam(func, 2),                                    // line
-	                               NULL };
+	BEValue panic_args[5];
+	llvm_value_set(&panic_args[0], LLVMConstNull(c->chars_type), type_string);
+	panic_args[1] = llvm_panic_pascal_string_param(c, LLVMGetParam(func, 0)); // file
+	panic_args[2] = llvm_panic_pascal_string_param(c, LLVMGetParam(func, 1)); // function
+	llvm_value_set(&panic_args[3], LLVMGetParam(func, 2), type_uint);         // line
+	panic_args[4] = panic_args[0];
 	// Special case, we just pass the string which is all done.
 	if (id == PANIC_FN_MESSAGE)
 	{
@@ -1923,13 +1929,13 @@ void llvm_emit_panic_function_body(GenContext *c, PanicFunction id, Type **types
 	{
 		// So create a string from the summary if it exists, otherwise use the format, which should
 		// not have any placeholders.
-		panic_args[0] = llvm_emit_string_const(c, info->summary ? info->summary : info->format, ".panic_msg");
+		llvm_value_set(&panic_args[0], llvm_emit_string_const(c, info->summary ? info->summary : info->format, ".panic_msg"), type_string);
 		llvm_emit_panic_call(c, panic_args, NULL);
 		return;
 	}
 
 	// The normal formatting flow.
-	LLVMValueRef texts[PANIC_FN_MAX_TEXTS];
+	BEValue texts[PANIC_FN_MAX_TEXTS];
 
 	// Create text entries, which always comes first.
 	for (int i = 0; i < info->text_count; i++) texts[i] = llvm_panic_pascal_string_param(c, LLVMGetParam(func, PANIC_FN_FIXED_PARAMS + (unsigned)i));
@@ -1945,7 +1951,7 @@ void llvm_emit_panic_function_body(GenContext *c, PanicFunction id, Type **types
 		{
 			BEValue args;
 			llvm_value_set(&args, LLVMGetParam(func, first_value), value_type);
-			panic_args[0] = llvm_emit_string_const(c, info->summary, ".panic_msg");
+			llvm_value_set(&panic_args[0], llvm_emit_string_const(c, info->summary, ".panic_msg"), type_string);
 			panic_args[4] = texts[0];
 			llvm_emit_panic_call(c, panic_args, &args);
 			return;
@@ -1958,7 +1964,7 @@ void llvm_emit_panic_function_body(GenContext *c, PanicFunction id, Type **types
 			LLVMBasicBlockRef unaligned_block = llvm_basic_block_new(c, "unaligned");
 			llvm_emit_cond_br_raw(c, LLVMBuildIsNull(c->builder, as_int, ""), null_block, unaligned_block);
 			llvm_emit_block(c, null_block);
-			BEValue text = llvm_panic_value_any(c, 0, type_string, texts[0]);
+			BEValue text = llvm_panic_value_any(c, 0, type_string, &texts[0]);
 			llvm_emit_panic_with_format(c, panic_args, PANIC_FN_NULL_POINTER, &text, 1);
 			llvm_emit_block(c, unaligned_block);
 			LLVMValueRef rem = LLVMBuildAnd(c->builder, as_int, LLVMBuildSub(c->builder, align, LLVMConstInt(LLVMTypeOf(align), 1, false), ""), "");
@@ -1987,10 +1993,10 @@ void llvm_emit_panic_function_body(GenContext *c, PanicFunction id, Type **types
 			                              panic_args, value_type, PANIC_FN_SLICE_START, len, start);
 			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_START_NEGATIVE, LLVMBuildICmp(c->builder, LLVMIntSLT, start, LLVMConstNull(LLVMTypeOf(start)), "")),
 			                              panic_args, value_type, PANIC_FN_SLICE_START_NEGATIVE, start, NULL);
-			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_LEN_NEGATIVE, LLVMBuildICmp(c->builder, gt, start, end, "")),
-			                              panic_args, value_type, PANIC_FN_SLICE_LEN_NEGATIVE, LLVMBuildSub(c->builder, end, start, ""), NULL);
-			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_LEN_END, LLVMBuildICmp(c->builder, gt, end, len, "")),
-			                              panic_args, value_type, PANIC_FN_SLICE_END, LLVMBuildSub(c->builder, end, one, ""), len);
+			LLVMValueRef failed = llvm_panic_function_failed(c, checks, SLICE_CHECK_LEN_NEGATIVE, LLVMBuildICmp(c->builder, gt, start, end, ""));
+			llvm_emit_panic_function_case(c, failed, panic_args, value_type, PANIC_FN_SLICE_LEN_NEGATIVE, LLVMBuildSub(c->builder, end, start, ""), NULL);
+			failed = llvm_panic_function_failed(c, checks, SLICE_CHECK_LEN_END, LLVMBuildICmp(c->builder, gt, end, len, ""));
+			llvm_emit_panic_function_case(c, failed, panic_args, value_type, PANIC_FN_SLICE_END, LLVMBuildSub(c->builder, end, one, ""), len);
 			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_RANGE_NEGATIVE, LLVMBuildICmp(c->builder, gt, start, LLVMBuildAdd(c->builder, end, one, ""), "")),
 			                              panic_args, value_type, PANIC_FN_SLICE_RANGE_NEGATIVE, start, end);
 			llvm_emit_panic_function_case(c, llvm_panic_function_failed(c, checks, SLICE_CHECK_RANGE_END, LLVMBuildICmp(c->builder, ge, end, len, "")),
@@ -2005,17 +2011,17 @@ void llvm_emit_panic_function_body(GenContext *c, PanicFunction id, Type **types
 	int count = 0;
 	if (info->value_count)
 	{
-		values[count] = llvm_panic_value_any(c, count, value_type, LLVMGetParam(func, first_value));
+		values[count] = llvm_panic_int_any(c, count, value_type, LLVMGetParam(func, first_value));
 		count++;
 	}
 	for (int i = 0; i < info->text_count; i++)
 	{
-		values[count] = llvm_panic_value_any(c, count, type_string, texts[i]);
+		values[count] = llvm_panic_value_any(c, count, type_string, &texts[i]);
 		count++;
 	}
 	for (int i = 1; i < info->value_count; i++)
 	{
-		values[count] = llvm_panic_value_any(c, count, types[i], LLVMGetParam(func, first_value + (unsigned)i));
+		values[count] = llvm_panic_int_any(c, count, types[i], LLVMGetParam(func, first_value + (unsigned)i));
 		count++;
 	}
 	llvm_emit_panic_with_format(c, panic_args, id, values, count);

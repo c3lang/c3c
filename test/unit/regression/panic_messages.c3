@@ -144,6 +144,10 @@ fn void test_other() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM) @feat(SAFE_MOD
 	@expect_panic("Unexpected fault 'panic_messages::BAD_THING' was unwrapped!") { (void)failing()!!; };
 	@expect_panic("Attempt to convert a negative value (-1) to enum 'Color' failed.") { Color c = (Color)minus_one; (void)c; };
 	@expect_panic("Attempting to convert 10 to enum 'Color' failed as the value exceeds the max ordinal (1).") { Color c = (Color)ten; (void)c; };
+	@expect_panic("Attempt to convert a negative value (-3) to enum 'Color' failed.") { Color[<2>] c = Color::from_ordinal(vec_negative); (void)c; };
+	@expect_panic("Attempting to convert 2 to enum 'Color' failed as the value exceeds the max ordinal (1).") { Color[<2>] c = Color::from_ordinal(vec_values); (void)c; };
+	@expect_panic("Attempting to convert 2 to enum 'Color' failed as the value exceeds the max ordinal (1).") { Color[<2>] c = Color::from_ordinal(uvec_values); (void)c; };
+	@expect_panic("Attempting to convert 2 to enum 'Color' failed as the value exceeds the max ordinal (1).") { Color[<2>] c = (Color[<2>])vec_values; (void)c; };
 	@expect_panic("Calling null function pointer, 'null_fn' was null.") { null_fn(); };
 	assert(panic_function == "test_other");
 }

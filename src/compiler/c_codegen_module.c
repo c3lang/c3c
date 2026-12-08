@@ -518,7 +518,6 @@ static bool c_const_init_bytes(ConstInitializer *init, uint8_t *bytes)
 					return true;
 				case CONST_FLOAT:
 				{
-					if (type->type_kind == TYPE_F128) return false;
 					c_put_int_bytes(bytes, (Int128){ 0, c_float_const_bits(type, ec->fxx.f) }, size);
 					return true;
 				}
@@ -1505,12 +1504,6 @@ static void c_find_dyn_impl_visitor(GenContext *c, Decl *m, void *ud)
 	{
 		return;
 	}
-	Decl *def_method = declptrzero(dyn_fn->func_decl.default_method);
-	if (m == def_method)
-	{
-		return;
-	}
-	Type *target_type = c_get_method_target_type(m);
 	if (strcmp(m->name, dyn_fn->name) != 0)
 	{
 		return;
@@ -1614,16 +1607,6 @@ static void c_emit_dynamic_dispatcher_here(GenContext *c, Decl *dyn_fn)
 		c_emit_function_decl(c, impl, false);
 	}
 
-	Decl *def_method = declptrzero(dyn_fn->func_decl.default_method);
-	if (def_method && strip_unused() && !def_method->is_live)
-	{
-		def_method = NULL;
-	}
-	if (def_method)
-	{
-		c_emit_function_decl(c, def_method, false);
-	}
-
 	const char *resolve_name = c_intern(str_printf("__c3_dyn_resolve_%s", fn_decl_name));
 	htable_set(&c->decl_names, (void *)resolve_name, (void *)1);
 
@@ -1641,15 +1624,7 @@ static void c_emit_dynamic_dispatcher_here(GenContext *c, Decl *dyn_fn)
 		}
 	}
 	PRINTF("\t}\n");
-	if (def_method)
-	{
-		const char *def_fn_name = c_get_decl_name(def_method);
-		PRINTF("\treturn (void *)&%s;\n", def_fn_name);
-	}
-	else
-	{
-		PRINTF("\treturn NULL;\n");
-	}
+	PRINTF("\treturn NULL;\n");
 	PRINTF("}\n\n");
 
 	Signature *sig = &dyn_fn->func_decl.signature;
@@ -1665,7 +1640,8 @@ static void c_emit_dynamic_dispatcher_here(GenContext *c, Decl *dyn_fn)
 	{
 		vec_add(names, i ? str_printf("___p%d", i) : "___self");
 		Type *ptype = c_decl_type(sig->params[i]);
-		if (i && !(c_type_is_resolved(ptype) && type_size(ptype) == 0)) args = str_printf("%s, ___p%d", args, i);
+		if (!i || (c_type_is_resolved(ptype) && type_size(ptype) == 0)) continue;
+		args = str_printf(c_param_is_split(ptype) ? "%s, ___p%d_ptr, ___p%d_len" : "%s, ___p%d", args, i, i);
 	}
 	PRINTF("static inline %s {\n", c_signature_str(c, sig, disp_name, (CSigOpts){ .names = names, .self_type = type_any }));
 
@@ -1707,42 +1683,18 @@ static void c_emit_dynamic_dispatcher_here(GenContext *c, Decl *dyn_fn)
 		}
 	}
 
-	if (def_method)
+	// Unreachable: the call checks first (c_emit_call_expr), with its location.
+	const char *saved_name = c->cur_func_name;
+	c->cur_func_name       = dyn_fn->name;
+	c_emit_panic_fn(c, PANIC_FN_NO_METHOD, dyn_fn->loc, &dyn_fn->name, NULL);
+	c->cur_func_name = saved_name;
+	if (ret.optional)
 	{
-		Signature *def_sig = &def_method->func_decl.signature;
-		Decl *first_dp     = (def_sig->params && vec_size(def_sig->params) > 0) ? def_sig->params[0] : NULL;
-		Type *first_dptype = first_dp ? c_decl_type(first_dp) : NULL;
-		if (first_dptype)
-		{
-			c_emit_type_forward_decl(c, first_dptype);
-		}
-		bool def_is_any          = first_dptype && (first_dptype->type_kind == TYPE_ANY || first_dptype->type_kind == TYPE_INTERFACE);
-		bool def_is_any_ptr      = first_dptype && type_is_pointer(first_dptype) && first_dptype->pointer && (first_dptype->pointer->type_kind == TYPE_ANY || first_dptype->pointer->type_kind == TYPE_INTERFACE);
-		bool def_pass_by_val     = first_dptype && !type_is_pointer(first_dptype);
-		const char *def_self_arg = def_is_any ? "___self"
-		                                      : (def_is_any_ptr ? "&___self"
-		                                                        : (def_pass_by_val ? str_printf("*(%s*)___self.ptr", c_type_name(c, first_dptype))
-		                                                                           : "(void*)___self.ptr"));
-
-		const char *def_fn_name = c_get_decl_name(def_method);
-		PRINTF("\t%s%s(%s%s%s);\n", ret_kw, def_fn_name, ret_out, def_self_arg, args);
-		if (!ret_kw[0]) PRINT("\treturn;\n");
+		PRINT("\treturn NULL;\n");
 	}
-	else
+	else if (ret.value)
 	{
-		// Unreachable: the call checks first (c_emit_call_expr), with its location.
-		const char *saved_name = c->cur_func_name;
-		c->cur_func_name       = dyn_fn->name;
-		c_emit_panic_fn(c, PANIC_FN_NO_METHOD, dyn_fn->loc, &dyn_fn->name, NULL);
-		c->cur_func_name = saved_name;
-		if (ret.optional)
-		{
-			PRINT("\treturn NULL;\n");
-		}
-		else if (ret.value)
-		{
-			PRINTF("\treturn (%s)%s;\n", c_type_name(c, ret.value), c_type_zero_literal(ret.value));
-		}
+		PRINTF("\treturn (%s)%s;\n", c_type_name(c, ret.value), c_type_zero_literal(ret.value));
 	}
 	PRINTF("}\n\n");
 }
@@ -1896,7 +1848,6 @@ void c_emit_runtime_header(const char *dir)
 	if (compiler.platform.big_endian) fputs("#define __C3_BIG_ENDIAN 1\n", f);
 	fwrite(c_runtime_header_boilerplate, 1, c_runtime_header_boilerplate_len, f);
 
-	// float128 has no C form of its size yet.
 	Type *scalars[] = { type_bool, type_ichar, type_short, type_int, type_long, type_i128, type_float16, type_bfloat, type_float, type_double, type_voidptr };
 	for (size_t i = 0; i < ELEMENTLEN(scalars); i++)
 	{

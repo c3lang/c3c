@@ -319,14 +319,13 @@ macro lower_to_atomic_compatible_type($Type) @const
 		$case FLOAT:
 			$switch $Type:
 				$case float16:
+				$case bfloat:
 					return ushort;
 				$case float: 
 					return uint;
 				$case double:
 					return ulong;
-				$case float128:
-					return uint128;
-				$default: 
+				$default:
 					return void;
 			$endswitch
 		$default:

@@ -1758,6 +1758,18 @@ static bool rule_vec_to_vec(CastContext *cc, bool is_explicit, bool is_silent)
 	cc->expr = &temp;
 	cast_context_set_from(cc, from_base);
 	bool success = cast_is_allowed(cc, is_explicit, true);
+	if (success && is_explicit && to_base->type_kind == TYPE_ENUM && sema_cast_const(cc_copy.expr))
+	{
+		for (ArrayIndex i = 0; i < cc_copy.from->array.len; i++)
+		{
+			cc->expr = expr_from_const_expr_at_index(cc_copy.expr, i);
+			if (!cast_is_allowed(cc, true, is_silent))
+			{
+				*cc = cc_copy;
+				return false;
+			}
+		}
+	}
 	*cc = cc_copy;
 	if (is_silent) return success;
 	if (success) return true;
@@ -2295,6 +2307,11 @@ static void cast_vec_to_vec(Expr *expr, Type *to_type)
 			UNREACHABLE_VOID;
 		}
 
+		if (from_element->type_kind == TYPE_ENUM)
+		{
+			from_element = type_flatten(enum_inner_type(from_element));
+			expr_rewrite_recast(expr, type_get_vector(from_element, from_type->type_kind, from_type->array.len));
+		}
 		if (type_is_integer(from_element))
 		{
 			switch (to_element->type_kind)
@@ -2312,6 +2329,13 @@ static void cast_vec_to_vec(Expr *expr, Type *to_type)
 					return;
 				}
 				case TYPE_ENUM:
+				{
+					Expr *inner = expr_copy(expr);
+					expr->expr_kind = EXPR_ENUM_FROM_ORD;
+					expr->inner_expr = inner;
+					expr->type = to_type;
+					return;
+				}
 				case ALL_INTS:
 					expr_rewrite_ext_trunc(expr, to_type, type_is_signed(from_element));
 					return;
@@ -2926,7 +2950,6 @@ static ConvGroup group_from_type[TYPE_LAST + 1] = {
 	[TYPE_BF16]             = CONV_FLOAT,
 	[TYPE_F32]              = CONV_FLOAT,
 	[TYPE_F64]              = CONV_FLOAT,
-	[TYPE_F128]             = CONV_FLOAT,
 	[TYPE_ANY]              = CONV_ANY,
 	[TYPE_INTERFACE]        = CONV_INTERFACE,
 	[TYPE_ANYFAULT]         = CONV_ANYFAULT,

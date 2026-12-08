@@ -20,15 +20,11 @@ fn void main(String[] args) {
 
 define void @foo.Data.not_working(ptr byval(%Data) align 8 %0) #0 {
 entry:
-  %1 = insertvalue %"char[]" undef, ptr %0, 0
-  %2 = insertvalue %"char[]" %1, i64 32, 1
   ret void
 }
 ; Function Attrs: nounwind ssp uwtable
 define void @foo.Data.working(ptr byval(%Data) align 8 %0) #0 {
 entry:
-  %1 = insertvalue %"char[]" undef, ptr %0, 0
-  %2 = insertvalue %"char[]" %1, i64 32, 1
   ret void
 }
 

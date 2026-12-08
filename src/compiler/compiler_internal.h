@@ -596,8 +596,6 @@ typedef struct
 			union
 			{
 				uint32_t priority;
-				DeclId interface_method;
-				DeclId default_method;
 				Decl **generated_lambda;
 				Decl **lambda_ct_parameters;
 			};
@@ -2208,7 +2206,7 @@ extern Type *poisoned_type;
 extern TypeInfo *poisoned_type_info;
 
 extern Type *type_bool, *type_void, *type_voidptr;
-extern Type *type_float16, *type_bfloat, *type_float, *type_double, *type_f128;
+extern Type *type_float16, *type_bfloat, *type_float, *type_double;
 extern Type *type_ichar, *type_short, *type_int, *type_long, *type_sz;
 extern Type *type_char, *type_ushort, *type_uint, *type_ulong, *type_usz;
 extern Type *type_iptr, *type_uptr;

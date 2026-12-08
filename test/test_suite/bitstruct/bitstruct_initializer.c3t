@@ -58,36 +58,36 @@ entry:
   %.assign_list10 = alloca [8 x i8], align 1
   %varargslots = alloca [3 x %any], align 16
   %taddr = alloca i32, align 4
-  %taddr32 = alloca i32, align 4
-  %taddr36 = alloca i8, align 1
+  %taddr33 = alloca i32, align 4
+  %taddr38 = alloca i8, align 1
   %retparam = alloca i64, align 8
-  %varargslots38 = alloca [3 x %any], align 16
-  %taddr41 = alloca i32, align 4
-  %taddr45 = alloca i32, align 4
-  %taddr50 = alloca i8, align 1
-  %retparam52 = alloca i64, align 8
-  %varargslots53 = alloca [3 x %any], align 16
-  %taddr64 = alloca i32, align 4
-  %taddr76 = alloca i32, align 4
-  %taddr80 = alloca i8, align 1
-  %retparam82 = alloca i64, align 8
-  %.assign_list83 = alloca i64, align 8
-  %.assign_list88 = alloca [8 x i8], align 1
-  %varargslots114 = alloca [3 x %any], align 16
-  %taddr116 = alloca i32, align 4
-  %taddr119 = alloca i32, align 4
-  %taddr123 = alloca i8, align 1
-  %retparam125 = alloca i64, align 8
-  %varargslots126 = alloca [3 x %any], align 16
+  %varargslots41 = alloca [3 x %any], align 16
+  %taddr44 = alloca i32, align 4
+  %taddr49 = alloca i32, align 4
+  %taddr55 = alloca i8, align 1
+  %retparam58 = alloca i64, align 8
+  %varargslots59 = alloca [3 x %any], align 16
+  %taddr70 = alloca i32, align 4
+  %taddr83 = alloca i32, align 4
+  %taddr88 = alloca i8, align 1
+  %retparam91 = alloca i64, align 8
+  %.assign_list92 = alloca i64, align 8
+  %.assign_list97 = alloca [8 x i8], align 1
+  %varargslots123 = alloca [3 x %any], align 16
+  %taddr125 = alloca i32, align 4
   %taddr129 = alloca i32, align 4
-  %taddr133 = alloca i32, align 4
-  %taddr138 = alloca i8, align 1
-  %retparam140 = alloca i64, align 8
-  %varargslots141 = alloca [3 x %any], align 16
-  %taddr152 = alloca i32, align 4
-  %taddr164 = alloca i32, align 4
-  %taddr168 = alloca i8, align 1
-  %retparam170 = alloca i64, align 8
+  %taddr134 = alloca i8, align 1
+  %retparam137 = alloca i64, align 8
+  %varargslots138 = alloca [3 x %any], align 16
+  %taddr141 = alloca i32, align 4
+  %taddr146 = alloca i32, align 4
+  %taddr152 = alloca i8, align 1
+  %retparam155 = alloca i64, align 8
+  %varargslots156 = alloca [3 x %any], align 16
+  %taddr167 = alloca i32, align 4
+  %taddr180 = alloca i32, align 4
+  %taddr185 = alloca i8, align 1
+  %retparam188 = alloca i64, align 8
   store i64 0, ptr %x, align 8
   %zext = zext i32 %0 to i64
   %1 = and i64 %zext, 4294967295
@@ -164,293 +164,292 @@ entry:
   %12 = and i64 4294967295, %11
   %trunc29 = trunc i64 %12 to i32
   store i32 %trunc29, ptr %taddr, align 4
-  %13 = insertvalue %any undef, ptr %taddr, 0
-  %14 = insertvalue %any %13, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  store %any %14, ptr %varargslots, align 16
+  store ptr %taddr, ptr %varargslots, align 16
+  %ptradd30 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd30, align 8
+  %13 = load i64, ptr %x, align 8
+  %lshrl31 = lshr i64 %13, 32
+  %14 = and i64 2147483647, %lshrl31
+  %trunc32 = trunc i64 %14 to i32
+  store i32 %trunc32, ptr %taddr33, align 4
+  %ptradd34 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %taddr33, ptr %ptradd34, align 16
+  %ptradd35 = getelementptr inbounds i8, ptr %ptradd34, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd35, align 8
   %15 = load i64, ptr %x, align 8
-  %lshrl30 = lshr i64 %15, 32
-  %16 = and i64 2147483647, %lshrl30
-  %trunc31 = trunc i64 %16 to i32
-  store i32 %trunc31, ptr %taddr32, align 4
-  %17 = insertvalue %any undef, ptr %taddr32, 0
-  %18 = insertvalue %any %17, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  %ptradd33 = getelementptr inbounds i8, ptr %varargslots, i64 16
-  store %any %18, ptr %ptradd33, align 16
-  %19 = load i64, ptr %x, align 8
-  %lshrl34 = lshr i64 %19, 63
-  %20 = and i64 1, %lshrl34
-  %trunc35 = trunc i64 %20 to i8
-  store i8 %trunc35, ptr %taddr36, align 1
-  %21 = insertvalue %any undef, ptr %taddr36, 0
-  %22 = insertvalue %any %21, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  %ptradd37 = getelementptr inbounds i8, ptr %varargslots, i64 32
-  store %any %22, ptr %ptradd37, align 16
-  %23 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 8, ptr %varargslots, i64 3)
-  %ptradd39 = getelementptr inbounds i8, ptr %y, i64 8
-  %24 = load i64, ptr %ptradd39, align 8
-  %25 = and i64 4294967295, %24
-  %trunc40 = trunc i64 %25 to i32
-  store i32 %trunc40, ptr %taddr41, align 4
-  %26 = insertvalue %any undef, ptr %taddr41, 0
-  %27 = insertvalue %any %26, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  store %any %27, ptr %varargslots38, align 16
+  %lshrl36 = lshr i64 %15, 63
+  %16 = and i64 1, %lshrl36
+  %trunc37 = trunc i64 %16 to i8
+  store i8 %trunc37, ptr %taddr38, align 1
+  %ptradd39 = getelementptr inbounds i8, ptr %varargslots, i64 32
+  store ptr %taddr38, ptr %ptradd39, align 16
+  %ptradd40 = getelementptr inbounds i8, ptr %ptradd39, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd40, align 8
+  %17 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 8, ptr %varargslots, i64 3)
   %ptradd42 = getelementptr inbounds i8, ptr %y, i64 8
-  %28 = load i64, ptr %ptradd42, align 8
-  %lshrl43 = lshr i64 %28, 32
-  %29 = and i64 2147483647, %lshrl43
-  %trunc44 = trunc i64 %29 to i32
-  store i32 %trunc44, ptr %taddr45, align 4
-  %30 = insertvalue %any undef, ptr %taddr45, 0
-  %31 = insertvalue %any %30, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  %ptradd46 = getelementptr inbounds i8, ptr %varargslots38, i64 16
-  store %any %31, ptr %ptradd46, align 16
-  %ptradd47 = getelementptr inbounds i8, ptr %y, i64 8
-  %32 = load i64, ptr %ptradd47, align 8
-  %lshrl48 = lshr i64 %32, 63
-  %33 = and i64 1, %lshrl48
-  %trunc49 = trunc i64 %33 to i8
-  store i8 %trunc49, ptr %taddr50, align 1
-  %34 = insertvalue %any undef, ptr %taddr50, 0
-  %35 = insertvalue %any %34, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  %ptradd51 = getelementptr inbounds i8, ptr %varargslots38, i64 32
-  store %any %35, ptr %ptradd51, align 16
-  %36 = call i64 @std.io.printfn(ptr %retparam52, ptr @.str.1, i64 8, ptr %varargslots38, i64 3)
-  %37 = load i8, ptr %b, align 1
-  %zext54 = zext i8 %37 to i32
-  %ptradd55 = getelementptr inbounds i8, ptr %b, i64 1
-  %38 = load i8, ptr %ptradd55, align 1
-  %zext56 = zext i8 %38 to i32
-  %shl57 = shl i32 %zext56, 8
-  %39 = or i32 %zext54, %shl57
-  %ptradd58 = getelementptr inbounds i8, ptr %b, i64 2
-  %40 = load i8, ptr %ptradd58, align 1
-  %zext59 = zext i8 %40 to i32
-  %shl60 = shl i32 %zext59, 16
-  %41 = or i32 %39, %shl60
-  %ptradd61 = getelementptr inbounds i8, ptr %b, i64 3
-  %42 = load i8, ptr %ptradd61, align 1
-  %zext62 = zext i8 %42 to i32
-  %shl63 = shl i32 %zext62, 24
-  %43 = or i32 %41, %shl63
-  store i32 %43, ptr %taddr64, align 4
-  %44 = insertvalue %any undef, ptr %taddr64, 0
-  %45 = insertvalue %any %44, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  store %any %45, ptr %varargslots53, align 16
-  %ptradd65 = getelementptr inbounds i8, ptr %b, i64 4
-  %46 = load i8, ptr %ptradd65, align 1
-  %zext66 = zext i8 %46 to i32
-  %ptradd67 = getelementptr inbounds i8, ptr %b, i64 5
-  %47 = load i8, ptr %ptradd67, align 1
-  %zext68 = zext i8 %47 to i32
-  %shl69 = shl i32 %zext68, 8
-  %48 = or i32 %zext66, %shl69
-  %ptradd70 = getelementptr inbounds i8, ptr %b, i64 6
-  %49 = load i8, ptr %ptradd70, align 1
-  %zext71 = zext i8 %49 to i32
-  %shl72 = shl i32 %zext71, 16
-  %50 = or i32 %48, %shl72
-  %ptradd73 = getelementptr inbounds i8, ptr %b, i64 7
-  %51 = load i8, ptr %ptradd73, align 1
-  %zext74 = zext i8 %51 to i32
-  %shl75 = shl i32 %zext74, 24
-  %52 = or i32 %50, %shl75
-  %53 = and i32 2147483647, %52
-  store i32 %53, ptr %taddr76, align 4
-  %54 = insertvalue %any undef, ptr %taddr76, 0
-  %55 = insertvalue %any %54, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  %ptradd77 = getelementptr inbounds i8, ptr %varargslots53, i64 16
-  store %any %55, ptr %ptradd77, align 16
-  %ptradd78 = getelementptr inbounds i8, ptr %b, i64 7
-  %56 = load i8, ptr %ptradd78, align 1
-  %lshrl79 = lshr i8 %56, 7
-  %57 = trunc i8 %lshrl79 to i1
-  %58 = zext i1 %57 to i8
-  store i8 %58, ptr %taddr80, align 1
-  %59 = insertvalue %any undef, ptr %taddr80, 0
-  %60 = insertvalue %any %59, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  %ptradd81 = getelementptr inbounds i8, ptr %varargslots53, i64 32
-  store %any %60, ptr %ptradd81, align 16
-  %61 = call i64 @std.io.printfn(ptr %retparam82, ptr @.str.2, i64 8, ptr %varargslots53, i64 3)
+  %18 = load i64, ptr %ptradd42, align 8
+  %19 = and i64 4294967295, %18
+  %trunc43 = trunc i64 %19 to i32
+  store i32 %trunc43, ptr %taddr44, align 4
+  store ptr %taddr44, ptr %varargslots41, align 16
+  %ptradd45 = getelementptr inbounds i8, ptr %varargslots41, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd45, align 8
+  %ptradd46 = getelementptr inbounds i8, ptr %y, i64 8
+  %20 = load i64, ptr %ptradd46, align 8
+  %lshrl47 = lshr i64 %20, 32
+  %21 = and i64 2147483647, %lshrl47
+  %trunc48 = trunc i64 %21 to i32
+  store i32 %trunc48, ptr %taddr49, align 4
+  %ptradd50 = getelementptr inbounds i8, ptr %varargslots41, i64 16
+  store ptr %taddr49, ptr %ptradd50, align 16
+  %ptradd51 = getelementptr inbounds i8, ptr %ptradd50, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd51, align 8
+  %ptradd52 = getelementptr inbounds i8, ptr %y, i64 8
+  %22 = load i64, ptr %ptradd52, align 8
+  %lshrl53 = lshr i64 %22, 63
+  %23 = and i64 1, %lshrl53
+  %trunc54 = trunc i64 %23 to i8
+  store i8 %trunc54, ptr %taddr55, align 1
+  %ptradd56 = getelementptr inbounds i8, ptr %varargslots41, i64 32
+  store ptr %taddr55, ptr %ptradd56, align 16
+  %ptradd57 = getelementptr inbounds i8, ptr %ptradd56, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd57, align 8
+  %24 = call i64 @std.io.printfn(ptr %retparam58, ptr @.str.1, i64 8, ptr %varargslots41, i64 3)
+  %25 = load i8, ptr %b, align 1
+  %zext60 = zext i8 %25 to i32
+  %ptradd61 = getelementptr inbounds i8, ptr %b, i64 1
+  %26 = load i8, ptr %ptradd61, align 1
+  %zext62 = zext i8 %26 to i32
+  %shl63 = shl i32 %zext62, 8
+  %27 = or i32 %zext60, %shl63
+  %ptradd64 = getelementptr inbounds i8, ptr %b, i64 2
+  %28 = load i8, ptr %ptradd64, align 1
+  %zext65 = zext i8 %28 to i32
+  %shl66 = shl i32 %zext65, 16
+  %29 = or i32 %27, %shl66
+  %ptradd67 = getelementptr inbounds i8, ptr %b, i64 3
+  %30 = load i8, ptr %ptradd67, align 1
+  %zext68 = zext i8 %30 to i32
+  %shl69 = shl i32 %zext68, 24
+  %31 = or i32 %29, %shl69
+  store i32 %31, ptr %taddr70, align 4
+  store ptr %taddr70, ptr %varargslots59, align 16
+  %ptradd71 = getelementptr inbounds i8, ptr %varargslots59, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd71, align 8
+  %ptradd72 = getelementptr inbounds i8, ptr %b, i64 4
+  %32 = load i8, ptr %ptradd72, align 1
+  %zext73 = zext i8 %32 to i32
+  %ptradd74 = getelementptr inbounds i8, ptr %b, i64 5
+  %33 = load i8, ptr %ptradd74, align 1
+  %zext75 = zext i8 %33 to i32
+  %shl76 = shl i32 %zext75, 8
+  %34 = or i32 %zext73, %shl76
+  %ptradd77 = getelementptr inbounds i8, ptr %b, i64 6
+  %35 = load i8, ptr %ptradd77, align 1
+  %zext78 = zext i8 %35 to i32
+  %shl79 = shl i32 %zext78, 16
+  %36 = or i32 %34, %shl79
+  %ptradd80 = getelementptr inbounds i8, ptr %b, i64 7
+  %37 = load i8, ptr %ptradd80, align 1
+  %zext81 = zext i8 %37 to i32
+  %shl82 = shl i32 %zext81, 24
+  %38 = or i32 %36, %shl82
+  %39 = and i32 2147483647, %38
+  store i32 %39, ptr %taddr83, align 4
+  %ptradd84 = getelementptr inbounds i8, ptr %varargslots59, i64 16
+  store ptr %taddr83, ptr %ptradd84, align 16
+  %ptradd85 = getelementptr inbounds i8, ptr %ptradd84, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd85, align 8
+  %ptradd86 = getelementptr inbounds i8, ptr %b, i64 7
+  %40 = load i8, ptr %ptradd86, align 1
+  %lshrl87 = lshr i8 %40, 7
+  %41 = trunc i8 %lshrl87 to i1
+  %42 = zext i1 %41 to i8
+  store i8 %42, ptr %taddr88, align 1
+  %ptradd89 = getelementptr inbounds i8, ptr %varargslots59, i64 32
+  store ptr %taddr88, ptr %ptradd89, align 16
+  %ptradd90 = getelementptr inbounds i8, ptr %ptradd89, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd90, align 8
+  %43 = call i64 @std.io.printfn(ptr %retparam91, ptr @.str.2, i64 8, ptr %varargslots59, i64 3)
   %add = add i32 %0, 1
-  %zext84 = zext i32 %add to i64
-  %62 = and i64 %zext84, 4294967295
-  %63 = and i64 %62, -9223372032559808513
-  %64 = or i64 %63, 4294967296
+  %zext93 = zext i32 %add to i64
+  %44 = and i64 %zext93, 4294967295
+  %45 = and i64 %44, -9223372032559808513
+  %46 = or i64 %45, 4294967296
   %gt = icmp sgt i32 %0, 100
-  %65 = zext i1 %gt to i8
-  %zext85 = zext i8 %65 to i64
-  %shl86 = shl i64 %zext85, 63
-  %66 = and i64 %shl86, -9223372036854775808
-  %67 = and i64 %64, 9223372036854775807
-  %68 = or i64 %67, %66
-  store i64 %68, ptr %.assign_list83, align 8
-  %69 = load i64, ptr %.assign_list83, align 8
-  store i64 %69, ptr %x, align 8
-  %ptradd87 = getelementptr inbounds i8, ptr %y, i64 8
-  store i64 -9223371989610135519, ptr %ptradd87, align 8
-  store i8 0, ptr %.assign_list88, align 1
-  %ptradd89 = getelementptr inbounds i8, ptr %.assign_list88, i64 1
-  store i8 0, ptr %ptradd89, align 1
-  %ptradd90 = getelementptr inbounds i8, ptr %.assign_list88, i64 2
-  store i8 0, ptr %ptradd90, align 1
-  %ptradd91 = getelementptr inbounds i8, ptr %.assign_list88, i64 3
-  store i8 0, ptr %ptradd91, align 1
-  %ptradd92 = getelementptr inbounds i8, ptr %.assign_list88, i64 4
-  store i8 0, ptr %ptradd92, align 1
-  %ptradd93 = getelementptr inbounds i8, ptr %.assign_list88, i64 5
-  store i8 0, ptr %ptradd93, align 1
-  %ptradd94 = getelementptr inbounds i8, ptr %.assign_list88, i64 6
-  store i8 0, ptr %ptradd94, align 1
-  %ptradd95 = getelementptr inbounds i8, ptr %.assign_list88, i64 7
-  store i8 0, ptr %ptradd95, align 1
-  %add96 = add i32 %0, 1
-  %trunc97 = trunc i32 %add96 to i8
-  store i8 %trunc97, ptr %.assign_list88, align 1
-  %ptradd98 = getelementptr inbounds i8, ptr %.assign_list88, i64 1
-  %lshrl99 = lshr i32 %add96, 8
-  %trunc100 = trunc i32 %lshrl99 to i8
-  store i8 %trunc100, ptr %ptradd98, align 1
-  %ptradd101 = getelementptr inbounds i8, ptr %.assign_list88, i64 2
-  %lshrl102 = lshr i32 %add96, 16
-  %trunc103 = trunc i32 %lshrl102 to i8
-  store i8 %trunc103, ptr %ptradd101, align 1
-  %ptradd104 = getelementptr inbounds i8, ptr %.assign_list88, i64 3
-  %lshrl105 = lshr i32 %add96, 24
-  %trunc106 = trunc i32 %lshrl105 to i8
-  store i8 %trunc106, ptr %ptradd104, align 1
-  %ptradd107 = getelementptr inbounds i8, ptr %.assign_list88, i64 4
-  store i8 1, ptr %ptradd107, align 1
-  %ptradd108 = getelementptr inbounds i8, ptr %.assign_list88, i64 5
-  store i8 0, ptr %ptradd108, align 1
-  %ptradd109 = getelementptr inbounds i8, ptr %.assign_list88, i64 6
-  store i8 0, ptr %ptradd109, align 1
-  %ptradd110 = getelementptr inbounds i8, ptr %.assign_list88, i64 7
-  %70 = load i8, ptr %ptradd110, align 1
-  %71 = and i8 %70, -128
-  store i8 %71, ptr %ptradd110, align 1
-  %gt111 = icmp sgt i32 %0, 100
-  %72 = zext i1 %gt111 to i8
-  %shl112 = shl i8 %72, 7
-  %ptradd113 = getelementptr inbounds i8, ptr %.assign_list88, i64 7
-  %73 = load i8, ptr %ptradd113, align 1
-  %74 = and i8 %73, 127
-  %75 = or i8 %74, %shl112
-  store i8 %75, ptr %ptradd113, align 1
-  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %b, ptr align 1 %.assign_list88, i64 8, i1 false)
-  %76 = load i64, ptr %x, align 8
-  %77 = and i64 4294967295, %76
-  %trunc115 = trunc i64 %77 to i32
-  store i32 %trunc115, ptr %taddr116, align 4
-  %78 = insertvalue %any undef, ptr %taddr116, 0
-  %79 = insertvalue %any %78, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  store %any %79, ptr %varargslots114, align 16
-  %80 = load i64, ptr %x, align 8
-  %lshrl117 = lshr i64 %80, 32
-  %81 = and i64 2147483647, %lshrl117
-  %trunc118 = trunc i64 %81 to i32
-  store i32 %trunc118, ptr %taddr119, align 4
-  %82 = insertvalue %any undef, ptr %taddr119, 0
-  %83 = insertvalue %any %82, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  %ptradd120 = getelementptr inbounds i8, ptr %varargslots114, i64 16
-  store %any %83, ptr %ptradd120, align 16
-  %84 = load i64, ptr %x, align 8
-  %lshrl121 = lshr i64 %84, 63
-  %85 = and i64 1, %lshrl121
-  %trunc122 = trunc i64 %85 to i8
-  store i8 %trunc122, ptr %taddr123, align 1
-  %86 = insertvalue %any undef, ptr %taddr123, 0
-  %87 = insertvalue %any %86, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  %ptradd124 = getelementptr inbounds i8, ptr %varargslots114, i64 32
-  store %any %87, ptr %ptradd124, align 16
-  %88 = call i64 @std.io.printfn(ptr %retparam125, ptr @.str.3, i64 8, ptr %varargslots114, i64 3)
-  %ptradd127 = getelementptr inbounds i8, ptr %y, i64 8
-  %89 = load i64, ptr %ptradd127, align 8
-  %90 = and i64 4294967295, %89
-  %trunc128 = trunc i64 %90 to i32
+  %47 = zext i1 %gt to i8
+  %zext94 = zext i8 %47 to i64
+  %shl95 = shl i64 %zext94, 63
+  %48 = and i64 %shl95, -9223372036854775808
+  %49 = and i64 %46, 9223372036854775807
+  %50 = or i64 %49, %48
+  store i64 %50, ptr %.assign_list92, align 8
+  %51 = load i64, ptr %.assign_list92, align 8
+  store i64 %51, ptr %x, align 8
+  %ptradd96 = getelementptr inbounds i8, ptr %y, i64 8
+  store i64 -9223371989610135519, ptr %ptradd96, align 8
+  store i8 0, ptr %.assign_list97, align 1
+  %ptradd98 = getelementptr inbounds i8, ptr %.assign_list97, i64 1
+  store i8 0, ptr %ptradd98, align 1
+  %ptradd99 = getelementptr inbounds i8, ptr %.assign_list97, i64 2
+  store i8 0, ptr %ptradd99, align 1
+  %ptradd100 = getelementptr inbounds i8, ptr %.assign_list97, i64 3
+  store i8 0, ptr %ptradd100, align 1
+  %ptradd101 = getelementptr inbounds i8, ptr %.assign_list97, i64 4
+  store i8 0, ptr %ptradd101, align 1
+  %ptradd102 = getelementptr inbounds i8, ptr %.assign_list97, i64 5
+  store i8 0, ptr %ptradd102, align 1
+  %ptradd103 = getelementptr inbounds i8, ptr %.assign_list97, i64 6
+  store i8 0, ptr %ptradd103, align 1
+  %ptradd104 = getelementptr inbounds i8, ptr %.assign_list97, i64 7
+  store i8 0, ptr %ptradd104, align 1
+  %add105 = add i32 %0, 1
+  %trunc106 = trunc i32 %add105 to i8
+  store i8 %trunc106, ptr %.assign_list97, align 1
+  %ptradd107 = getelementptr inbounds i8, ptr %.assign_list97, i64 1
+  %lshrl108 = lshr i32 %add105, 8
+  %trunc109 = trunc i32 %lshrl108 to i8
+  store i8 %trunc109, ptr %ptradd107, align 1
+  %ptradd110 = getelementptr inbounds i8, ptr %.assign_list97, i64 2
+  %lshrl111 = lshr i32 %add105, 16
+  %trunc112 = trunc i32 %lshrl111 to i8
+  store i8 %trunc112, ptr %ptradd110, align 1
+  %ptradd113 = getelementptr inbounds i8, ptr %.assign_list97, i64 3
+  %lshrl114 = lshr i32 %add105, 24
+  %trunc115 = trunc i32 %lshrl114 to i8
+  store i8 %trunc115, ptr %ptradd113, align 1
+  %ptradd116 = getelementptr inbounds i8, ptr %.assign_list97, i64 4
+  store i8 1, ptr %ptradd116, align 1
+  %ptradd117 = getelementptr inbounds i8, ptr %.assign_list97, i64 5
+  store i8 0, ptr %ptradd117, align 1
+  %ptradd118 = getelementptr inbounds i8, ptr %.assign_list97, i64 6
+  store i8 0, ptr %ptradd118, align 1
+  %ptradd119 = getelementptr inbounds i8, ptr %.assign_list97, i64 7
+  %52 = load i8, ptr %ptradd119, align 1
+  %53 = and i8 %52, -128
+  store i8 %53, ptr %ptradd119, align 1
+  %gt120 = icmp sgt i32 %0, 100
+  %54 = zext i1 %gt120 to i8
+  %shl121 = shl i8 %54, 7
+  %ptradd122 = getelementptr inbounds i8, ptr %.assign_list97, i64 7
+  %55 = load i8, ptr %ptradd122, align 1
+  %56 = and i8 %55, 127
+  %57 = or i8 %56, %shl121
+  store i8 %57, ptr %ptradd122, align 1
+  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %b, ptr align 1 %.assign_list97, i64 8, i1 false)
+  %58 = load i64, ptr %x, align 8
+  %59 = and i64 4294967295, %58
+  %trunc124 = trunc i64 %59 to i32
+  store i32 %trunc124, ptr %taddr125, align 4
+  store ptr %taddr125, ptr %varargslots123, align 16
+  %ptradd126 = getelementptr inbounds i8, ptr %varargslots123, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd126, align 8
+  %60 = load i64, ptr %x, align 8
+  %lshrl127 = lshr i64 %60, 32
+  %61 = and i64 2147483647, %lshrl127
+  %trunc128 = trunc i64 %61 to i32
   store i32 %trunc128, ptr %taddr129, align 4
-  %91 = insertvalue %any undef, ptr %taddr129, 0
-  %92 = insertvalue %any %91, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  store %any %92, ptr %varargslots126, align 16
-  %ptradd130 = getelementptr inbounds i8, ptr %y, i64 8
-  %93 = load i64, ptr %ptradd130, align 8
-  %lshrl131 = lshr i64 %93, 32
-  %94 = and i64 2147483647, %lshrl131
-  %trunc132 = trunc i64 %94 to i32
-  store i32 %trunc132, ptr %taddr133, align 4
-  %95 = insertvalue %any undef, ptr %taddr133, 0
-  %96 = insertvalue %any %95, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  %ptradd134 = getelementptr inbounds i8, ptr %varargslots126, i64 16
-  store %any %96, ptr %ptradd134, align 16
-  %ptradd135 = getelementptr inbounds i8, ptr %y, i64 8
-  %97 = load i64, ptr %ptradd135, align 8
-  %lshrl136 = lshr i64 %97, 63
-  %98 = and i64 1, %lshrl136
-  %trunc137 = trunc i64 %98 to i8
-  store i8 %trunc137, ptr %taddr138, align 1
-  %99 = insertvalue %any undef, ptr %taddr138, 0
-  %100 = insertvalue %any %99, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  %ptradd139 = getelementptr inbounds i8, ptr %varargslots126, i64 32
-  store %any %100, ptr %ptradd139, align 16
-  %101 = call i64 @std.io.printfn(ptr %retparam140, ptr @.str.4, i64 8, ptr %varargslots126, i64 3)
-  %102 = load i8, ptr %b, align 1
-  %zext142 = zext i8 %102 to i32
-  %ptradd143 = getelementptr inbounds i8, ptr %b, i64 1
-  %103 = load i8, ptr %ptradd143, align 1
-  %zext144 = zext i8 %103 to i32
-  %shl145 = shl i32 %zext144, 8
-  %104 = or i32 %zext142, %shl145
-  %ptradd146 = getelementptr inbounds i8, ptr %b, i64 2
-  %105 = load i8, ptr %ptradd146, align 1
-  %zext147 = zext i8 %105 to i32
-  %shl148 = shl i32 %zext147, 16
-  %106 = or i32 %104, %shl148
-  %ptradd149 = getelementptr inbounds i8, ptr %b, i64 3
-  %107 = load i8, ptr %ptradd149, align 1
-  %zext150 = zext i8 %107 to i32
-  %shl151 = shl i32 %zext150, 24
-  %108 = or i32 %106, %shl151
-  store i32 %108, ptr %taddr152, align 4
-  %109 = insertvalue %any undef, ptr %taddr152, 0
-  %110 = insertvalue %any %109, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  store %any %110, ptr %varargslots141, align 16
-  %ptradd153 = getelementptr inbounds i8, ptr %b, i64 4
-  %111 = load i8, ptr %ptradd153, align 1
-  %zext154 = zext i8 %111 to i32
-  %ptradd155 = getelementptr inbounds i8, ptr %b, i64 5
-  %112 = load i8, ptr %ptradd155, align 1
-  %zext156 = zext i8 %112 to i32
-  %shl157 = shl i32 %zext156, 8
-  %113 = or i32 %zext154, %shl157
-  %ptradd158 = getelementptr inbounds i8, ptr %b, i64 6
-  %114 = load i8, ptr %ptradd158, align 1
-  %zext159 = zext i8 %114 to i32
-  %shl160 = shl i32 %zext159, 16
-  %115 = or i32 %113, %shl160
-  %ptradd161 = getelementptr inbounds i8, ptr %b, i64 7
-  %116 = load i8, ptr %ptradd161, align 1
-  %zext162 = zext i8 %116 to i32
-  %shl163 = shl i32 %zext162, 24
-  %117 = or i32 %115, %shl163
-  %118 = and i32 2147483647, %117
-  store i32 %118, ptr %taddr164, align 4
-  %119 = insertvalue %any undef, ptr %taddr164, 0
-  %120 = insertvalue %any %119, i64 ptrtoint (ptr @"$ct.uint" to i64), 1
-  %ptradd165 = getelementptr inbounds i8, ptr %varargslots141, i64 16
-  store %any %120, ptr %ptradd165, align 16
-  %ptradd166 = getelementptr inbounds i8, ptr %b, i64 7
-  %121 = load i8, ptr %ptradd166, align 1
-  %lshrl167 = lshr i8 %121, 7
-  %122 = trunc i8 %lshrl167 to i1
-  %123 = zext i1 %122 to i8
-  store i8 %123, ptr %taddr168, align 1
-  %124 = insertvalue %any undef, ptr %taddr168, 0
-  %125 = insertvalue %any %124, i64 ptrtoint (ptr @"$ct.bool" to i64), 1
-  %ptradd169 = getelementptr inbounds i8, ptr %varargslots141, i64 32
-  store %any %125, ptr %ptradd169, align 16
-  %126 = call i64 @std.io.printfn(ptr %retparam170, ptr @.str.5, i64 8, ptr %varargslots141, i64 3)
+  %ptradd130 = getelementptr inbounds i8, ptr %varargslots123, i64 16
+  store ptr %taddr129, ptr %ptradd130, align 16
+  %ptradd131 = getelementptr inbounds i8, ptr %ptradd130, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd131, align 8
+  %62 = load i64, ptr %x, align 8
+  %lshrl132 = lshr i64 %62, 63
+  %63 = and i64 1, %lshrl132
+  %trunc133 = trunc i64 %63 to i8
+  store i8 %trunc133, ptr %taddr134, align 1
+  %ptradd135 = getelementptr inbounds i8, ptr %varargslots123, i64 32
+  store ptr %taddr134, ptr %ptradd135, align 16
+  %ptradd136 = getelementptr inbounds i8, ptr %ptradd135, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd136, align 8
+  %64 = call i64 @std.io.printfn(ptr %retparam137, ptr @.str.3, i64 8, ptr %varargslots123, i64 3)
+  %ptradd139 = getelementptr inbounds i8, ptr %y, i64 8
+  %65 = load i64, ptr %ptradd139, align 8
+  %66 = and i64 4294967295, %65
+  %trunc140 = trunc i64 %66 to i32
+  store i32 %trunc140, ptr %taddr141, align 4
+  store ptr %taddr141, ptr %varargslots138, align 16
+  %ptradd142 = getelementptr inbounds i8, ptr %varargslots138, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd142, align 8
+  %ptradd143 = getelementptr inbounds i8, ptr %y, i64 8
+  %67 = load i64, ptr %ptradd143, align 8
+  %lshrl144 = lshr i64 %67, 32
+  %68 = and i64 2147483647, %lshrl144
+  %trunc145 = trunc i64 %68 to i32
+  store i32 %trunc145, ptr %taddr146, align 4
+  %ptradd147 = getelementptr inbounds i8, ptr %varargslots138, i64 16
+  store ptr %taddr146, ptr %ptradd147, align 16
+  %ptradd148 = getelementptr inbounds i8, ptr %ptradd147, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd148, align 8
+  %ptradd149 = getelementptr inbounds i8, ptr %y, i64 8
+  %69 = load i64, ptr %ptradd149, align 8
+  %lshrl150 = lshr i64 %69, 63
+  %70 = and i64 1, %lshrl150
+  %trunc151 = trunc i64 %70 to i8
+  store i8 %trunc151, ptr %taddr152, align 1
+  %ptradd153 = getelementptr inbounds i8, ptr %varargslots138, i64 32
+  store ptr %taddr152, ptr %ptradd153, align 16
+  %ptradd154 = getelementptr inbounds i8, ptr %ptradd153, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd154, align 8
+  %71 = call i64 @std.io.printfn(ptr %retparam155, ptr @.str.4, i64 8, ptr %varargslots138, i64 3)
+  %72 = load i8, ptr %b, align 1
+  %zext157 = zext i8 %72 to i32
+  %ptradd158 = getelementptr inbounds i8, ptr %b, i64 1
+  %73 = load i8, ptr %ptradd158, align 1
+  %zext159 = zext i8 %73 to i32
+  %shl160 = shl i32 %zext159, 8
+  %74 = or i32 %zext157, %shl160
+  %ptradd161 = getelementptr inbounds i8, ptr %b, i64 2
+  %75 = load i8, ptr %ptradd161, align 1
+  %zext162 = zext i8 %75 to i32
+  %shl163 = shl i32 %zext162, 16
+  %76 = or i32 %74, %shl163
+  %ptradd164 = getelementptr inbounds i8, ptr %b, i64 3
+  %77 = load i8, ptr %ptradd164, align 1
+  %zext165 = zext i8 %77 to i32
+  %shl166 = shl i32 %zext165, 24
+  %78 = or i32 %76, %shl166
+  store i32 %78, ptr %taddr167, align 4
+  store ptr %taddr167, ptr %varargslots156, align 16
+  %ptradd168 = getelementptr inbounds i8, ptr %varargslots156, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd168, align 8
+  %ptradd169 = getelementptr inbounds i8, ptr %b, i64 4
+  %79 = load i8, ptr %ptradd169, align 1
+  %zext170 = zext i8 %79 to i32
+  %ptradd171 = getelementptr inbounds i8, ptr %b, i64 5
+  %80 = load i8, ptr %ptradd171, align 1
+  %zext172 = zext i8 %80 to i32
+  %shl173 = shl i32 %zext172, 8
+  %81 = or i32 %zext170, %shl173
+  %ptradd174 = getelementptr inbounds i8, ptr %b, i64 6
+  %82 = load i8, ptr %ptradd174, align 1
+  %zext175 = zext i8 %82 to i32
+  %shl176 = shl i32 %zext175, 16
+  %83 = or i32 %81, %shl176
+  %ptradd177 = getelementptr inbounds i8, ptr %b, i64 7
+  %84 = load i8, ptr %ptradd177, align 1
+  %zext178 = zext i8 %84 to i32
+  %shl179 = shl i32 %zext178, 24
+  %85 = or i32 %83, %shl179
+  %86 = and i32 2147483647, %85
+  store i32 %86, ptr %taddr180, align 4
+  %ptradd181 = getelementptr inbounds i8, ptr %varargslots156, i64 16
+  store ptr %taddr180, ptr %ptradd181, align 16
+  %ptradd182 = getelementptr inbounds i8, ptr %ptradd181, i64 8
+  store i64 ptrtoint (ptr @"$ct.uint" to i64), ptr %ptradd182, align 8
+  %ptradd183 = getelementptr inbounds i8, ptr %b, i64 7
+  %87 = load i8, ptr %ptradd183, align 1
+  %lshrl184 = lshr i8 %87, 7
+  %88 = trunc i8 %lshrl184 to i1
+  %89 = zext i1 %88 to i8
+  store i8 %89, ptr %taddr185, align 1
+  %ptradd186 = getelementptr inbounds i8, ptr %varargslots156, i64 32
+  store ptr %taddr185, ptr %ptradd186, align 16
+  %ptradd187 = getelementptr inbounds i8, ptr %ptradd186, i64 8
+  store i64 ptrtoint (ptr @"$ct.bool" to i64), ptr %ptradd187, align 8
+  %90 = call i64 @std.io.printfn(ptr %retparam188, ptr @.str.5, i64 8, ptr %varargslots156, i64 3)
   ret void
 }
-
 ; Function Attrs: nounwind ssp uwtable
 define void @test.main() #0 {
 entry:

@@ -130,7 +130,6 @@ const CompilerOptLevel COMPILER_OPT_LEVEL = CompilerOptLevel::from_ordinal($$COM
 const bool BIG_ENDIAN = $feat(BIG_ENDIAN);
 const bool I128_NATIVE_SUPPORT = $feat(NATIVE_I128);
 const bool F16_SUPPORT = $feat(NATIVE_F16);
-const bool F128_SUPPORT = $feat(NATIVE_F128);
 const REGISTER_SIZE = $$REGISTER_SIZE;
 const bool COMPILER_SAFE_MODE = $feat(SAFE_MODE);
 const bool DEBUG_SYMBOLS = $feat(DEBUG_SYMBOLS);

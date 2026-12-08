@@ -9,18 +9,20 @@ fn sz take(String target, sz speed)
 
 /* #expect: test.ll
 
-define i64 @test.take(ptr align 8 %0, i64 %1) #0 !dbg !8 {
+define i64 @test.take(ptr %0, i64 %1, i64 %2) #0 !dbg !8 {
 entry:
   %target = alloca %"char[]", align 8
   %speed = alloca i64, align 8
-  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %target, ptr align 8 %0, i64 16, i1 false)
+  store ptr %0, ptr %target, align 8
+  %ptradd = getelementptr inbounds i8, ptr %target, i64 8
+  store i64 %1, ptr %ptradd, align 8
     #dbg_declare(ptr %target, !21, !DIExpression(), !22)
-  store i64 %1, ptr %speed, align 8
+  store i64 %2, ptr %speed, align 8
     #dbg_declare(ptr %speed, !23, !DIExpression(), !22)
-  %ptradd = getelementptr inbounds i8, ptr %target, i64 8, !dbg !24
-  %2 = load i64, ptr %ptradd, align 8, !dbg !24
-  %3 = load i64, ptr %speed, align 8, !dbg !24
-  %add = add i64 %2, %3, !dbg !24
+  %ptradd1 = getelementptr inbounds i8, ptr %target, i64 8, !dbg !24
+  %3 = load i64, ptr %ptradd1, align 8, !dbg !24
+  %4 = load i64, ptr %speed, align 8, !dbg !24
+  %add = add i64 %3, %4, !dbg !24
   ret i64 %add, !dbg !24
 }
 

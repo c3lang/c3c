@@ -29,6 +29,12 @@
 - Source libraries built without a project include the version and authors in their manifest when they are overridden.
 - Added `--soft-float` (x86/x64 only) and `--x86-stack-struct-return` (32-bit x86 only), matching the project options.
 - Added `--extension` to override the output file extension, like the `extension` project option.
+- `lengthof` no longer looks through inline struct members, matching `foreach`.
+- Slice parameters are now passed as a pointer and a length on all targets.
+- Allow logging to select full path with `-D LOG_FULL_PATH`.
+- `.ordinal` works on enum vectors, and `Enum::from_ordinal` accepts integer vectors. #2222
+- `float128` is removed.
+- Allow trailing ',' in assert. #3708
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.
@@ -164,6 +170,16 @@
 - The RISC-V target replaced the given `--riscv-abi` with the one derived from the CPU.
 - `$embed`, `compile-run`, `run`, `test` and `env::PROJECT_PATH` were wrong on Windows in a folder whose path has non-ASCII characters. #3693
 - The `x86-stack-struct-return` project option was inverted: `true` returned small structs in registers. Projects that set it will change ABI.
+- Any unary operator in `@feat(...)` was interpreted as a '!'.
+- `lengthof` on an untyped list such as `{ 1, 2, 3 }` hit an assert. #3710
+- `@noalias` was always placed on the first parameter, and was taken from whichever function first had the same function type.
+- `@noalias` was rejected on a typedef of a pointer.
+- `@noalias` on the parameters of a function type is now an error; it had no effect.
+- `++` / `--` on a `bool` vector crashed the compiler, and on a `fault` or `typeid` vector it was accepted. #2222
+- Casting a non-constant enum vector to an integer vector crashed the compiler.
+- Casting an integer vector to an enum vector did not check the ordinals in safe mode.
+- Casting a constant integer vector with an out-of-range ordinal to an enum vector hit an assert instead of giving an error.
+- `-P` crashed on `extern const` declarations. #3594
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
@@ -178,6 +194,7 @@
 - Make `scalbn` generic.
 - Add `nolibc::scalbnf` implementation.
 - `math::uuid` now supports uuid version 7, and parsing uuids from strings.
+- Added experimental `std::math::linalg` module.
 
 ## 0.8.6 Change list
 - `File.write` declared its buffer `[out]` instead of `[in]`, and `UrlQueryValues.add` declared `self` `[in]` although it modifies it.

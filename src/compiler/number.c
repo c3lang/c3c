@@ -347,9 +347,6 @@ bool expr_const_float_fits_type(const ExprConst *expr_const, TypeKind kind)
 		case TYPE_F64:
 			lo_limit = hi_limit = FLOAT64_LIMIT;
 			break;
-		case TYPE_F128:
-			// Assume this to be true
-			return true;
 		case TYPE_BOOL:
 			return true;
 		default:

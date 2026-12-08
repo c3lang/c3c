@@ -47,56 +47,46 @@ entry:
   %0 = call i64 @test.get_very_optional(ptr %retparam)
   %not_err = icmp eq i64 %0, 0
   br i1 %not_err, label %after_check, label %assign_optional
-
 assign_optional:                                  ; preds = %entry
   store i64 %0, ptr %v.f, align 8
   br label %after_assign
-
 after_check:                                      ; preds = %entry
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %v, ptr align 8 %retparam, i64 16, i1 false)
   store i64 0, ptr %v.f, align 8
   br label %after_assign
-
 after_assign:                                     ; preds = %after_check, %assign_optional
   store ptr null, ptr %x, align 8
   %optval = load i64, ptr %v.f, align 8
   %not_err1 = icmp eq i64 %optval, 0
   br i1 %not_err1, label %after_check2, label %catch_landing
-
 after_check2:                                     ; preds = %after_assign
-  %1 = load %any, ptr %v, align 8
-  %2 = extractvalue %any %1, 1
+  %1 = load ptr, ptr %v, align 8
+  %ptradd = getelementptr inbounds i8, ptr %v, i64 8
+  %2 = load i64, ptr %ptradd, align 8
   %3 = inttoptr i64 %2 to ptr
   %4 = load ptr, ptr %.cachedtype, align 8
   %5 = icmp eq ptr %3, %4
   br i1 %5, label %cache_hit, label %cache_miss
-
 cache_miss:                                       ; preds = %after_check2
   %6 = call ptr @.dyn_search(ptr %3,
   store ptr %6, ptr %.inlinecache, align 8
   store ptr %3, ptr %.cachedtype, align 8
   br label %8
-
 cache_hit:                                        ; preds = %after_check2
   %7 = load ptr, ptr %.inlinecache, align 8
   br label %8
-
 8:                                                ; preds = %cache_hit, %cache_miss
   %fn_phi = phi ptr [ %7, %cache_hit ], [ %6, %cache_miss ]
   store ptr %fn_phi, ptr %x, align 8
   br label %phi_try_catch
-
 catch_landing:                                    ; preds = %after_assign
   br label %phi_try_catch
-
 phi_try_catch:                                    ; preds = %catch_landing, %8
   %val = phi i1 [ true, %8 ], [ false, %catch_landing ]
   br i1 %val, label %if.exit, label %if.else
-
 if.else:                                          ; preds = %phi_try_catch
   %9 = call i64 @std.io.printfn(ptr %retparam3, ptr @.str.1, i64 39, ptr null, i64 0)
   br label %if.exit
-
 if.exit:                                          ; preds = %if.else, %phi_try_catch
   ret void
 }

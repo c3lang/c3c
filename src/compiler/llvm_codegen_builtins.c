@@ -12,7 +12,7 @@ INLINE void llvm_emit_reverse(GenContext *c, BEValue *result_value, Expr *expr)
 	llvm_emit_expr(c, result_value, args[0]);
 	llvm_value_rvalue(c, result_value);
 	Type *rtype = result_value->type;
-	LLVMValueRef arg1 = result_value->value;
+	LLVMValueRef arg1 = llvm_value_raw(*result_value);
 	LLVMValueRef arg2 = LLVMGetPoison(LLVMTypeOf(arg1));
 	LLVMValueRef buff[128];
 	int elements = rtype->array.len;
@@ -42,14 +42,14 @@ INLINE void llvm_emit_swizzle(GenContext *c, BEValue *result_value, Expr *expr, 
 	LLVMValueRef arg2;
 	llvm_emit_expr(c, result_value, args[0]);
 	llvm_value_rvalue(c, result_value);
-	LLVMValueRef arg1 = result_value->value;
+	LLVMValueRef arg1 = llvm_value_raw(*result_value);
 	int mask_start = 1;
 	if (swizzle_two)
 	{
 		mask_start = 2;
 		llvm_emit_expr(c, result_value, args[1]);
 		llvm_value_rvalue(c, result_value);
-		arg2 = result_value->value;
+		arg2 = llvm_value_raw(*result_value);
 	}
 	else
 	{
@@ -67,7 +67,7 @@ INLINE void llvm_emit_swizzle(GenContext *c, BEValue *result_value, Expr *expr, 
 	{
 		llvm_emit_expr(c, result_value, args[i]);
 		llvm_value_rvalue(c, result_value);
-		mask_val[i - mask_start] = result_value->value;
+		mask_val[i - mask_start] = llvm_value_raw(*result_value);
 	}
 	LLVMValueRef val = LLVMBuildShuffleVector(c->builder, arg1, arg2, LLVMConstVector(mask_val, mask_len), "shuffle");
 	llvm_value_set(result_value, val, expr->type);
@@ -145,7 +145,7 @@ static bool llvm_emit_aggregate_load_copy(GenContext *c, BEValue *value, bool is
 	Type *type = type_lowering(value->type);
 	if (!type_contains_padded_union(type)) return false;
 	BEValue copy = llvm_emit_alloca_b(c, type, "load.copy");
-	LLVMValueRef memcpy = llvm_emit_memcpy(c, copy.value, copy.alignment, value->value, value->alignment, type_size(type));
+	LLVMValueRef memcpy = llvm_emit_memcpy(c, llvm_value_raw(copy), copy.alignment, llvm_value_raw(*value), value->alignment, type_size(type));
 	if (is_volatile) LLVMMemCpySetVolatile(memcpy, LLVMConstAllOnes(c->bool_type));
 	*value = copy;
 	return true;
@@ -157,7 +157,13 @@ INLINE void llvm_emit_volatile_load(GenContext *c, BEValue *result_value, Expr *
 	llvm_value_deref(c, result_value);
 	if (llvm_emit_aggregate_load_copy(c, result_value, true)) return;
 	llvm_value_rvalue(c, result_value);
-	LLVMSetVolatile(result_value->value, true);
+	if (result_value->kind == BE_PAIR)
+	{
+		LLVMSetVolatile(llvm_value_first(*result_value), true);
+		LLVMSetVolatile(llvm_value_second(*result_value), true);
+		return;
+	}
+	LLVMSetVolatile(llvm_value_raw(*result_value), true);
 }
 
 INLINE void llvm_emit_atomic_store(GenContext *c, BEValue *result_value, Expr *expr)
@@ -192,7 +198,7 @@ INLINE void llvm_emit_unaligned_store(GenContext *c, BEValue *result_value, Expr
 	llvm_emit_expr(c, &value, expr->call_expr.arguments[0]);
 	llvm_value_rvalue(c, &value);
 	llvm_emit_expr(c, result_value, expr->call_expr.arguments[1]);
-	LLVMValueRef store = llvm_store_to_ptr_aligned_single(c, value.value, result_value, expr->call_expr.arguments[2]->const_expr.ixx.i.low);
+	LLVMValueRef store = llvm_store_to_ptr_aligned_single(c, llvm_value_raw(value), result_value, expr->call_expr.arguments[2]->const_expr.ixx.i.low);
 	if (store && expr->call_expr.arguments[3]->const_expr.b)
 	{
 		if (LLVMIsAMemCpyInst(store))
@@ -277,7 +283,7 @@ INLINE void llvm_emit_atomic_load(GenContext *c, BEValue *result_value, Expr *ex
 	Expr *alignment = expr->call_expr.arguments[3];
 	int64_t align = alignment->const_expr.ixx.i.low;
 	if (align == 0) align = type_abi_alignment(type);
-	LLVMValueRef val = llvm_load(c, llvm_get_type(c, type), result_value->value, align, "");
+	LLVMValueRef val = llvm_load(c, llvm_get_type(c, type), llvm_value_raw(*result_value), align, "");
 	if (expr->call_expr.arguments[1]->const_expr.b) LLVMSetVolatile(val, true);
 	LLVMSetOrdering(val,  llvm_atomic_ordering(expr->call_expr.arguments[2]->const_expr.ixx.i.low));
 	llvm_value_set(result_value, val, type);
@@ -297,7 +303,15 @@ INLINE void llvm_emit_unaligned_load(GenContext *c, BEValue *result_value, Expr 
 		return;
 	}
 	llvm_value_rvalue(c, result_value);
-	if (is_volatile && result_value->value) LLVMSetVolatile(result_value->value, is_volatile);
+	if (is_volatile && result_value->kind == BE_PAIR)
+	{
+		LLVMSetVolatile(llvm_value_first(*result_value), true);
+		LLVMSetVolatile(llvm_value_second(*result_value), true);
+	}
+	else if (is_volatile && llvm_value_raw(*result_value))
+	{
+		LLVMSetVolatile(llvm_value_raw(*result_value), is_volatile);
+	}
 	c->emitting_load_store_check = emit_check;
 }
 
@@ -330,7 +344,7 @@ static inline void llvm_emit_syscall(GenContext *c, BEValue *be_value, Expr *exp
 	{
 		llvm_emit_expr(c, be_value, args[i]);
 		llvm_value_rvalue(c, be_value);
-		arg_results[i] = be_value->value;
+		arg_results[i] = llvm_value_raw(*be_value);
 		arg_types[i] = type;
 	}
 	LLVMTypeRef func_type = LLVMFunctionType(type, arg_types, arguments, false);
@@ -429,7 +443,7 @@ INLINE void llvm_emit_intrinsic_args(GenContext *c, Expr **args, LLVMValueRef *s
 	{
 		llvm_emit_expr(c, &be_value, args[i]);
 		llvm_value_rvalue(c, &be_value);
-		slots[i] = be_value.value;
+		slots[i] = llvm_value_raw(be_value);
 	}
 }
 
@@ -795,7 +809,7 @@ static void llvm_emit_overflow_builtin(GenContext *c, BEValue *be_value, Expr *e
 	llvm_emit_expr(c, &ref, ret_addr);
 	llvm_value_rvalue(c, &ref);
 	// Note that we can make additional improvements here!
-	llvm_value_set_address(c, &ref, ref.value, ref.type->pointer, type_abi_alignment(ref.type->pointer));
+	llvm_value_set_address(c, &ref, llvm_value_raw(ref), ref.type->pointer, type_abi_alignment(ref.type->pointer));
 	LLVMTypeRef call_type[1] = { LLVMTypeOf(arg_slots[0]) };
 	unsigned intrinsic = type_is_signed_any(type_lowering(args[0]->type)) ? intrinsic_signed : intrinsic_unsigned;
 	LLVMValueRef result = llvm_emit_call_intrinsic(c, intrinsic, call_type, 1, arg_slots, 2);
@@ -880,7 +894,8 @@ void llvm_emit_builtin_call(GenContext *c, BEValue *result_value, Expr *expr)
 			{
 				llvm_emit_expr(c, result_value, expr->call_expr.arguments[0]);
 				llvm_value_rvalue(c, result_value);
-				LLVMValueRef res = llvm_emit_call_intrinsic(c, intrinsic_id.frameaddress, &c->ptr_type, 1, &result_value->value, 1);
+				LLVMValueRef level = llvm_value_raw(*result_value);
+				LLVMValueRef res = llvm_emit_call_intrinsic(c, intrinsic_id.frameaddress, &c->ptr_type, 1, &level, 1);
 				llvm_value_set(result_value, res, expr->type);
 				return;
 			}
@@ -888,10 +903,11 @@ void llvm_emit_builtin_call(GenContext *c, BEValue *result_value, Expr *expr)
 		{
 			llvm_emit_expr(c, result_value, expr->call_expr.arguments[0]);
 			llvm_value_rvalue(c, result_value);
+			LLVMValueRef level = llvm_value_raw(*result_value);
 			#if LLVM_VERSION_MAJOR >= 23
-			LLVMValueRef res = llvm_emit_call_intrinsic(c, intrinsic_id.returnaddress, &c->ptr_type, 1, &result_value->value, 1);
+			LLVMValueRef res = llvm_emit_call_intrinsic(c, intrinsic_id.returnaddress, &c->ptr_type, 1, &level, 1);
 			#else
-			LLVMValueRef res = llvm_emit_call_intrinsic(c, intrinsic_id.returnaddress, NULL, 0, &result_value->value, 1);
+			LLVMValueRef res = llvm_emit_call_intrinsic(c, intrinsic_id.returnaddress, NULL, 0, &level, 1);
 			#endif
 			llvm_value_set(result_value, res, expr->type);
 			return;

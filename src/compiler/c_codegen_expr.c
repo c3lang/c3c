@@ -284,33 +284,32 @@ static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
 				function_decl = decl_flatten(fn_expr->ident_expr);
 				break;
 			}
-			else if (fn_expr->expr_kind == EXPR_ACCESS_RESOLVED && fn_expr->access_resolved_expr.ref)
+			if (fn_expr->expr_kind == EXPR_ACCESS_RESOLVED && fn_expr->access_resolved_expr.ref)
 			{
 				function_decl = decl_flatten(fn_expr->access_resolved_expr.ref);
 				break;
 			}
-			else if (fn_expr->expr_kind == EXPR_DECL && fn_expr->decl_expr)
+			if (fn_expr->expr_kind == EXPR_DECL && fn_expr->decl_expr)
 			{
 				function_decl = decl_flatten(fn_expr->decl_expr);
 				break;
 			}
-			else if (fn_expr->expr_kind == EXPR_CONST && fn_expr->const_expr.const_kind == CONST_REF && fn_expr->const_expr.global_ref)
+			if (fn_expr->expr_kind == EXPR_CONST && fn_expr->const_expr.const_kind == CONST_REF && fn_expr->const_expr.global_ref)
 			{
 				function_decl = decl_flatten(fn_expr->const_expr.global_ref);
 				break;
 			}
-			else if (fn_expr->expr_kind == EXPR_UNARY && (fn_expr->unary_expr.operator == UNARYOP_ADDR || fn_expr->unary_expr.operator == UNARYOP_TADDR))
+			if (fn_expr->expr_kind == EXPR_UNARY && (fn_expr->unary_expr.operator == UNARYOP_ADDR || fn_expr->unary_expr.operator == UNARYOP_TADDR))
 			{
 				fn_expr = fn_expr->unary_expr.expr;
+				continue;
 			}
-			else if (fn_expr->expr_kind == EXPR_RECAST || fn_expr->expr_kind == EXPR_ADDR_CONVERSION || fn_expr->expr_kind == EXPR_RVALUE || fn_expr->expr_kind == EXPR_MAYBE_DEREF)
+			if (fn_expr->expr_kind == EXPR_RECAST || fn_expr->expr_kind == EXPR_ADDR_CONVERSION || fn_expr->expr_kind == EXPR_RVALUE || fn_expr->expr_kind == EXPR_MAYBE_DEREF)
 			{
 				fn_expr = fn_expr->inner_expr;
+				continue;
 			}
-			else
-			{
-				break;
-			}
+			break;
 		}
 	}
 	if (function_decl)
@@ -445,14 +444,10 @@ static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
 		{
 			c_emit_dynamic_dispatcher(c, dyn_fn);
 			const char *disp_name = c_intern(str_printf("__c3_dyn_%s", c_get_decl_name(dyn_fn)));
-			// Without a default method a missing one panics here, at the call, as with LLVM.
-			Decl *def_method = declptrzero(dyn_fn->func_decl.default_method);
-			if (!def_method || (strip_unused() && !def_method->is_live))
-			{
-				const char *resolve = c_intern(str_printf("__c3_dyn_resolve_%s", c_get_decl_name(dyn_fn)));
-				c_emit_panic_if(c, str_printf("!%s((c3typeid_t)___var_%d.typeid)", resolve, c_args[0].var), PANIC_FN_NO_METHOD,
-				                expr->loc, dyn_fn->name, NULL, NULL);
-			}
+			// A missing method panics here, at the call, as with LLVM.
+			const char *resolve = c_intern(str_printf("__c3_dyn_resolve_%s", c_get_decl_name(dyn_fn)));
+			c_emit_panic_if(c, str_printf("!%s((c3typeid_t)___var_%d.typeid)", resolve, c_args[0].var), PANIC_FN_NO_METHOD,
+			                expr->loc, dyn_fn->name, NULL, NULL);
 			bool leading_arg = false;
 			int fault        = c_emit_call_invocation(c, value, ret, return_type, has_return, disp_name, &leading_arg);
 			for (int i = 0; i < arg_idx; i++)
@@ -462,6 +457,11 @@ static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
 					PRINT(", ");
 				}
 				Decl *param = i < vec_size(sig->params) ? sig->params[i] : NULL;
+				if (param && c_param_is_split(c_decl_type(param)))
+				{
+					PRINTF(c_args[i].var ? "___var_%d.ptr, ___var_%d.len" : "0, 0", c_args[i].var, c_args[i].var);
+					continue;
+				}
 				PRINTF("%s___var_%d", param && c_param_by_ref(c_decl_type(param)) ? "&" : "", c_args[i].var);
 			}
 			PRINT(");\n");
@@ -566,7 +566,14 @@ static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
 		emitted_call_args++;
 
 		Type *arg_type = c_safe_type_lower(c_args[i].type);
+		// Sema converts every argument to its parameter type. Without a signature the argument's type is used.
+		ASSERT(!c_args[i].var || !expected_type || strcmp(c_type_name(c, expected_type), c_type_name(c, arg_type)) == 0);
 
+		if (expected_type && c_param_is_split(expected_type))
+		{
+			PRINTF(c_args[i].var ? "___var_%d.ptr, ___var_%d.len" : "0, 0", c_args[i].var, c_args[i].var);
+			continue;
+		}
 		if (c_args[i].var == 0)
 		{
 			if (expected_type)
@@ -580,8 +587,6 @@ static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
 			continue;
 		}
 
-		// Sema converts every argument to its parameter type. Without a signature the argument's type is used.
-		ASSERT(!expected_type || strcmp(c_type_name(c, expected_type), c_type_name(c, arg_type)) == 0);
 		PRINTF("%s___var_%d", expected_type && c_param_by_ref(expected_type) ? "&" : "", c_args[i].var);
 	}
 	PRINT(");\n");
@@ -1735,8 +1740,8 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 			{
 				if (safe_mode_enabled())
 				{
-					CPanicValue to_len   = { str_printf("___var_%d.len", dst_val.var), type_usz };
-					CPanicValue from_len = { str_printf("___var_%d.len", src_val.var), type_usz };
+					CPanicValue to_len   = { str_printf("___var_%d.len", dst_val.var), type_sz };
+					CPanicValue from_len = { str_printf("___var_%d.len", src_val.var), type_sz };
 					c_emit_panic_if(c, str_printf("%s != %s", to_len.expr, from_len.expr), PANIC_FN_SLICE_COPY, expr->loc, NULL, &to_len, &from_len);
 				}
 				PRINTF("__c3_memmove(___var_%d.ptr, ___var_%d.ptr, ___var_%d.len * sizeof(*___var_%d.ptr));\n",
@@ -1802,19 +1807,43 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 			if (expr->expr_kind == EXPR_ENUM_FROM_ORD && safe_mode_enabled())
 			{
 				// The ordinal must be in 0 ..< number of enum values.
-				Decl *decl            = type_flatten(expr->type)->decl;
+				Type *flat            = type_flatten(expr->type);
+				Type *lowered         = c_safe_type_lower(inner_val.type);
+				bool is_vector        = c_type_is_vec_or_arr(lowered);
+				Decl *decl            = (is_vector ? type_flatten(flat->array.base) : flat)->decl;
 				unsigned count        = vec_size(decl->enums.values);
-				Type *ordinal_type    = c_safe_type_lower(inner_val.type);
-				const char *ordinal   = str_printf("___var_%d", inner_val.var);
-				CPanicValue ord_value = { ordinal, ordinal_type };
-				CPanicValue max_value = { c_int_value_str(c, ordinal_type, count - 1), ordinal_type };
-				if (type_is_signed(ordinal_type))
+				Type *ordinal_type    = is_vector ? c_safe_type_lower(lowered->array.base) : lowered;
+				bool is_signed        = type_is_signed(ordinal_type);
+				const char *low       = str_printf("___var_%d", inner_val.var);
+				const char *high      = low;
+				if (is_vector)
 				{
-					c_emit_panic_if(c, c_binary_str(BINARYOP_LT, ordinal_type, ordinal, c_int_value_str(c, ordinal_type, 0)),
-					                PANIC_FN_ENUM_NEGATIVE, expr->loc, decl->name, &ord_value, NULL);
+					const char *name = c_type_name(c, ordinal_type);
+					low  = str_printf("___var_%d", c_emit_temp_var(c, NULL, ordinal_type));
+					high = str_printf("___var_%d", c_emit_temp_var(c, NULL, ordinal_type));
+					for (ArrayIndex k = 0; k < lowered->array.len; k++)
+					{
+						const char *lane = str_printf("___var_%d.ptr[%u]", inner_val.var, (unsigned)k);
+						if (!k)
+						{
+							PRINTF("%s %s = %s;\n", name, low, lane);
+							PRINTF("%s %s = %s;\n", name, high, lane);
+							continue;
+						}
+						if (is_signed) PRINTF("if (%s) %s = %s;\n", c_binary_str(BINARYOP_LT, ordinal_type, lane, low), low, lane);
+						PRINTF("if (%s) %s = %s;\n", c_binary_str(BINARYOP_GT, ordinal_type, lane, high), high, lane);
+					}
 				}
-				c_emit_panic_if(c, c_binary_str(BINARYOP_GE, ordinal_type, ordinal, c_int_value_str(c, ordinal_type, count)),
-				                PANIC_FN_ENUM_RANGE, expr->loc, decl->name, &ord_value, &max_value);
+				CPanicValue low_value  = { low, ordinal_type };
+				CPanicValue high_value = { high, ordinal_type };
+				CPanicValue max_value  = { c_int_value_str(c, ordinal_type, count - 1), ordinal_type };
+				if (is_signed)
+				{
+					c_emit_panic_if(c, c_binary_str(BINARYOP_LT, ordinal_type, low, c_int_value_str(c, ordinal_type, 0)),
+					                PANIC_FN_ENUM_NEGATIVE, expr->loc, decl->name, &low_value, NULL);
+				}
+				c_emit_panic_if(c, c_binary_str(BINARYOP_GE, ordinal_type, high, c_int_value_str(c, ordinal_type, count)),
+				                PANIC_FN_ENUM_RANGE, expr->loc, decl->name, &high_value, &max_value);
 			}
 
 			if (inner_val.var != 0 && !c_type_is_aggregate(target_type) && inner_val.type &&

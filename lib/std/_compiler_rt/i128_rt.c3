@@ -423,10 +423,6 @@ macro fixuint(a) @private
 			$Rep = ushort;
 			const EXPONENT_BITS = 5;
 			const SIGNIFICANT_BITS = 10;
-		$case float128:
-			$Rep = uint128;
-			const EXPONENT_BITS = 15;
-			const SIGNIFICANT_BITS = 112;
 	$endswitch
 	const $Rep MAX_EXPONENT = ($Rep)1 << EXPONENT_BITS - 1u;
 	const $Rep EXPONENT_BIAS = MAX_EXPONENT >> 1u;
@@ -467,10 +463,6 @@ macro fixint(a) @private
 			$Rep = ushort;
 			const EXPONENT_BITS = 5;
 			const SIGNIFICANT_BITS = 10;
-		$case float128:
-			$Rep = uint128;
-			const EXPONENT_BITS = 15;
-			const SIGNIFICANT_BITS = 112;
 	$endswitch
 	const $Rep MAX_EXPONENT = ($Rep)1 << EXPONENT_BITS - 1u;
 	const $Rep EXPONENT_BIAS = MAX_EXPONENT >> 1u;

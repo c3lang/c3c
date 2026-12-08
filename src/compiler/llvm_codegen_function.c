@@ -99,6 +99,17 @@ static void llvm_expand_from_args(GenContext *c, Type *type, LLVMValueRef ref, i
 			}
 			break;
 		}
+		case TYPE_SLICE:
+		{
+			LLVMTypeRef slice_type = llvm_get_type(c, type);
+			for (int i = 0; i < 2; i++)
+			{
+				AlignSize element_align;
+				LLVMValueRef target = llvm_emit_struct_gep_raw(c, ref, slice_type, i, alignment, &element_align);
+				llvm_store_to_ptr_raw_aligned(c, target, llvm_get_next_param(c, index), element_align);
+			}
+			break;
+		}
 		case TYPE_UNION:
 		{
 			Type *largest_type = type_find_largest_union_element(type);
@@ -273,7 +284,7 @@ static inline void llvm_process_parameter_value(GenContext *c, Decl *decl, ABIAr
 			if (decl->is_value)
 			{
 				llvm_value_rvalue(c, &value);
-				decl->backend_value = value.value;
+				decl->backend_value = llvm_value_raw(value);
 			}
 			else
 			{
@@ -284,7 +295,10 @@ static inline void llvm_process_parameter_value(GenContext *c, Decl *decl, ABIAr
 			break;
 		}
 		case PARAM_RW_EXPAND_ELEMENTS:
-			TODO;
+			ASSERT(type_flatten(decl->type)->type_kind == TYPE_SLICE && "Only slices are expanded.");
+			llvm_emit_and_set_decl_alloca(c, decl);
+			llvm_expand_from_args(c, type_flatten(decl->type), decl->backend_ref, index, decl->alignment);
+			break;
 	}
 }
 static inline void llvm_emit_func_parameter(GenContext *context, Decl *decl, ABIArgInfo ***abi_info_ref, int *index, int real_index)
@@ -293,6 +307,7 @@ static inline void llvm_emit_func_parameter(GenContext *context, Decl *decl, ABI
 
 	ABIArgInfo *info = *((*abi_info_ref)++);
 	llvm_process_parameter_value(context, decl, info, index);
+	if (info->rewrite == PARAM_RW_EXPAND_ELEMENTS) (*abi_info_ref)++;
 	if (llvm_use_debug_variables(context))
 	{
 		llvm_emit_debug_parameter(context, decl, real_index, context->debug.function);
@@ -352,7 +367,7 @@ void llvm_emit_return_abi(GenContext *c, BEValue *return_value, BEValue *optiona
 
 		if (return_value && prototype->ret_rewrite == RET_OPTIONAL_VALUE)
 		{
-			ASSERT(return_value->value);
+			ASSERT(return_value->kind == BE_PAIR || llvm_value_raw(*return_value));
 			llvm_store_to_ptr_aligned(c, c->return_out, return_value, type_alloca_alignment(return_value->type));
 		}
 		return_out = c->optional_out;
@@ -385,7 +400,7 @@ void llvm_emit_return_abi(GenContext *c, BEValue *return_value, BEValue *optiona
 			// Pick the return as an address.
 			assert(return_value);
 			llvm_value_addr(c, return_value);
-			LLVMValueRef addr = return_value->value;
+			LLVMValueRef addr = llvm_value_raw(*return_value);
 			AlignSize align = return_value->alignment;
 			LLVMValueRef lo = llvm_load(c, llvm_get_type(c, info->coerce_expand.lo), addr, align, "");
 			LLVMTypeRef type2 = llvm_coerce_expand_hi_offset(c, &addr, info, &align);

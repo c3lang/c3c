@@ -289,8 +289,6 @@ const char *token_type_to_string(TokenType type)
 			return "untypedlist";
 		case TOKEN_BOOL:
 			return "bool";
-		case TOKEN_FLOAT128:
-			return "float128";
 		case TOKEN_DOUBLE:
 			return "double";
 		case TOKEN_FLOAT:

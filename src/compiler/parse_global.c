@@ -428,7 +428,6 @@ bool parse_path_prefix(ParseContext *c, Path** path_ref)
  *		| FLOAT
  *		| DOUBLE
  *		| FLOAT16
- *		| FLOAT128
  *		| TYPE_IDENT
  *		| path_prefix TYPE_IDENT
  *		| CT_TYPE_IDENT
@@ -1205,6 +1204,7 @@ bool parse_attribute(ParseContext *c, Attr **attribute_ref, bool expect_eos)
 						expr = parse_overload_from_token(c, c->tok);
 						break;
 					}
+					if (c->lexer.token_type != TOKEN_LBRACKET) goto PARSE_EXPR;
 					// &[]
 					expr = EXPR_NEW_TOKEN(EXPR_OPERATOR_CHARS);
 					expr->resolve_status = RESOLVE_DONE;
@@ -1230,6 +1230,7 @@ bool parse_attribute(ParseContext *c, Attr **attribute_ref, bool expect_eos)
 					RETURN_PRINT_ERROR_HERE("For comparisons, use '<' and '==', other comparison operations will be derived from those.");
 				case TOKEN_PLUSPLUS:
 				case TOKEN_MINUSMINUS:
+					if (!next_is_rparen) goto PARSE_EXPR;
 					RETURN_PRINT_ERROR_HERE("Increment and decrement operators '++' and '--' cannot be directly overloaded, use '+=' and '-=' instead.");
 				case TOKEN_DOT:
 					RETURN_PRINT_ERROR_HERE("You cannot overload '.'.");

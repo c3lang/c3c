@@ -92,9 +92,6 @@ fn uint128? int_from_any(any arg, bool *is_neg) @private
 
 fn FloatType? float_from_any(any arg) @private
 {
-	$if env::F128_SUPPORT:
-		if (arg.type == float128) return (FloatType)*((float128*)arg.ptr);
-	$endif
 	if (arg.type.kind == TYPEDEF || arg.type.kind == CONSTDEF)
 	{
 		return float_from_any(arg.as_inner());
@@ -127,6 +124,10 @@ fn FloatType? float_from_any(any arg) @private
 			return (FloatType)*(float*)arg;
 		case double:
 			return (FloatType)*(double*)arg;
+		case bfloat:
+			return (FloatType)*(bfloat*)arg;
+		case float16:
+			return (FloatType)*(float16*)arg;
 		default:
 			return BAD_FORMAT~;
 	}

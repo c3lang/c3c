@@ -13,7 +13,7 @@ fn int main() { return 0; }
 
 define i32 @div_zero(i32 %0, i32 %1)
 call void @llvm.trap()
-define i32 @index_int([2 x i64] %0, i32 %1)
+define i32 @index_int(ptr %0, i64 %1, i32 %2)
 call void @llvm.trap()
 call void @llvm.trap()
 call void @llvm.trap()

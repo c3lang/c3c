@@ -49,6 +49,18 @@ void llvm_value_set(BEValue *value, LLVMValueRef llvm_value, Type *type)
 	}
 }
 
+void llvm_value_set_pair(BEValue *value, LLVMValueRef first, LLVMValueRef second, Type *type)
+{
+	type = type_lowering(type);
+	*value = (BEValue) { .value = first, .value2 = second, .kind = BE_PAIR, .type = type, .alignment = type_abi_alignment(type) };
+}
+
+void llvm_value_fold_pair(GenContext *c, BEValue *value)
+{
+	if (value->kind != BE_PAIR) return;
+	llvm_value_set(value, llvm_emit_aggregate_two(c, value->type, value->value, value->value2), value->type);
+}
+
 void llvm_value_set_alloca(GenContext *c, BEValue *value, Type *type, AlignSize align, const char *name)
 {
 	type = type_lowering(type);
@@ -94,22 +106,36 @@ void llvm_value_rvalue(GenContext *c, BEValue *value)
 	{
 		if (value->type->type_kind == TYPE_BOOL && value->kind != BE_BOOLEAN)
 		{
+			assert(value->kind != BE_PAIR);
 			value->value = llvm_emit_trunc_bool(c, value->value);
 			value->kind = BE_BOOLEAN;
 		}
 		if (type_flat_is_bool_vector(value->type) && value->kind != BE_BOOLVECTOR)
 		{
+			assert(value->kind != BE_PAIR);
 			value->value = llvm_emit_trunc_bool(c, value->value);
 			value->kind = BE_BOOLVECTOR;
 		}
 		return;
 	}
 	llvm_value_fold_optional(c, value);
-	value->value = llvm_load(c,
+	if (value->type->type_kind == TYPE_SLICE || value->type->type_kind == TYPE_ANY)
+	{
+		LLVMTypeRef type = llvm_get_type(c, value->type);
+		AlignSize align = value->alignment ? value->alignment : type_abi_alignment(value->type);
+		AlignSize alignment;
+		LLVMValueRef ptr = llvm_emit_struct_gep_raw(c, value->value, type, 0, align, &alignment);
+		LLVMValueRef first = llvm_load(c, LLVMStructGetTypeAtIndex(type, 0), ptr, alignment, "");
+		ptr = llvm_emit_struct_gep_raw(c, value->value, type, 1, align, &alignment);
+		LLVMValueRef second = llvm_load(c, LLVMStructGetTypeAtIndex(type, 1), ptr, alignment, "");
+		llvm_value_set_pair(value, first, second, value->type);
+		return;
+	}
+	llvm_value_set_raw(value, llvm_load(c,
 							 llvm_get_type(c, value->type),
 							 value->value,
 							 value->alignment ? value->alignment : type_abi_alignment(value->type),
-							 "");
+							 ""));
 	if (value->type->type_kind == TYPE_BOOL)
 	{
 		value->value = llvm_emit_trunc_bool(c, value->value);

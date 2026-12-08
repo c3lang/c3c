@@ -1990,7 +1990,6 @@ INLINE void update_feature_flags(void)
 		}
 	}
 	if (compiler.platform.int128) add_feat("NATIVE_I128");
-	if (compiler.platform.float128) add_feat("NATIVE_F128");
 	if (compiler.platform.float16) add_feat("NATIVE_F16");
 	if (compiler.build.feature.sanitize_address) add_feat("ASAN");
 	if (compiler.build.feature.sanitize_memory) add_feat("MSAN");
