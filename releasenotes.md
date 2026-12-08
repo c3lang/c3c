@@ -193,6 +193,7 @@
 - `std::encoding::csv` can remove quotes from quoted fields.
 - Make `scalbn` generic.
 - Add `nolibc::scalbnf` implementation.
+- Added experimental `std::math::linalg` module.
 
 ## 0.8.6 Change list
 - `File.write` declared its buffer `[out]` instead of `[in]`, and `UrlQueryValues.add` declared `self` `[in]` although it modifies it.
