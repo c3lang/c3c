@@ -487,10 +487,6 @@ static inline bool sema_resolve_generic_type(SemaContext *context, TypeInfo *typ
 		default:
 			break;
 	}
-	if (compiler.generic_depth >= MAX_GENERIC_DEPTH)
-	{
-		RETURN_SEMA_ERROR(type_info, "Generic resolution of this type has become deeply nested, it was aborted after reaching %d recursions.", compiler.generic_depth);
-	}
 	compiler.generic_depth++;
 	Decl *type = sema_analyse_parameterized_identifier(context, inner->unresolved.path, inner->unresolved.name,
 													   inner->loc, type_info->generic.params, type_info->loc);

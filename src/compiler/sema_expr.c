@@ -11799,10 +11799,6 @@ static inline bool sema_expr_analyse_generic_ident(SemaContext *context, Expr *e
 	{
 		RETURN_SEMA_ERROR(parent, "Expected an identifier to parameterize.");
 	}
-	if (compiler.generic_depth >= MAX_GENERIC_DEPTH)
-	{
-		RETURN_SEMA_ERROR(parent, "Generic resolution of this identifier has become deeply nested, it was aborted after reaching %d recursions.", compiler.generic_depth);
-	}
 	compiler.generic_depth++;
 	Decl *symbol = sema_analyse_parameterized_identifier(context, parent->unresolved_ident_expr.path,
 	                                                     parent->unresolved_ident_expr.ident, parent->loc,

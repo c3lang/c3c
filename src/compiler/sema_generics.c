@@ -366,6 +366,46 @@ FOUND:;
 
 }
 
+static void sema_note_generic_group(Decl *alias, Decl *generic)
+{
+	Module *module = alias->unit->module;
+	int sections = 0;
+	int decl_sections = 0;
+	int names = 0;
+	scratch_buffer_clear();
+	FOREACH(Decl *, g, module->generic_sections)
+	{
+		if (g->generic_decl.id != generic->generic_decl.id) continue;
+		sections++;
+		decl_sections++;
+		FOREACH(CompilationUnit *, unit, module->units)
+		{
+			if (unit->default_generic_section == g)
+			{
+				decl_sections--;
+				break;
+			}
+		}
+		FOREACH(Decl *, decl, g->generic_decl.decls)
+		{
+			if (!decl->name || (decl_is_fn_macro(decl) && decl->func_decl.type_parent)) continue;
+			if (++names > 5) continue;
+			if (names > 1) scratch_buffer_append(", ");
+			scratch_buffer_printf("'%s'", decl->name);
+		}
+	}
+	if (sections < 2 || !decl_sections || names < 2) return;
+	if (names > 5) scratch_buffer_printf(" and %d more", names - 5);
+	scratch_buffer_append(" share the generic parameter names (");
+	FOREACH_IDX(i, const char *, param, generic->generic_decl.parameters)
+	{
+		if (i) scratch_buffer_append(", ");
+		scratch_buffer_append(param);
+	}
+	scratch_buffer_append(") and are always instantiated together. Using different parameter names will separate them.");
+	sema_note_prev_at(alias->loc, "%s", scratch_buffer_to_string());
+}
+
 Decl *sema_analyse_parameterized_identifier(SemaContext *context, Path *decl_path, const char *name, SourceLocId loc,
                                             Expr **params, SourceLocId invocation_loc)
 {
@@ -373,6 +413,12 @@ Decl *sema_analyse_parameterized_identifier(SemaContext *context, Path *decl_pat
 	if (!alias) return poisoned_decl;
 	ASSERT_AT(invocation_loc, alias->is_template && alias->generic_id);
 	Decl *generic = declptr(alias->generic_id);
+	if (compiler.generic_depth > MAX_GENERIC_DEPTH)
+	{
+		sema_error_at(context, invocation_loc, "Generic resolution of '%s' has become deeply nested, it was aborted after reaching %d recursions.", name, MAX_GENERIC_DEPTH);
+		sema_note_generic_group(alias, generic);
+		return poisoned_decl;
+	}
 	int parameter_count = vec_size(generic->generic_decl.parameters);
 	ASSERT(parameter_count > 0);
 	int count = vec_size(params);

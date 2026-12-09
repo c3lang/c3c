@@ -36,6 +36,7 @@
 - `float128` is removed.
 - Allow trailing ',' in assert. #3708
 - Add `$featdef` to define the definable features.
+- Improve error messages when generics are recursive due to grouping.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.
