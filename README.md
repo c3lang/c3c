@@ -149,9 +149,9 @@ fn void main()
 
 ### Current status
 
-The current stable version of the compiler is **version 0.8.6**.
+The current stable version of the compiler is **version 0.8.7**.
 
-The upcoming 0.8.7 release will further refine the standard library and fix bugs.
+The upcoming 0.8.8 release will further refine the standard library and fix bugs.
 Follow the issues [here](https://github.com/c3lang/c3c/issues).
 
 If you have suggestions on how to improve the language, either [file an issue](https://github.com/c3lang/c3c/issues)
