@@ -14,8 +14,8 @@
 typedef double Real;
 typedef int64_t ByteSize;
 typedef int32_t TypeSize;
-typedef int32_t IndexDiff;
-typedef int32_t ArrayIndex;
+typedef int64_t IndexDiff;
+typedef int64_t ArrayIndex;
 typedef int16_t StructIndex;
 typedef int32_t AlignSize;
 typedef int64_t BitSize;
@@ -33,7 +33,6 @@ typedef int32_t FileId;
 
 #define STRUCT_INDEX_MAX INT16_MAX
 #define ALIGN_SIZE_MAX INT32_MAX
-#define MAX_ARRAYINDEX INT_MAX
 #define MAX_FIXUPS 0xFFFFF
 #define MAX_HASH_SIZE (512 * 1024 * 1024)
 #define MAX_SCOPE_DEPTH 0x100
@@ -75,7 +74,7 @@ print_deprecation_at(span__, __VA_ARGS__); } while (0)
 #define PRINT_DEPRECATED_AT_LOC(loc__, ...) do { if (compiler.build.test_output && compiler.build.warnings.deprecation > WARNING_SILENT) print_error_at_loc(loc__, __VA_ARGS__); if (compiler.build.warnings.deprecation > WARNING_SILENT) \
 print_deprecation_at_loc(loc__, __VA_ARGS__); } while (0)
 
-#define EXPAND_EXPR_STRING(str_) (str_)->const_expr.bytes.len, (str_)->const_expr.bytes.ptr
+#define EXPAND_EXPR_STRING(str_) (int)(str_)->const_expr.bytes.len, (str_)->const_expr.bytes.ptr
 #define TABLE_MAX_LOAD 0.5
 #define OUTF(...) do { if (!compiler.build.silent) printf(__VA_ARGS__); } while(0)
 #define OUTN(str__) do { if (!compiler.build.silent) puts(str__); } while(0)
@@ -188,6 +187,7 @@ typedef struct InliningSpan_
 {
 	SourceLocId loc;
 	struct InliningSpan_ *prev;
+	Decl *instance;
 } InliningSpan;
 
 typedef struct
@@ -228,6 +228,7 @@ typedef struct
 typedef struct
 {
 	FileId file_id;
+	FileKind kind;
 	const char *contents;
 	size_t content_len;
 	char *name;
@@ -323,19 +324,15 @@ struct Type_
 {
 	TypeKind type_kind;
 	bool is_live;
+	uint16_t backend_type_gen;
+	uint16_t backend_typeid_gen;
+	uint16_t backend_debug_gen;
+	Module *traced_module;
 	CanonicalType *canonical;
 	const char *name;
 	Type **type_cache;
 	Type *func_ptr;
-	union
-	{
-		void *backend_type;
-		struct
-		{
-			uint16_t tb_set;
-			uint16_t tb_type;
-		};
-	};
+	void *backend_type;
 	TypeSize size;
 	void *backend_typeid;
 	void *backend_debug_type;
@@ -408,6 +405,7 @@ typedef struct
 	const char *section;
 	const char *wasm_module;
 	SourceLocId overload;
+	Attr **source;
 } ResolvedAttrData;
 
 typedef struct
@@ -499,7 +497,6 @@ typedef struct VarDecl_
 				// Variable
 				void *optional_ref;
 				int optional_id;
-				int tb_optional_reg;
 			};
 		};
 		struct
@@ -589,13 +586,16 @@ typedef struct
 			bool attr_nosanitize_thread : 1;
 			bool is_lambda : 1;
 			bool in_macro : 1;
-			unsigned short stack_probe : 3;
-			unsigned short stack_protector : 3;
+			uint8_t stack_probe : 3;
+			uint8_t stack_protector : 3;
+			union
+			{
+				uint32_t backend_cost;
+				uint32_t backend_part;
+			};
 			union
 			{
 				uint32_t priority;
-				DeclId interface_method;
-				DeclId default_method;
 				Decl **generated_lambda;
 				Decl **lambda_ct_parameters;
 			};
@@ -640,6 +640,8 @@ typedef struct
 	const char *name_suffix;
 	const char *cname_suffix;
 	Decl **generated_decls;
+	DeclId spawn_root;
+	int spawn_count;
 } GenericInstanceDecl;
 
 typedef struct
@@ -711,11 +713,7 @@ typedef struct
 {
 	AstId defer;
 	bool next_target : 1;
-	union
-	{
-		void *break_target;
-		int tb_break_target;
-	};
+	void *break_target;
 	void *continue_target;
 	AstId scope_defer;
 	AstId parent;
@@ -723,6 +721,7 @@ typedef struct
 
 typedef struct
 {
+	bool has_subscript_overloads;
 	DeclId overloads[OVERLOADS_COUNT + 1];
 	DeclTable method_table;
 	Decl **methods;
@@ -735,6 +734,7 @@ typedef struct Decl_
 	DeclKind decl_kind : 7;
 	ResolveStatus resolve_status : 3;
 	Visibility visibility : 3;
+	unsigned backend_gen : 16;
 	bool has_tag : 1;
 	bool is_extern : 1;
 	bool is_substruct : 1;
@@ -771,9 +771,7 @@ typedef struct Decl_
 	{
 		void *backend_ref;
 		int backend_id;
-		int tb_register;
 		void *backend_value;
-		void *tb_symbol;
 		Decl *replacement;
 		struct
 		{
@@ -957,7 +955,6 @@ typedef struct
 	ExprId expr;
 	SubscriptIndex index;
 	bool no_check;
-	bool ref;
 } ExprSubscript;
 
 typedef struct
@@ -1027,8 +1024,6 @@ typedef struct
 {
 	Expr *parent;
 	Expr *child;
-	bool is_lvalue;
-	bool is_ref;
 } ExprUnresolvedAccess;
 
 typedef struct DesignatorElement_
@@ -1088,7 +1083,6 @@ typedef struct
 typedef struct
 {
 	const char *identifier;
-	bool is_ref : 1;
 	bool is_rvalue : 1;
 } ExprIdentifierRaw;
 
@@ -1199,7 +1193,7 @@ typedef struct
 	bool is_must_use : 1;
 	bool is_optional_return : 1;
 	bool had_optional_arg : 1;
-	Decl **params;
+	Decl **arguments;
 	Decl *macro;
 	BlockExit **block_exit;
 } ExprMacroBlock;
@@ -1286,7 +1280,6 @@ typedef struct
 	Expr *inner;
 	SemaContext *context;
 	SourceLocId inline_at;
-	bool is_ref;
 } ExprOtherContext;
 
 typedef struct
@@ -1402,6 +1395,8 @@ typedef struct
 {
 	AstId first_stmt;
 	AstId parent_defer;
+	SourceLocId end_loc;
+	bool is_loop_body;
 } AstCompoundStmt;
 
 typedef struct
@@ -1436,11 +1431,7 @@ typedef struct
 		};
 		struct
 		{
-			union
-			{
-				void *break_block;
-				int tb_break_block;
-			};
+			void *break_block;
 		} codegen;
 	};
 } AstIfStmt;
@@ -1451,6 +1442,7 @@ typedef struct
 	ExprId expr;
 	ExprId to_expr;
 	int index;
+	bool was_constant;
 	Ast *body;
 	void *backend_block;
 } AstCaseStmt;
@@ -1467,6 +1459,7 @@ typedef struct
 			ExprId cond;
 			AstId defer;
 			Ast *scope_defer;
+			DeclId overload_var;
 		};
 		struct
 		{
@@ -1631,9 +1624,11 @@ typedef struct
 typedef struct
 {
 	bool is_ensure;
+	PanicFunction panic_function : 8;
 	ExprId message;
 	ExprId expr;
 	Expr **args;
+	const char *panic_text[PANIC_FN_MAX_TEXTS];
 } AstAssertStmt;
 
 
@@ -1685,6 +1680,7 @@ typedef struct Module_
 	const char *extname;
 	Decl **generic_sections;
 	bool is_external : 1;
+	bool is_compiler_rt : 1;
 	bool is_c_library : 1;
 	bool is_exported : 1;
 	bool no_extprefix : 1;
@@ -1803,6 +1799,7 @@ struct CompilationUnit_
 	Decl **ct_echos;
 	Decl **ct_includes;
 	Decl **vars;
+	Decl **generated_globals;
 	Decl **macros;
 	Decl **methods_to_register;
 	Decl **methods;
@@ -1957,6 +1954,7 @@ typedef struct ABIArgInfo_
 		bool signext : 1;
 		bool realign : 1;
 		bool by_val : 1;
+		uint8_t stack_align : 5;
 	} attributes;
 	union
 	{
@@ -2049,6 +2047,101 @@ typedef struct
 
 typedef struct
 {
+	Decl *decl;
+	double time;
+} FunctionAnalysisTime;
+
+typedef enum
+{
+	STATS_ORIGIN_USER,
+	STATS_ORIGIN_STDLIB,
+	STATS_ORIGIN_RUNTIME,
+	STATS_ORIGIN_GENERATED,
+	STATS_ORIGIN_NONE,
+} StatsOrigin;
+
+#define STATS_ORIGINS STATS_ORIGIN_NONE
+
+// A row in one of the statistics lists, the fields used depend on the list.
+typedef struct
+{
+	const char *name;
+	int id;
+	StatsOrigin origin;
+	int instances;
+	int64_t instructions;
+	int64_t lines;
+	double analysis_time;
+	double ir_gen_time;
+	double codegen_time;
+} StatsEntry;
+
+// The top entries of a list, the rest are summed up in "other".
+typedef struct
+{
+	StatsEntry *top;
+	StatsEntry other;
+	int other_count;
+	StatsEntry total;
+} StatsList;
+
+typedef struct
+{
+	int files;
+	int64_t lines;
+	int functions;
+	int64_t ir_instructions;
+	double codegen_time;
+} StatsOriginTotals;
+
+typedef struct
+{
+	double init_time;
+	double parsing_time;
+	double sema_time;
+	double ir_gen_time;
+	double codegen_time;
+	double link_time;
+	double generic_time;
+	double static_analysis_time;
+	int generic_depth;
+	double nested_analysis_time;
+	double codegen_thread_time;
+	int codegen_tasks;
+	int codegen_threads;
+	int split_modules;
+	int split_parts;
+	const char *linker;
+	int source_files;
+	int64_t source_lines;
+	int functions;
+	int types;
+	int generic_instances;
+	int64_t ir_instructions;
+	int64_t object_size;
+	StatsOriginTotals origins[STATS_ORIGINS];
+	int64_t ast_memory;
+	int64_t decl_memory;
+	int64_t expr_memory;
+	int64_t type_info_memory;
+	int64_t sourceloc_memory;
+	FunctionAnalysisTime *function_analysis_times;
+	StatsList generic_list;
+	StatsList generic_function_list;
+	StatsList function_list;
+	StatsList module_size_list;
+	StatsList module_time_list;
+	bool printed;
+} CompilerStats;
+
+typedef struct
+{
+	PanicFunction id;
+	Type *types[PANIC_FN_MAX_VALUES];
+} PanicVariant;
+
+typedef struct
+{
 	bool should_print_environment;
 	bool should_print_asm;
 	Ansi ansi;
@@ -2068,6 +2161,8 @@ typedef struct
 	Decl ***locals_list;
 	HTable compiler_defines;
 	HTable features;
+	Decl **feature_defs;
+	HTable feature_def_table;
 	Module std_module;
 	MethodTable method_extensions;
 	Decl **unregistered_method_specializations;
@@ -2077,14 +2172,18 @@ typedef struct
 	DeclTable symbols;
 	PathTable path_symbols;
 	Path std_module_path;
+	Path compiler_rt_path;
 	Type *string_type;
 	Decl *panic_var;
-	Decl *panicf;
+	Decl *panic_fn;
+	PanicVariant *panic_variants;
 	Decl *io_error_file_not_found;
 	Decl *main;
 	Decl *decl_stack[MAX_GLOBAL_DECL_STACK];
 	Decl **decl_stack_bottom;
 	Decl **decl_stack_top;
+	uint32_t no_codegen_cost;
+	uint32_t *currently_traced_cost;
 } GlobalContext;
 
 typedef struct
@@ -2093,11 +2192,15 @@ typedef struct
 	PlatformTarget platform;
 	Linking linking;
 	GlobalContext context;
+	CompilerStats stats;
 	const char *obj_output;
 	int generic_depth;
 	double exec_time;
 	double script_time;
 	const char *base_dir;
+	char old_path[PATH_MAX + 1];
+	char script_path[PATH_MAX + 1];
+	char exec_path[PATH_MAX + 1];
 } CompilerState;
 
 extern CompilerState compiler;
@@ -2108,7 +2211,7 @@ extern Type *poisoned_type;
 extern TypeInfo *poisoned_type_info;
 
 extern Type *type_bool, *type_void, *type_voidptr;
-extern Type *type_float16, *type_bfloat, *type_float, *type_double, *type_f128;
+extern Type *type_float16, *type_bfloat, *type_float, *type_double;
 extern Type *type_ichar, *type_short, *type_int, *type_long, *type_sz;
 extern Type *type_char, *type_ushort, *type_uint, *type_ulong, *type_usz;
 extern Type *type_iptr, *type_uptr;
@@ -2121,12 +2224,25 @@ extern Type *type_cuint;
 extern Type *type_chars;
 extern Type *type_wildcard_optional;
 extern Type *type_string;
+typedef struct
+{
+	const char *name;
+	const char *format;
+	const char *summary;
+	int text_count;
+	int value_count;
+} PanicFunctionDescriptor;
+
+#define PANIC_MODULE_NAME "std::core::runtime::panics"
+extern const PanicFunctionDescriptor panic_fn_desc[PANIC_FN_COUNT];
+
 extern File stdin_file;
 
 extern const char *attribute_list[NUMBER_OF_ATTRIBUTES];
 extern const char *builtin_list[NUMBER_OF_BUILTINS];
 extern const char *builtin_defines[NUMBER_OF_BUILTIN_DEFINES];
 extern const char *type_property_list[NUMBER_OF_TYPE_PROPERTIES];
+extern const char *builtin_feats[NUMBER_OF_BUILTIN_FEATURES];
 extern const char *kw_std__core;
 extern const char *kw_std__core__types;
 extern const char *kw_std__core__runtime;
@@ -2149,7 +2265,6 @@ extern const char *kw_alignment;
 extern const char *kw_bitoffset;
 extern const char *kw_bitsize;
 extern const char *kw_cname;
-extern const char *kw_compiler_rt;
 extern const char *kw_description;
 extern const char *kw_default_value;
 extern const char *kw_drop;
@@ -2186,6 +2301,7 @@ extern const char *kw_return;
 extern const char *kw_self;
 extern const char *kw_set;
 extern const char *kw_size;
+extern const char *kw_compiler_rt;
 extern const char *kw_std;
 extern const char *kw_type;
 extern const char *kw_winmain;
@@ -2219,7 +2335,27 @@ INLINE Type *typeget(TypeInfoId id_)
 
 INLINE bool no_panic(void)
 {
-	return compiler.build.feature.panic_level == PANIC_OFF;
+	return compiler.build.feature.panic_level == PANIC_OFF && compiler.build.show_backtrace == SHOW_BACKTRACE_OFF;
+}
+
+INLINE bool panic_use_format(void)
+{
+	return compiler.build.feature.panic_level != PANIC_OFF && compiler.platform.os != OS_TYPE_EMSCRIPTEN;
+}
+
+INLINE int panic_fn_text_count(PanicFunction id)
+{
+	return panic_use_format() || id == PANIC_FN_MESSAGE ? panic_fn_desc[id].text_count : 0;
+}
+
+INLINE int panic_fn_value_count(PanicFunction id)
+{
+	return panic_use_format() ? panic_fn_desc[id].value_count : 0;
+}
+
+INLINE bool panic_use_location(void)
+{
+	return compiler.build.show_backtrace != SHOW_BACKTRACE_OFF;
 }
 
 INLINE bool safe_mode_enabled(void)
@@ -2279,6 +2415,7 @@ static inline SourceLoc extend_loc_with_token(SourceLoc *loc, SourceLoc *after)
 AttributeType attribute_by_name(const char *name);
 
 void type_setup(PlatformTarget *target);
+Real float_round_to_type(Real d, TypeKind kind);
 Float float_add(Float op1, Float op2);
 Float float_sub(Float op1, Float op2);
 Float float_mul(Float op1, Float op2);
@@ -2312,7 +2449,7 @@ Int int_not(Int op);
 bool int_is_neg(Int op);
 Int int_shr64(Int op, uint64_t);
 Int int_shl64(Int op, uint64_t);
-Real int_to_real(Int op);
+Real int_to_real(Int op, int precision);
 Int int_from_real(Real d, TypeKind type);
 char *int_to_str(Int i, int radix, bool use_prefix);
 bool i128_can_convert_from_double(double x);
@@ -2389,13 +2526,13 @@ Decl **copy_decl_list_macro(Decl **decl_list);
 Ast *copy_ast_macro(Ast *source_ast);
 Ast *copy_ast_defer(Ast *source_ast);
 TypeInfo *copy_type_info_single(TypeInfo *type_info);
-InliningSpan *copy_inlining_span(InliningSpan *span);
 
 void init_asm(PlatformTarget *target);
 void print_asm_list(PlatformTarget *target);
 AsmRegister *asm_reg_by_name(PlatformTarget *target, const char *name);
 AsmInstruction *asm_instr_by_name(const char *name);
 INLINE const char *asm_clobber_by_index(int index);
+bool asm_clobber_is_register(int index);
 INLINE AsmRegister *asm_reg_by_index(int index);
 
 AsmRegister *asm_reg_by_index(int index);
@@ -2422,21 +2559,30 @@ void cast_no_check(Expr *expr, Type *to_type, bool add_optional);
 
 bool cast_to_index_len(SemaContext *context, Expr *index, bool is_len);
 
-const char *llvm_codegen(void *context);
-const char *tilde_codegen(void *context);
+bool c_codegen(void *context, const char **out_name);
+size_t c_codegen_cost(void *context);
+bool llvm_codegen(void *context, const char **out_name);
+void *llvm_load_ir_file(const char *filename, const char *object_filename);
+bool llvm_codegen_ir_file(void *context, const char **out_name);
 void **c_gen(Module** modules, int module_count);
 void **llvm_gen(Module** modules, int module_count);
-void **tilde_gen(Module** modules, int module_count);
+void llvm_collect_module_times(void);
+void compiler_print_stats(void);
+void stats_list_add(StatsList *list, StatsEntry entry, bool in_top);
+StatsOrigin stats_module_origin(Module *module);
+int64_t stats_physical_lines(File *file);
+void stats_collect_after_sema(void);
+void stats_collect_object_size(const char **obj_files, int count);
 
 void header_gen(Module **modules, int module_count);
 const char *build_base_name(void);
 
 void global_context_clear_errors(void);
 void global_context_add_type(Type *type);
-void global_context_add_decl(Decl *type_decl);
+void global_context_add_decl(Decl *decl);
 void global_context_replace_decl(Decl *old, Decl *new_symbol);
 
-void linking_add_link(Linking *linker, const char *link);
+void linking_add_link(Linking *linking, const char *link);
 const char *static_lib_name(void);
 
 Module *compiler_find_or_create_module(Path *module_name);
@@ -2446,7 +2592,6 @@ const char *get_exe_extension(void);
 
 CompilationUnit * unit_create(File *file);
 void unit_register_global_decl(CompilationUnit *unit, Decl *decl);
-void unit_register_external_symbol(SemaContext *context, Decl *decl);
 void setup_exec_paths(const char **old_dir_ref, const char **script_dir_ref, const char **exec_dir_ref);
 
 bool unit_add_import(CompilationUnit *unit, Path *path, bool private_import, bool is_non_recursive);
@@ -2482,6 +2627,7 @@ INLINE bool decl_is_user_defined_type(Decl *decl);
 INLINE Decl *decl_flatten(Decl *decl);
 INLINE TypeInfo *decl_find_method_target(Decl *decl);
 INLINE TypeInfo *decl_find_target_if_method(Decl *decl);
+INLINE bool decl_skip_benchtest_function(Decl *decl);
 static inline Decl *decl_raw(Decl *decl);
 static inline DeclKind decl_from_token(TokenType type);
 static inline bool decl_is_var_local(Decl *decl);
@@ -2492,8 +2638,10 @@ bool decl_needs_prefix(Decl *decl);
 AlignSize decl_find_member_offset(Decl *decl, Decl *member);
 bool decl_is_externally_visible(Decl *decl);
 bool decl_is_local(Decl *decl);
-bool decl_is_global(Decl *decl);
+bool decl_is_global_ref(Decl *decl);
 void scratch_buffer_set_extern_decl_name(Decl *decl, bool clear);
+bool scratch_buffer_set_stable_extern_decl_name(Decl *decl, bool clear);
+void scratch_buffer_append_decl_pos(Decl *decl);
 
 // --- Expression functions
 
@@ -2502,7 +2650,7 @@ Expr *expr_new(ExprKind kind, SourceLocId start);
 Expr *expr_new_loc(ExprKind kind, SourceLoc *start);
 Expr *expr_new_const_int(SourceLocId loc, Type *type, uint64_t v);
 Expr *expr_new_const_float(SourceLocId loc, Type *type, Real v);
-Expr *expr_new_const_bool(int loc, Type *type, bool value);
+Expr *expr_new_const_bool(SourceLocId loc, Type *type, bool value);
 Expr *expr_new_const_typeid(SourceLocId loc, Type *type);
 Expr *expr_new_const_string(SourceLocId loc, const char *string);
 Expr *expr_new_const_null(SourceLocId loc, Type *type);
@@ -2551,6 +2699,7 @@ INLINE void expr_rewrite_const_null(Expr *expr, Type *type);
 INLINE void expr_rewrite_const_bool(Expr *expr, Type *type, bool b);
 INLINE void expr_rewrite_const_float(Expr *expr, Type *type, Real d);
 INLINE void expr_rewrite_const_int(Expr *expr, Type *type, uint64_t v);
+INLINE void expr_rewrite_const_byte(Expr *expr, Type *type, uint8_t c);
 INLINE void expr_rewrite_const_typeid(Expr *expr, Type *type);
 INLINE void expr_rewrite_const_initializer(Expr *expr, Type *type, ConstInitializer *initializer);
 INLINE void expr_rewrite_const_untyped_list(Expr *expr, Expr **elements);
@@ -2609,8 +2758,9 @@ void sema_decl_stack_restore(Decl **state);
 void sema_decl_stack_push(Decl *decl);
 Decl *sema_find_generic_instance(SemaContext *context, Module *module, Decl *generic, Decl *instance, const char *name);
 
-BoolErr sema_remove_due_to_conditionals(Attr **attrs);
-BoolErr sema_remove_due_to_conditional(Attr *attr);
+BoolErr sema_retain_conditional_feat(Attr **attrs);
+BoolErr sema_retain_feat(Attr *attr);
+BoolErr sema_evaluate_feature_expr_list(Expr** exprs);
 bool sema_error_failed_cast(SemaContext *context, Expr *expr, Type *from, Type *to);
 bool sema_add_local(SemaContext *context, Decl *decl);
 void sema_unwrap_var(SemaContext *context, Decl *decl);
@@ -2624,6 +2774,7 @@ bool sema_analyse_expr_rhs(SemaContext *context, Type *to, Expr *expr, bool allo
 
 bool sema_analyse_expr_rvalue(SemaContext *context, Expr *expr);
 bool sema_cast_const(Expr *expr);
+void sema_fold_global_init(Expr *init);
 
 bool sema_expr_check_discard(SemaContext *context, Expr *expr);
 bool sema_analyse_inferred_expr(SemaContext *context, Type *to, Expr *expr, bool *no_match_ref);
@@ -2638,11 +2789,12 @@ bool sema_analyse_var_decl_ct(SemaContext *context, Decl *decl, bool *check_defi
 bool sema_analyse_ct_assert_stmt(SemaContext *context, Ast *statement);
 bool sema_analyse_ct_echo_stmt(SemaContext *context, Ast *statement);
 bool sema_analyse_statement(SemaContext *context, Ast *statement);
+const char *contract_to_message(Expr *contract, bool is_ensure);
 
 bool sema_expr_analyse_assign_right_side(SemaContext *context, Expr *expr, Type *left_type, Expr *right,
                                          bool is_unwrapped_var, bool is_declaration, bool *failed_ref);
 bool sema_expr_analyse_initializer_list(SemaContext *context, Type *to, Expr *expr, bool *no_match_ref);
-Expr **sema_expand_vasplat_exprs(SemaContext *context, Expr **exprs, Decl ***macro_va_decl_ref);
+bool sema_expand_vasplat_exprs(SemaContext *context, Expr ***exprs_ptr, Decl ***macro_va_decl_ref);
 
 bool sema_expr_analyse_general_call(SemaContext *context, Expr *expr, Decl *decl, Expr *struct_var, bool optional,
                                     bool *no_match_ref);
@@ -2650,6 +2802,7 @@ bool sema_expr_analyse_general_call(SemaContext *context, Expr *expr, Decl *decl
 void sema_expr_convert_enum_to_int(Expr *expr);
 Decl *sema_decl_stack_resolve_symbol(const char *symbol);
 Decl *sema_find_decl_in_modules(Module **module_list, Path *path, const char *interned_name);
+Decl *sema_panic_fn(SemaContext *context);
 Decl *sema_resolve_type_method(SemaContext *context, CanonicalType *type, const char *method_name);
 Decl *sema_resolve_method(Decl *type, const char *method_name);
 Decl *sema_resolve_method_only(Decl *type, const char *method_name);
@@ -2730,12 +2883,26 @@ const char *symtab_preset(const char *data, TokenType type);
 const char *symtab_add(const char *symbol, uint32_t len, uint32_t fnv1hash, TokenType *type);
 const char *symtab_find(const char *symbol, uint32_t len, uint32_t fnv1hash, TokenType *type);
 void *llvm_target_machine_create(void);
-void codegen_setup_object_names(Module *module, const char **base_name, const char **ir_filename, const char **asm_filename, const char **object_filename);
+void codegen_setup_object_names(Module *module, const char **base_name, const char **ir_filename, const char **asm_filename, const char **object_filename, int part);
 void target_setup(BuildTarget *build_target);
+void print_x86cpu_options(void);
+void print_x86cpu_option(X86CpuSet set);
 int target_alloca_addr_space(void);
 bool os_is_apple(OsType os_type);
+bool os_is_bsd(OsType os_type);
 bool os_supports_stacktrace(OsType os_type);
 bool arch_is_wasm(ArchType type);
+
+INLINE BoolErr bool_err_negate(BoolErr bool_err)
+{
+	switch (bool_err)
+	{
+		case BOOL_ERR: return BOOL_ERR;
+		case BOOL_TRUE: return BOOL_FALSE;
+		case BOOL_FALSE: return BOOL_TRUE;
+	}
+	UNREACHABLE;
+}
 
 const char *darwin_sysroot(void);
 DarwinSDK *macos_sysroot_sdk_information(const char *sdk_path);
@@ -2757,11 +2924,13 @@ bool type_is_comparable(Type *type);
 bool type_is_ordered(Type *type);
 int type_get_introspection_kind(TypeKind kind);
 void type_mangle_introspect_name_to_buffer(Type *type);
+void type_mangle_introspect_name_with(Type *type, void (*append_decl_name)(Decl *));
 AlignSize type_alloca_alignment(Type *type);
 AlignSize type_abi_alignment(Type *type);
+bool type_contains_padded_union(Type *type);
 bool type_func_match(Type *fn_type, Type *rtype, int arg_count, ...);
 Type *type_find_largest_union_element(Type *type);
-Type *type_find_max_type(Type *type, Type *other, Expr *first, Expr *second);
+Type *type_find_max_type(SemaContext *context, Type *type, Type *other, Expr *first, Expr *second);
 Type *type_find_max_type_may_fail(Type *type, Type *other);
 Type *type_abi_find_single_struct_element(Type *type, bool in_abi);
 Module *type_base_module(Type *type);
@@ -3013,7 +3182,7 @@ INLINE bool type_may_implement_interface(Type *type)
 		case TYPE_STRUCT:
 		case TYPE_UNION:
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_TYPEDEF:
 		case TYPE_BITSTRUCT:
 			return true;
@@ -3112,7 +3281,7 @@ INLINE bool type_is_atomic(Type *type_flat)
 		case ALL_SIGNED_INTS:
 		case ALL_FLOATS:
 		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 		case TYPE_ANYFAULT:
 		case TYPE_TYPEID:
 		case TYPE_BOOL:
@@ -3160,7 +3329,7 @@ INLINE bool type_may_negate(Type *type)
 		case TYPE_TYPEDEF:
 			type = type->decl->distinct->type;
 			goto RETRY;
-		case TYPE_CONSTDEF:
+		case TYPE_CONSTSET:
 			type = type->decl->enums.type_info->type;
 			goto RETRY;
 		case TYPE_ALIAS:
@@ -3197,28 +3366,43 @@ INLINE bool type_is_floatlike(Type *type)
 
 INLINE const char *type_invalid_storage_type_name(Type *type)
 {
-	switch (type->type_kind)
+	while (true)
 	{
-		case TYPE_REFLECTION:
-			return "a reflection reference";
-		case TYPE_MEMBER:
-			return "a member reference";
-		case TYPE_UNTYPEDLIST:
-			return "an untyped list";
-		case TYPE_TYPEINFO:
-			return "a typeinfo";
-		case TYPE_WILDCARD:
-			return "an empty value";
-		case TYPE_OPTIONAL:
-			return "an optional with a compile time type";
-		default:
-			UNREACHABLE;
+		type = type->canonical;
+		switch (type->type_kind)
+		{
+			case TYPE_REFLECTION:
+				return "a reflection reference";
+			case TYPE_MEMBER:
+				return "a member reference";
+			case TYPE_UNTYPEDLIST:
+				return "an untyped list";
+			case TYPE_FUNC_RAW:
+				return "a raw function type";
+			case TYPE_FLEXIBLE_ARRAY:
+				return "a flexible array";
+			case TYPE_TYPEINFO:
+				return "a typeinfo";
+			case TYPE_WILDCARD:
+				return "an empty value";
+			case TYPE_OPTIONAL:
+				return "an optional with a compile time type";
+			case TYPE_TYPEDEF:
+				type = type_flatten(type);
+				if (type == type_void) return "a type with unknown size";
+				break;
+			case TYPE_VOID:
+				return "'void'";
+			default:
+				UNREACHABLE;
+		}
 	}
+
 }
 
 INLINE Type *enum_inner_type(Type *enum_type)
 {
-	assert(enum_type->type_kind == TYPE_ENUM || enum_type->type_kind == TYPE_CONSTDEF);
+	assert(enum_type->type_kind == TYPE_ENUM || enum_type->type_kind == TYPE_CONSTSET);
 	return enum_type->decl->enums.type_info->type;
 }
 
@@ -3285,7 +3469,7 @@ INLINE Type *type_flatten_for_bitstruct(Type *type)
 	{
 		type = type->decl->distinct->type;
 	}
-	if (type->type_kind == TYPE_ENUM || type->type_kind == TYPE_CONSTDEF)
+	if (type->type_kind == TYPE_ENUM || type->type_kind == TYPE_CONSTSET)
 	{
 		type = enum_inner_type(type)->canonical;
 		goto RETRY;
@@ -3299,6 +3483,10 @@ static inline void methods_add(Methods *methods, Decl *method)
 	OperatorOverload operator = method->func_decl.operator;
 	if (operator)
 	{
+		if (operator >= OVERLOAD_SUBSCRIPTS_FIRST && operator <= OVERLOAD_SUBSCRIPTS_LAST)
+		{
+			methods->has_subscript_overloads = true;
+		}
 		int len = vec_size(method->func_decl.signature.params);
 		if (operator == OVERLOAD_MINUS && len == 1)
 		{
@@ -3344,7 +3532,7 @@ static inline Type *type_base(Type *type)
 				type = type->decl->distinct->type;
 				break;
 			case TYPE_ENUM:
-			case TYPE_CONSTDEF:
+			case TYPE_CONSTSET:
 				type = enum_inner_type(type);
 				break;
 			case TYPE_OPTIONAL:
@@ -3360,7 +3548,7 @@ static inline Type *type_base(Type *type)
 
 
 static const bool is_distinct_like[TYPE_LAST + 1] = {
-	[TYPE_CONSTDEF] = true,
+	[TYPE_CONSTSET] = true,
 	[TYPE_TYPEDEF] = true
 };
 
@@ -3414,7 +3602,7 @@ static inline Type *type_flatten_and_inline(Type *type)
 			case TYPE_TYPEDEF:
 				type = type->decl->distinct->type;
 				continue;
-			case TYPE_CONSTDEF:
+			case TYPE_CONSTSET:
 				type = type->decl->enums.type_info->type;
 				continue;
 			default:
@@ -3436,7 +3624,7 @@ static inline Type *type_flat_distinct_enum_inline(Type *type)
 				if (!decl->is_substruct) return type;;
 				type = decl->distinct->type;
 				continue;
-			case TYPE_CONSTDEF:
+			case TYPE_CONSTSET:
 				decl = type->decl;
 				if (!decl->is_substruct) return type;
 				type = decl->enums.type_info->type;
@@ -3451,7 +3639,7 @@ INLINE bool type_is_user_defined(Type *type)
 {
 	static const bool user_defined_types[TYPE_LAST + 1] = {
 		[TYPE_ENUM]       = true,
-		[TYPE_CONSTDEF]   = true,
+		[TYPE_CONSTSET]   = true,
 		[TYPE_STRUCT]     = true,
 		[TYPE_FUNC_RAW]   = true,
 		[TYPE_UNION]      = true,
@@ -3466,6 +3654,7 @@ INLINE bool type_is_user_defined(Type *type)
 
 static inline DeclId type_find_generic(Type *type)
 {
+	type = type_no_optional(type);
 	Type *canonical = type->canonical;
 	while (type->type_kind == TYPE_POINTER)
 	{
@@ -3497,7 +3686,7 @@ static inline Type *type_flatten_to_int(Type *type)
 			case TYPE_BITSTRUCT:
 				type = type->decl->strukt.container_type->type;
 				break;
-			case TYPE_CONSTDEF:
+			case TYPE_CONSTSET:
 				type = type->decl->enums.type_info->type;
 				break;
 			case TYPE_ENUM:
@@ -3521,7 +3710,7 @@ static inline CanonicalType *type_distinct_inline(Type *type)
 		type = type->canonical;
 		switch (type->type_kind)
 		{
-			case TYPE_CONSTDEF:
+			case TYPE_CONSTSET:
 				type = enum_inner_type(type);
 				break;
 			case TYPE_TYPEDEF:
@@ -3537,6 +3726,20 @@ static inline CanonicalType *type_distinct_inline(Type *type)
 		}
 	}
 }
+
+INLINE Type *type_flatten_once(Type *type)
+{
+	type = type->canonical;
+	switch (type->type_kind)
+	{
+		case TYPE_CONSTSET: return enum_inner_type(type)->canonical;
+		case TYPE_TYPEDEF: return type->decl->distinct->type->canonical;
+		case TYPE_OPTIONAL: return type->optional->canonical;
+		case TYPE_ALIAS: UNREACHABLE
+		default: return type;
+	}
+}
+
 static inline FlatType *type_flatten(Type *type)
 {
 	while (1)
@@ -3544,7 +3747,7 @@ static inline FlatType *type_flatten(Type *type)
 		type = type->canonical;
 		switch (type->type_kind)
 		{
-			case TYPE_CONSTDEF:
+			case TYPE_CONSTSET:
 				type = enum_inner_type(type);
 				break;
 			case TYPE_TYPEDEF:
@@ -3575,7 +3778,7 @@ static inline Type *type_flatten_no_export(Type *type)
 				if (type->decl->is_export) return type;
 				type = type->decl->distinct->type;
 				break;
-			case TYPE_CONSTDEF:
+			case TYPE_CONSTSET:
 				if (type->decl->is_export) return type;
 				type = enum_inner_type(type);
 				break;
@@ -3685,7 +3888,7 @@ static inline Type *type_flat_for_arithmethics(Type *type)
 			case TYPE_OPTIONAL:
 				type = type->optional;
 				continue;
-			case TYPE_CONSTDEF:
+			case TYPE_CONSTSET:
 			case TYPE_TYPEDEF:
 				inner = type_inline(type);
 				if (type->decl->is_substruct)
@@ -3806,7 +4009,7 @@ INLINE bool decl_has_interface(Decl *decl)
 		[DECL_UNION] = true,
 		[DECL_STRUCT] = true,
 		[DECL_ENUM] = true,
-		[DECL_CONSTDEF] = true,
+		[DECL_CONSTSET] = true,
 		[DECL_TYPEDEF] = true,
 		[DECL_BITSTRUCT] = true
 	};
@@ -3876,6 +4079,17 @@ INLINE TypeInfo *decl_find_method_target(Decl *decl)
 INLINE TypeInfo *decl_find_target_if_method(Decl *decl)
 {
 	return type_infoptrzero(decl->func_decl.type_parent);
+}
+
+INLINE bool decl_skip_benchtest_function(Decl *decl)
+{
+	// Always added
+	bool is_test = decl->func_decl.attr_test;
+	bool is_bench = decl->func_decl.attr_benchmark;
+	if (!is_test && !is_bench) return false;
+	bool keep_bench = is_bench && compiler.build.build_benchmark;
+	bool keep_test = is_test && compiler.build.build_test;
+	return !keep_bench && !keep_test;
 }
 
 static inline DeclKind decl_from_token(TokenType type)
@@ -4250,7 +4464,7 @@ bool static_lib_linker(const char *output_file, const char **files, int file_cou
 bool dynamic_lib_linker(const char *output_file, const char **files, int file_count);
 bool linker(const char *output_file, const char **files, int file_count);
 void platform_linker(const char *output_file, const char **files, int file_count);
-const char *cc_compiler(const char *cc, const char *file, const char *flags, const char **include_dirs, const char *output_subdir);
+const char *cc_compiler(const char *cc, const char *file, const char *out_name, const char *flags, const char **include_dirs, const char *output_subdir);
 const char *arch_to_linker_arch(ArchType arch);
 extern char swizzle[256];
 #define SWIZZLE_INDEX(c) ((swizzle[(int)(c)] - 1) & 0xF)
@@ -4542,6 +4756,11 @@ INLINE void expr_rewrite_const_integer(Expr *expr, Type *type, Int128 i)
 	expr->const_expr.const_kind = CONST_INTEGER;
 }
 
+INLINE void expr_rewrite_const_byte(Expr *expr, Type *type, uint8_t c)
+{
+	expr_rewrite_const_int(expr, type, type_is_signed(type_flatten(type)) ? (uint64_t)(int8_t)c : c);
+}
+
 INLINE void expr_rewrite_const_int(Expr *expr, Type *type, uint64_t v)
 {
 	expr->expr_kind = EXPR_CONST;
@@ -4619,6 +4838,8 @@ INLINE void expr_rewrite_const_float(Expr *expr, Type *type, Real d)
 	{
 		case TYPE_F16:
 		case TYPE_BF16:
+			real = float_round_to_type(d, kind);
+			break;
 		case TYPE_F32:
 			real = (float)d;
 			break;
@@ -4881,12 +5102,6 @@ INLINE void const_init_set_type(ConstInitializer *init, Type *type)
 	init->type = type_flatten(type);
 }
 
-INLINE bool expr_is_valid_index(Expr *expr)
-{
-	ASSERT_SPAN(expr, expr_is_const_int(expr));
-	return int_fits(expr->const_expr.ixx, TYPE_I64);
-}
-
 INLINE ResolvedAttrData *decl_get_resolved_attributes(Decl *decl)
 {
 	return decl->resolved_attributes ? decl->attrs_resolved : NULL;
@@ -4899,6 +5114,9 @@ INLINE ResolvedAttrData *decl_create_resolved_attributes(Decl *decl)
 }
 
 const char *find_c_compiler(void);
+bool cc_is_msvc(const char *cc);
+bool cc_is_tcc(const char *cc);
+bool cc_is_clang(const char *cc);
 
 void print_build_env(void);
 void print_asm(PlatformTarget *target);
@@ -4906,5 +5124,5 @@ const char *os_type_to_string(OsType os);
 
 INLINE void expr_rewrite_const_string_from_scratch(Expr *expr_to_rewrite)
 {
-	expr_rewrite_const_string(expr_to_rewrite, scratch_buffer_copy(), (ArrayIndex)scratch_buffer.len);
+	expr_rewrite_const_string(expr_to_rewrite, scratch_buffer_copy(), (ArrayIndex)scratch_buffer_len());
 }

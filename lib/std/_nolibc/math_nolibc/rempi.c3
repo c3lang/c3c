@@ -42,7 +42,7 @@ fn int __rem_pio2f(float x, double *y)
 	{
 		// |x| ~< 2^28*(pi/2), medium size
 		// Use a specialized rint() to get f.
-		uint f = (uint)(((double)x * INVPIO2 + TOINT15) - TOINT15);
+		double f = ((double)x * INVPIO2 + TOINT15) - TOINT15;
 		int n  = (int)f;
 		*y = x - f * PIO2_1 - f * PIO2_1T;
 		/* Matters with directed rounding. */
@@ -75,10 +75,10 @@ fn int __rem_pio2f(float x, double *y)
 	int n = __rem_pio2_large(&tx,&ty, e0, 1, 0);
 	if (sign)
 	{
-		*y = (float)-ty;
+		*y = -ty;
 		return -n;
 	}
-	*y = (float)ty;
+	*y = ty;
 	return n;
 }
 
@@ -172,6 +172,7 @@ fn int __rem_pio2_large(double* x, double* y, int e0, int nx, int prec)
 		z -= 8.0 * nolibc::_floor(z * 0.125); /* trim off integer >= 8 */
 		n = (int)z;
 		z -= (double)n;
+		ih = 0;
 		switch
 		{
 			case q0 > 0:
@@ -288,7 +289,7 @@ fn int __rem_pio2_large(double* x, double* y, int e0, int nx, int prec)
 	/* compute PIO2[0,...,jp]*q[jz,...,0] */
 	for (int i = jz; i >= 0; i--)
 	{
-		for (fw = 0.0, int k = 0; k <= jp && k <= jz-i; k++) fw += PIO2[k] * q[i + k];
+		for (fw = 0.0, int k = 0; k <= jp && k <= jz - i; k++) fw += PIO2[k] * q[i + k];
 		fq[jz - i] = fw;
 	}
 
@@ -306,7 +307,7 @@ fn int __rem_pio2_large(double* x, double* y, int e0, int nx, int prec)
 			// TODO: drop excess precision here once double_t is used
 			fw = (double)fw;
 			y[0] = ih == 0 ? fw : -fw;
-			fw = fq[0]-fw;
+			fw = fq[0] - fw;
 			for (int i = 1; i <= jz; i++) fw += fq[i];
 			y[1] = ih == 0 ? fw : -fw;
 		case 3:  /* painful */
@@ -318,7 +319,7 @@ fn int __rem_pio2_large(double* x, double* y, int e0, int nx, int prec)
 			}
 			for (int i = jz; i > 1; i--)
 			{
-				fw = fq[i-1] + fq[i];
+				fw = fq[i - 1] + fq[i];
 				fq[i] += fq[i - 1] - fw;
 				fq[i - 1] = fw;
 			}
@@ -442,7 +443,7 @@ fn int __rem_pio2(double x, double *y)
 				y[1] = (z - y[0]) - 4 * PIO2_1T;
 				return 4;
 			}
-			double z = x + 4*PIO2_1;
+			double z = x + 4 * PIO2_1;
 			y[0] = z + 4 * PIO2_1T;
 			y[1] = (z - y[0]) + 4 * PIO2_1T;
 			return -4;

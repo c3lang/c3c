@@ -50,9 +50,6 @@ static bool type_is_homogenous_base_type(Type *type)
 		case ABI_PPC64_SVR4:
 			switch (type->type_kind)
 			{
-				case TYPE_F128:
-					if (!compiler.platform.float128) return false;
-					FALLTHROUGH;
 				case TYPE_F32:
 				case TYPE_F64:
 					return !compiler.platform.ppc64.is_softfp;
@@ -106,7 +103,6 @@ static bool type_is_homogenous_base_type(Type *type)
 			{
 				case TYPE_F32:
 				case TYPE_F64:
-				case TYPE_F128:
 					return true;
 				case TYPE_SIMD_VECTOR:
 					switch (type_size(type))
@@ -133,12 +129,11 @@ static bool type_is_homogenous_base_type(Type *type)
 }
 
 
-static bool type_homogenous_aggregate_small_enough(Type *type, int members)
+static bool type_homogenous_aggregate_small_enough(Type *type, ArrayIndex members)
 {
 	switch (compiler.platform.abi)
 	{
 		case ABI_PPC64_SVR4:
-			if (type->type_kind == TYPE_F128 && compiler.platform.float128) return members <= 8;
 			if (type->type_kind == TYPE_SIMD_VECTOR) return members <= 8;
 			// Use max 8 registers.
 			return ((type_size(type) + 7) / 8) * members <= 8;
@@ -168,7 +163,7 @@ static bool type_homogenous_aggregate_small_enough(Type *type, int members)
  * @param elements the elements found
  * @return true if it is an aggregate, false otherwise.
  */
-bool type_is_homogeneous_aggregate(LoweredType *type, Type **base, int *elements)
+bool type_is_homogeneous_aggregate(LoweredType *type, Type **base, ArrayIndex *elements)
 {
 	ASSERT(base && type && elements);
 	*elements = 0;
@@ -195,7 +190,7 @@ bool type_is_homogeneous_aggregate(LoweredType *type, Type **base, int *elements
 			{
 				FOREACH(Decl *, member, type->decl->strukt.members)
 				{
-					int member_mult = 1;
+					ArrayIndex member_mult = 1;
 					// Flatten the type.
 					LoweredType *member_type = lowered_member_type(member);
 					// Go down deep into  a nester array.
@@ -205,7 +200,7 @@ bool type_is_homogeneous_aggregate(LoweredType *type, Type **base, int *elements
 						member_mult *= member_type->array.len;
 						member_type = member_type->array.base;
 					}
-					int member_members = 0;
+					ArrayIndex member_members = 0;
 
 					// Check recursively if the field member is homogeneous
 					if (!type_is_homogeneous_aggregate(member_type, base, &member_members)) return false;
@@ -285,8 +280,6 @@ bool type_is_homogeneous_aggregate(LoweredType *type, Type **base, int *elements
 	return type_homogenous_aggregate_small_enough(type, *elements);
 }
 
-
-
 static bool codegen_single_obj_output(void)
 {
 	if (!compiler.build.output_name) return false;
@@ -294,9 +287,10 @@ static bool codegen_single_obj_output(void)
 	return compiler.build.single_module == SINGLE_MODULE_ON;
 }
 
-void codegen_setup_object_names(Module *module, const char **base_name, const char **ir_filename, const char **asm_filename, const char **object_filename)
+void codegen_setup_object_names(Module *module, const char **base_name, const char **ir_filename, const char **asm_filename, const char **object_filename, int part)
 {
 	const char *result = module_create_object_file_name(module);
+	if (part > 0) scratch_buffer_printf("-%d", part);
 	*base_name = scratch_buffer_copy();
 	assert(compiler.build.object_file_dir);
 	if (codegen_single_obj_output())
@@ -329,4 +323,115 @@ void codegen_setup_object_names(Module *module, const char **base_name, const ch
 		*asm_filename = str_printf("%s.s", result);
 		if (compiler.build.asm_file_dir) *asm_filename = file_append_path(compiler.build.asm_file_dir, *asm_filename);
 	}
+}
+
+bool module_should_weaken(Module *module)
+{
+	Module *top = module->top_module;
+	return top && (top->name->module == kw_std || top->name->module == kw_libc);
+}
+
+bool decl_should_weaken(Decl *decl)
+{
+	return decl->is_weak_link || (!decl->is_extern && (decl->is_templated || module_should_weaken(decl->unit->module)));
+}
+
+// Builtins that may lower to a libm call; conservatively links -lm when any are used.
+bool builtin_needs_libm(BuiltinFunction func)
+{
+	switch (func)
+	{
+		case BUILTIN_ABS:
+		case BUILTIN_ACOS:
+		case BUILTIN_ASIN:
+		case BUILTIN_ATAN:
+		case BUILTIN_CEIL:
+		case BUILTIN_COPYSIGN:
+		case BUILTIN_COS:
+		case BUILTIN_COSH:
+		case BUILTIN_EXACT_ADD:
+		case BUILTIN_EXACT_DIV:
+		case BUILTIN_EXACT_MOD:
+		case BUILTIN_EXACT_MUL:
+		case BUILTIN_EXACT_NEG:
+		case BUILTIN_EXACT_SUB:
+		case BUILTIN_EXP:
+		case BUILTIN_EXP10:
+		case BUILTIN_EXP2:
+		case BUILTIN_FLOOR:
+		case BUILTIN_FMA:
+		case BUILTIN_FMULADD:
+		case BUILTIN_GET_ROUNDING_MODE:
+		case BUILTIN_LLRINT:
+		case BUILTIN_LLROUND:
+		case BUILTIN_LOG:
+		case BUILTIN_LOG10:
+		case BUILTIN_LOG2:
+		case BUILTIN_LRINT:
+		case BUILTIN_LROUND:
+		case BUILTIN_MATRIX_TRANSPOSE:
+		case BUILTIN_NEARBYINT:
+		case BUILTIN_OVERFLOW_ADD:
+		case BUILTIN_OVERFLOW_MUL:
+		case BUILTIN_OVERFLOW_SUB:
+		case BUILTIN_POW:
+		case BUILTIN_POW_INT:
+		case BUILTIN_REDUCE_ADD:
+		case BUILTIN_REDUCE_AND:
+		case BUILTIN_REDUCE_FADD:
+		case BUILTIN_REDUCE_FMUL:
+		case BUILTIN_REDUCE_MAX:
+		case BUILTIN_REDUCE_MIN:
+		case BUILTIN_REDUCE_MUL:
+		case BUILTIN_REDUCE_OR:
+		case BUILTIN_REDUCE_XOR:
+		case BUILTIN_RINT:
+		case BUILTIN_ROUND:
+		case BUILTIN_ROUNDEVEN:
+		case BUILTIN_SAT_ADD:
+		case BUILTIN_SAT_MUL:
+		case BUILTIN_SAT_SHL:
+		case BUILTIN_SAT_SUB:
+		case BUILTIN_SET_ROUNDING_MODE:
+		case BUILTIN_SIN:
+		case BUILTIN_SINH:
+		case BUILTIN_SQRT:
+		case BUILTIN_TAN:
+		case BUILTIN_TANH:
+		case BUILTIN_TRUNC:
+			return true;
+		default:
+			return false;
+	}
+}
+
+// The index in `parent` of `member`, or of the anonymous member containing it, -1 if neither.
+ArrayIndex find_member_index(Decl *parent, Decl *member)
+{
+	FOREACH_IDX(i, Decl *, maybe_member, parent->strukt.members)
+	{
+		if (member == maybe_member)
+		{
+			return (int)i;
+		}
+		if (!maybe_member->name)
+		{
+			if (find_member_index(maybe_member, member) != -1) return (int)i;
+		}
+	}
+	return -1;
+}
+
+bool bitstruct_requires_byteswap(Decl *decl)
+{
+	ASSERT(decl->decl_kind == DECL_BITSTRUCT);
+	bool big_endian = compiler.platform.big_endian;
+	if (decl->strukt.big_endian) return !big_endian;
+	if (decl->strukt.little_endian) return big_endian;
+	return false;
+}
+
+bool bitstruct_is_big_endian(Decl *decl)
+{
+	return bitstruct_requires_byteswap(decl) ^ compiler.platform.big_endian;
 }

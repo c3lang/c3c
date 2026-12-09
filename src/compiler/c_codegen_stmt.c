@@ -1,0 +1,1136 @@
+#include "c_codegen_internal.h"
+
+void c_emit_local_decl(GenContext *c, Decl *decl, CValue *value)
+{
+	if (!decl || !c->current_block_live)
+	{
+		return;
+	}
+
+	if (c_is_file_global(decl))
+	{
+		if (value)
+		{
+			value->type = c_decl_type(decl);
+			c_emit_type_forward_decl(c, value->type);
+			value->var        = c_create_variable(c);
+			value->kind       = CV_VALUE;
+			const char *gname = c_get_decl_name(decl);
+			if (value->type->type_kind == TYPE_ARRAY)
+			{
+				PRINTF("%s ___var_%d;\n", c_type_name(c, value->type), value->var);
+				PRINTF("__c3_memcpy(&___var_%d, &%s, sizeof(%s));\n", value->var, gname, gname);
+			}
+			else
+			{
+				PRINTF("%s ___var_%d = %s;\n", c_type_name(c, value->type), value->var, gname);
+			}
+		}
+		return;
+	}
+
+	Type *var_type = c_decl_type(decl);
+	ASSERT(var_type->type_kind != TYPE_VOID);
+	c_emit_type_forward_decl(c, var_type);
+	VariableId vid        = c_get_or_create_decl_var(c, decl);
+	const char *fault_ref = c_decl_fault_ref(c, decl);
+	// In its block only when nothing can point to it: C ends its storage there, while C3 code may use a view of a
+	// macro's local after the macro (@as_char_view), as LLVM keeps every local for the whole function.
+	if (!decl->var.is_addr && !c_type_is_aggregate(var_type))
+	{
+		c_declare_local_here(c, vid);
+		c_declare_local_here(c, c_ptr_to_id(htable_get(&c->local_fault_vars, decl_raw(decl))));
+	}
+	if (value)
+	{
+		// Used as an expression the decl is its variable; an optional one is checked when the value is read.
+		*value = (CValue){.var = vid, .kind = CV_VALUE, .type = var_type, .fault = fault_ref};
+	}
+
+	if (decl->var.init_expr && !decl->var.is_static)
+	{
+		COptionalAssign assign;
+		c_optional_assign_begin(c, &assign, fault_ref, decl->var.init_expr);
+		CValue init_val = {0};
+		c_emit_expr(c, &init_val, decl->var.init_expr);
+		if (init_val.var != 0 && init_val.type && init_val.type->type_kind != TYPE_VOID)
+		{
+			c_emit_assign_var(c, vid, var_type, &init_val);
+		}
+		c_optional_assign_end(c, &assign);
+	}
+	else if (!decl->var.is_static && !decl->var.no_init)
+	{
+		c_emit_assign_var(c, vid, var_type, NULL);
+		if (fault_ref) PRINTF("%s = NULL;\n", fault_ref);
+	}
+}
+
+// Return the fault `fault` from the current (optional) function.
+void c_emit_fault_return(GenContext *c, const char *fault)
+{
+	ASSERT(c->cur_ret.optional);
+	PRINTF("return (c3fault_t)%s;\n", fault);
+	c->current_block_live = false;
+}
+
+static const char *c_cond_expr_str(const CValue *cval, bool invert)
+{
+	if (!cval || cval->var == 0)
+	{
+		return invert ? "0" : "1";
+	}
+	if (cval->type && cval->type->type_kind == TYPE_SLICE)
+	{
+		return str_printf("___var_%d.len %s 0", cval->var, invert ? "==" : "!=");
+	}
+	if (cval->type && (cval->type->type_kind == TYPE_ANY || cval->type->type_kind == TYPE_INTERFACE))
+	{
+		return str_printf("___var_%d.ptr %s NULL", cval->var, invert ? "==" : "!=");
+	}
+	if (cval->type && (type_is_pointer(cval->type) || cval->type->type_kind == TYPE_FUNC_PTR))
+	{
+		return str_printf("___var_%d %s NULL", cval->var, invert ? "==" : "!=");
+	}
+	return str_printf("%s___var_%d", invert ? "!" : "", cval->var);
+}
+
+static void c_emit_if_stmt(GenContext *c, Ast *stmt)
+{
+	AstIfStmt *if_stmt = &stmt->if_stmt;
+	ExprId cond_id     = if_stmt->cond;
+	AstId then_body_id = if_stmt->then_body;
+	AstId else_body_id = if_stmt->else_body;
+	Decl *label        = declptrzero(if_stmt->flow.label);
+	bool has_break     = if_stmt->flow.has_break;
+
+	int break_label = 0;
+	if (label || has_break)
+	{
+		break_label = c_create_label(c);
+	}
+	if_stmt->codegen.break_block = c_id_to_ptr(break_label);
+
+	CValue condition = {0};
+	if (cond_id)
+	{
+		c_emit_expr(c, &condition, exprptr(cond_id));
+		c_value_rvalue(c, &condition);
+	}
+
+	PRINTF("if (%s) {\n", c_cond_expr_str(&condition, false));
+
+	bool entry_live = c->current_block_live;
+
+	c->current_block_live = true;
+	if (then_body_id)
+	{
+		c_emit_stmt(c, astptr(then_body_id));
+	}
+	bool then_live = c->current_block_live;
+
+	bool else_live = false;
+	if (else_body_id)
+	{
+		PRINT("} else {\n");
+		c->current_block_live = true;
+		c_emit_stmt(c, astptr(else_body_id));
+		else_live = c->current_block_live;
+	}
+	else
+	{
+		else_live = entry_live;
+	}
+	PRINT("}\n");
+
+	c->current_block_live = then_live || else_live || (break_label != 0 && has_break);
+
+	if (break_label)
+	{
+		c_emit_label(c, break_label);
+	}
+}
+
+// A loop that never exits and does nothing: no condition (or a constant true one), no body, no increment.
+// Same test as llvm_emit_for_stmt's LOOP_INFINITE without a start block.
+static bool c_for_is_empty_infinite(Ast *stmt)
+{
+	AstForStmt *for_stmt = &stmt->for_stmt;
+	if (for_stmt->incr || ast_is_not_empty(astptrzero(for_stmt->body))) return false;
+	if (!for_stmt->cond) return !for_stmt->flow.skip_first;
+	Expr *cond = exprptr(for_stmt->cond);
+	if (cond->expr_kind == EXPR_COND && vec_size(cond->cond_expr) == 1) cond = cond->cond_expr[0];
+	if (!expr_is_const(cond)) return false;
+	ASSERT(cond->const_expr.const_kind == CONST_BOOL);
+	return cond->const_expr.b;
+}
+
+static void c_emit_for_stmt(GenContext *c, Ast *stmt)
+{
+	AstForStmt *for_stmt = &stmt->for_stmt;
+	ExprId init_id       = for_stmt->init;
+	ExprId cond_id       = for_stmt->cond;
+	ExprId incr_id       = for_stmt->incr;
+	AstId body_id        = for_stmt->body;
+	bool skip_first      = stmt->flow.skip_first;
+	// Read before codegen.continue_block / exit_block overwrite cond, incr, init and body.
+	bool panic_on_loop   = safe_mode_enabled() && compiler.build.infinite_loop_detect == INFINITE_LOOP_DETECT_ON
+	                       && c_for_is_empty_infinite(stmt);
+
+	int loop_start            = c_create_label(c);
+	int loop_body             = skip_first ? c_create_label(c) : 0;
+	int loop_cont             = c_create_label(c);
+	int loop_exit             = c_create_label(c);
+	int old_break             = c->current_break_label;
+	int old_cont              = c->current_continue_label;
+	c->current_break_label    = loop_exit;
+	c->current_continue_label = loop_cont;
+
+	stmt->for_stmt.codegen.continue_block = c_id_to_ptr(loop_cont);
+	stmt->for_stmt.codegen.exit_block     = c_id_to_ptr(loop_exit);
+
+	if (init_id)
+	{
+		c_emit_ignored_expr(c, exprptr(init_id));
+	}
+	if (panic_on_loop)
+	{
+		c_emit_panic_fn(c, PANIC_FN_INFINITE_LOOP, stmt->loc, NULL, NULL);
+		c->current_block_live     = false;
+		c->current_break_label    = old_break;
+		c->current_continue_label = old_cont;
+		return;
+	}
+	if (skip_first)
+	{
+		PRINTF("goto __C3_LABEL_%d;\n", loop_body);
+		c->current_block_live = false;
+	}
+
+	c_emit_label(c, loop_start);
+	if (cond_id)
+	{
+		CValue cond_val = {0};
+		c_emit_expr(c, &cond_val, exprptr(cond_id));
+		c_value_rvalue(c, &cond_val);
+		if (cond_val.var != 0)
+		{
+			PRINTF("if (%s) goto __C3_LABEL_%d;\n", c_cond_expr_str(&cond_val, true), loop_exit);
+		}
+	}
+	if (skip_first)
+	{
+		c_emit_label(c, loop_body);
+	}
+	if (body_id)
+	{
+		c_emit_stmt(c, astptr(body_id));
+	}
+
+	c_emit_label(c, loop_cont);
+	if (incr_id)
+	{
+		c_emit_ignored_expr(c, exprptr(incr_id));
+	}
+	PRINTF("goto __C3_LABEL_%d;\n", loop_start);
+	c->current_block_live = false;
+
+	c_emit_label(c, loop_exit);
+
+	c->current_break_label    = old_break;
+	c->current_continue_label = old_cont;
+}
+
+static bool is_constant_int_switch(AstSwitchStmt *sw, ExprId cond_id)
+{
+	if (!cond_id)
+	{
+		return false;
+	}
+	Type *cond_type = c_safe_type_lower(exprptr(cond_id)->type);
+	if (cond_type->type_kind == TYPE_BOOL)
+	{
+		return false;
+	}
+	if (!type_is_integer(cond_type) && cond_type->type_kind != TYPE_ENUM)
+	{
+		return false;
+	}
+	// C has no 128-bit integer literals for case labels.
+	if (type_size(cond_type) > 8) return false;
+	FOREACH(Ast *, case_stmt, sw->cases)
+	{
+		if (case_stmt->case_stmt.to_expr)
+		{
+			return false;
+		}
+		if (!case_stmt->case_stmt.expr)
+		{
+			continue;
+		}
+		Expr *c_expr = exprptr(case_stmt->case_stmt.expr);
+		if (c_expr->expr_kind != EXPR_CONST)
+		{
+			return false;
+		}
+		if (c_expr->const_expr.const_kind != CONST_INTEGER &&
+		    c_expr->const_expr.const_kind != CONST_ENUM &&
+		    c_expr->const_expr.const_kind != CONST_BOOL)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+static void c_emit_nextcase_stmt(GenContext *c, Ast *stmt)
+{
+	if (!c->current_block_live)
+	{
+		return;
+	}
+
+	Ast *parent = astptr(stmt->nextcase_stmt.switch_stmt);
+	if (!stmt->nextcase_stmt.is_expr)
+	{
+		if (stmt->nextcase_stmt.defer_id)
+		{
+			c_emit_stmt_chain(c, stmt->nextcase_stmt.defer_id);
+		}
+		Ast *target_case = parent->switch_stmt.cases[stmt->nextcase_stmt.case_number];
+		int target_label = c_ptr_to_id(target_case->case_stmt.backend_block);
+		PRINTF("goto __C3_LABEL_%d;\n", target_label);
+		c->current_block_live = false;
+		return;
+	}
+
+	CValue next_val = {0};
+	c_emit_expr(c, &next_val, stmt->nextcase_stmt.nextcase_value);
+	c_value_rvalue(c, &next_val);
+	c_ensure_cvalue_var(c, &next_val, stmt->nextcase_stmt.nextcase_value->type);
+
+	int retry_var   = c_ptr_to_id(parent->switch_stmt.codegen.retry.var);
+	int retry_block = c_ptr_to_id(parent->switch_stmt.codegen.retry.block);
+
+	PRINTF("___var_%d = ___var_%d;\n", retry_var, next_val.var);
+	if (stmt->nextcase_stmt.defer_id)
+	{
+		c_emit_stmt_chain(c, stmt->nextcase_stmt.defer_id);
+	}
+	PRINTF("goto __C3_LABEL_%d;\n", retry_block);
+	c->current_block_live = false;
+}
+
+static int c_emit_switch_case_labels(GenContext *c, Ast **cases, int case_count, Ast *default_case, int switch_exit)
+{
+	int default_label = switch_exit;
+	if (default_case && default_case->case_stmt.body)
+	{
+		default_label = c_create_label(c);
+	}
+
+	for (int i = 0; i < case_count; i++)
+	{
+		Ast *cs = cases[i];
+		if (cs == default_case)
+		{
+			cs->case_stmt.backend_block = c_id_to_ptr(cs->case_stmt.body ? default_label : 0);
+		}
+		else
+		{
+			cs->case_stmt.backend_block = c_id_to_ptr(cs->case_stmt.body ? c_create_label(c) : 0);
+		}
+	}
+
+	int next_label = switch_exit;
+	for (int i = case_count; i > 0; i--)
+	{
+		Ast *cs = cases[i - 1];
+		if (cs->case_stmt.backend_block)
+		{
+			next_label = c_ptr_to_id(cs->case_stmt.backend_block);
+			continue;
+		}
+		cs->case_stmt.backend_block = c_id_to_ptr(next_label);
+		if (cs == default_case)
+		{
+			default_label = next_label;
+		}
+	}
+	return default_label;
+}
+
+static void c_emit_switch_stmt(GenContext *c, Ast *stmt)
+{
+	AstSwitchStmt *sw = &stmt->switch_stmt;
+	ExprId cond_id    = sw->cond;
+	Ast **cases       = sw->cases;
+	bool is_const_int = is_constant_int_switch(sw, cond_id);
+
+	int old_break                          = c->current_break_label;
+	int switch_exit                        = c_create_label(c);
+	c->current_break_label                 = switch_exit;
+	stmt->switch_stmt.codegen.exit_block = c_id_to_ptr(switch_exit);
+
+	Ast *default_case = NULL;
+	FOREACH(Ast *, cs, cases)
+	{
+		if (!cs->case_stmt.expr)
+		{
+			default_case = cs;
+			break;
+		}
+	}
+	int case_count = vec_size(cases);
+
+	if (is_const_int)
+	{
+		Type *cond_type = exprptr(cond_id)->type;
+		int cond_var    = c_create_variable(c);
+		c_emit_var_zero_init(c, cond_var, cond_type);
+		CValue cond_val = {0};
+		c_emit_expr(c, &cond_val, exprptr(cond_id));
+		c_value_rvalue(c, &cond_val);
+		c_ensure_cvalue_var(c, &cond_val, cond_type);
+		PRINTF("___var_%d = ___var_%d;\n", cond_var, cond_val.var);
+
+		int switch_entry                      = c_create_label(c);
+		stmt->switch_stmt.codegen.retry.block = c_id_to_ptr(switch_entry);
+		stmt->switch_stmt.codegen.retry.var   = c_id_to_ptr(cond_var);
+
+		c_emit_switch_case_labels(c, cases, case_count, NULL, switch_exit);
+
+		c_emit_label(c, switch_entry);
+		PRINTF("switch (___var_%d) {\n", cond_var);
+		FOREACH_IDX(case_i, Ast *, case_stmt, cases)
+		{
+			if (!case_stmt->case_stmt.expr)
+			{
+				PRINT("default:\n");
+			}
+			else
+			{
+				Expr *c_expr = exprptr(case_stmt->case_stmt.expr);
+				int64_t val  = 0;
+				if (c_expr->expr_kind == EXPR_CONST)
+				{
+					if (c_expr->const_expr.const_kind == CONST_INTEGER)
+					{
+						val = int_to_i64(c_expr->const_expr.ixx);
+					}
+					else if (c_expr->const_expr.const_kind == CONST_ENUM)
+					{
+						val = (int64_t)c_expr->const_expr.enum_val->enum_constant.inner_ordinal;
+					}
+					else if (c_expr->const_expr.const_kind == CONST_BOOL)
+					{
+						val = c_expr->const_expr.b ? 1 : 0;
+					}
+				}
+				PRINTF("case %" PRId64 ":\n", val);
+			}
+			if (case_stmt->case_stmt.body)
+			{
+				c_emit_label(c, c_ptr_to_id(case_stmt->case_stmt.backend_block));
+				PRINT("{\n");
+				c->current_block_live = true;
+				c_emit_stmt(c, case_stmt->case_stmt.body);
+				if (c->current_block_live)
+				{
+					PRINT("break;\n");
+				}
+				PRINT("}\n");
+			}
+			else if (case_i == case_count - 1)
+			{
+				PRINT("break;\n");
+			}
+		}
+		PRINT("}\n");
+	}
+	else
+	{
+		int cond_var        = 0;
+		bool has_cond       = (cond_id != 0);
+		Type *cond_type     = NULL;
+		bool is_type_switch = false;
+		if (has_cond)
+		{
+			cond_type      = c_safe_type_lower(exprptr(cond_id)->type);
+			is_type_switch = (exprptr(cond_id)->type && exprptr(cond_id)->type->canonical == type_typeid);
+			cond_var       = c_create_variable(c);
+			c_emit_var_zero_init(c, cond_var, cond_type);
+			CValue cond_val = {0};
+			c_emit_expr(c, &cond_val, exprptr(cond_id));
+			c_value_rvalue(c, &cond_val);
+			c_ensure_cvalue_var(c, &cond_val, cond_type);
+			PRINTF("___var_%d = ___var_%d;\n", cond_var, cond_val.var);
+		}
+
+		int switch_entry                      = c_create_label(c);
+		stmt->switch_stmt.codegen.retry.block = c_id_to_ptr(switch_entry);
+		stmt->switch_stmt.codegen.retry.var   = c_id_to_ptr(cond_var);
+
+		int default_label = c_emit_switch_case_labels(c, cases, case_count, default_case, switch_exit);
+
+		c_emit_label(c, switch_entry);
+
+		int else_depth = 0;
+		FOREACH_IDX(i, Ast *, case_stmt, cases)
+		{
+			if (!case_stmt->case_stmt.expr)
+			{
+				continue;
+			}
+			CValue case_expr_val = {0};
+			c_emit_expr(c, &case_expr_val, exprptr(case_stmt->case_stmt.expr));
+			c_value_rvalue(c, &case_expr_val);
+
+			CValue to_expr_val = {0};
+			bool has_to        = (case_stmt->case_stmt.to_expr != 0);
+			if (has_to)
+			{
+				c_emit_expr(c, &to_expr_val, exprptr(case_stmt->case_stmt.to_expr));
+				c_value_rvalue(c, &to_expr_val);
+			}
+
+			if (!has_cond)
+			{
+				c_ensure_cvalue_var(c, &case_expr_val, type_bool);
+				PRINTF("if (___var_%d) {\n", case_expr_val.var);
+			}
+			else if (is_type_switch)
+			{
+				c_ensure_cvalue_var(c, &case_expr_val, cond_type);
+				PRINTF("if (__c3_type_matches((c3typeid_t)___var_%d, (c3typeid_t)___var_%d)) {\n", cond_var, case_expr_val.var);
+			}
+			else
+			{
+				// Same semantics as `==`, as llvm_emit_comp.
+				CValue cond_val = { .var = cond_var, .type = cond_type, .kind = CV_VALUE };
+				c_ensure_cvalue_var(c, &case_expr_val, cond_type);
+				CValue match;
+				if (has_to)
+				{
+					c_ensure_cvalue_var(c, &to_expr_val, cond_type);
+					CValue ge;
+					CValue le;
+					c_emit_binary_op(c, &ge, BINARYOP_GE, type_bool, cond_val, case_expr_val, stmt->loc);
+					c_emit_binary_op(c, &le, BINARYOP_LE, type_bool, cond_val, to_expr_val, stmt->loc);
+					PRINTF("if (___var_%d && ___var_%d) {\n", ge.var, le.var);
+				}
+				else
+				{
+					c_emit_binary_op(c, &match, BINARYOP_EQ, type_bool, cond_val, case_expr_val, stmt->loc);
+					PRINTF("if (___var_%d) {\n", match.var);
+				}
+			}
+
+			int target_label = c_ptr_to_id(case_stmt->case_stmt.backend_block);
+			PRINTF("goto __C3_LABEL_%d;\n} else {\n", target_label);
+			else_depth++;
+		}
+		PRINTF("goto __C3_LABEL_%d;\n", default_label);
+		for (int j = 0; j < else_depth; j++)
+		{
+			PRINT("}\n");
+		}
+
+		FOREACH_IDX(case_idx, Ast *, case_stmt, cases)
+		{
+			if (!case_stmt->case_stmt.body)
+			{
+				continue;
+			}
+			c_emit_label(c, c_ptr_to_id(case_stmt->case_stmt.backend_block));
+			c_emit_stmt(c, case_stmt->case_stmt.body);
+			if (c->current_block_live)
+			{
+				PRINTF("goto __C3_LABEL_%d;\n", switch_exit);
+				c->current_block_live = false;
+			}
+		}
+	}
+
+	c_emit_label(c, switch_exit);
+	c->current_break_label = old_break;
+}
+
+// Leave a macro block, as llvm_emit_block_exit_return.
+static void c_emit_block_exit_return(GenContext *c, Ast *stmt)
+{
+	ASSERT(stmt->return_stmt.block_exit_ref && *stmt->return_stmt.block_exit_ref);
+	CBlockExit *exit = (CBlockExit *)*stmt->return_stmt.block_exit_ref;
+	Expr *ret_expr   = stmt->return_stmt.expr;
+
+	// Without an outer fault variable `defer (catch err)` still needs one.
+	const char *error = exit->catch.fault;
+	if (!error && stmt->return_stmt.cleanup_catch)
+	{
+		error = str_printf("___var_%d", c_create_variable(c));
+		PRINTF("c3fault_t %s = NULL;\n", error);
+	}
+
+	CCatch saved    = c->catch;
+	c->catch        = (CCatch){ exit->catch.label, error };
+	int err_cleanup = 0;
+	if (stmt->return_stmt.cleanup_fail && ret_expr && IS_OPTIONAL(ret_expr))
+	{
+		err_cleanup    = c_create_label(c);
+		c->catch.label = err_cleanup;
+	}
+
+	CValue ret_val = {0};
+	if (ret_expr)
+	{
+		c_emit_expr(c, &ret_val, ret_expr);
+		c_value_rvalue(c, &ret_val);
+		c->retval = ret_val;
+	}
+	c->catch = saved;
+
+	if (exit->return_out && ret_val.var && ret_val.type && ret_val.type->type_kind != TYPE_VOID)
+	{
+		c_emit_assign_var(c, exit->return_out, exit->return_type, &ret_val);
+	}
+	if (stmt->return_stmt.cleanup)
+	{
+		PRINT("{\n");
+		c_emit_stmt_chain(c, stmt->return_stmt.cleanup);
+		PRINT("}\n");
+	}
+	PRINTF("goto __C3_LABEL_%d;\n", exit->return_exit);
+	c->current_block_live = false;
+	if (err_cleanup)
+	{
+		c_emit_label(c, err_cleanup);
+		const char *saved_defer_error = c->defer_error_var;
+		c->defer_error_var            = error;
+		PRINT("{\n");
+		c_emit_stmt_chain(c, astid(copy_ast_defer(astptr(stmt->return_stmt.cleanup_fail))));
+		PRINT("}\n");
+		c->defer_error_var = saved_defer_error;
+		ASSERT(exit->catch.label && "Optional evaluated without a catch target");
+		PRINTF("goto __C3_LABEL_%d;\n", exit->catch.label);
+		c->current_block_live = false;
+	}
+}
+
+// The success return of c_emit_return.
+static void c_emit_return_value(GenContext *c, bool has_ret, CValue ret_val);
+
+static void c_emit_return(GenContext *c, Ast *stmt)
+{
+	if (!c->current_block_live)
+	{
+		return;
+	}
+
+	CCatch saved    = c->catch;
+	int err_label   = 0;
+	const char *err = NULL;
+	if (stmt->return_stmt.expr && IS_OPTIONAL(stmt->return_stmt.expr))
+	{
+		err_label = c_create_label(c);
+		int e     = c_create_variable(c);
+		err       = str_printf("___var_%d", e);
+		PRINTF("c3fault_t %s = NULL;\n", err);
+		c->catch = (CCatch){ err_label, err };
+	}
+
+	CValue ret_val = {0};
+	bool has_ret   = false;
+	if (stmt->return_stmt.expr)
+	{
+		c_emit_expr(c, &ret_val, stmt->return_stmt.expr);
+		c_value_rvalue(c, &ret_val);
+		has_ret   = true;
+		c->retval = ret_val;
+	}
+	c->catch = saved;
+
+	if (stmt->return_stmt.cleanup)
+	{
+		PRINT("{\n");
+		c_emit_stmt_chain(c, stmt->return_stmt.cleanup);
+		PRINT("}\n");
+	}
+	c_emit_return_value(c, has_ret, ret_val);
+
+	if (err_label)
+	{
+		c_emit_label(c, err_label);
+		if (stmt->return_stmt.cleanup_fail)
+		{
+			const char *saved_defer_error = c->defer_error_var;
+			c->defer_error_var            = err;
+			PRINT("{\n");
+			c_emit_stmt_chain(c, stmt->return_stmt.cleanup_fail);
+			PRINT("}\n");
+			c->defer_error_var = saved_defer_error;
+		}
+		c_emit_fault_return(c, err);
+	}
+}
+
+static void c_emit_return_value(GenContext *c, bool has_ret, CValue ret_val)
+{
+	CRet ret = c->cur_ret;
+	if (ret.value)
+	{
+		// Sema converts the value to the function's value type.
+		const char *tname = c_type_name(c, ret.value);
+		const char *value = str_printf("(%s)%s", tname, c_type_zero_literal(ret.value));
+		if (has_ret && ret_val.var)
+		{
+			ASSERT(ret_val.kind == CV_VALUE && strcmp(tname, c_type_name(c, c_safe_type_lower(ret_val.type))) == 0);
+			value = str_printf("___var_%d", ret_val.var);
+		}
+		PRINTF("%s%s;\n", ret.optional ? "*___ret_out = " : "return ", value);
+	}
+	if (ret.optional)
+	{
+		PRINT("return NULL;\n");
+	}
+	else if (!ret.value)
+	{
+		PRINT("return;\n");
+	}
+	c->current_block_live = false;
+}
+
+static char *c_convert_asm_template(const char *data)
+{
+	scratch_buffer_clear();
+	for (const char *p = data; *p != '\0'; p++)
+	{
+		if (*p == '$')
+		{
+			if (p[1] == '$')
+			{
+				scratch_buffer_append_char('$');
+				p++;
+				continue;
+			}
+			if (p[1] >= '0' && p[1] <= '9')
+			{
+				scratch_buffer_append_char('%');
+				continue;
+			}
+			if (strncmp(p, "${:private}", 11) == 0)
+			{
+				scratch_buffer_append("__c3_asm_label_");
+				p += 10;
+				continue;
+			}
+			scratch_buffer_append_char('$');
+			continue;
+		}
+		if (*p == '.' && strncmp(p, ".${:uid}", 8) == 0)
+		{
+			scratch_buffer_append("_%=");
+			p += 7;
+			continue;
+		}
+		if (*p == '%')
+		{
+			scratch_buffer_append("%%");
+			continue;
+		}
+		scratch_buffer_append_char(*p);
+	}
+	return scratch_buffer_copy();
+}
+
+static const char *c_get_asm_operand_name(GenContext *c, Decl *decl)
+{
+	decl = c_decl_unwrap(decl);
+	if (!decl)
+	{
+		return "0";
+	}
+	if (c_is_file_global(decl))
+	{
+		c_emit_global_decl(c, decl);
+		return c_get_decl_name(decl);
+	}
+	VariableId vid = c_get_or_create_decl_var(c, decl);
+	return c_intern(str_printf("___var_%d", vid));
+}
+
+void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
+{
+	if (stmt->asm_block_stmt.is_string)
+	{
+		Expr *str_expr   = exprptr(stmt->asm_block_stmt.asm_string);
+		const char *data = str_expr->const_expr.bytes.ptr;
+		PRINT("#if defined(_MSC_VER) && !defined(__clang__)\n");
+		PRINT("#error \"Inline assembly is not supported when compiling with MSVC (cl.exe). Use clang-cl, clang, gcc, or the LLVM backend instead.\"\n");
+		PRINT("#else\n");
+		PRINT("\t__asm__ __volatile__ (");
+		c_emit_string_literal(c, data, (ArrayIndex)strlen(data));
+		PRINT(");\n");
+		PRINT("#endif\n");
+		return;
+	}
+
+	AsmInlineBlock *block = stmt->asm_block_stmt.block;
+	char *raw_asm         = str_dup(codegen_create_asm(stmt));
+	char *gnu_asm         = c_convert_asm_template(raw_asm);
+
+	int out_count                = (block && block->output_vars) ? vec_size(block->output_vars) : 0;
+	const char **out_constraints = NULL;
+	const char **out_names       = NULL;
+	for (int i = 0; i < out_count; i++)
+	{
+		ExprAsmArg *var         = block->output_vars[i];
+		const char *constraint = (var->kind == ASM_ARG_MEMVAR)
+		                             ? (var->ident.early_clobber ? "=&m" : "=m")
+		                             : (var->ident.early_clobber ? "=&r" : "=r");
+		const char *name       = c_get_asm_operand_name(c, var->ident.ident_decl);
+		vec_add(out_constraints, constraint);
+		vec_add(out_names, name);
+		const char *fault_ref  = c_decl_fault_ref(c, var->ident.ident_decl);
+		if (fault_ref) PRINTF("%s = NULL;\n", fault_ref);
+	}
+
+	int in_count                = (block && block->input) ? vec_size(block->input) : 0;
+	const char **in_constraints = NULL;
+	const char **in_names       = NULL;
+	for (int i = 0; i < in_count; i++)
+	{
+		ExprAsmArg *val         = block->input[i];
+		const char *constraint = NULL;
+		const char *name       = NULL;
+		switch (val->kind)
+		{
+			case ASM_ARG_MEMADDR:
+			{
+				constraint       = "r";
+				const char *base = c_get_asm_operand_name(c, val->ident.ident_decl);
+				name             = c_intern(str_printf("&%s", base));
+				break;
+			}
+			case ASM_ARG_MEMVAR:
+			{
+				constraint = "m";
+				name       = c_get_asm_operand_name(c, val->ident.ident_decl);
+				break;
+			}
+			case ASM_ARG_REGVAR:
+			{
+				if (val->ident.copy_output)
+				{
+					char buf[16];
+					snprintf(buf, sizeof(buf), "%d", val->index);
+					constraint = c_intern(buf);
+				}
+				else
+				{
+					constraint = "r";
+				}
+				name = c_get_asm_operand_name(c, val->ident.ident_decl);
+				break;
+			}
+			case ASM_ARG_VALUE:
+			{
+				CValue eval   = {0};
+				Expr *in_expr = exprptr(val->expr_id);
+				c_emit_expr(c, &eval, in_expr);
+				c_value_rvalue(c, &eval);
+				c_ensure_cvalue_var(c, &eval, in_expr->type);
+				constraint = "r";
+				name       = c_intern(str_printf("___var_%d", eval.var));
+				break;
+			}
+			default:
+				UNREACHABLE_VOID
+		}
+		vec_add(in_constraints, constraint);
+		vec_add(in_names, name);
+	}
+
+	const char **clobbers = NULL;
+	if (compiler.platform.arch == ARCH_TYPE_X86_64 || compiler.platform.arch == ARCH_TYPE_X86)
+	{
+		vec_add(clobbers, "cc");
+	}
+	if (block)
+	{
+		for (int i = 0; i < CLOBBER_FLAG_ELEMENTS; i++)
+		{
+			uint64_t clobber_mask = block->clobbers.mask[i];
+			if (!clobber_mask)
+			{
+				continue;
+			}
+			uint64_t mask = 1;
+			for (int j = 0; j < 64; j++)
+			{
+				if (mask & clobber_mask)
+				{
+					int clobber_index        = i * 64 + j;
+					const char *clobber_name = asm_clobber_by_index(clobber_index);
+					if (clobber_name && *clobber_name && asm_clobber_is_register(clobber_index))
+					{
+						if (strcmp(clobber_name, "flags") == 0 || strcmp(clobber_name, "dirflag") == 0 ||
+						    strcmp(clobber_name, "fpsr") == 0 || strcmp(clobber_name, "cc") == 0)
+						{
+							clobber_name = "cc";
+						}
+						bool exists = false;
+						FOREACH(const char *, existing, clobbers)
+						{
+							if (strcmp(existing, clobber_name) == 0)
+							{
+								exists = true;
+								break;
+							}
+						}
+						if (!exists)
+						{
+							vec_add(clobbers, clobber_name);
+						}
+					}
+				}
+				mask <<= 1;
+			}
+		}
+	}
+
+	PRINT("#if defined(_MSC_VER) && !defined(__clang__)\n");
+	PRINT("#error \"Inline assembly is not supported when compiling with MSVC (cl.exe). Use clang-cl, clang, gcc, or the LLVM backend instead.\"\n");
+	PRINT("#else\n");
+	PRINT("\t__asm__ __volatile__ (\n\t\t");
+	c_emit_string_literal(c, gnu_asm, (ArrayIndex)strlen(gnu_asm));
+
+	PRINT("\n\t\t: ");
+	for (int i = 0; i < out_count; i++)
+	{
+		if (i > 0)
+		{
+			PRINT(", ");
+		}
+		PRINTF("\"%s\" (%s)", out_constraints[i], out_names[i]);
+	}
+
+	if (in_count > 0 || vec_size(clobbers) > 0)
+	{
+		PRINT("\n\t\t: ");
+		for (int i = 0; i < in_count; i++)
+		{
+			if (i > 0)
+			{
+				PRINT(", ");
+			}
+			PRINTF("\"%s\" (%s)", in_constraints[i], in_names[i]);
+		}
+	}
+
+	if (vec_size(clobbers) > 0)
+	{
+		PRINT("\n\t\t: ");
+		FOREACH_IDX(i, const char *, clobber, clobbers)
+		{
+			if (i > 0)
+			{
+				PRINT(", ");
+			}
+			PRINTF("\"%s\"", clobber);
+		}
+	}
+
+	PRINT("\n\t);\n");
+	PRINT("#endif\n");
+}
+
+void c_emit_stmt(GenContext *c, Ast *stmt)
+{
+	if (!stmt || !c->current_block_live)
+	{
+		return;
+	}
+	c_emit_line(c, stmt->loc);
+
+	switch (stmt->ast_kind)
+	{
+		case AST_POISONED:
+		case AST_FOREACH_STMT: // Lowered to AST_FOR_STMT by sema_analyse_foreach_stmt.
+			UNREACHABLE_VOID
+		case AST_COMPOUND_STMT:
+			PRINT("{\n");
+			c_emit_stmt_chain(c, stmt->compound_stmt.first_stmt);
+			PRINT("}\n");
+			return;
+		case AST_CT_COMPOUND_STMT:
+			c_emit_stmt_chain(c, stmt->ct_compound_stmt);
+			return;
+		case AST_DECLARE_STMT:
+		{
+			CValue value = {0};
+			c_emit_local_decl(c, stmt->declare_stmt, &value);
+			return;
+		}
+		case AST_DECLS_STMT:
+		{
+			FOREACH(Decl *, decl, stmt->decls_stmt)
+			{
+				if (decl)
+				{
+					CValue value = {0};
+					c_emit_local_decl(c, decl, &value);
+				}
+			}
+			return;
+		}
+		case AST_EXPR_STMT:
+			c_emit_ignored_expr(c, stmt->expr_stmt);
+			return;
+		case AST_IF_STMT:
+			c_emit_if_stmt(c, stmt);
+			return;
+		case AST_FOR_STMT:
+			c_emit_for_stmt(c, stmt);
+			return;
+		case AST_RETURN_STMT:
+			c_emit_return(c, stmt);
+			return;
+		case AST_BLOCK_EXIT_STMT:
+			c_emit_block_exit_return(c, stmt);
+			return;
+		case AST_BREAK_STMT:
+		{
+			if (stmt->contbreak_stmt.defers)
+			{
+				c_emit_stmt_chain(c, stmt->contbreak_stmt.defers);
+			}
+			Ast *target = stmt->contbreak_stmt.ast ? astptrzero(stmt->contbreak_stmt.ast) : NULL;
+			if (target)
+			{
+				int lbl = 0;
+				if (target->ast_kind == AST_FOR_STMT)
+				{
+					lbl = c_ptr_to_id(target->for_stmt.codegen.exit_block);
+				}
+				else if (target->ast_kind == AST_IF_STMT)
+				{
+					lbl = c_ptr_to_id(target->if_stmt.codegen.break_block);
+				}
+				else if (target->ast_kind == AST_SWITCH_STMT)
+				{
+					lbl = c_ptr_to_id(target->switch_stmt.codegen.exit_block);
+				}
+				if (lbl)
+				{
+					PRINTF("goto __C3_LABEL_%d;\n", lbl);
+					c->current_block_live = false;
+					return;
+				}
+			}
+			if (c->current_break_label)
+			{
+				PRINTF("goto __C3_LABEL_%d;\n", c->current_break_label);
+			}
+			else
+			{
+				PRINT("break;\n");
+			}
+			c->current_block_live = false;
+			return;
+		}
+		case AST_CONTINUE_STMT:
+		{
+			if (stmt->contbreak_stmt.defers)
+			{
+				c_emit_stmt_chain(c, stmt->contbreak_stmt.defers);
+			}
+			Ast *target = stmt->contbreak_stmt.ast ? astptrzero(stmt->contbreak_stmt.ast) : NULL;
+			if (target)
+			{
+				int lbl = 0;
+				if (target->ast_kind == AST_FOR_STMT)
+				{
+					lbl = c_ptr_to_id(target->for_stmt.codegen.continue_block);
+				}
+				if (lbl)
+				{
+					PRINTF("goto __C3_LABEL_%d;\n", lbl);
+					c->current_block_live = false;
+					return;
+				}
+			}
+			if (c->current_continue_label)
+			{
+				PRINTF("goto __C3_LABEL_%d;\n", c->current_continue_label);
+			}
+			else
+			{
+				PRINT("continue;\n");
+			}
+			c->current_block_live = false;
+			return;
+		}
+		case AST_SWITCH_STMT:
+			c_emit_switch_stmt(c, stmt);
+			return;
+		case AST_NEXTCASE_STMT:
+			c_emit_nextcase_stmt(c, stmt);
+			return;
+		case AST_ASSERT_STMT:
+			if (compile_asserts())
+			{
+				CValue cval = {0};
+				Expr *assert_expr = exprptr(stmt->assert_stmt.expr);
+				c_emit_expr(c, &cval, assert_expr);
+				if (!c->current_block_live) return;
+				c_value_rvalue(c, &cval);
+				c_ensure_cvalue_var(c, &cval, type_bool);
+				PRINTF("if (!___var_%d) {\n", cval.var);
+				SourceLocId loc             = assert_expr->loc;
+				Expr *message_expr           = exprptrzero(stmt->assert_stmt.message);
+				PanicFunction panic_function = stmt->assert_stmt.panic_function;
+				if (panic_function != PANIC_FN_MESSAGE)
+				{
+					c_emit_panic_fn(c, panic_function, loc, stmt->assert_stmt.panic_text, NULL);
+				}
+				else if (!message_expr)
+				{
+					c_emit_panic_fn(c, PANIC_FN_ASSERT_VIOLATION, loc, NULL, NULL);
+				}
+				else if (vec_size(stmt->assert_stmt.args))
+				{
+					c_emit_panic(c, message_expr->const_expr.bytes.ptr, loc, stmt->assert_stmt.args);
+				}
+				else
+				{
+					c_emit_panic_fn(c, PANIC_FN_MESSAGE, loc, &message_expr->const_expr.bytes.ptr, NULL);
+				}
+				PRINT("}\n");
+			}
+			return;
+		case AST_ASM_BLOCK_STMT:
+			c_emit_asm_block_stmt(c, stmt);
+			return;
+		case AST_NOP_STMT:
+			PRINT(";\n");
+			return;
+		case AST_DEFER_STMT:
+			return;
+		default:
+			PRINT("/* STMT */\n");
+			return;
+	}
+}
+
+void c_emit_stmt_chain(GenContext *c, AstId current)
+{
+	while (current)
+	{
+		Ast *stmt = ast_next(&current);
+		if (!c->current_block_live)
+		{
+			continue;
+		}
+		c_emit_stmt(c, stmt);
+	}
+}

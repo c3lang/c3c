@@ -20,7 +20,12 @@ fn void unload_lib() @private
 {
 	$if !$feat(WASM):
 		if (!gfx::_gfx.egl.handle) return;
-		if (gfx::_gfx.egl.display != null && egl::terminate_fn != null) egl::terminate_fn((EglDisplay)gfx::_gfx.egl.display);
+		if (gfx::_gfx.egl.display)
+		{
+			if (make_current_fn) make_current_fn((EglDisplay)gfx::_gfx.egl.display, null, null, null);
+			if (egl::terminate_fn) egl::terminate_fn((EglDisplay)gfx::_gfx.egl.display);
+		}
+		if (release_thread_fn) release_thread_fn();
 		gfx::_gfx.egl.handle.close();
 		gfx::_gfx.egl.display = null;
 		gfx::_gfx.egl.get_proc_addr_fn = null;
@@ -68,6 +73,13 @@ fn void destroy_context_in_window(GfxEglContext* ctx, GfxWindow* win)
 		$if gfx::X11_OR_WAYLAND:
 			if (!gfx::_gfx.use_wayland) return;
 		$endif
+		if (make_current_fn && gfx::_gfx.egl.display)
+		{
+			if (!get_current_context_fn || get_current_context_fn() == ctx.ctx)
+			{
+				make_current_fn((EglDisplay)gfx::_gfx.egl.display, null, null, null);
+			}
+		}
 		if (ctx.surface) egl::destroy_surface_fn(gfx::_gfx.egl.display, ctx.surface);
 		if (ctx.ctx) egl::destroy_context_fn(gfx::_gfx.egl.display, ctx.ctx);
 
@@ -130,13 +142,34 @@ fn void swap_window_buffers(GfxWindow* win)
 	$endif
 }
 
-fn void set_swap_interval(GfxWindow* win, int swap_interval)
+fn void? set_swap_interval(GfxWindow* win, int swap_interval)
 {
 	$if $feat(WASM):
-		return;
+		return gfx::OPERATION_NOT_SUPPORTED~;
 	$else
-		if (!swap_interval_fn) return;
-		swap_interval_fn((EglDisplay)gfx::_gfx.egl.display, swap_interval);
+		if (!swap_interval_fn || !get_current_context_fn) return gfx::OPERATION_NOT_SUPPORTED~;
+		if (!win.src.ctx.egl)
+		{
+			log::warn("The swap interval can't be set, the window has no EGL context.", category: log::CATEGORY_VIDEO);
+			return gfx::GL_CONTEXT_NOT_ACTIVE~;
+		}
+		// The interval is set for the surface of the current context, which has to be the one of this window.
+		EglContext current = get_current_context_fn();
+		if (!current)
+		{
+			log::warn("The swap interval can't be set, no EGL context is current.", category: log::CATEGORY_VIDEO);
+			return gfx::GL_CONTEXT_NOT_FOUND~;
+		}
+		if (current != win.src.ctx.egl.ctx)
+		{
+			log::warn("The swap interval is set for the current context, which is not the one of the window.", category: log::CATEGORY_VIDEO);
+			return gfx::GL_CONTEXT_NOT_ACTIVE~;
+		}
+		if (!swap_interval_fn((EglDisplay)gfx::_gfx.egl.display, swap_interval))
+		{
+			log::warn("eglSwapInterval(%d) failed with EGL error 0x%x.", swap_interval, get_error_fn(), category: log::CATEGORY_VIDEO);
+			return gfx::GENERAL_ERROR~;
+		}
 	$endif
 }
 
@@ -187,9 +220,9 @@ fn void? init_window_context(GfxWindow* win, GfxEglContext* ctx, GfxGlHints* hin
 
 	$switch:
 		$case $feat(MACOS):
-			ObjId nativeWindow = win.src.window;
-			if (win.src.view) nativeWindow = macos::_get_layer_macos();
-			ctx.surface = create_window_surface_fn((EglDisplay)gfx::_gfx.egl.display, config, (void*)nativeWindow, null);
+			ObjId native_window = win.src.window;
+			if (win.src.view) native_window = macos::_get_layer_macos();
+			ctx.surface = create_window_surface_fn((EglDisplay)gfx::_gfx.egl.display, config, (void*)native_window, null);
 			if (!ctx.surface) return gfx::EGL_SURFACE_CREATION_FAILED~;
 		$case gfx::WAYLAND:
 			WlEglWindow* egl_window = wl::wl_egl_window_create(win.src.surface, win.width, win.height);

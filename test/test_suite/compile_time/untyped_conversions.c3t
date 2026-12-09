@@ -29,7 +29,6 @@ fn void main()
 %Foo = type { i32, i32 }
 %"int[]" = type { ptr, i64 }
 %any = type { ptr, i64 }
-
 @"$ct.test.Foo" = linkonce global %.introspect { i8 10, i64 0, ptr null, i64 8, i64 0, i64 2, [0 x i64] zeroinitializer }, align 8
 @"$ct.test.Int2V" = linkonce global %.introspect { i8 18, i64 0, ptr null, i64 8, i64 ptrtoint (ptr @"$ct.siv2$int" to i64), i64 0, [0 x i64] zeroinitializer }, align 8
 @"$ct.siv2$int" = linkonce global %.introspect { i8 17, i64 0, ptr null, i64 8, i64 ptrtoint (ptr @"$ct.int" to i64), i64 2, [0 x i64] zeroinitializer }, align 8
@@ -50,7 +49,6 @@ fn void main()
 @.__const.6 = private unnamed_addr constant [2 x i32] [i32 3, i32 4], align 4
 @.__const.7 = private unnamed_addr constant [2 x i32] [i32 2, i32 7], align 4
 @.__const.8 = private unnamed_addr constant [2 x i32] [i32 2, i32 7], align 4
-
 ; Function Attrs:
 define void @test.test(i64 %0, ptr %1, i64 %2, double %3) #0 {
 entry:
@@ -64,21 +62,20 @@ entry:
   %ptradd = getelementptr inbounds i8, ptr %b, i64 8
   store i64 %2, ptr %ptradd, align 8
   store double %3, ptr %c, align 8
-  %4 = insertvalue %any undef, ptr %a, 0
-  %5 = insertvalue %any %4, i64 ptrtoint (ptr @"$ct.a2$int" to i64), 1
-  store %any %5, ptr %varargslots, align 16
-  %6 = insertvalue %any undef, ptr %b, 0
-  %7 = insertvalue %any %6, i64 ptrtoint (ptr @"$ct.sa$int" to i64), 1
-  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 16
-  store %any %7, ptr %ptradd1, align 16
-  %8 = insertvalue %any undef, ptr %c, 0
-  %9 = insertvalue %any %8, i64 ptrtoint (ptr @"$ct.test.Int2V" to i64), 1
-  %ptradd2 = getelementptr inbounds i8, ptr %varargslots, i64 32
-  store %any %9, ptr %ptradd2, align 16
-  %10 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 8, ptr %varargslots, i64 3)
+  store ptr %a, ptr %varargslots, align 16
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.a2$int" to i64), ptr %ptradd1, align 8
+  %ptradd2 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %b, ptr %ptradd2, align 16
+  %ptradd3 = getelementptr inbounds i8, ptr %ptradd2, i64 8
+  store i64 ptrtoint (ptr @"$ct.sa$int" to i64), ptr %ptradd3, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %varargslots, i64 32
+  store ptr %c, ptr %ptradd4, align 16
+  %ptradd5 = getelementptr inbounds i8, ptr %ptradd4, i64 8
+  store i64 ptrtoint (ptr @"$ct.test.Int2V" to i64), ptr %ptradd5, align 8
+  %4 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 8, ptr %varargslots, i64 3)
   ret void
 }
-
 ; Function Attrs:
 define void @test.main() #0 {
 entry:
@@ -89,47 +86,47 @@ entry:
   %varargslots = alloca [4 x %any], align 16
   %retparam = alloca i64, align 8
   %literal = alloca [2 x i32], align 4
-  %literal4 = alloca [2 x i32], align 4
+  %literal8 = alloca [2 x i32], align 4
   %taddr = alloca <2 x i32>, align 8
-  %literal5 = alloca [2 x i32], align 4
-  %literal6 = alloca [2 x i32], align 4
-  %taddr7 = alloca <2 x i32>, align 8
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %abc, ptr align 4 @.__const, i32 8, i1 false)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %defg, ptr align 4 @.__const.1, i32 8, i1 false)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %y, ptr align 4 @.__const.2, i32 8, i1 false)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 16 %y2, ptr align 16 @.__const.3, i32 16, i1 false)
-  %0 = insertvalue %any undef, ptr %y, 0
-  %1 = insertvalue %any %0, i64 ptrtoint (ptr @"$ct.a1$a2$int" to i64), 1
-  store %any %1, ptr %varargslots, align 16
-  %2 = insertvalue %any undef, ptr %y2, 0
-  %3 = insertvalue %any %2, i64 ptrtoint (ptr @"$ct.a1$a2$double" to i64), 1
-  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 16
-  store %any %3, ptr %ptradd, align 16
-  %4 = insertvalue %any undef, ptr %defg, 0
-  %5 = insertvalue %any %4, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 32
-  store %any %5, ptr %ptradd1, align 16
-  %ptradd2 = getelementptr inbounds i8, ptr %defg, i64 4
-  %6 = insertvalue %any undef, ptr %ptradd2, 0
-  %7 = insertvalue %any %6, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd3 = getelementptr inbounds i8, ptr %varargslots, i64 48
-  store %any %7, ptr %ptradd3, align 16
-  %8 = call i64 @std.io.printfn(ptr %retparam, ptr @.str.4, i64 14, ptr %varargslots, i64 4)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %literal, ptr align 4 @.__const.5, i32 8, i1 false)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %literal4, ptr align 4 @.__const.6, i32 8, i1 false)
-  %9 = insertvalue %"int[]" undef, ptr %literal4, 0
-  %10 = insertvalue %"int[]" %9, i64 2, 1
-  %11 = load i64, ptr %literal, align 4
+  %literal9 = alloca [2 x i32], align 4
+  %literal10 = alloca [2 x i32], align 4
+  %taddr11 = alloca <2 x i32>, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %abc, ptr align 4 @.__const, i64 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %defg, ptr align 4 @.__const.1, i64 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %y, ptr align 4 @.__const.2, i64 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %y2, ptr align 16 @.__const.3, i64 16, i1 false)
+  store ptr %y, ptr %varargslots, align 16
+  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.a1$a2$int" to i64), ptr %ptradd, align 8
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %y2, ptr %ptradd1, align 16
+  %ptradd2 = getelementptr inbounds i8, ptr %ptradd1, i64 8
+  store i64 ptrtoint (ptr @"$ct.a1$a2$double" to i64), ptr %ptradd2, align 8
+  %ptradd3 = getelementptr inbounds i8, ptr %varargslots, i64 32
+  store ptr %defg, ptr %ptradd3, align 16
+  %ptradd4 = getelementptr inbounds i8, ptr %ptradd3, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd4, align 8
+  %ptradd5 = getelementptr inbounds i8, ptr %defg, i64 4
+  %ptradd6 = getelementptr inbounds i8, ptr %varargslots, i64 48
+  store ptr %ptradd5, ptr %ptradd6, align 16
+  %ptradd7 = getelementptr inbounds i8, ptr %ptradd6, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd7, align 8
+  %0 = call i64 @std.io.printfn(ptr %retparam, ptr @.str.4, i64 14, ptr %varargslots, i64 4)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %literal, ptr align 4 @.__const.5, i64 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %literal8, ptr align 4 @.__const.6, i64 8, i1 false)
+  %1 = insertvalue %"int[]" undef, ptr %literal8, 0
+  %2 = insertvalue %"int[]" %1, i64 2, 1
+  %3 = load i64, ptr %literal, align 4
   store <2 x i32> <i32 5, i32 6>, ptr %taddr, align 8
-  %12 = load double, ptr %taddr, align 8
-  call void @test.test(i64 %11, ptr %literal4, i64 2, double %12)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %literal5, ptr align 4 @.__const.7, i32 8, i1 false)
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %literal6, ptr align 4 @.__const.8, i32 8, i1 false)
-  %13 = insertvalue %"int[]" undef, ptr %literal6, 0
-  %14 = insertvalue %"int[]" %13, i64 2, 1
-  %15 = load i64, ptr %literal5, align 4
-  store <2 x i32> <i32 2, i32 7>, ptr %taddr7, align 8
-  %16 = load double, ptr %taddr7, align 8
-  call void @test.test(i64 %15, ptr %literal6, i64 2, double %16)
+  %4 = load double, ptr %taddr, align 8
+  call void @test.test(i64 %3, ptr %literal8, i64 2, double %4)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %literal9, ptr align 4 @.__const.7, i64 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %literal10, ptr align 4 @.__const.8, i64 8, i1 false)
+  %5 = insertvalue %"int[]" undef, ptr %literal10, 0
+  %6 = insertvalue %"int[]" %5, i64 2, 1
+  %7 = load i64, ptr %literal9, align 4
+  store <2 x i32> <i32 2, i32 7>, ptr %taddr11, align 8
+  %8 = load double, ptr %taddr11, align 8
+  call void @test.test(i64 %7, ptr %literal10, i64 2, double %8)
   ret void
 }

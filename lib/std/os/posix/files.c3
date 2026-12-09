@@ -19,14 +19,16 @@ struct Posix_dirent
 	ushort d_namelen @feat(FREEBSD);
 	ushort d_pad1 @feat(FREEBSD);
 
-	char[255+1] name @feat(FREEBSD, OPENBSD);
-	char[511+1] name @feat(NETBSD);
+	char[255 + 1] name @feat(FREEBSD, OPENBSD);
+	char[511 + 1] name @feat(NETBSD);
 	char[1024] name @feat(DARWIN);
 	char[*] name @feat(!DARWIN) @feat(!BSD);
 }
 
 extern fn int rmdir(ZString);
 extern fn int mkdir(ZString, ushort mode_t);
+extern fn CInt chmod(ZString path, Mode_t mode);
+extern fn CInt fchmod(CInt fd, Mode_t mode);
 extern fn int chdir(ZString);
 extern fn ZString getcwd(char* pwd, usz len);
 extern fn CInt pipe(CInt[2]* pipes);

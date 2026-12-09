@@ -1,0 +1,81 @@
+// #target: macos-x64
+module test;
+struct Elem { int c; int[2] q; }
+struct Tab { int a; Elem[3] b; }
+union Pun { int a; float f; }
+const Tab T = { 1, { { 5, { 1, 2 } }, { 7, { 3, 4 } }, { 9, { 5, 6 } } } };
+const U = (Tab){ 1, { { 5, { 1, 2 } }, { 7, { 3, 4 } }, { 9, { 5, 6 } } } };
+const Pun P = { .a = 1 };
+fn int typed_const_index() => T.b[1].c;
+fn int typed_const_nested() => T.b[2].q[1];
+fn int typed_runtime_index(int i) => T.b[i].c;
+fn int typed_runtime_inner(int i) => T.b[1].q[i];
+fn Elem typed_aggregate() => T.b[1];
+fn int untyped_const_index() => U.b[1].c;
+fn int untyped_runtime_index(int i) => U.b[i].c;
+fn float pun() => P.f;
+fn int active() => P.a;
+
+/* #expect: test.ll
+
+@test.T = local_unnamed_addr constant %Tab { i32 1, [3 x %Elem] [%Elem { i32 5, [2 x i32] [i32 1, i32 2] }, %Elem { i32 7, [2 x i32] [i32 3, i32 4] }, %Elem { i32 9, [2 x i32] [i32 5, i32 6] }] }, align 4
+@test.U = local_unnamed_addr constant %Tab { i32 1, [3 x %Elem] [%Elem { i32 5, [2 x i32] [i32 1, i32 2] }, %Elem { i32 7, [2 x i32] [i32 3, i32 4] }, %Elem { i32 9, [2 x i32] [i32 5, i32 6] }] }, align 4
+@test.P = local_unnamed_addr constant %Pun { i32 1 }, align 4
+
+define i32 @test.typed_const_index() #0 {
+entry:
+  ret i32 7
+}
+
+define i32 @test.typed_const_nested() #0 {
+entry:
+  ret i32 6
+}
+
+define i32 @test.typed_runtime_index(i32 %0) #0 {
+entry:
+  %sext = sext i32 %0 to i64
+  %ptroffset = getelementptr inbounds [12 x i8], ptr getelementptr inbounds (i8, ptr @test.T, i64 4), i64 %sext
+  %1 = load i32, ptr %ptroffset, align 4
+  ret i32 %1
+}
+
+define i32 @test.typed_runtime_inner(i32 %0) #0 {
+entry:
+  %sext = sext i32 %0 to i64
+  %ptroffset = getelementptr inbounds [4 x i8], ptr getelementptr inbounds (i8, ptr getelementptr inbounds (i8, ptr getelementptr inbounds (i8, ptr @test.T, i64 4), i64 12), i64 4), i64 %sext
+  %1 = load i32, ptr %ptroffset, align 4
+  ret i32 %1
+}
+
+define { i64, i32 } @test.typed_aggregate() #0 {
+entry:
+  %tempcoerce = alloca { i64, i32 }, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %tempcoerce, ptr align 4 getelementptr inbounds (i8, ptr getelementptr inbounds (i8, ptr @test.T, i64 4), i64 12), i64 12, i1 false)
+  %0 = load { i64, i32 }, ptr %tempcoerce, align 8
+  ret { i64, i32 } %0
+}
+
+define i32 @test.untyped_const_index() #0 {
+entry:
+  ret i32 7
+}
+
+define i32 @test.untyped_runtime_index(i32 %0) #0 {
+entry:
+  %sext = sext i32 %0 to i64
+  %ptroffset = getelementptr inbounds [12 x i8], ptr getelementptr inbounds (i8, ptr @test.U, i64 4), i64 %sext
+  %1 = load i32, ptr %ptroffset, align 4
+  ret i32 %1
+}
+
+define float @test.pun() #0 {
+entry:
+  %0 = load float, ptr @test.P, align 4
+  ret float %0
+}
+
+define i32 @test.active() #0 {
+entry:
+  ret i32 1
+}

@@ -180,7 +180,7 @@ static inline bool parse_asm_offset(ParseContext *c, ExprAsmArg *asm_arg)
 		PRINT_ERROR_HERE("The value is too high for an offset.");
 		return false;
 	}
-	asm_arg->offset = i.i.low;
+	asm_arg->offset = (int64_t)i.i.low;
 	return true;
 }
 
@@ -904,7 +904,7 @@ static inline Ast* parse_foreach_stmt(ParseContext *c)
 {
 	Ast *ast = NEW_AST_TOKEN(AST_FOREACH_STMT);
 
-	if (!((ast->foreach_stmt.is_reverse = try_consume(c, TOKEN_FOREACH_R)))) // NOLINE
+	if (!((ast->foreach_stmt.is_reverse = try_consume(c, TOKEN_FOREACH_R)))) // NOLINT
 	{
 		advance_and_verify(c, TOKEN_FOREACH);
 	}
@@ -1267,7 +1267,7 @@ static inline Ast *consume_eos(ParseContext *c, Ast *ast)
 	return ast;
 }
 /**
- * assert_stmt ::= ASSERT '(' assert_expr (',' expr)? ')' ';'
+ * assert_stmt ::= ASSERT '(' expr (',' expr)* ','? ')' ';'
  */
 static inline Ast *parse_assert_stmt(ParseContext *c)
 {
@@ -1276,12 +1276,13 @@ static inline Ast *parse_assert_stmt(ParseContext *c)
 	TRY_CONSUME_OR_RET(TOKEN_LPAREN, "'assert' needs a '(' here, did you forget it?", poisoned_ast);
 	ASSIGN_EXPRID_OR_RET(ast->assert_stmt.expr, parse_expr(c), poisoned_ast);
 
-	if (try_consume(c, TOKEN_COMMA))
+	if (try_consume(c, TOKEN_COMMA) && !tok_is(c, TOKEN_RPAREN))
 	{
 		Expr **args = NULL;
 		ASSIGN_EXPRID_OR_RET(ast->assert_stmt.message, parse_constant_expr(c), poisoned_ast);
 		while (try_consume(c, TOKEN_COMMA))
 		{
+			if (tok_is(c, TOKEN_RPAREN)) break;
 			ASSIGN_EXPR_OR_RET(Expr *expr, parse_expr(c), poisoned_ast);
 			vec_add(args, expr);
 		}
@@ -1467,7 +1468,6 @@ Ast *parse_stmt(ParseContext *c)
 		case TOKEN_BIT_XOR_ASSIGN:
 		case TOKEN_CONSTDEF:
 		case TOKEN_CONSTSET:
-		case TOKEN_CENUM:
 		case TOKEN_COLON:
 		case TOKEN_COMMA:
 		case TOKEN_CT_CASE:
@@ -1495,7 +1495,6 @@ Ast *parse_stmt(ParseContext *c)
 		case TOKEN_EQEQ:
 		case TOKEN_EXTERN:
 		case TOKEN_FAULTDEF:
-		case TOKEN_FAULTSET:
 		case TOKEN_FN:
 		case TOKEN_GREATER:
 		case TOKEN_GREATER_EQ:
@@ -1526,7 +1525,6 @@ Ast *parse_stmt(ParseContext *c)
 		case TOKEN_SHR_ASSIGN:
 		case TOKEN_STRUCT:
 		case TOKEN_TYPEDEF:
-		case TOKEN_DISTINCT:
 		case TOKEN_UNDERSCORE:
 		case TOKEN_UNION:
 			PRINT_ERROR_HERE("Unexpected '%s' found when expecting a statement.",
@@ -1543,6 +1541,9 @@ Ast *parse_stmt(ParseContext *c)
 		case TOKEN_CATCH:
 			PRINT_ERROR_HERE("'%s' can only be used when unwrapping an optional, did you mean '%s?'?", token_type_to_string(c->tok), token_type_to_string(c->tok));
 			advance(c);
+			return poisoned_ast;
+		case TOKEN_CT_FEATDEF:
+			PRINT_ERROR_HERE("$featdef is only valid at the top level.");
 			return poisoned_ast;
 		case TOKEN_EOS:
 		{
@@ -1584,6 +1585,7 @@ Ast* parse_compound_stmt(ParseContext *c)
 		ASSIGN_AST_OR_RET(Ast *stmt, parse_stmt(c), poisoned_ast);
 		ast_append(&next, stmt);
 	}
+	ast->compound_stmt.end_loc = make_loc(c->prev_span);
 	RANGE_EXTEND_PREV(ast);
 	return ast;
 }
@@ -1593,7 +1595,7 @@ Ast* parse_compound_stmt(ParseContext *c)
  * starting with a macro with a body, so "=> @pool() {", we should avoid parsing the ";"
  * In the lambda case that's part of the expression EOS, in the other case we're simply removing it.
  */
-Ast *parse_short_body(ParseContext *c, Decl *func_or_method, bool is_lambda)
+Ast *parse_short_body(ParseContext *c, Decl *func_or_macro, bool is_lambda)
 {
 	// Advance past the =>
 	advance(c);
@@ -1607,7 +1609,7 @@ Ast *parse_short_body(ParseContext *c, Decl *func_or_method, bool is_lambda)
 	ast_append(&next, ret);
 
 	// Let's grab the rtype to figure out whether it's a plain `void`
-	TypeInfo *rtype = type_infoptrzero(func_or_method->func_decl.signature.rtype);
+	TypeInfo *rtype = type_infoptrzero(func_or_macro->func_decl.signature.rtype);
 	bool is_void_return = rtype && rtype->resolve_status == RESOLVE_DONE && type_is_void(rtype->type);
 
 	// Parse the expression inside.

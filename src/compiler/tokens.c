@@ -207,8 +207,6 @@ const char *token_type_to_string(TokenType type)
 			return "const";
 		case TOKEN_CONSTDEF:
 			return "constdef";
-		case TOKEN_CENUM:
-			return "cenum";
 		case TOKEN_CONSTSET:
 			return "constset";
 		case TOKEN_CONTINUE:
@@ -229,8 +227,6 @@ const char *token_type_to_string(TokenType type)
 			return "false";
 		case TOKEN_FAULTDEF:
 			return "faultdef";
-		case TOKEN_FAULTSET:
-			return "faultset";
 		case TOKEN_FOR:
 			return "for";
 		case TOKEN_FOREACH:
@@ -271,8 +267,6 @@ const char *token_type_to_string(TokenType type)
 			return "true";
 		case TOKEN_TRY:
 			return "try";
-		case TOKEN_DISTINCT:
-			return "distinct";
 		case TOKEN_TYPEDEF:
 			return "typedef";
 		case TOKEN_TYPEID:
@@ -295,8 +289,6 @@ const char *token_type_to_string(TokenType type)
 			return "untypedlist";
 		case TOKEN_BOOL:
 			return "bool";
-		case TOKEN_FLOAT128:
-			return "float128";
 		case TOKEN_DOUBLE:
 			return "double";
 		case TOKEN_FLOAT:
@@ -367,6 +359,8 @@ const char *token_type_to_string(TokenType type)
 			return "$expand";
 		case TOKEN_CT_FEAT:
 			return "$feat";
+		case TOKEN_CT_FEATDEF:
+			return "$featdef";
 		case TOKEN_CT_FEATURE:
 			return "$feature";
 		case TOKEN_CT_FOR:

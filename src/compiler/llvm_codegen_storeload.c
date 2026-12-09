@@ -13,7 +13,52 @@ INLINE bool llvm_should_expand_vector_store(GenContext *c, ArrayIndex len, LLVMV
 		&& size < aligned_offset(size, alignment);
 }
 
+static bool llvm_is_small_integer_struct(GenContext *c, LLVMTypeRef strukt, unsigned member_count)
+{
+	if (member_count > 4) return false;
+	for (unsigned i = 0; i < member_count; i++)
+	{
+		LLVMTypeRef field_type = LLVMStructGetTypeAtIndex(strukt, i);
+		LLVMTypeKind kind = LLVMGetTypeKind(field_type);
+		if (kind != LLVMPointerTypeKind
+			&& (kind != LLVMIntegerTypeKind || field_type == c->bool_type)) return false;
+	}
+	return true;
+}
+
+static LLVMValueRef llvm_store_split_fields(GenContext *c, LLVMValueRef pointer, LLVMValueRef value, AlignSize alignment)
+{
+	LLVMTypeRef type = LLVMTypeOf(value);
+	if (LLVMGetTypeKind(type) != LLVMStructTypeKind) return NULL;
+	unsigned count = LLVMCountStructElementTypes(type);
+	if (!llvm_is_small_integer_struct(c, type, count)) return NULL;
+	LLVMValueRef fields[4];
+	for (unsigned i = 0; i < count; i++)
+	{
+		if (!(fields[i] = LLVMGetAggregateElement(value, i))) return NULL;
+	}
+	LLVMValueRef store = NULL;
+	for (unsigned i = 0; i < count; i++)
+	{
+		if (LLVMIsUndef(fields[i])) continue;
+		AlignSize field_alignment;
+		LLVMValueRef ptr = llvm_emit_struct_gep_raw(c, pointer, type, (int)i, alignment, &field_alignment);
+		store = llvm_store_to_ptr_raw_aligned_single(c, ptr, fields[i], field_alignment);
+	}
+	return store;
+}
+
 LLVMValueRef llvm_store_to_ptr_raw_aligned(GenContext *c, LLVMValueRef pointer, LLVMValueRef value, AlignSize alignment)
+{
+	if (c->split_aggregates && LLVMIsConstant(value))
+	{
+		LLVMValueRef store = llvm_store_split_fields(c, pointer, value, alignment);
+		if (store) return store;
+	}
+	return llvm_store_to_ptr_raw_aligned_single(c, pointer, value, alignment);
+}
+
+LLVMValueRef llvm_store_to_ptr_raw_aligned_single(GenContext *c, LLVMValueRef pointer, LLVMValueRef value, AlignSize alignment)
 {
 	ASSERT(alignment > 0);
 	LLVMTypeRef type = LLVMTypeOf(value);
@@ -25,10 +70,10 @@ LLVMValueRef llvm_store_to_ptr_raw_aligned(GenContext *c, LLVMValueRef pointer, 
 	}
 	if (LLVMGetTypeKind(type) == LLVMVectorTypeKind)
 	{
-		int len = LLVMGetVectorSize(LLVMTypeOf(value));
+		int len = (int)LLVMGetVectorSize(LLVMTypeOf(value));
 		if (llvm_should_expand_vector_store(c, len, pointer, alignment, type))
 		{
-			int npot = next_highest_power_of_2(len);
+			int npot = (int)next_highest_power_of_2(len);
 			static LLVMValueRef vec[MAX_VECTOR_WIDTH];
 			LLVMTypeRef mask_type = llvm_get_type(c, type_uint);
 			for (int i = 0; i < len; i++)
@@ -68,34 +113,59 @@ bool llvm_temp_as_address(Type *type)
 	}
 }
 
-LLVMValueRef llvm_store_to_ptr_aligned(GenContext *c, LLVMValueRef destination, BEValue *value, AlignSize alignment)
+static LLVMValueRef llvm_store_to_ptr_aligned_internal(GenContext *c, LLVMValueRef destination, BEValue *value, AlignSize alignment, bool split)
 {
 	// If we have an address but not an aggregate, do a load.
 	ASSERT(alignment);
 	llvm_value_fold_optional(c, value);
 	if (value->kind == BE_ADDRESS && !type_is_aggregate(value->type))
 	{
-		value->value = llvm_load_value_store(c, value);
+		llvm_value_set_raw(value, llvm_load_value_store(c, value));
 		value->kind = BE_VALUE;
 	}
 	switch (value->kind)
 	{
+		case BE_PAIR:
+		{
+			if (!split)
+			{
+				llvm_value_fold_pair(c, value);
+				return llvm_store_to_ptr_raw_aligned_single(c, destination, llvm_value_raw(*value), alignment);
+			}
+			LLVMTypeRef type = llvm_get_type(c, value->type);
+			AlignSize field_alignment;
+			LLVMValueRef ptr = llvm_emit_struct_gep_raw(c, destination, type, 0, alignment, &field_alignment);
+			llvm_store_to_ptr_raw_aligned_single(c, ptr, llvm_value_first(*value), field_alignment);
+			ptr = llvm_emit_struct_gep_raw(c, destination, type, 1, alignment, &field_alignment);
+			return llvm_store_to_ptr_raw_aligned_single(c, ptr, llvm_value_second(*value), field_alignment);
+		}
 		case BE_BOOLVECTOR:
-			value->value = LLVMBuildSExt(c->builder, value->value, llvm_get_type(c, value->type), "");
+			llvm_value_set_raw(value, LLVMBuildSExt(c->builder, llvm_value_raw(*value), llvm_get_type(c, value->type), ""));
 			value->kind = BE_VALUE;
-			return llvm_store_to_ptr_raw_aligned(c, destination, value->value, alignment);
+			return llvm_store_to_ptr_raw_aligned_single(c, destination, llvm_value_raw(*value), alignment);
 		case BE_BOOLEAN:
-			value->value = LLVMBuildZExt(c->builder, value->value, c->byte_type, "");
+			llvm_value_set_raw(value, LLVMBuildZExt(c->builder, llvm_value_raw(*value), c->byte_type, ""));
 			value->kind = BE_VALUE;
 			FALLTHROUGH;
 		case BE_VALUE:
-			return llvm_store_to_ptr_raw_aligned(c, destination, value->value, alignment);
+			return split ? llvm_store_to_ptr_raw_aligned(c, destination, llvm_value_raw(*value), alignment)
+			             : llvm_store_to_ptr_raw_aligned_single(c, destination, llvm_value_raw(*value), alignment);
 		case BE_ADDRESS_OPTIONAL:
 			UNREACHABLE
 		case BE_ADDRESS:
-			return llvm_emit_memcpy(c, destination, alignment, value->value, value->alignment ? value->alignment : type_abi_alignment(value->type), type_size(value->type));
+			return llvm_emit_memcpy(c, destination, alignment, llvm_value_raw(*value), value->alignment ? value->alignment : type_abi_alignment(value->type), type_size(value->type));
 	}
 	UNREACHABLE
+}
+
+LLVMValueRef llvm_store_to_ptr_aligned(GenContext *c, LLVMValueRef destination, BEValue *value, AlignSize alignment)
+{
+	return llvm_store_to_ptr_aligned_internal(c, destination, value, alignment, true);
+}
+
+LLVMValueRef llvm_store_to_ptr_aligned_single(GenContext *c, LLVMValueRef destination, BEValue *value, AlignSize alignment)
+{
+	return llvm_store_to_ptr_aligned_internal(c, destination, value, alignment, false);
 }
 
 LLVMValueRef llvm_store(GenContext *c, BEValue *destination, BEValue *value)
@@ -103,7 +173,15 @@ LLVMValueRef llvm_store(GenContext *c, BEValue *destination, BEValue *value)
 	if (value->type == type_void) return NULL;
 	ASSERT(!type_is_void(value->type));
 	ASSERT(llvm_value_is_addr(destination));
-	return llvm_store_to_ptr_aligned(c, destination->value, value, destination->alignment);
+	return llvm_store_to_ptr_aligned(c, llvm_value_raw(*destination), value, destination->alignment);
+}
+
+LLVMValueRef llvm_store_single(GenContext *c, BEValue *destination, BEValue *value)
+{
+	if (value->type == type_void) return NULL;
+	ASSERT(!type_is_void(value->type));
+	ASSERT(llvm_value_is_addr(destination));
+	return llvm_store_to_ptr_aligned_single(c, llvm_value_raw(*destination), value, destination->alignment);
 }
 
 LLVMValueRef llvm_load(GenContext *c, LLVMTypeRef type, LLVMValueRef pointer, AlignSize alignment, const char *name)
@@ -149,11 +227,14 @@ LLVMValueRef llvm_load_value(GenContext *c, BEValue *value)
 		case BE_BOOLVECTOR:
 		case BE_BOOLEAN:
 		case BE_VALUE:
-			return value->value;
+			return llvm_value_raw(*value);
+		case BE_PAIR:
+			llvm_value_fold_pair(c, value);
+			return llvm_value_raw(*value);
 		case BE_ADDRESS_OPTIONAL:
 			UNREACHABLE
 		case BE_ADDRESS:
-			return llvm_load(c, llvm_get_type(c, value->type), value->value, value->alignment, "");
+			return llvm_load(c, llvm_get_type(c, value->type), llvm_value_raw(*value), value->alignment, "");
 	}
 	UNREACHABLE
 }
@@ -187,7 +268,7 @@ LLVMValueRef llvm_store_zero(GenContext *c, BEValue *ref)
 		if (type_kind_is_real_vector(type->type_kind))
 		{
 			int len = type->array.len;
-			if (llvm_should_expand_vector_store(c, len, ref->value, ref->alignment, llvm_get_type(c, type)))
+			if (llvm_should_expand_vector_store(c, len, llvm_value_raw(*ref), ref->alignment, llvm_get_type(c, type)))
 			{
 				return llvm_store_raw(c, ref, llvm_emit_const_vector_pot(llvm_get_zero(c, type->array.base), len));
 			}
@@ -223,7 +304,7 @@ LLVMValueRef llvm_store_zero(GenContext *c, BEValue *ref)
 			for (int i = 0; i < type->array.len; i++)
 			{
 				AlignSize align;
-				LLVMValueRef element_ptr = llvm_emit_array_gep_raw(c, ref->value, base, i, ref->alignment, &align);
+				LLVMValueRef element_ptr = llvm_emit_array_gep_raw(c, llvm_value_raw(*ref), base, i, ref->alignment, &align);
 				BEValue be_value;
 				llvm_value_set_address(c, &be_value, element_ptr, base, align);
 				llvm_store_zero(c, &be_value);
@@ -231,5 +312,5 @@ LLVMValueRef llvm_store_zero(GenContext *c, BEValue *ref)
 			return NULL;
 		}
 	}
-	return llvm_emit_memclear_size_align(c, ref->value, type_size(ref->type), ref->alignment);
+	return llvm_emit_memclear_size_align(c, llvm_value_raw(*ref), type_size(ref->type), ref->alignment);
 }

@@ -1,1312 +1,1641 @@
 #include "c_codegen_internal.h"
 
-#include <inttypes.h>
+/*
 
-typedef struct OptionalCatch_
+Design:
+
+- Faults jump to c->catch as soon as they appear, as in LLVM. An optional function returns its fault and writes the
+  value through a leading pointer parameter (the LLVM ABI, c_abi_func_create).
+- Sema makes every conversion an expression, so stores (c_emit_store) only copy and assert equal C types. Conversions
+  live in their expressions: EXPR_RVALUE (pointer casts), EXPR_ADDR_CONVERSION, and per cast kind
+  c_emit_scalar_convert / c_emit_reinterpret / c_emit_vec_recast.
+- int128 / uint128 values only go through the runtime's __c3_u128_* / __c3_i128_* helpers (c_codegen_int128.c), so
+  compilers without a 128-bit integer use a struct. -D__C3_NO_INT128 forces the struct on any compiler.
+- The generated C is the same whatever C compiler builds it: compiler differences go in c_runtime.h, never in codegen
+  keyed on --cc.
+- Supported compilers are gcc, clang and their derivatives (console SDKs, most embedded toolchains) and cl.exe; tcc
+  is best effort. Others get the GNU branch of c_runtime.h and GCC flags, plus C11 fallbacks where they cost little
+  (atomics). There is no plain C99 branch: thread locals are __thread, over-aligned structs use
+  __attribute__((aligned)), and __builtin_expect is used as is. A compiler without atomics builds no program, as
+  compiler_rt's __atomic_load etc. (kept for LLVM's libcalls) use them. C3 has no type-based aliasing (LLVM gets no
+  TBAA) and the C accesses memory through pointers of any type, so the C compiler must not apply C's strict aliasing
+  rules: gcc and clang get -fno-strict-aliasing, and cl.exe doesn't apply them (an int is reloaded after a store
+  through a float* at /O2).
+- With debug info, #line maps the C to the C3 source, for debuggers and backtraces (c_emit_line). Each C line of a
+  statement repeats its #line, as C numbers the lines after one onwards, and after a function the C file's own
+  numbering returns (c_write_mapped_lines).
+- C names are C3's, so debuggers show them. Codegen writes every variable as ___var_N and c_write_named_line gives
+  the ones with a C3 name name_: a plain name could hide a C function the same function calls. A repeated name gets
+  name__2, and a name the file also declares stays ___var_N. A struct member keeps its name, with a trailing `_` for a C keyword, header macro
+  or *_t name (c_name_is_reserved). Temporaries stay ___var_N, anonymous members are __mN.
+- Under --test the generated C is checked with the C compiler's -fsyntax-only (/Zs for cl, each file compiled for
+  tcc), as LLVM verifies its IR. A file list longer than cmd.exe takes goes in a response file.
+- The C is for --target: C3 picks the stdlib's platform code and every layout for it. Any --cc builds it, a cross
+  compiler for another target; __c3_runtime.h stops the build when the C compiler's architecture or OS differs, and
+  the C compiler also links. Explicit CPU options (--x86cpu, --cpu-flags on x86, --riscv-cpu, --riscv-abi) become
+  -march / -mabi, or /arch for cl.exe; without them the C compiler keeps its own default target.
+- The C compiler checks C3's layout at compile time (__C3_ASSERT_LAYOUT): the basic types in __c3_runtime.h, and every
+  struct whose layout comes from attributes (@packed, @align, flexible arrays) in its file.
+- A packed struct is laid out under #pragma pack(1), with C3's gaps as padding fields and designated initializers.
+  Members whose C type has an alignment attribute (int128, @simd, @align structs) are bytes, as #pragma pack can't
+  lower that alignment on Windows. Their constants are written as bytes; one holding an address is built with stores
+  at runtime (c_emit_const_stores). Loads and stores through an address less aligned than its C type (CValue.align)
+  go through memcpy, as LLVM loads with a lower alignment.
+- An extern C function is declared with C3's types, which differ from the C library's (`uint8_t *` for `char *`), so
+  C calls it through a name of its own, __C3_EXT(sym), bound to the symbol by an asm label (c_runtime.h); cl.exe and
+  wasm use the symbol itself.
+- Integer + - * << and negation wrap as in C3 without -fwrapv: signed types, and types C promotes to a signed int,
+  go through an unsigned type (c_int_wrap_type).
+- @init, @finalizer and runtime global initializers are constructors (__C3_INIT / __C3_INIT_ENTRY): GNU
+  constructor attributes, also on every prototype as gcc drops the priority otherwise, or MSVC's .CRT$XC* table with
+  LLVM's section names for Windows, where a finalizer registers itself with atexit.
+- Every C3 link unit emits the runtime and std definitions, so they merge: weak under GNU, and under cl
+  __declspec(selectany) data and __inline functions, which cl emits as pick-any COMDATs, as LLVM's weak_odr on Windows.
+- Function attributes (@inline, @noinline, @noreturn, @naked, @section) are c_runtime.h macros. @inline is
+  clang's always_inline and cl.exe's __forceinline only on the definition; gcc fails to compile an always_inline
+  call it can't inline, which LLVM's per-call always-inline never does. A naked function holds only its asm.
+- Atomics are the GNU __atomic builtins, always seq_cst. c_runtime.h maps them to tcc's <stdatomic.h>, MSVC
+  intrinsics or C11 <stdatomic.h>.
+
+Known issues:
+
+1. cl.exe: inline assembly is emitted as GNU extended asm, which cl.exe rejects (#error). A compiler with neither
+   GNU constructors nor MSVC's .CRT$XC* table never runs @finalizer, and runs @init and runtime global initializers
+   only from an entry point (__c3_init_runtime), so a C3 static library linked into a C program gets none.
+
+2. tcc miscompiles structs aligned to 32 or more passed by value (the callee reads zeros); not worked around, as the
+   C must not depend on the compiler.
+*/
+
+static HTable c_decl_name_cache;
+static HTable c_positional_name_owner;
+
+const char *c_intern(const char *str)
 {
-	const char* fault;
-	int block;
-} OptionalCatch;
-
-
-#define PUSH_CATCH() OptionalCatch _old_catch = c->catch
-#define PUSH_CATCH_VAR_BLOCK(fault_, block_) OptionalCatch _old_catch = c->catch; c->catch = (OptionalCatch) { fault_, block_ }
-#define PUSH_CLEAR_CATCH() OptionalCatch _old_catch = c->catch; c->catch = (OptionalCatch) { NULL, 0 }
-#define POP_CATCH() c->catch = _old_catch
-
-typedef int VariableId;
-
-typedef enum
-{
-	CV_VALUE,
-	CV_ADDRESS,
-	CV_OPTIONAL_ADDRESS,
-} CValueType;
-
-typedef struct CValue
-{
-	Type *type;
-	VariableId optional;
-	VariableId var;
-	CValueType kind;
-} CValue;
-
-typedef struct
-{
-	HTable gen_decl;
-	HTable gen_def;
-	FILE *file;
-	OptionalCatch catch;
-	int x;
-	int typename;
-	int id_gen;
-} GenContext;
-
-#define PRINTF(x, ...) fprintf(c->file, x, ## __VA_ARGS__) /* NOLINT */
-#define PRINT(x, ...) fputs(x, c->file) /* NOLINT */
-
-static void c_emit_stmt(GenContext *c, Ast *stmt);
-
-static const char *c_type_name(GenContext *c, Type *type)
-{
-	type = type_lowering(type);
-	switch (type->type_kind)
+	if (!str)
 	{
-		case TYPE_VOID:
-			return "void";
-		case TYPE_BOOL:
-			return "bool";
-		case TYPE_POINTER:
-			return "void*";
-		case TYPE_I8:
-			return "int8_t";
-		case TYPE_I16:
-			return "int16_t";
-		case TYPE_I32:
-			return "int32_t";
-		case TYPE_I64:
-			return "int64_t";
-		case TYPE_I128:
-			return "__c3_int128";
-		case TYPE_U8:
-			return "uint8_t";
-		case TYPE_U16:
-			return "uint16_t";
-		case TYPE_U32:
-			return "uint32_t";
-		case TYPE_U64:
-			return "uint64_t";
-		case TYPE_U128:
-			return "__c3_uint128";
-		case TYPE_F16:
-			error_exit("float16 not supported in the C backend.");
-		case TYPE_BF16:
-			error_exit("bfloat16 not supported in the C backend.");
-		case TYPE_F32:
-			return "float";
-		case TYPE_F64:
-			return "double";
-		case TYPE_F128:
-			error_exit("float128 not supported in the C backend.");
-		case TYPE_ANYFAULT:
-		case TYPE_TYPEID:
-		case TYPE_INTERFACE:
-		case TYPE_TYPEDEF:
-		case TYPE_FUNC_RAW:
-		case TYPE_ALIAS:
-		case TYPE_ENUM:
-		case TYPE_CONSTDEF:
-		case TYPE_INFERRED_ARRAY:
-		case TYPE_INFERRED_VECTOR:
-		case TYPE_OPTIONAL:
-		case SPECIAL_TYPES:
-		case TYPE_WILDCARD:
-		case TYPE_POISONED:
-		case TYPE_UNTYPEDLIST:
-			UNREACHABLE
-		case TYPE_ANY:
-			return "__c3_any__";
-		case TYPE_FUNC_PTR:
-		case TYPE_STRUCT:
-		case TYPE_UNION:
-		case TYPE_BITSTRUCT:
-		case TYPE_SLICE:
-		case TYPE_ARRAY:
-		case TYPE_FLEXIBLE_ARRAY:
-		case TYPE_VECTOR:
-		case TYPE_SIMD_VECTOR:
+		return "_anon";
+	}
+	uint32_t len   = (uint32_t)strlen(str);
+	TokenType type = TOKEN_INVALID_TOKEN;
+	return symtab_add(str, len, fnv1a(str, len), &type);
+}
+
+static inline char c_sanitize_char(char c)
+{
+	if (c == '*') return 'p';
+	if (char_is_alphanum_(c)) return c;
+	return '_';
+}
+
+const char *c_sanitize_name(const char *name)
+{
+	if (!name) return "_anon";
+	const char *p = name;
+	while (*p && c_sanitize_char(*p) == *p) p++;
+	if (!*p) return c_intern(name);
+
+	scratch_buffer_push();
+	scratch_buffer_clear();
+	for (p = name; *p; p++)
+	{
+		if (*p == '.')
 		{
-			void *prev = htable_get(&c->gen_decl, type);
-			if (!prev) return "NOT_REGISTERED";
-			return prev;
-		}
-	}
-	UNREACHABLE
-}
-static bool c_emit_type_decl(GenContext *c, Type *type)
-{
-	type = type_lowering(type);
-	if (type == type_u128 || type == type_i128)
-	{
-		void *prev = htable_get(&c->gen_decl, type);
-		if (prev) return false;
-		PRINT("typedef struct { uint64_t hi; uint64_t lo; } ");
-		PRINT(type == type_u128 ? "__c3_uint128;\n" : "__c3_int128;\n");
-		htable_set(&c->gen_decl, type, type == type_u128 ? "__c3_uint128" : "__c3_int128");
-		return true;
-	}
-	switch (type->type_kind)
-	{
-		case TYPE_VOID:
-		case TYPE_BOOL:
-		case ALL_INTS:
-		case ALL_FLOATS:
-		case TYPE_POINTER:
-			return false;
-		case TYPE_TYPEDEF:
-		case TYPE_FUNC_RAW:
-		case TYPE_ALIAS:
-		case TYPE_ENUM:
-		case CT_TYPES:
-		case TYPE_UNTYPEDLIST:
-		case TYPE_CONSTDEF:
-		case TYPE_OPTIONAL:
-		case TYPE_ANYFAULT:
-		case TYPE_TYPEID:
-		case TYPE_INTERFACE:
-			UNREACHABLE
-		case TYPE_ANY:
-		{
-			void *prev = htable_get(&c->gen_decl, type);
-			if (prev) return false;
-			PRINTF("typedef struct { void* ptr; void* typeid; } __c3_any__;\n");
-			htable_set(&c->gen_decl, type, "__c3_any__");
-			return true;
-		}
-		case TYPE_FUNC_PTR:
-		{
-			void *prev = htable_get(&c->gen_decl, type);
-			if (prev) return false;
-			Type *base = type;
-			type = type->pointer;
-			FunctionPrototype* prototype = type->function.prototype;
-			int id = ++c->typename;
-
-			c_emit_type_decl(c, prototype->return_result);
-
-			for (int i = 0; i < prototype->param_count; i++)
-			{
-				c_emit_type_decl(c, prototype->abi_args[i]->original_type);
-			}
-
-			scratch_buffer_clear();
-			const char* typename = c_type_name(c, prototype->return_result);
-			scratch_buffer_printf("%s(*__c3_func_ptr%d)(", typename, id);
-			for (int i = 0; i < prototype->param_count; i++)
-			{
-				if (i > 0) scratch_buffer_printf(", ");
-				scratch_buffer_printf("%s", c_type_name(c, prototype->abi_args[i]->original_type));
-			}
-			if (prototype->param_vacount > 0)
-			{
-				if (prototype->param_count > 0) scratch_buffer_printf(", ");
-				scratch_buffer_printf("va_list");
-			}
-			scratch_buffer_printf(")");
-
-			PRINTF("%s;\n", scratch_buffer_copy());
-			htable_set(&c->gen_decl, base, scratch_buffer_copy());
-			
-			return true;
-		}
-		case TYPE_STRUCT:
-		{
-			void *prev = htable_get(&c->gen_decl, type);
-			if (prev) return false;
-			Decl *d = type->decl;
-			FOREACH(Decl *, m, d->strukt.members)
-			{
-				c_emit_type_decl(c, m->type);
-			}
-			PRINTF("typedef struct { ");
-			int id = ++c->typename;
-			FOREACH_IDX(i, Decl *, m, d->strukt.members)
-			{
-				PRINTF("%s m%d; ", c_type_name(c, m->type), i);
-			}
-			PRINTF("} __c3_struct_%d;\n", id);
-			scratch_buffer_clear();
-			scratch_buffer_printf("__c3_struct_%d", id);
-			htable_set(&c->gen_decl, type, scratch_buffer_copy());
-			return true;
-		}
-		case TYPE_UNION:
-		{
-			void *prev = htable_get(&c->gen_decl, type);
-			if (prev) return false;
-			Decl *d = type->decl;
-			FOREACH(Decl *, m, d->strukt.members)
-			{
-				c_emit_type_decl(c, m->type);
-			}
-			PRINTF("typedef union { ");
-			int id = ++c->typename;
-			FOREACH_IDX(i, Decl *, m, d->strukt.members)
-			{
-				PRINTF("%s m%d; ", c_type_name(c, m->type), i);
-			}
-			PRINTF("} __c3_union_%d;\n", id);
-			scratch_buffer_clear();
-			scratch_buffer_printf("__c3_union_%d", id);
-			htable_set(&c->gen_decl, type, scratch_buffer_copy());
-			return true;
-		}
-		case TYPE_BITSTRUCT:
-			TODO
-			break;
-		case TYPE_SLICE:
-		{
-			void *prev = htable_get(&c->gen_decl, type);
-			if (prev) return false;
-			c_emit_type_decl(c, type->array.base);
-			int id = ++c->typename;
-			PRINTF("typedef struct { %s* ptr; size_t size; } __c3_slice%d;\n", c_type_name(c, type->array.base), id);
-			scratch_buffer_clear();
-			scratch_buffer_printf(" __c3_slice%d", id);
-			htable_set(&c->gen_decl, type, scratch_buffer_copy());
-			return true;
-		}
-		case TYPE_ARRAY:
-		case TYPE_FLEXIBLE_ARRAY:
-		{
-			void *prev = htable_get(&c->gen_decl, type);
-			if (prev) return false;
-			c_emit_type_decl(c, type->array.base);
-			int id = ++c->typename;
-			PRINTF("typedef struct { %s ptr[%llu]; } __c3_array%d;\n", c_type_name(c, type->array.base), (unsigned long long)type->array.len, id);
-			scratch_buffer_clear();
-			scratch_buffer_printf(" __c3_array%d", id);
-			htable_set(&c->gen_decl, type, scratch_buffer_copy());
-			return true;
-		}
-		case TYPE_SIMD_VECTOR:
-		case TYPE_VECTOR:
-			error_exit("Vectors are not supported in the C backend yet.");
-	}
-	UNREACHABLE
-}
-static bool c_emit_function_decl(GenContext *c, Decl *fn)
-{
-	Signature *sig = &fn->func_decl.signature;
-	(void)c_emit_type_decl(c, typeget(sig->rtype));
-	FOREACH(Decl *, d, sig->params)
-	{
-		c_emit_type_decl(c, d->type);
-	}
-
-	if (fn->is_extern)
-	{
-		PRINTF("extern ");
-	}
-	else if (!fn->is_external_visible)
-	{
-		PRINTF("static ");
-	}
-
-	PRINTF("%s ", c_type_name(c, typeget(sig->rtype)));
-
-	fn->is_export = true;
-	scratch_buffer_set_extern_decl_name(fn, true);
-	PRINTF("%s(", scratch_buffer_to_string());
-	FOREACH_IDX(i, Decl *, d, sig->params)
-	{
-		if (i != 0) PRINT(",");
-		PRINT(c_type_name(c, d->type));
-	}
-	PRINT(");\n");
-	return !fn->is_extern;
-}
-
-static void c_emit_stmt_chain(GenContext *c, AstId current)
-{
-	while (current)
-	{
-		c_emit_stmt(c, ast_next(&current));
-	}
-}
-
-static int c_create_label(GenContext *c)
-{
-	return ++c->id_gen;
-}
-
-static int c_create_variable(GenContext *c)
-{
-	return ++c->id_gen;
-}
-static void c_emit_label(GenContext *c, int label)
-{
-	PRINTF("__C3_LABEL_%d:;\n", label);
-}
-
-static void c_emit_goto_label(GenContext *c, int label)
-{
-	PRINTF("goto __C3_LABEL_%d;\n", label);
-}
-
-static VariableId c_emit_temp(GenContext *c, CValue *value, Type *type)
-{
-	*value = (CValue) { .var = c_create_variable(c), .kind = CV_VALUE, .type = type_lowering(type) };
-	return c->id_gen;
-}
-
-static void c_emit_expr(GenContext *c, CValue *value, Expr *expr);
-static void c_emit_ignored_expr(GenContext *c, Expr *expr);
-static void c_emit_local_decl(GenContext *c, Decl *decl, CValue *value);
-
-static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
-{
-	ExprCall *call = &expr->call_expr;
-
-	Expr **args = call->arguments;
-	Expr **varargs = call->varargs;
-	size_t num_args = vec_size(args);
-	size_t num_varargs = vec_size(varargs);
-	size_t total_num_args = num_args + num_varargs;
-
-	CValue *c_args = (CValue*)malloc(sizeof(CValue) * total_num_args);
-
-	for (size_t i = 0; i < num_args; i++)
-	{
-		c_emit_expr(c, &c_args[i], args[i]);
-	}
-	for (size_t i = 0; i < num_varargs; i++)
-	{
-		c_emit_expr(c, &c_args[i + num_args], varargs[i]);
-	}
-
-	if (!call->is_func_ref)
-	{
-		Expr *function = exprptr(call->function);
-		c_emit_expr(c, value, function);
-	}
-	else
-	{
-		Decl *function_decl = declptr(call->func_ref);
-		if (!call->no_return)
-		{
-			Type *return_type = typeget(function_decl->type->function.signature->rtype);
-			PRINTF("%s ___var_%d = ", c_type_name(c, return_type), c_emit_temp(c, value, return_type));
-		}
-		PRINT(function_decl->name);
-	}
-
-	PRINT("(");
-	for (size_t i = 0; i < total_num_args; i++)
-	{
-		if (i != 0) PRINT(", ");
-		PRINTF("___var_%d", c_args[i].var);
-	}
-	PRINT(");\n");
-	free(c_args);
-}
-
-static void c_emit_const_expr(GenContext *c, CValue *value, Expr *expr)
-{
-	Type *t = type_lowering(expr->type);
-	switch (expr->const_expr.const_kind)
-	{
-		case CONST_FLOAT:
-			PRINTF("%s ___var_%d = %20.20g;\n", c_type_name(c, t), c_emit_temp(c, value, t), expr->const_expr.fxx.f);
-			return;
-		case CONST_INTEGER:
-			if (t == type_u128 || t == type_i128)
-			{
-				TODO
-			}
-			if (type_is_unsigned(t))
-			{
-				PRINTF("%s ___var_%d = %" PRIu64 ";\n", c_type_name(c, t), c_emit_temp(c, value, t), expr->const_expr.ixx.i.low);
-			}
-			else
-			{
-				PRINTF("%s ___var_%d = %" PRId64 ";\n", c_type_name(c, t), c_emit_temp(c, value, t), (int64_t)expr->const_expr.ixx.i.low);
-			}
-			return;
-		case CONST_BOOL:
-			PRINTF("bool ___var_%d = %s;\n", c_emit_temp(c, value, t), expr->const_expr.b ? "true" : "false");
-			return;
-		case CONST_STRING:
-			PRINTF("%s ___var_%d = ", c_type_name(c, t), c_emit_temp(c, value, t));
-			if (t->type_kind == TYPE_SLICE)
-			{
-				PRINT("{ ");
-			}
-			PRINT("\"");
-			for (ArrayIndex i = 0; i < expr->const_expr.bytes.len; i++)
-			{
-				char b = expr->const_expr.bytes.ptr[i];
-				if (b >= ' ' && b < 127)
-				{
-					PRINTF("%c", b);
-					continue;
-				}
-				PRINTF("\\%d%d%d", b / 64, (b % 64) / 8, b % 8);
-			}
-			PRINT("\"");
-			if (t->type_kind == TYPE_SLICE)
-			{
-				PRINTF(", %llu }", (unsigned long long)expr->const_expr.bytes.len);
-			}
-			PRINT(";\n");
-			return;
-		case CONST_FAULT:
-		case CONST_ENUM:
-		case CONST_BYTES:
-			break;
-		case CONST_POINTER:
-			break;
-		case CONST_TYPEID:
-			break;
-		case CONST_SLICE:
-			break;
-		case CONST_INITIALIZER:
-			break;
-		case CONST_REF:
-			break;
-		case CONST_UNTYPED_LIST:
-		case CONST_MEMBER:
-		case CONST_REFLECTION:
-			UNREACHABLE_VOID
-	}
-	PRINT("/* CONST EXPR */\n");
-}
-static void c_emit_cond_expr(GenContext *c, CValue *value, Expr *expr)
-{
-	Expr **list = expr->cond_expr;
-	int size = vec_size(list);
-	assert(size);
-	int last = size - 1;
-	for (int i = 0; i < last; i++)
-	{
-		c_emit_ignored_expr(c, list[i]);
-	}
-	c_emit_expr(c, value, list[last]);
-}
-static void c_emit_expression_list_expr(GenContext *c, CValue *value, Expr *expr)
-{
-	Expr **list = expr->expression_list;
-	int size = vec_size(list);
-	assert(size);
-	int last = size - 1;
-	for (int i = 0; i < last; i++)
-	{
-		c_emit_ignored_expr(c, list[i]);
-		// In the llvm backend, there is a possibility of an early return here
-		// in the event the builder is not the global builder.
-		// This is not ever the case here, so this function acts the same as
-		// c_emit_cond_expr
-	}
-	c_emit_expr(c, value, list[last]);
-}
-static void c_emit_ptr_access_expr(GenContext *c, CValue *value, Expr *expr)
-{
-	CValue inner_value;
-	c_emit_expr(c, &inner_value, expr->inner_expr);
-	value->var = c_create_variable(c);
-	const char *type_name = c_type_name(c, expr->type);
-	PRINTF("%s ___var_%d = *(%s*)&___var_%d;\n", type_name, value->var, type_name, inner_value.var);
-}
-static void c_emit_identifier_expr(GenContext *c, CValue *value, Expr *expr)
-{
-	Decl *decl = expr->ident_expr;
-	value->var = c_create_variable(c);
-	PRINTF("%s ___var_%d = ___var_%d;\n", c_type_name(c, decl->type), value->var, decl->backend_id);
-}
-
-static void c_emit_binary_expr(GenContext *c, CValue *value, Expr *expr)
-{
-	ExprBinary *binary = &expr->binary_expr;
-	CValue left_value, right_value;
-	c_emit_expr(c, &left_value, exprptr(binary->left));
-	c_emit_expr(c, &right_value, exprptr(binary->right));
-
-	const char *operator_string = NULL;
-	
-	assert(expr->type);
-	const char *type_string = c_type_name(c, expr->type);
-
-	value->var = c_create_variable(c);
-
-	switch(binary->operator){
-		case BINARYOP_ERROR: UNREACHABLE_VOID;
-		case BINARYOP_MULT: operator_string = "*"; break;
-		case BINARYOP_SUB: operator_string = "-"; break;
-		case BINARYOP_ADD: operator_string = "+"; break;
-		case BINARYOP_DIV: operator_string = "/"; break;
-		case BINARYOP_MOD: operator_string = "%"; break;
-		case BINARYOP_SHR: operator_string = ">>"; break;
-		case BINARYOP_SHL: operator_string = "<<"; break;
-		case BINARYOP_BIT_OR: operator_string = "|"; break;
-		case BINARYOP_BIT_XOR: operator_string = "^"; break;
-		case BINARYOP_BIT_AND: operator_string = "&"; break;
-		case BINARYOP_AND: operator_string = "&&"; break;
-		case BINARYOP_OR: operator_string = "||"; break;
-		case BINARYOP_ELSE: TODO // Its the ?? operator for optionals
-		case BINARYOP_CT_AND:
-		case BINARYOP_CT_OR:
-		case BINARYOP_CT_CONCAT:
-		case BINARYOP_CT_CONCAT_ASSIGN:
-			// Handled elsewhere.
-			UNREACHABLE_VOID
-		case BINARYOP_GT: operator_string = ">"; break;
-		case BINARYOP_GE: operator_string = ">="; break;
-		case BINARYOP_LT: operator_string = "<"; break;
-		case BINARYOP_LE: operator_string = "<="; break;
-		case BINARYOP_NE: operator_string = "!="; break;
-		case BINARYOP_EQ: operator_string = "=="; break;
-		case BINARYOP_VEC_GT:
-		case BINARYOP_VEC_GE:
-		case BINARYOP_VEC_LT:
-		case BINARYOP_VEC_LE:
-		case BINARYOP_VEC_NE:
-		case BINARYOP_VEC_EQ:
-			// These will probably be special functions that
-			// the backend calls
-			TODO
-		case BINARYOP_ASSIGN: operator_string = "="; break;
-		case BINARYOP_ADD_ASSIGN: operator_string = "+="; break;
-		case BINARYOP_BIT_AND_ASSIGN: operator_string = "&="; break;
-		case BINARYOP_BIT_OR_ASSIGN: operator_string = "|="; break;
-		case BINARYOP_BIT_XOR_ASSIGN: operator_string = ""; break;
-		case BINARYOP_DIV_ASSIGN: operator_string = "^="; break;
-		case BINARYOP_MOD_ASSIGN: operator_string = "%="; break;
-		case BINARYOP_MULT_ASSIGN: operator_string = "*="; break;
-		case BINARYOP_SHR_ASSIGN: operator_string = ">>="; break;
-		case BINARYOP_SHL_ASSIGN: operator_string = "<<="; break;
-		case BINARYOP_SUB_ASSIGN: operator_string = "-="; break;
-	};
-
-	assert(operator_string);
-	PRINTF("%s ___var_%d = ___var_%d %s ___var_%d;\n", type_string, value->var, left_value.var, operator_string, right_value.var);
-}
-static void c_emit_expr(GenContext *c, CValue *value, Expr *expr)
-{
-	switch (expr->expr_kind)
-	{
-		case EXPR_VECTOR_TO_ARRAY:
-		case EXPR_SLICE_TO_VEC_ARRAY:
-		case EXPR_SCALAR_TO_VECTOR:
-		case EXPR_ENUM_FROM_ORD:
-			break;
-		case EXPR_PTR_ACCESS:
-			c_emit_ptr_access_expr(c, value, expr);
-			return;
-		case EXPR_INT_TO_FLOAT:
-		case EXPR_INT_TO_PTR:
-		case EXPR_PTR_TO_INT:
-		case EXPR_FLOAT_TO_INT:
-		case EXPR_SLICE_LEN:
-		case EXPR_DISCARD:
-		case EXPR_RVALUE:
-		case EXPR_RECAST:
-		case EXPR_ADDR_CONVERSION:
-		case EXPR_EXT_TRUNC:
-		case EXPR_MAKE_ANY:
-		case EXPR_MAKE_SLICE:
-		case EXPR_INT_TO_BOOL:
-		case EXPR_VECTOR_FROM_ARRAY:
-		case EXPR_TWO:
-			break;
-		case NON_RUNTIME_EXPR:
-		case UNRESOLVED_EXPRS:
-			UNREACHABLE_VOID
-		case EXPR_ACCESS_RESOLVED:
-			break;
-		case EXPR_ASM:
-			break;
-		case EXPR_BENCHMARK_HOOK:
-			break;
-		case EXPR_BINARY:
-			c_emit_binary_expr(c, value, expr);
-			return;
-		case EXPR_BITACCESS:
-			break;
-		case EXPR_BITASSIGN:
-			break;
-		case EXPR_BUILTIN:
-			break;
-		case EXPR_BUILTIN_ACCESS:
-			break;
-		case EXPR_CALL:
-			c_emit_call_expr(c, value, expr);
-			return;
-		case EXPR_CATCH:
-			break;
-		case EXPR_COND:
-			c_emit_cond_expr(c, value, expr);
-			return;
-			break;
-		case EXPR_CONST:
-			c_emit_const_expr(c, value, expr);
-			return;
-		case EXPR_DECL:
-			c_emit_local_decl(c, expr->decl_expr, value);
-			return;
-		case EXPR_DEFAULT_ARG:
-			break;
-		case EXPR_DESIGNATED_INITIALIZER_LIST:
-			break;
-		case EXPR_DESIGNATOR:
-			break;
-		case EXPR_EXPRESSION_LIST:
-			c_emit_expression_list_expr(c, value, expr);
-			return;
-		case EXPR_FORCE_UNWRAP:
-			break;
-		case EXPR_IDENTIFIER:
-			c_emit_identifier_expr(c, value, expr);
-			return;
-		case EXPR_INITIALIZER_LIST:
-			break;
-		case EXPR_LAMBDA:
-			break;
-		case EXPR_LAST_FAULT:
-			break;
-		case EXPR_MACRO_BLOCK:
-			break;
-		case EXPR_MACRO_BODY_EXPANSION:
-			break;
-		case EXPR_MEMBER_GET:
-		case EXPR_MEMBER_SET:
-			break;
-		case EXPR_NAMED_ARGUMENT:
-		case EXPR_NAMED_EVAL_ARGUMENT:
-			break;
-		case EXPR_NOP:
-			break;
-		case EXPR_OPERATOR_CHARS:
-			break;
-		case EXPR_OPTIONAL:
-			break;
-		case EXPR_POINTER_OFFSET:
-			break;
-		case EXPR_POST_UNARY:
-			break;
-		case EXPR_RETHROW:
-			break;
-		case EXPR_RETVAL:
-			break;
-		case EXPR_SLICE:
-			break;
-		case EXPR_SLICE_ASSIGN:
-			break;
-		case EXPR_SLICE_COPY:
-			break;
-		case EXPR_SUBSCRIPT:
-			break;
-		case EXPR_SUBSCRIPT_ADDR:
-			break;
-		case EXPR_SUBSCRIPT_ASSIGN:
-			break;
-		case EXPR_SWIZZLE:
-			break;
-		case EXPR_TERNARY:
-			break;
-		case EXPR_TEST_HOOK:
-			break;
-		case EXPR_TRY:
-			break;
-		case EXPR_TRY_UNWRAP_CHAIN:
-			break;
-		case EXPR_TYPEID_INFO:
-			break;
-		case EXPR_UNARY:
-			break;
-	}
-	PRINT("/* TODO EXPR */\n");
-}
-
-static void c_emit_jump_to_optional_exit(GenContext *c, int value)
-{
-	TODO
-}
-static int c_emit_load(GenContext *c, VariableId id)
-{
-	TODO
-	UNREACHABLE
-}
-
-static void c_value_fold_optional(GenContext *c, CValue *value)
-{
-	if (value->kind == CV_OPTIONAL_ADDRESS)
-	{
-		c_emit_jump_to_optional_exit(c, c_emit_load(c, value->optional));
-		value->kind = CV_ADDRESS;
-	}
-}
-
-static void c_emit_ignored_expr(GenContext *c, Expr *expr)
-{
-	CValue value;
-
-	// For a standalone catch, we can ignore storing the value.
-	if (IS_OPTIONAL(expr))
-	{
-		int discard_fail = c_create_label(c);
-		PUSH_CATCH_VAR_BLOCK(NULL, discard_fail);
-		c_emit_expr(c, &value, expr);
-		c_value_fold_optional(c, &value);
-		c_emit_goto_label(c, discard_fail);
-		c_emit_label(c, discard_fail);
-		POP_CATCH();
-		return;
-	}
-	c_emit_expr(c, &value, expr);
-}
-
-static void c_emit_expr_stmt(GenContext *c, Ast *ast)
-{
-	PRINT("/*EXPR*/\n");
-	c_emit_ignored_expr(c, ast->expr_stmt);
-}
-
-static void c_emit_local_decl(GenContext *c, Decl *decl, CValue *value)
-{
-	switch (decl->var.kind)
-	{
-		case VARDECL_CONST:
-			PRINT("/* LOCAL DECL */\n");
-//			llvm_emit_local_static(c, decl, value);
-			return;
-		case VARDECL_LOCAL:
-			if (decl->var.is_static)
-			{
-				PRINT("/* LOCAL DECL */\n");
-//				llvm_emit_local_static(c, decl, value);
-				return;
-			}
-			break;
-		case VARDECL_PARAM_CT:
-		case VARDECL_PARAM_CT_TYPE:
-		case VARDECL_PARAM_EXPR:
-		case VARDECL_GLOBAL:
-		case VARDECL_MEMBER:
-		case VARDECL_BITMEMBER:
-			UNREACHABLE_VOID;
-		case VARDECL_PARAM:
-		case VARDECL_UNWRAPPED:
-		case VARDECL_ERASE:
-		case VARDECL_REWRAPPED:
-			return;
-		case VARDECL_LOCAL_CT:
-		case VARDECL_LOCAL_CT_TYPE:
-			UNREACHABLE_VOID
-	}
-
-	// Get the declaration and the LLVM type.
-	Type *var_type = type_lowering(decl->type);
-
-	*value = (CValue) { .var = c_create_variable(c), .kind = CV_VALUE, .type = var_type };
-	decl->backend_id = value->var;
-	PRINTF("%s ___var_%d;\n", c_type_name(c, var_type), value->var);
-	// Create optional storage
-	bool is_optional = IS_OPTIONAL(decl);
-	if (is_optional)
-	{
-		decl->var.optional_id = value->optional = c_create_variable(c);
-		PRINTF("void* ___var_f_%d;\n", value->optional);
-	}
-
-	// Grab the init expression
-	Expr *init = decl->var.init_expr;
-	if (init)
-	{
-		CValue out;
-		c_emit_expr(c, &out, decl->var.init_expr);
-		if (out.kind == CV_OPTIONAL_ADDRESS)
-		{
-			PRINTF("___var_f_%d = __var_%d;\n", value->optional, out.optional);
-		}
-		else if (value->optional)
-		{
-			PRINTF("___var_f_%d = NULL;\n", value->optional);
-		}
-		PRINTF("___var_%d = ___var_%d;\n", value->var, out.var);
-		return;
-	}
-
-	// If the variable has a no-init, then skip
-	if (decl->var.no_init)
-	{
-		return;
-	}
-
-	if (is_optional)
-	{
-		PRINTF("___var_f_%d = NULL;\n", value->optional);
-		value->kind = CV_VALUE;
-	}
-
-	switch (var_type->type_kind)
-	{
-		case TYPE_BOOL:
-			PRINTF("___var_%d = false;\n", value->var);
-			break;
-		case ALL_INTS:
-		case ALL_FLOATS:
-			PRINTF("___var_%d = 0;\n", value->var);
-			break;
-		case TYPE_POISONED:
-		case TYPE_VOID:
-		case TYPE_TYPEDEF:
-		case TYPE_CONSTDEF:
-		case TYPE_FUNC_RAW:
-		case TYPE_BITSTRUCT:
-		case TYPE_ALIAS:
-		case TYPE_FLEXIBLE_ARRAY:
-		case TYPE_INFERRED_ARRAY:
-		case TYPE_INFERRED_VECTOR:
-		case TYPE_OPTIONAL:
-		case TYPE_WILDCARD:
-		case TYPE_UNTYPEDLIST:
-		case SPECIAL_TYPES:
-			UNREACHABLE_VOID
-		case TYPE_ANY:
-		case TYPE_INTERFACE:
-			PRINTF("___var_%d = (c3_any_t){ NULL, NULL };\n", value->var);
-			break;
-		case TYPE_ANYFAULT:
-		case TYPE_TYPEID:
-		case TYPE_FUNC_PTR:
-		case TYPE_POINTER:
-		case TYPE_ENUM:
-			PRINTF("___var_%d = 0;\n", value->var);
-			break;
-		case TYPE_STRUCT:
-		case TYPE_UNION:
-		case TYPE_SLICE:
-		case TYPE_ARRAY:
-		case TYPE_VECTOR:
-		case TYPE_SIMD_VECTOR:
-			PRINT("/* TODO ZERO INIT */\n");
-
-	}
-}
-
-static void c_emit_return(GenContext *c, Ast *stmt)
-{
-	Expr *expr = stmt->return_stmt.expr;
-	if (expr && expr->expr_kind == EXPR_OPTIONAL)
-	{
-		PRINT("/* RETURN */\n");
-		/*
-		BEValue be_value;
-		llvm_emit_expr(c, &be_value, expr->inner_expr);
-		if (ast->return_stmt.cleanup_fail)
-		{
-			llvm_value_rvalue(c, &be_value);
-			LLVMValueRef error_out = llvm_emit_alloca_aligned(c, type_fault, "reterr");
-			llvm_store_to_ptr(c, error_out, &be_value);
-			PUSH_DEFER_ERROR(error_out);
-			llvm_emit_statement_chain(c, ast->return_stmt.cleanup_fail);
-			POP_DEFER_ERROR();
-		}
-		llvm_emit_return_abi(c, NULL, &be_value);
-		 */
-		return;
-	}
-
-	PUSH_CATCH();
-
-	int error_return_block = 0;
-	int error_out = 0;
-
-	if (!stmt->return_stmt.expr)
-	{
-		PRINT("return;\n");
-		return;
-	}
-	PRINT("/* RETURN */\n");
-	return;
-	/*
-	if (c->cur_func.prototype && type_is_optional(c->cur_func.prototype->rtype))
-	{
-		error_return_block = llvm_basic_block_new(c, "err_retblock");
-		error_out = llvm_emit_alloca_aligned(c, type_fault, "reterr");
-		c->catch = (OptionalCatch) { error_out, error_return_block };
-	}
-
-	bool has_return_value = ast->return_stmt.expr != NULL;
-	BEValue return_value = { 0 };
-	if (has_return_value)
-	{
-		llvm_emit_expr(c, &return_value, ast->return_stmt.expr);
-		llvm_value_fold_optional(c, &return_value);
-		c->retval = return_value;
-	}
-
-	POP_CATCH();
-
-	if (ast->return_stmt.cleanup || ast->return_stmt.cleanup_fail)
-	{
-		if (has_return_value)
-		{
-			if (llvm_temp_as_address(c, return_value.type))
-			{
-				LLVMValueRef temp = llvm_emit_alloca_aligned(c, return_value.type, "ret$temp");
-				llvm_store_to_ptr(c, temp, &return_value);
-				llvm_value_set_address_abi_aligned(&return_value, temp, return_value.type);
-			}
-			else
-			{
-				llvm_value_rvalue(c, &return_value);
-			}
-		}
-		llvm_emit_statement_chain(c, ast->return_stmt.cleanup);
-	}
-
-	if (llvm_get_current_block_if_in_use(c))
-	{
-		// Are we in an expression block?
-		if (!has_return_value)
-		{
-			llvm_emit_return_implicit(c);
+			scratch_buffer_append("__");
 		}
 		else
 		{
-			llvm_emit_return_abi(c, &return_value, NULL);
+			scratch_buffer_append_char(c_sanitize_char(*p));
 		}
 	}
-	if (error_return_block && LLVMGetFirstUse(LLVMBasicBlockAsValue(error_return_block)))
-	{
-		llvm_emit_block(c, error_return_block);
-		PUSH_DEFER_ERROR(error_out);
-		llvm_emit_statement_chain(c, ast->return_stmt.cleanup_fail);
-		POP_DEFER_ERROR();
-		BEValue value;
-		llvm_value_set_address_abi_aligned(&value, error_out, type_fault);
-		llvm_emit_return_abi(c, NULL, &value);
-	}*/
+	const char *interned = scratch_buffer_interned();
+	scratch_buffer_pop();
+	return interned;
 }
 
-/*
-	TODO:
-	When implementing continue/break and the labeled varients, some data
-	will need to be pushed about what the labels will be called
-	These labels will then need to be emitted here
-*/
-static void c_emit_for_stmt(GenContext *c, Ast *stmt)
+static inline bool c_is_builtin_symbol_collision(const char *name)
 {
-	// We emit a while loop because thats more flexible
-	AstForStmt *for_stmt = &stmt->for_stmt;
-	CValue initializer_expr, condition_expr;
-	if (for_stmt->init) c_emit_expr(c, &initializer_expr, exprptr(for_stmt->init));
-	if (for_stmt->cond) c_emit_expr(c, &condition_expr, exprptr(for_stmt->cond));
-
-	PRINTF("while (___var_%d)\n{\n", condition_expr.var);
-	c_emit_stmt(c, astptrzero(for_stmt->body));
-	if (for_stmt->incr)
-	{
-		CValue in_loop_incr;
-		c_emit_expr(c, &in_loop_incr, exprptr(for_stmt->incr));
-		PRINTF("___var_%d = ___var_%d;\n", initializer_expr.var, in_loop_incr.var);
-	}
-	if (for_stmt->cond)
-	{
-		CValue in_loop_cond;
-		c_emit_expr(c, &in_loop_cond, exprptr(for_stmt->cond));
-		PRINTF("___var_%d = ___var_%d;\n", condition_expr.var, in_loop_cond.var);
-	}
-
-	PRINT("}\n");
-
+	return str_start_with(name, "__atomic_") || str_start_with(name, "__builtin_");
 }
 
-static void c_emit_if_stmt(GenContext *c, Ast *stmt)
+static const char *c_check_collision(const char *name)
 {
-	AstIfStmt *if_stmt = &stmt->if_stmt;
-	CValue condition;
-	c_emit_expr(c, &condition, exprptr(if_stmt->cond));
-
-	PRINTF("if (___var_%d)\n", condition.var);
-	c_emit_stmt(c, astptrzero(if_stmt->then_body));
-	if (if_stmt->else_body)
+	if (name && c_is_builtin_symbol_collision(name))
 	{
-		PRINT("else");
-		c_emit_stmt(c, astptrzero(if_stmt->else_body));
+		return c_intern(str_printf("__c3_ext_%s", name));
 	}
+	return name;
 }
 
-static void c_emit_stmt(GenContext *c, Ast *stmt)
+INLINE bool c_extname_is_asm(const char *extname)
 {
-	if (!stmt) return;
-	switch (stmt->ast_kind)
+	return extname && extname[0] == '\x01';
+}
+
+static const char *c_extname_identifier(const char *extname)
+{
+	if (c_extname_is_asm(extname))
 	{
-		case AST_POISONED:
-			UNREACHABLE_VOID
-		case AST_ASM_STMT:
-			break;
-		case AST_ASM_BLOCK_STMT:
-			break;
-		case AST_ASM_LABEL:
-			break;
-		case AST_ASSERT_STMT:
-			break;
-		case AST_BREAK_STMT:
-			break;
-		case AST_CASE_STMT:
-			break;
-		case AST_COMPOUND_STMT:
-			PRINT("{\n");
-			c_emit_stmt_chain(c, stmt->compound_stmt.first_stmt);
-			PRINT("}\n");
-			return;
-		case AST_CONTINUE_STMT:
-			break;
-		case AST_CT_ASSERT:
-			break;
-		case AST_CT_ECHO_STMT:
-		case AST_CT_EXPAND_STMT:
-			break;
-		case AST_CT_COMPOUND_STMT:
-		case AST_CT_ELSE_STMT:
-			break;
-		case AST_CT_FOREACH_STMT:
-		case AST_CT_FOR_STMT:
-		case AST_CT_IF_STMT:
-		case AST_CT_SWITCH_STMT:
-		case AST_CT_TYPE_ASSIGN_STMT:
-			UNREACHABLE_VOID
-		case AST_DECLARE_STMT:
+		return c_intern(str_printf("__c3_asm_%s", c_sanitize_name(extname + 1)));
+	}
+	return c_sanitize_name(extname);
+}
+
+const char *c_get_decl_asm_name(Decl *decl)
+{
+	if (!decl)
+	{
+		return NULL;
+	}
+	decl = c_decl_unwrap(decl);
+	if (decl->has_extname && decl->extname)
+	{
+		return c_extname_is_asm(decl->extname) ? decl->extname + 1 : decl->extname;
+	}
+	if (decl->is_extern && decl->name)
+	{
+		return decl->name;
+	}
+	return NULL;
+}
+
+// Whether `decl` is an extern C function, named __C3_EXT(sym) in C (c_runtime.h).
+static bool c_decl_is_ext_function(Decl *decl)
+{
+	return decl->is_extern && decl->decl_kind == DECL_FUNC && !(decl->has_extname && c_extname_is_asm(decl->extname))
+	       && c_get_decl_asm_name(decl);
+}
+
+// Export / import attributes LLVM sets on the symbol: wasm-import-name / wasm-import-module on extern functions and
+// wasm-export-name on exported functions defined here (llvm_emit_function_decl), DLL export of exported symbols on
+// Windows without a .def file (llvm_set_decl_linkage). Empty when none apply.
+const char *c_decl_export_attrs(Decl *decl, bool is_definition)
+{
+	const char *attrs = "";
+	bool is_wasm_fn   = arch_is_wasm(compiler.platform.arch) && decl->decl_kind == DECL_FUNC;
+	if (is_wasm_fn && (decl->is_extern || (decl->is_export && is_definition)))
+	{
+		scratch_buffer_push();
+		scratch_buffer_set_extern_decl_name(decl, true);
+		const char *name = scratch_buffer_copy();
+		scratch_buffer_pop();
+		const char *module = decl->attrs_resolved ? decl->attrs_resolved->wasm_module : NULL;
+		if (!decl->is_extern)
 		{
-			CValue value;
-			c_emit_local_decl(c, stmt->declare_stmt, &value);
+			attrs = str_printf("__attribute__((export_name(\"%s\"))) ", name);
+		}
+		else if (module)
+		{
+			attrs = str_printf("__attribute__((import_name(\"%s\"), import_module(\"%s\"))) ", name, module);
+		}
+		else
+		{
+			attrs = str_printf("__attribute__((import_name(\"%s\"))) ", name);
+		}
+	}
+	if (compiler.platform.os == OS_TYPE_WIN32 && decl->is_export && !decl->is_extern && !compiler.build.win.def
+	    && decl->name != kw_main && decl->name != kw_mainstub
+	    && !(decl->decl_kind == DECL_VAR && decl->var.is_static))
+	{
+		attrs = str_printf("%s__declspec(dllexport) ", attrs);
+	}
+	return attrs;
+}
+
+// The __C3_EXT_SYM of an extern C function, with the target's symbol prefix, or NULL.
+const char *c_decl_ext_symbol(Decl *decl)
+{
+	decl = c_decl_unwrap(decl);
+	if (!c_decl_is_ext_function(decl)) return NULL;
+	const char *prefix = compiler.platform.object_format == OBJ_FORMAT_MACHO ? "_" : "";
+	return str_printf("__C3_EXT_SYM(\"%s%s\")", prefix, c_get_decl_asm_name(decl));
+}
+
+bool c_decl_needs_asm_label(Decl *decl)
+{
+	const char *asm_name = c_get_decl_asm_name(decl);
+	if (!asm_name) return false;
+	decl = c_decl_unwrap(decl);
+	if (c_decl_is_ext_function(decl)) return false;
+	return (decl->has_extname && c_extname_is_asm(decl->extname)) || c_is_builtin_symbol_collision(asm_name);
+}
+
+// Macro copies share a source position; suffix later ones with _2, _3, ...
+static const char *c_unique_positional_name(const char *name, Decl *decl)
+{
+	const char *candidate = name;
+	for (unsigned i = 2; htable_get(&c_positional_name_owner, (void *)candidate); i++)
+	{
+		candidate = c_intern(str_printf("%s_%u", name, i));
+	}
+	htable_set(&c_positional_name_owner, (void *)candidate, decl);
+	return candidate;
+}
+
+static const char *c_compute_decl_name(Decl *decl)
+{
+	if (c_decl_is_ext_function(decl))
+	{
+		return c_intern(str_printf("__C3_EXT(%s)", c_sanitize_name(c_get_decl_asm_name(decl))));
+	}
+	if (decl->is_extern)
+	{
+		const char *name = NULL;
+		if (decl->has_extname && decl->extname)
+		{
+			name = c_extname_identifier(decl->extname);
+		}
+		else if (decl->name)
+		{
+			name = c_sanitize_name(decl->name);
+		}
+		if (name)
+		{
+			return c_check_collision(name);
+		}
+	}
+
+	if (!decl->name || decl->name[0] == '$')
+	{
+		scratch_buffer_push();
+		scratch_buffer_clear();
+		scratch_buffer_append("__c3_anon");
+		scratch_buffer_append_decl_pos(decl);
+		const char *anon = scratch_buffer_copy();
+		scratch_buffer_pop();
+		return c_unique_positional_name(c_sanitize_name(anon), decl);
+	}
+
+	if (decl->has_extname && decl->extname)
+	{
+		return c_check_collision(c_extname_identifier(decl->extname));
+	}
+
+	if (!decl->unit || !decl->unit->module)
+	{
+		return c_check_collision(c_sanitize_name(decl->name));
+	}
+
+	scratch_buffer_push();
+	bool positional = scratch_buffer_set_stable_extern_decl_name(decl, true);
+	char *str = scratch_buffer_copy();
+	scratch_buffer_pop();
+	const char *name = c_check_collision(c_sanitize_name(str));
+	return positional ? c_unique_positional_name(name, decl) : name;
+}
+
+const char *c_get_decl_name(Decl *decl)
+{
+	if (!decl) return "unknown";
+	decl = c_decl_unwrap(decl);
+	const char *cached = htable_get(&c_decl_name_cache, decl);
+	if (cached) return cached;
+	const char *name = c_compute_decl_name(decl);
+	htable_set(&c_decl_name_cache, decl, (void *)name);
+	return name;
+}
+
+const char *c_get_enum_assoc_name(Decl *enum_decl, Decl *param)
+{
+	enum_decl = c_decl_unwrap(enum_decl);
+	param     = c_decl_unwrap(param);
+	return c_intern(str_printf("%s__assoc_%s", c_get_decl_name(enum_decl), (param && param->name) ? param->name : "_val"));
+}
+
+void c_write_bytes(GenContext *c, const uint8_t *bytes, size_t len)
+{
+	if (!bytes || len == 0)
+	{
+		return;
+	}
+	if (c->buffer)
+	{
+		byte_buffer_write(c->buffer, bytes, len);
+		return;
+	}
+	fwrite(bytes, 1, len, c->file);
+}
+
+void c_emit_line(GenContext *c, SourceLocId loc)
+{
+	SourceLoc *location = sourcelocptrzero(loc);
+	if (compiler.build.debug_info == DEBUG_INFO_NONE || !location || !location->row) return;
+	File *file = source_file_by_id(location->file_id);
+	if (!file) return;
+	PRINTF("#line %u \"", location->row);
+	for (const char *p = file->full_path; *p; p++)
+	{
+		if (*p == '\\' || *p == '"') PRINT("\\");
+		c_write_bytes(c, (const uint8_t *)p, 1);
+	}
+	PRINT("\"\n");
+}
+
+// Writes a C line, renaming each ___var_N in GenContext.var_names. A name the file also declares, like an extern
+// `dgemm_`, stays ___var_N, as it would hide the declaration.
+static void c_write_named_line(FILE *f, const char *start, size_t len, GenContext *c)
+{
+	static const char prefix[] = "___var_";
+	const size_t plen          = sizeof(prefix) - 1;
+	const char *end            = start + len;
+	const char *p              = start;
+	while (p < end)
+	{
+		const char *hit = p;
+		while ((hit = memchr(hit, '_', end - hit)) != NULL && ((size_t)(end - hit) < plen || memcmp(hit, prefix, plen) != 0)) hit++;
+		if (!hit) break;
+		const char *digits = hit + plen;
+		const char *after  = digits;
+		int id = 0;
+		while (after < end && char_is_digit(*after)) id = id * 10 + (*after++ - '0');
+		bool starts_word = hit == start || !char_is_alphanum_(hit[-1]);
+		const char *name = starts_word && after > digits ? htable_get(&c->var_names, c_id_to_ptr(id)) : NULL;
+		if (name && (htable_get(&c->decl_names, (void *)name) || htable_get(&c->emitted_global_decls, (void *)name))) name = NULL;
+		if (!name)
+		{
+			fwrite(p, 1, (size_t)(after - p), f);
+			p = after > hit ? after : hit + 1;
+			continue;
+		}
+		fwrite(p, 1, (size_t)(hit - p), f);
+		fputs(name, f);
+		p = after;
+	}
+	fwrite(p, 1, (size_t)(end - p), f);
+}
+
+// Writes `len` bytes of C with c_emit_line markers to `f`, where `line` C lines are already written. A marker names
+// its file only when that changes, every C line after it repeats its line number, as a C compiler numbers the lines
+// after a #line onwards, and C_LINE_RESET becomes the real line of the C file.
+static void c_write_mapped_lines(FILE *f, GenContext *c, const char *bytes, size_t len, uint32_t *line)
+{
+	const char *c_filename = c->c_filename;
+	const char *row  = NULL; // "#line N" of the C3 line being emitted, or NULL in the C file's own lines.
+	size_t row_len   = 0;
+	const char *file = NULL; // The quoted file the last #line named.
+	size_t file_len  = 0;
+	bool repeat      = false;
+	for (size_t i = 0; i < len;)
+	{
+		const char *start = bytes + i;
+		const char *nl    = memchr(start, '\n', len - i);
+		size_t line_len   = nl ? (size_t)(nl - start) + 1 : len - i;
+		i += line_len;
+		if (line_len < 6 || memcmp(start, "#line ", 6) != 0)
+		{
+			if (row && repeat)
+			{
+				fwrite(row, 1, row_len, f);
+				fputc('\n', f);
+				(*line)++;
+			}
+			repeat = true;
+			c_write_named_line(f, start, line_len, c);
+			(*line)++;
+			continue;
+		}
+		if (line_len == strlen(C_LINE_RESET) && memcmp(start, C_LINE_RESET, line_len) == 0)
+		{
+			if (!row) continue;
+			row  = NULL;
+			file = NULL;
+			fprintf(f, "#line %u \"", *line + 2);
+			for (const char *p = c_filename; *p; p++)
+			{
+				if (*p == '\\' || *p == '"') fputc('\\', f);
+				fputc(*p, f);
+			}
+			fputs("\"\n", f);
+			(*line)++;
+			continue;
+		}
+		// `#line N "file"\n` from c_emit_line.
+		const char *quote = memchr(start + 6, '"', line_len - 6);
+		size_t new_row_len = (size_t)(quote - 1 - start);
+		size_t new_file_len = line_len - 1 - (size_t)(quote - start);
+		bool same_file = file && new_file_len == file_len && memcmp(quote, file, file_len) == 0;
+		if (same_file && row && new_row_len == row_len && memcmp(start, row, row_len) == 0) continue;
+		row     = start;
+		row_len = new_row_len;
+		repeat  = false;
+		fwrite(start, 1, same_file ? row_len : line_len - 1, f);
+		fputc('\n', f);
+		(*line)++;
+		file     = quote;
+		file_len = new_file_len;
+	}
+}
+
+void c_print(GenContext *c, const char *str)
+{
+	if (!str)
+	{
+		return;
+	}
+	c_write_bytes(c, (const uint8_t *)str, strlen(str));
+}
+
+void c_printf(GenContext *c, const char *fmt, ...)
+{
+	va_list args;
+	va_start(args, fmt);
+	if (c->buffer)
+	{
+		char buf[1024];
+		va_list copy;
+		va_copy(copy, args);
+		int n = vsnprintf(buf, sizeof(buf), fmt, copy);
+		va_end(copy);
+		if (n <= 0)
+		{
+			va_end(args);
 			return;
 		}
-		case AST_DECLS_STMT:
-			break;
-		case AST_DEFAULT_STMT:
-			break;
-		case AST_DEFER_STMT:
-			break;
-		case AST_EXPR_STMT:
-			c_emit_expr_stmt(c, stmt);
-			return;
-		case AST_FOR_STMT:
-			c_emit_for_stmt(c, stmt);
-			return;
-		case AST_FOREACH_STMT:
-			break;
-		case AST_IF_STMT:
-			c_emit_if_stmt(c, stmt);
-			return;
-		case AST_NOP_STMT:
-			PRINT(";\n");
-			return;
-		case AST_RETURN_STMT:
-			c_emit_return(c, stmt);
-			return;
-		case AST_BLOCK_EXIT_STMT:
-			break;
-		case AST_SWITCH_STMT:
-			break;
-		case AST_NEXTCASE_STMT:
-			break;
+		if ((size_t)n < sizeof(buf))
+		{
+			byte_buffer_write(c->buffer, (const uint8_t *)buf, (size_t)n);
+		}
+		else
+		{
+			char *heap = cmalloc((size_t)n + 1);
+			vsnprintf(heap, (size_t)n + 1, fmt, args);
+			byte_buffer_write(c->buffer, (const uint8_t *)heap, (size_t)n);
+			free(heap);
+		}
 	}
-	PRINT("/* TODO */\n");
+	else
+	{
+		vfprintf(c->file, fmt, args);
+	}
+	va_end(args);
 }
-static void c_emit_function(GenContext *c, Decl *fn)
+
+void c_emit_string_literal(GenContext *c, const char *bytes, ArrayIndex len)
 {
-	Signature *sig = &fn->func_decl.signature;
-	if (!fn->is_external_visible)
+	PRINT("\"");
+	for (ArrayIndex i = 0; i < len; i++)
 	{
-		PRINTF("static ");
+		unsigned char b = (unsigned char)bytes[i];
+		switch (b)
+		{
+			case '\n': PRINT("\\n"); break;
+			case '\r': PRINT("\\r"); break;
+			case '\t': PRINT("\\t"); break;
+			case '\\': PRINT("\\\\"); break;
+			case '\"': PRINT("\\\""); break;
+			case '?': PRINT("\\?"); break;
+			default:
+				if (b >= 32 && b < 127)
+				{
+					c_write_bytes(c, &b, 1);
+				}
+				else
+				{
+					PRINTF("\\%03o", (unsigned int)b);
+				}
+				break;
+		}
 	}
+	PRINT("\"");
+}
 
-	PRINTF("%s ", c_type_name(c, typeget(sig->rtype)));
+static void c_emit_string_ptr_len(GenContext *c, const char *str)
+{
+	PRINT("(uint8_t*)");
+	c_emit_string_literal(c, str, (ArrayIndex)strlen(str));
+	PRINTF(", %zu", strlen(str));
+}
 
-	fn->is_export = true;
-	scratch_buffer_set_extern_decl_name(fn, true);
-	PRINTF("%s(", scratch_buffer_to_string());
-	FOREACH_IDX(i, Decl *, d, sig->params)
+// Call the panic function then abort. `args` is a C expression for an `any*` holding `arg_count` format arguments.
+static void c_emit_panic_call(GenContext *c, const char *summary, SourceLocId loc, const char *format, const char *args, int arg_count)
+{
+	SourceLoc *location  = sourcelocptrzero(loc);
+	bool use_location    = panic_use_location();
+	File *file           = source_file_by_id(location ? location->file_id : 0);
+	const char *funcname = c->cur_func_name ? c->cur_func_name : (c->cur_func_decl ? c->cur_func_decl->name : "");
+	const char *panic_name = c_get_decl_name(compiler.context.panic_var);
+	c_emit_global_decl(c, compiler.context.panic_var);
+	const char *str_params = str_printf("uint8_t*, %s", c_type_name(c, type_sz));
+	const char *any_params = str_printf("%s*, %s", c_type_name(c, type_any), c_type_name(c, type_sz));
+	PRINTF("if (%s) { ((void (*)(%s, %s, %s, int32_t, %s, %s))%s)(", panic_name, str_params, str_params, str_params, str_params, any_params, panic_name);
+	c_emit_string_ptr_len(c, summary);
+	PRINT(", ");
+	c_emit_string_ptr_len(c, use_location && file ? file->name : "");
+	PRINT(", ");
+	c_emit_string_ptr_len(c, use_location ? funcname : "");
+	PRINTF(", %u, ", use_location && location ? location->row : 0);
+	if (format)
 	{
-		if (i != 0) PRINT(",");
-		PRINTF("%s ___arg_%d__", c_type_name(c, d->type), i);
+		c_emit_string_ptr_len(c, format);
+		PRINTF(", %s, %d); } __c3_abort();\n", args, arg_count);
+		return;
 	}
-	PRINT(") {\n");
-	c_emit_stmt(c, astptrzero(fn->func_decl.body));
+	PRINT("0, 0, 0, 0); } __c3_abort();\n");
+}
+
+// Compiler-rt traps instead of calling the panic function.
+static bool c_panic_enabled(GenContext *c)
+{
+	if (no_panic() || !compiler.context.panic_var) return false;
+	return !c->current_module || !c->current_module->is_compiler_rt;
+}
+
+// Panic with a user message, optionally formatted with `args`.
+void c_emit_panic(GenContext *c, const char *message, SourceLocId loc, Expr **args)
+{
+	if (!c_panic_enabled(c))
+	{
+		PRINT("__c3_abort();\n");
+		return;
+	}
+	int num_args = vec_size(args);
+	if (!num_args)
+	{
+		c_emit_panic_call(c, message ? message : "", loc, NULL, NULL, 0);
+		return;
+	}
+	VariableId arr_var = c_emit_alloca_array(c, type_any, num_args);
+	for (int i = 0; i < num_args; i++)
+	{
+		CValue arg_val = {0};
+		c_emit_expr(c, &arg_val, args[i]);
+		c_value_rvalue(c, &arg_val);
+		// The typeid comes from the type as written, not the lowered one, so that e.g. a String prints as text.
+		if (arg_val.kind != CV_ADDRESS) c_value_addr(c, &arg_val);
+		PRINTF("___var_%d[%d] = (__c3_any__){ .ptr = (void*)&___var_%d, .typeid = (c3typeid_t)&%s };\n",
+		       arr_var, i, arg_val.var, c_typeid_ref(c, type_no_optional(args[i]->type)));
+	}
+	c_emit_panic_call(c, panic_fn_desc[PANIC_FN_ASSERT_VIOLATION].format, loc, message, str_printf("___var_%d", arr_var), num_args);
+}
+
+// Emit a compiler generated panic. `texts` and `values` hold the counts given by `panic_fn_desc[id]`.
+void c_emit_panic_fn(GenContext *c, PanicFunction id, SourceLocId loc, const char **texts, CPanicValue *values)
+{
+	if (!c_panic_enabled(c))
+	{
+		PRINT("__c3_abort();\n");
+		return;
+	}
+	const PanicFunctionDescriptor *info = &panic_fn_desc[id];
+	int text_count  = panic_fn_text_count(id);
+	int value_count = panic_fn_value_count(id);
+	if (id == PANIC_FN_MESSAGE)
+	{
+		c_emit_panic_call(c, texts[0], loc, NULL, NULL, 0);
+		return;
+	}
+	if (text_count + value_count == 0)
+	{
+		c_emit_panic_call(c, info->summary ? info->summary : info->format, loc, NULL, NULL, 0);
+		return;
+	}
+	// The format takes the first value, then the texts, then the remaining values.
+	PRINT("{\n");
+	const char *typeids[PANIC_FN_MAX_TEXTS + PANIC_FN_MAX_VALUES];
+	int count = 0;
+	for (int i = 0; i < value_count; i++)
+	{
+		if (i == 1)
+		{
+			for (int j = 0; j < text_count; j++)
+			{
+				PRINTF("%s __c3_panic_arg%d = { ", c_type_name(c, type_get_slice(type_char)), count);
+				c_emit_string_ptr_len(c, texts[j]);
+				PRINT(" };\n");
+				typeids[count++] = c_typeid_ref(c, type_string);
+			}
+		}
+		// Integers are widened to 64 bits, as the LLVM backend does.
+		Type *type = c_safe_type_lower(values[i].type);
+		if (type_is_integer(type) && type_bit_size(type) <= 64) type = type_is_unsigned(type) ? type_ulong : type_long;
+		PRINTF("%s __c3_panic_arg%d = %s;\n", c_type_name(c, type), count, c_scalar_convert_str(c, type, values[i].type, str_printf("(%s)", values[i].expr)));
+		typeids[count++] = c_typeid_ref(c, type);
+	}
+	if (value_count <= 1)
+	{
+		for (int j = 0; j < text_count; j++)
+		{
+			PRINTF("%s __c3_panic_arg%d = { ", c_type_name(c, type_get_slice(type_char)), count);
+			c_emit_string_ptr_len(c, texts[j]);
+			PRINT(" };\n");
+			typeids[count++] = c_typeid_ref(c, type_string);
+		}
+	}
+	PRINTF("__c3_any__ __c3_panic_args[%d] = {", count);
+	for (int i = 0; i < count; i++)
+	{
+		PRINTF("%s{ .ptr = (void*)&__c3_panic_arg%d, .typeid = (c3typeid_t)&%s }", i ? ", " : " ", i, typeids[i]);
+	}
+	PRINT(" };\n");
+	c_emit_panic_call(c, info->summary, loc, info->format, "__c3_panic_args", count);
 	PRINT("}\n");
+}
+
+// Emit a panic taken when the C expression `cond` is true.
+void c_emit_panic_if(GenContext *c, const char *cond, PanicFunction id, SourceLocId loc, const char *text, CPanicValue *value_1, CPanicValue *value_2)
+{
+	CPanicValue values[2];
+	if (value_1) values[0] = *value_1;
+	if (value_2) values[1] = *value_2;
+	PRINTF("if (__builtin_expect(!!(%s), 0)) {\n", cond);
+	c_emit_panic_fn(c, id, loc, &text, values);
+	PRINT("}\n");
+}
+
+static void c_traverse_decl(GenContext *c, Decl *d, CDeclVisitor visitor, void *userdata)
+{
+	if (!d)
+	{
+		return;
+	}
+	if (d->decl_kind == DECL_GROUP)
+	{
+		FOREACH(Decl *, gd, d->decl_list)
+		{
+			c_traverse_decl(c, gd, visitor, userdata);
+		}
+		return;
+	}
+	if (d->decl_kind == DECL_GENERIC)
+	{
+		FOREACH(Decl *, inst, d->generic_decl.instances)
+		{
+			c_traverse_decl(c, inst, visitor, userdata);
+		}
+		return;
+	}
+	if (d->decl_kind == DECL_GENERIC_INSTANCE)
+	{
+		FOREACH(Decl *, gd, d->instance_decl.generated_decls)
+		{
+			c_traverse_decl(c, gd, visitor, userdata);
+		}
+		return;
+	}
+	d = c_decl_unwrap(d);
+	if (!d || d->decl_kind == DECL_POISONED || d->decl_kind == DECL_ERASED || d->replacement)
+	{
+		return;
+	}
+	if (d->decl_kind == DECL_MACRO || d->decl_kind == DECL_IMPORT || d->decl_kind == DECL_ATTRIBUTE || d->decl_kind == DECL_CONTRACT)
+	{
+		return;
+	}
+	if (d->is_template)
+	{
+		return;
+	}
+	// A method of an interface that is itself unused can still be called through an interface inheriting from it.
+	bool is_live = (!strip_unused() || d->is_live) &&
+	               !(d->decl_kind == DECL_FUNC && ((d->func_decl.attr_test && !compiler.build.build_test) ||
+	                                               (d->func_decl.attr_benchmark && !compiler.build.build_benchmark)));
+	if (!is_live && !(c->traverse_unused_interfaces && d->decl_kind == DECL_INTERFACE))
+	{
+		return;
+	}
+	visitor(c, d, userdata);
+
+	if (decl_has_members(d) && d->strukt.members)
+	{
+		FOREACH(Decl *, m, d->strukt.members)
+		{
+			if (m && m->decl_kind != DECL_VAR)
+			{
+				c_traverse_decl(c, m, visitor, userdata);
+			}
+		}
+	}
+	if (d->decl_kind == DECL_INTERFACE && d->interface_methods)
+	{
+		FOREACH(Decl *, im, d->interface_methods)
+		{
+			c_traverse_decl(c, im, visitor, userdata);
+		}
+	}
+	if (decl_has_interface(d) && d->method_table && d->method_table->methods)
+	{
+		FOREACH(Decl *, m, d->method_table->methods)
+		{
+			c_traverse_decl(c, m, visitor, userdata);
+		}
+	}
+}
+
+static void c_traverse_unit(GenContext *c, CompilationUnit *unit, CDeclVisitor visitor, void *userdata)
+{
+	if (!unit)
+	{
+		return;
+	}
+	FOREACH(Decl *, t, unit->types)
+	{
+		c_traverse_decl(c, t, visitor, userdata);
+	}
+	FOREACH(Decl *, v, unit->vars)
+	{
+		c_traverse_decl(c, v, visitor, userdata);
+	}
+	FOREACH(Decl *, f, unit->functions)
+	{
+		c_traverse_decl(c, f, visitor, userdata);
+	}
+	FOREACH(Decl *, m, unit->methods)
+	{
+		c_traverse_decl(c, m, visitor, userdata);
+	}
+	FOREACH(Decl *, l, unit->lambdas)
+	{
+		c_traverse_decl(c, l, visitor, userdata);
+	}
+	FOREACH(Decl *, e, unit->enums)
+	{
+		c_traverse_decl(c, e, visitor, userdata);
+	}
+	FOREACH(Decl *, g, unit->generic_decls)
+	{
+		c_traverse_decl(c, g, visitor, userdata);
+	}
+	if (unit->main_function)
+	{
+		c_traverse_decl(c, unit->main_function, visitor, userdata);
+	}
+}
+
+void c_traverse_all_modules(GenContext *c, CDeclVisitor visitor, void *userdata)
+{
+	FOREACH(Module *, mod, compiler.context.module_list)
+	{
+		if (!mod)
+		{
+			continue;
+		}
+		FOREACH(CompilationUnit *, unit, mod->units)
+		{
+			c_traverse_unit(c, unit, visitor, userdata);
+		}
+	}
+	FOREACH(Decl *, ext, compiler.context.method_extension_list)
+	{
+		c_traverse_decl(c, ext, visitor, userdata);
+	}
+	FOREACH(Decl *, ug, compiler.context.unregistered_generic_decls)
+	{
+		c_traverse_decl(c, ug, visitor, userdata);
+	}
+	FOREACH(Decl *, ums, compiler.context.unregistered_method_specializations)
+	{
+		c_traverse_decl(c, ums, visitor, userdata);
+	}
+}
+
+static bool c_module_has_live_code(Module *module)
+{
+	if (!strip_unused())
+	{
+		return true;
+	}
+	FOREACH(CompilationUnit *, unit, module->units)
+	{
+		if (!unit)
+		{
+			continue;
+		}
+		if (unit->main_function && unit->main_function->is_synthetic)
+		{
+			return true;
+		}
+		FOREACH(Decl *, d, unit->functions)
+		{
+			if (d && !d->is_extern && !d->replacement && d->func_decl.body && d->is_live)
+			{
+				return true;
+			}
+		}
+		FOREACH(Decl *, d, unit->methods)
+		{
+			if (d && !d->is_extern && !d->replacement && d->func_decl.body && d->is_live)
+			{
+				return true;
+			}
+		}
+		FOREACH(Decl *, d, unit->lambdas)
+		{
+			if (d && !d->is_extern && !d->replacement && d->func_decl.body && d->is_live)
+			{
+				return true;
+			}
+		}
+		FOREACH(Decl *, d, unit->vars)
+		{
+			if (d && !d->is_extern && !d->replacement && c_is_file_global(d) && d->is_live)
+			{
+				return true;
+			}
+		}
+		FOREACH(Decl *, d, unit->enums)
+		{
+			if (d && !d->is_extern && !d->replacement && d->enums.parameters && d->enums.values && (!strip_unused() || d->is_live))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Libraries named by @link on used declarations.
+static void visit_links(GenContext *c, Decl *d, void *ud)
+{
+	(void)c;
+	(void)ud;
+	decl_append_links_to_global_during_codegen(d);
+}
+
+static void visit_global_def(GenContext *c, Decl *d, void *ud)
+{
+	(void)ud;
+	bool is_current = (!c->current_module || (d->unit && d->unit->module == c->current_module));
+	if (!is_current)
+	{
+		return;
+	}
+	if (d->decl_kind == DECL_VAR && c_is_file_global(d) && !d->is_extern)
+	{
+		c_emit_global_def(c, d);
+		return;
+	}
+	if (d->decl_kind == DECL_ENUM && d->enums.parameters && d->enums.values && !d->is_extern)
+	{
+		int num_values = vec_size(d->enums.values);
+		if (num_values == 0)
+		{
+			return;
+		}
+		FOREACH(Decl *, p, d->enums.parameters)
+		{
+			if (!p || !p->name)
+			{
+				continue;
+			}
+			const char *arr_name = c_get_enum_assoc_name(d, p);
+			if (htable_get(&c->emitted_global_defs, (void *)arr_name))
+			{
+				continue;
+			}
+			htable_set(&c->emitted_global_defs, (void *)arr_name, (void *)1);
+			ASSERT(p->type);
+			Type *ptype = c_safe_type_lower(p->type);
+			c_emit_type_forward_decl(c, ptype);
+			PRINTF("const %s %s[%d] = {\n", c_type_name(c, ptype), arr_name, num_values);
+			for (int i = 0; i < num_values; i++)
+			{
+				Decl *ev         = d->enums.values[i];
+				Expr *assoc_expr = (ev && ev->enum_constant.associated && p->var.index < vec_size(ev->enum_constant.associated))
+				                       ? ev->enum_constant.associated[p->var.index]
+				                       : NULL;
+				PRINT("\t");
+				c_emit_const_init_expr(c, assoc_expr, ptype);
+				PRINT(",\n");
+			}
+			PRINT("};\n");
+		}
+	}
+}
+
+static bool c_function_def_is_emitted(Decl *decl, bool only_used)
+{
+	if (!decl || !decl->func_decl.body || decl->is_extern || decl->replacement) return false;
+	if (decl_skip_benchtest_function(decl)) return false;
+	return !only_used || decl->is_live;
+}
+
+// C allows one prototype per symbol. The file's definitions are declared first, so a symbol defined here gets its
+// definition's signature; a call through an extern declaration of it with another signature casts to that one (as
+// LLVM calls each declaration's own function type).
+static void c_try_declare_function_def(GenContext *c, Decl *decl, bool only_used)
+{
+	if (c_function_def_is_emitted(decl, only_used)) c_emit_function_decl(c, decl, true);
+}
+
+static void c_try_emit_function_def(GenContext *c, Decl *decl, bool only_used)
+{
+	if (!c_function_def_is_emitted(decl, only_used)) return;
+	const char *fname = c_get_decl_name(decl);
+	if (htable_get(&c->emitted_func_defs, (void *)fname))
+	{
+		return;
+	}
+	htable_set(&c->emitted_func_defs, (void *)fname, (void *)1);
+	c_emit_function(c, decl);
+}
+
+static Decl **c_collect_and_sort_init_functions(void)
+{
+	Decl **init_funcs = NULL;
+	FOREACH(Module *, mod, compiler.context.module_list)
+	{
+		if (!mod)
+		{
+			continue;
+		}
+		FOREACH(CompilationUnit *, unit, mod->units)
+		{
+			if (!unit)
+			{
+				continue;
+			}
+			FOREACH(Decl *, d, unit->functions)
+			{
+				if (d && d->decl_kind == DECL_FUNC && d->func_decl.attr_init && !d->is_extern)
+				{
+					vec_add(init_funcs, d);
+				}
+			}
+		}
+	}
+
+	int init_count = vec_size(init_funcs);
+	for (int i = 0; i < init_count - 1; i++)
+	{
+		for (int j = i + 1; j < init_count; j++)
+		{
+			uint32_t p_i = init_funcs[i]->func_decl.priority ? init_funcs[i]->func_decl.priority : MAX_PRIORITY;
+			uint32_t p_j = init_funcs[j]->func_decl.priority ? init_funcs[j]->func_decl.priority : MAX_PRIORITY;
+			if (p_j < p_i)
+			{
+				Decl *tmp     = init_funcs[i];
+				init_funcs[i] = init_funcs[j];
+				init_funcs[j] = tmp;
+			}
+		}
+	}
+	return init_funcs;
+}
+
+// The functions a file defines, in the order they are emitted.
+static void c_visit_function_defs(GenContext *c, Module **modules, int mod_count, bool only_used,
+                                  void (*visit)(GenContext *, Decl *, bool))
+{
+	for (int m = 0; m < mod_count; m++)
+	{
+		Module *mod = modules[m];
+		if (!mod || !vec_size(mod->units) || (compiler.build.emit_stdlib == EMIT_STDLIB_OFF && module_is_stdlib(mod)))
+		{
+			continue;
+		}
+		FOREACH(CompilationUnit *, unit, mod->units)
+		{
+			FOREACH(Decl *, decl, unit->functions) visit(c, decl, only_used);
+			FOREACH(Decl *, func, unit->lambdas) visit(c, func, only_used);
+			if (unit->main_function && unit->main_function->is_synthetic) visit(c, unit->main_function, only_used);
+			FOREACH(Decl *, decl, unit->methods) visit(c, decl, only_used);
+		}
+	}
+}
+
+// Globals of `modules` whose initializer isn't a C constant: they are assigned at startup, before @init.
+static Decl **c_collect_runtime_inits(Module **modules, int mod_count, bool only_used)
+{
+	Decl **runtime_inits = NULL;
+	for (int m = 0; m < mod_count; m++)
+	{
+		Module *mod = modules[m];
+		if (!mod || !vec_size(mod->units) || (compiler.build.emit_stdlib == EMIT_STDLIB_OFF && module_is_stdlib(mod))) continue;
+		FOREACH(CompilationUnit *, unit, mod->units)
+		{
+			FOREACH(Decl *, var, unit->vars)
+			{
+				if (!var || var->replacement || var->is_template) continue;
+				var = decl_raw(var);
+				if (!var || var->decl_kind != DECL_VAR || !c_is_file_global(var) || var->is_extern) continue;
+				if (only_used && !var->is_live) continue;
+				if (var->var.init_expr && !c_can_emit_static_initializer(var->var.init_expr)) vec_add(runtime_inits, var);
+			}
+		}
+	}
+	return runtime_inits;
+}
+
+// The startup initializer of a module's globals, or NULL when it has none.
+static const char *c_module_init_globals_name(Module *module)
+{
+	if (!c_module_has_live_code(module) || !c_collect_runtime_inits(&module, 1, strip_unused())) return NULL;
+	return str_printf("__c3_init_globals_%s", c_sanitize_name(module->name->module));
 }
 
 static GenContext *c_gen_module(Module *module, int num)
 {
-	if (!vec_size(module->units)) return NULL;
-	// if (compiler.build.emit_stdlib == EMIT_STDLIB_OFF && module_is_stdlib(module)) return NULL;
+	(void)num;
+	if (module)
+	{
+		if (!vec_size(module->units))
+		{
+			return NULL;
+		}
+		if (compiler.build.emit_stdlib == EMIT_STDLIB_OFF && module_is_stdlib(module))
+		{
+			return NULL;
+		}
+		if (!c_module_has_live_code(module))
+		{
+			return NULL;
+		}
+	}
 
-	scratch_buffer_clear();
-	scratch_buffer_printf("temp%d.c", num);
-	FILE* f = fopen(scratch_buffer_to_string(), "wb");
-	if (!f) error_exit("Failed to output module.");
-	fputs("#include <stdint.h>\n", f);
-	fputs("#include <stddef.h>\n", f);
-	fputs("#include <stdbool.h>\n", f);
+	const char *base_name       = NULL;
+	const char *ir_filename     = NULL;
+	const char *asm_filename    = NULL;
+	const char *object_filename = NULL;
+	if (module)
+	{
+		codegen_setup_object_names(module, &base_name, &ir_filename, &asm_filename, &object_filename, 0);
+	}
+	else
+	{
+		base_name       = filename(build_base_name());
+		object_filename = file_append_path(compiler.build.object_file_dir ? compiler.build.object_file_dir : ".", str_printf("%s%s", base_name, get_object_extension()));
+	}
 
-	bool has_elements = false;
+	const char *c_filename = file_append_path(compiler.build.object_file_dir ? compiler.build.object_file_dir : ".", str_printf("%s.c", base_name));
+
+	FILE *f = fopen(c_filename, "wb");
+	if (!f)
+	{
+		error_exit("Failed to open output C file '%s'.", c_filename);
+	}
+
 	GenContext *c = cmalloc(sizeof(GenContext));
-	*c = (GenContext) { .file = f };
-	htable_init(&c->gen_decl, 1024);
-	htable_init(&c->gen_decl, 1024);
+	*c            = (GenContext){
+	    .file                 = f,
+	    .base_name            = base_name,
+	    .c_filename           = c_filename,
+	    .object_filename      = object_filename,
+	    .current_module       = module,
+	    .current_block_live   = true,
+	    .record_types         = true,
+	};
+	htable_init(&c->local_vars, 4096);
+	htable_init(&c->local_fault_vars, 4096);
+	htable_init(&c->declared_vars, 4096);
+	htable_init(&c->var_names, 4096);
+	htable_init(&c->used_var_names, 4096);
+	htable_init(&c->used_static_names, 1024);
+	c->name_scope = 1; // 0 is an unused name.
+	htable_init(&c->emitted_func_defs, 8192);
+	htable_init(&c->emitted_global_defs, 8192);
+	htable_init(&c->gen_decl, 4096);
+	htable_init(&c->gen_def, 4096);
+	htable_init(&c->decl_names, 4096);
+	htable_init(&c->declared_typeids, 1024);
+	htable_init(&c->declared_faults, 256);
+	htable_init(&c->declared_bitstructs, 64);
+	htable_init(&c->emitted_global_decls, 4096);
+	htable_init(&c->used_type_set, 4096);
 
-	bool only_used = strip_unused();
-	FOREACH(CompilationUnit *, unit, module->units)
+	ByteBuffer type_decls, type_defs, decls, dispatchers, code;
+	byte_buffer_init(&type_decls, 0);
+	byte_buffer_init(&decls, 0);
+	byte_buffer_init(&type_defs, 0);
+	byte_buffer_init(&dispatchers, 0);
+	byte_buffer_init(&code, 0);
+	c->type_decl_buffer = &type_decls;
+	c->decl_buffer      = &decls;
+	c->dispatch_buffer  = &dispatchers;
+	c->buffer           = &code;
+
+	bool only_used   = strip_unused();
+	Module **modules = module ? &module : compiler.context.module_list;
+	int mod_count    = module ? 1 : vec_size(compiler.context.module_list);
+	c_visit_function_defs(c, modules, mod_count, only_used, c_try_declare_function_def);
+
+	PRINT("/* GLOBALS */\n");
+	if (module)
 	{
-		FOREACH(Decl *, method, unit->methods)
+		FOREACH(CompilationUnit *, unit, module->units)
 		{
-			if (only_used && !method->is_live) continue;
-			has_elements |= c_emit_function_decl(c, method);
-		}
-		FOREACH(Decl *, func, unit->functions)
-		{
-			if (only_used && !func->is_live) continue;
-			has_elements |= c_emit_function_decl(c, func);
-		}
-
-		FOREACH(Decl *, type_decl, unit->types)
-		{
-			if (only_used && !type_decl->is_live) continue;
-			c_emit_type_decl(c, type_decl->type);
+			c_traverse_unit(c, unit, visit_global_def, NULL);
 		}
 	}
-	FOREACH(CompilationUnit *, unit, module->units)
+	else
 	{
-		FOREACH(Decl *, method, unit->methods)
-		{
-			if (only_used && !method->is_live) continue;
-			has_elements = true;
-			c_emit_function(c, method);
-		}
-		FOREACH(Decl *, func, unit->functions)
-		{
-			if (only_used && !func->is_live) continue;
-			has_elements = true;
-			c_emit_function(c, func);
-		}
+		c_traverse_all_modules(c, visit_global_def, NULL);
 	}
-/*
+	PRINT("\n/* FUNCTION BODIES */\n");
 
-		FOREACH(Decl *, enum_decl, unit->enums)
+	Decl **runtime_inits = c_collect_runtime_inits(modules, mod_count, only_used);
+
+	const char *init_globals_name = module ? c_module_init_globals_name(module) : "__c3_init_globals_all";
+	const char *init_linkage      = !module ? "static " : (module_should_weaken(module) ? "__c3_weak_fn " : "");
+	if (vec_size(runtime_inits) > 0)
+	{
+		ByteBuffer body_buf;
+		byte_buffer_init(&body_buf, 0);
+		ByteBuffer *prev_buf = c->buffer;
+		c->buffer            = &body_buf;
+
+		c->cur_ret                  = (CRet){0};
+		c->catch                    = NO_CATCH;
+		c->defer_error_var          = NULL;
+		c->current_break_label      = 0;
+		c->current_continue_label   = 0;
+		c->current_block_live       = true;
+		c->function_locals          = NULL;
+		memset(c->local_vars.entries, 0, (c->local_vars.mask + 1) * sizeof(HTEntry *));
+		memset(c->local_fault_vars.entries, 0, (c->local_fault_vars.mask + 1) * sizeof(HTEntry *));
+		memset(c->declared_vars.entries, 0, (c->declared_vars.mask + 1) * sizeof(HTEntry *));
+
+		FOREACH(Decl *, var, runtime_inits)
 		{
-			if (only_used && !enum_decl->is_live) continue;
-			llvm_emit_type_decls(gen_context, enum_decl);
+			PRINT("{\n");
+			COptionalAssign assign;
+			c_optional_assign_begin(c, &assign, c_decl_fault_ref(c, var), var->var.init_expr);
+			CValue val = {0};
+			c_emit_expr(c, &val, var->var.init_expr);
+			c_value_rvalue(c, &val);
+			c_emit_store(c, c_get_decl_name(var), c_decl_type(var), &val);
+			c_optional_assign_end(c, &assign);
+			PRINT("}\n");
 		}
 
-		FOREACH(Decl *, func, unit->functions)
+		c->buffer = prev_buf;
+
+		PRINT("__C3_INIT(101)\n");
+		PRINTF("%svoid %s(void) {\n", init_linkage, init_globals_name);
+		PRINT("\tstatic bool initialized = false;\n");
+		PRINT("\tif (initialized) return;\n");
+		PRINT("\tinitialized = true;\n");
+
+		c_emit_local_var_declarations(c);
+
+		if (body_buf.write_idx > 0)
 		{
-			if (only_used && !func->is_live) continue;
-			if (func->func_decl.attr_test)
+			c_write_bytes(c, body_buf.bytes.ptr, body_buf.write_idx);
+		}
+		byte_buffer_free(&body_buf);
+		// Before every @init, which starts at .CRT$XCA00001.
+		PRINTF("}\n__C3_INIT_ENTRY(%s, \".CRT$XCA00000\")\n\n", init_globals_name);
+	}
+
+	Decl *main = compiler.context.main;
+	if (!module || (main && main->unit->module == module))
+	{
+		// Only called by the entry point of this file. Each link unit has its own.
+		PRINT("static void __c3_init_runtime(void) {\n");
+		PRINT("\tstatic bool initialized = false;\n");
+		PRINT("\tif (initialized) return;\n");
+		PRINT("\tinitialized = true;\n");
+		if (!module)
+		{
+			if (runtime_inits) PRINTF("\t%s();\n", init_globals_name);
+		}
+		else
+		{
+			FOREACH(Module *, m, compiler.context.module_list)
 			{
-				if (!compiler.build.testing) continue;
-				vec_add(module->tests, func);
-			}
-			if (func->func_decl.attr_benchmark)
-			{
-				if (!compiler.build.benchmarking) continue;
-				vec_add(module->benchmarks, func);
-			}
-			llvm_emit_function_decl(gen_context, func);
-		}
-
-
-		FOREACH(Decl *, func, unit->lambdas)
-		{
-			if (only_used && !func->is_live) continue;
-			has_elements = true;
-			llvm_emit_function_decl(gen_context, func);
-		}
-
-		if (compiler.build.type != TARGET_TYPE_TEST && compiler.build.type != TARGET_TYPE_BENCHMARK && unit->main_function && unit->main_function->is_synthetic)
-		{
-			has_elements = true;
-			llvm_emit_function_decl(gen_context, unit->main_function);
-		}
-*/
-
-/*
-	FOREACH(CompilationUnit *, unit, module->units)
-	{
-		gen_context->debug.compile_unit = unit->llvm.debug_compile_unit;
-		gen_context->debug.file = (DebugFile){
-				.debug_file = unit->llvm.debug_file,
-				.file_id = unit->file->file_id };
-
-		FOREACH(Decl *, var, unit->vars)
-		{
-			if (only_used && !var->is_live) continue;
-			has_elements = true;
-			llvm_get_ref(gen_context, var);
-		}
-
-		FOREACH(Decl *, var, unit->vars)
-		{
-			if (only_used && !var->is_live) continue;
-			has_elements = true;
-			llvm_emit_global_variable_init(gen_context, var);
-		}
-
-		FOREACH(Decl *, decl, unit->functions)
-		{
-			if (decl->func_decl.attr_test && !compiler.build.testing) continue;
-			if (decl->func_decl.attr_benchmark && !compiler.build.benchmarking) continue;
-			if (only_used && !decl->is_live) continue;
-			if (decl->func_decl.body)
-			{
-				has_elements = true;
-				llvm_emit_function_body(gen_context, decl);
+				const char *name = c_module_init_globals_name(m);
+				if (name) PRINTF("\textern void %s(void);\n\t%s();\n", name, name);
 			}
 		}
 
-		FOREACH(Decl *, func, unit->lambdas)
+		Decl **init_funcs = c_collect_and_sort_init_functions();
+		int init_count    = vec_size(init_funcs);
+		for (int i = 0; i < init_count; i++)
 		{
-			if (only_used && !func->is_live) continue;
-			has_elements = true;
-			llvm_emit_function_body(gen_context, func);
+			c_emit_function_decl(c, init_funcs[i], false);
+			PRINTF("\t%s();\n", c_get_decl_name(init_funcs[i]));
 		}
-
-		if (compiler.build.type != TARGET_TYPE_TEST && compiler.build.type != TARGET_TYPE_BENCHMARK && unit->main_function && unit->main_function->is_synthetic)
-		{
-			has_elements = true;
-			llvm_emit_function_body(gen_context, unit->main_function);
-		}
-
-		FOREACH(Decl *, decl, unit->methods)
-		{
-			if (only_used && !decl->is_live) continue;
-			if (!decl->func_decl.body) continue;
-			has_elements = true;
-			llvm_emit_function_body(gen_context, decl);
-		}
-
-		gencontext_end_file_emit(gen_context, unit);
-
+		PRINT("}\n\n");
 	}
 
-	llvm_emit_dynamic_functions(gen_context, gen_context->dynamic_functions);
+	c_visit_function_defs(c, modules, mod_count, only_used, c_try_emit_function_def);
 
-	llvm_emit_constructors_and_destructors(gen_context);
-
-	if (llvm_use_debug(gen_context))
+	// The file: type declarations, the types its code names in full, other declarations, dispatchers, code.
+	c->record_types = false;
+	c->buffer       = &type_defs;
+	FOREACH(Type *, t, c->used_types)
 	{
-		LLVMDIBuilderFinalize(gen_context->debug.builder);
-		LLVMDisposeDIBuilder(gen_context->debug.builder);
+		c_emit_type_forward_decl(c, t);
+		c_emit_type_decl(c, t);
 	}
-
-	// If it's in test or benchmark, then we want to serialize the IR before it is optimized.
-	if (compiler.build.test_output || compiler.build.benchmark_output)
+	c->buffer           = NULL;
+	c->type_decl_buffer = NULL;
+	c->decl_buffer      = NULL;
+	c->dispatch_buffer  = NULL;
+	fputs("/* Generated by C3 Compiler */\n#include \"__c3_runtime.h\"\n\n", f);
+	ByteBuffer *parts[5] = { &type_decls, &type_defs, &decls, &dispatchers, &code };
+	uint32_t line         = 3;
+	for (int i = 0; i < 5; i++)
 	{
-		gencontext_print_llvm_ir(gen_context);
-		gencontext_verify_ir(gen_context);
+		c_write_mapped_lines(f, c, (const char *)parts[i]->bytes.ptr, parts[i]->write_idx, &line);
+		byte_buffer_free(parts[i]);
 	}
-	if (!has_elements) return NULL;
-	return gen_context;
-*/
+	c->c_file_size = (size_t)ftell(f);
 	fclose(f);
-	if (!has_elements)
-	{
-		scratch_buffer_clear();
-		scratch_buffer_printf("temp%d.c", num);
-		file_delete_file(scratch_buffer_to_string());
-	}
 	return c;
 }
 
-void **c_gen(Module** modules, int module_count)
+static const char *c_backend_cc     = NULL;
+static const char *c_backend_cflags = NULL;
+
+
+static const char *c_backend_build_cflags(const char *cc)
 {
-	if (!module_count) return NULL;
-	void **gen_contexts = NULL;
-	for (int i = 0; i < module_count; i++)
+	bool is_cl    = cc_is_msvc(cc);
+	bool is_tcc   = cc_is_tcc(cc);
+	bool is_clang = cc_is_clang(cc);
+
+	scratch_buffer_clear();
+	bool has_warn_flags = compiler.build.cflags && (strstr(compiler.build.cflags, "-W") || strstr(compiler.build.cflags, "/W"));
+	if (is_cl)
 	{
-		c_gen_module(modules[i], i);
+		scratch_buffer_append(has_warn_flags ? "/nologo " : "/nologo /w ");
+		if (!compiler.build.cflags || !strstr(compiler.build.cflags, "/std:"))
+		{
+			scratch_buffer_append("/std:c11 ");
+		}
 	}
-	return NULL;
+	else if (is_tcc)
+	{
+		if (!has_warn_flags)
+		{
+			scratch_buffer_append("-w ");
+		}
+	}
+	else
+	{
+		if (!has_warn_flags)
+		{
+			scratch_buffer_append("-w -Wno-incompatible-pointer-types ");
+		}
+		scratch_buffer_append("-fno-builtin -fno-strict-aliasing ");
+
+		if (is_clang && compiler.build.arch_os_target != default_target)
+		{
+			scratch_buffer_append("--target=");
+			scratch_buffer_append(compiler.platform.target_triple);
+			scratch_buffer_append(" ");
+		}
+		if (compiler.build.bsd_sysroot && os_is_bsd(compiler.platform.os))
+		{
+			scratch_buffer_append("--sysroot=\"");
+			scratch_buffer_append(compiler.build.bsd_sysroot);
+			scratch_buffer_append("\" ");
+		}
+		if (compiler.platform.os == OS_TYPE_IOS && compiler.build.ios.sysroot)
+		{
+			scratch_buffer_append("-isysroot \"");
+			scratch_buffer_append(compiler.build.ios.sysroot);
+			scratch_buffer_append("\" ");
+		}
+		if (compiler.platform.os != OS_TYPE_WIN32 && compiler.platform.reloc_model != RELOC_NONE)
+		{
+			scratch_buffer_append("-fPIC ");
+		}
+	}
+
+	switch (compiler.build.optsize)
+	{
+		case SIZE_OPTIMIZATION_SMALL:
+			scratch_buffer_append(is_cl ? "/O1 " : "-Os ");
+			break;
+		case SIZE_OPTIMIZATION_TINY:
+			scratch_buffer_append(is_cl ? "/O1 " : "-Oz ");
+			break;
+		default:
+			switch (compiler.build.optlevel)
+			{
+				case OPTIMIZATION_NONE:
+				case OPTIMIZATION_NOT_SET:
+					scratch_buffer_append(is_cl ? "/Od " : "-O0 ");
+					break;
+				case OPTIMIZATION_LESS:
+					scratch_buffer_append(is_cl ? "/O1 " : "-O1 ");
+					break;
+				case OPTIMIZATION_MORE:
+					scratch_buffer_append(is_cl ? "/O2 " : "-O2 ");
+					break;
+				case OPTIMIZATION_AGGRESSIVE:
+					scratch_buffer_append(is_cl ? "/O2 " : "-O3 ");
+					break;
+			}
+			break;
+	}
+
+	// The CPU the user chose, as LLVM gets it. Without a choice the C compiler keeps its own default target.
+	BuildTarget *build = &compiler.build;
+	bool is_x86        = compiler.platform.arch == ARCH_TYPE_X86_64 || compiler.platform.arch == ARCH_TYPE_X86;
+	if (is_x86 && build->feature.x86_cpu_set != X86CPU_DEFAULT && !is_tcc)
+	{
+		static const char *gnu_x86[] = {
+			[X86CPU_BASELINE] = "-march=x86-64 ", [X86CPU_SSSE3] = "-march=x86-64 -mssse3 ",
+			[X86CPU_SSE4] = "-march=x86-64-v2 ", [X86CPU_AVX1] = "-march=x86-64-v2 -mavx ",
+			[X86CPU_AVX2_V1] = "-march=x86-64-v3 ", [X86CPU_AVX2_V2] = "-march=x86-64-v3 ",
+			[X86CPU_AVX512] = "-march=x86-64-v4 ", [X86CPU_NATIVE] = "-march=native " };
+		// cl.exe's default is SSE2, and it has no SSSE3 or native level.
+		static const char *cl_x86[] = {
+			[X86CPU_SSE4] = "/arch:SSE4.2 ", [X86CPU_AVX1] = "/arch:AVX ", [X86CPU_AVX2_V1] = "/arch:AVX2 ",
+			[X86CPU_AVX2_V2] = "/arch:AVX2 ", [X86CPU_AVX512] = "/arch:AVX512 " };
+		const char *arch = (is_cl ? cl_x86 : gnu_x86)[build->feature.x86_cpu_set];
+		if (arch) scratch_buffer_append(arch);
+	}
+	if (is_x86 && build->cpu_flags && !is_cl && !is_tcc)
+	{
+		// LLVM's x86 feature names are gcc's: +avx2,-sse4.2 is -mavx2 -mno-sse4.2.
+		for (const char *f = build->cpu_flags; *f;)
+		{
+			const char *end = strchr(f, ',');
+			size_t len      = end ? (size_t)(end - f) : strlen(f);
+			if (len > 1 && (f[0] == '+' || f[0] == '-'))
+			{
+				scratch_buffer_printf("-m%s%.*s ", f[0] == '-' ? "no-" : "", (int)len - 1, f + 1);
+			}
+			f += len + (end ? 1 : 0);
+		}
+	}
+	bool is_riscv = compiler.platform.arch == ARCH_TYPE_RISCV32 || compiler.platform.arch == ARCH_TYPE_RISCV64;
+	if (is_riscv && !is_cl && !is_tcc)
+	{
+		const char *xlen = compiler.platform.arch == ARCH_TYPE_RISCV64 ? "64" : "32";
+		if (build->feature.riscv_cpu_set != RISCV_CPU_DEFAULT)
+		{
+			static const char *isa[] = { [RISCV_CPU_RVI] = "i", [RISCV_CPU_RVIMAC] = "imac", [RISCV_CPU_RVIMAFC] = "imafc",
+			                             [RISCV_CPU_RVGC] = "gc", [RISCV_CPU_RVGCV] = "gcv" };
+			scratch_buffer_printf("-march=rv%s%s ", xlen, isa[build->feature.riscv_cpu_set]);
+		}
+		if (build->feature.riscv_cpu_set != RISCV_CPU_DEFAULT || build->feature.riscv_abi != RISCV_ABI_DEFAULT)
+		{
+			int flen = compiler.platform.riscv.flen;
+			scratch_buffer_printf("-mabi=%s%s ", xlen[0] == '6' ? "lp64" : "ilp32", flen == 8 ? "d" : flen == 4 ? "f" : "");
+		}
+	}
+
+	if (compiler.build.debug_info == DEBUG_INFO_FULL)
+	{
+		scratch_buffer_append(is_cl ? "/Z7 " : (is_clang ? "-g -fno-standalone-debug " : "-g "));
+	}
+	else if (compiler.build.debug_info == DEBUG_INFO_LINE_TABLES)
+	{
+		scratch_buffer_append(is_cl ? "/Z7 " : (is_clang ? "-gline-tables-only " : "-g1 "));
+	}
+	else if (!is_cl && compiler.build.debug_info == DEBUG_INFO_NONE)
+	{
+		scratch_buffer_append("-g0 ");
+	}
+
+	switch (compiler.build.feature.fp_math)
+	{
+		case FP_FAST:
+			scratch_buffer_append(is_cl ? "/fp:fast " : "-ffast-math ");
+			break;
+		case FP_RELAXED:
+			if (!is_cl)
+			{
+				scratch_buffer_append("-fno-trapping-math ");
+			}
+			break;
+		case FP_STRICT:
+		default:
+			scratch_buffer_append(is_cl ? "/fp:precise " : "-fno-fast-math ");
+			break;
+	}
+
+	if (compiler.build.feature.sanitize_address)
+	{
+		scratch_buffer_append(is_cl ? "/fsanitize=address " : "-fsanitize=address ");
+	}
+	if (!is_cl)
+	{
+		if (compiler.build.feature.sanitize_memory)
+		{
+			scratch_buffer_append("-fsanitize=memory ");
+		}
+		if (compiler.build.feature.sanitize_thread)
+		{
+			scratch_buffer_append("-fsanitize=thread ");
+		}
+		if (compiler.build.unroll_loops == UNROLL_LOOPS_ON)
+		{
+			scratch_buffer_append("-funroll-loops ");
+		}
+		if (compiler.build.loop_vectorization == VECTORIZATION_ON)
+		{
+			scratch_buffer_append("-ftree-vectorize ");
+		}
+		else if (compiler.build.loop_vectorization == VECTORIZATION_OFF)
+		{
+			scratch_buffer_append("-fno-tree-vectorize ");
+		}
+	}
+
+	FOREACH(const char *, inc, compiler.build.cinclude_dirs)
+	{
+		scratch_buffer_append(is_cl ? "/I \"" : "-I \"");
+		scratch_buffer_append(inc);
+		scratch_buffer_append("\" ");
+	}
+
+	if (is_cl)
+	{
+		if (compiler.build.win.vs_dirs)
+		{
+			const char *semi = strchr(compiler.build.win.vs_dirs, ';');
+			if (semi)
+			{
+				int sdk_len = (int)(semi - compiler.build.win.vs_dirs);
+				const char *vs_dir = semi + 1;
+				scratch_buffer_append(str_printf("/I \"%.*s\\include\\ucrt\" ", sdk_len, compiler.build.win.vs_dirs));
+				scratch_buffer_append(str_printf("/I \"%.*s\\include\\um\" ", sdk_len, compiler.build.win.vs_dirs));
+				scratch_buffer_append(str_printf("/I \"%.*s\\include\\shared\" ", sdk_len, compiler.build.win.vs_dirs));
+				scratch_buffer_append(str_printf("/I \"%s\\include\" ", vs_dir));
+			}
+		}
+		else
+		{
+			scratch_buffer_push();
+			WindowsSDK *sdk = windows_get_sdk();
+			scratch_buffer_pop();
+			if (sdk && sdk->cl_include_env && !getenv("INCLUDE"))
+			{
+				StringSlice env = slice_from_string(sdk->cl_include_env);
+				while (env.len)
+				{
+					StringSlice slice = slice_next_token(&env, ';');
+					if (slice.len > 0)
+					{
+						scratch_buffer_append("/I \"");
+						scratch_buffer_append_slice(slice);
+						scratch_buffer_append("\" ");
+					}
+				}
+			}
+		}
+	}
+
+	if (compiler.build.cflags)
+	{
+		scratch_buffer_append(compiler.build.cflags);
+		scratch_buffer_append(" ");
+	}
+
+	return scratch_buffer_copy();
+}
+
+// The C compiler for the target. Only clang takes the target on the command line, any other compiler would silently
+// compile for the host.
+static const char *c_find_target_c_compiler(void)
+{
+	const char *cc = find_c_compiler();
+	if (cc_is_msvc(cc))
+	{
+		// From any host, through msvc-wine.
+		if (compiler.platform.os == OS_TYPE_WIN32) return cc;
+		error_exit("'%s' only compiles for Windows, but the target is '%s'. Use '--target windows-x64' or '--target windows-aarch64'.",
+		           cc, compiler.platform.target_triple);
+	}
+	return cc;
+}
+
+// --test: the C counterpart of LLVM's IR verification. The generated C is checked by the C compiler that a build
+// would use, with the same flags, without producing objects.
+#define C_MAX_COMMAND_LINE 8000
+
+static void c_syntax_check(GenContext **gen_contexts)
+{
+	const char *cc = c_find_target_c_compiler();
+	bool is_cl     = cc_is_msvc(cc);
+	const char *flags = c_backend_build_cflags(cc);
+	const char *dir   = compiler.build.object_file_dir ? compiler.build.object_file_dir : ".";
+	if (cc_is_tcc(cc))
+	{
+		// tcc has no syntax-only mode (it ignores -fsyntax-only and links): each file is compiled instead.
+		const char *obj = file_append_path(dir, "__c3_syntax_check.o");
+		FOREACH(GenContext *, c, gen_contexts)
+		{
+			const char *cmd = str_printf("\"%s\" %s -c \"%s\" -o \"%s\"", cc, flags, c->c_filename, obj);
+			if (compiler.build.print_linking) puts(cmd);
+			if (system(cmd) != 0) error_exit("The generated C failed the syntax check: %s", cmd);
+		}
+		file_delete_file(obj);
+		return;
+	}
+	const char *cmd   = str_printf("\"%s\" %s %s", cc, is_cl ? "/Zs" : "-fsyntax-only", flags);
+	const char *files = "";
+	FOREACH(GenContext *, c, gen_contexts)
+	{
+		files = str_printf("%s \"%s\"", files, c->c_filename);
+	}
+	// cmd.exe takes at most 8191 characters, so a longer list goes in a response file, which every supported C
+	// compiler reads. Its paths use '/': gcc reads '\\' there as an escape.
+	if (strlen(cmd) + strlen(files) > C_MAX_COMMAND_LINE)
+	{
+		const char *rsp = file_append_path(dir, "__c3_syntax_check.rsp");
+		FILE *f         = fopen(rsp, "wb");
+		if (!f) error_exit("Failed to write '%s'.", rsp);
+		FOREACH(GenContext *, c, gen_contexts)
+		{
+			fputc('"', f);
+			for (const char *p = c->c_filename; *p; p++) fputc(*p == '\\' ? '/' : *p, f);
+			fputs("\"\n", f);
+		}
+		fclose(f);
+		files = str_printf(" \"@%s\"", rsp);
+	}
+	cmd = str_printf("%s%s", cmd, files);
+	if (compiler.build.print_linking) puts(cmd);
+	if (system(cmd) != 0)
+	{
+		error_exit("The generated C failed the syntax check: %s", cmd);
+	}
+}
+
+size_t c_codegen_cost(void *context)
+{
+	return context ? ((GenContext *)context)->c_file_size : 0;
+}
+
+bool c_codegen(void *context, const char **out_name)
+{
+	*out_name = NULL;
+	GenContext *c = (GenContext *)context;
+	if (!c || (c->current_module && !compiler_should_output_file(c->base_name)))
+	{
+		return true;
+	}
+
+	if (c_backend_cc)
+	{
+		*out_name = cc_compiler(c_backend_cc, c->c_filename, c->object_filename, c_backend_cflags, NULL, NULL);
+		return *out_name != NULL;
+	}
+	return true;
+}
+
+void **c_gen(Module **modules, int module_count)
+{
+	if (!module_count)
+	{
+		return NULL;
+	}
+	htable_init(&c_decl_name_cache, 16384);
+	htable_init(&c_positional_name_owner, 1024);
+	c_type_names_init();
+	htable_init(&c_needed_typeids, 1024);
+	c_needed_typeids_vec = NULL;
+	c_recording_typeids = true;
+
+	const char *dir = compiler.build.object_file_dir ? compiler.build.object_file_dir : ".";
+	scratch_buffer_clear();
+	scratch_buffer_append(dir);
+	dir_make_recursive(scratch_buffer_to_string());
+	c_traverse_all_modules(&(GenContext){0}, visit_links, NULL);
+
+	bool will_compile = compiler.build.emit_object_files
+		|| compiler.build.type == TARGET_TYPE_EXECUTABLE
+		|| compiler.build.type == TARGET_TYPE_STATIC_LIB
+		|| compiler.build.type == TARGET_TYPE_DYNAMIC_LIB
+		|| compiler.build.type == TARGET_TYPE_TEST
+		|| compiler.build.type == TARGET_TYPE_BENCHMARK;
+	if (will_compile)
+	{
+		c_backend_cc     = c_find_target_c_compiler();
+		c_backend_cflags = c_backend_build_cflags(c_backend_cc);
+	}
+	else
+	{
+		c_backend_cc     = NULL;
+		c_backend_cflags = NULL;
+	}
+
+	GenContext **gen_contexts = NULL;
+
+	if (compiler.build.single_module == SINGLE_MODULE_ON)
+	{
+		GenContext *c = c_gen_module(NULL, 0);
+		if (c)
+		{
+			vec_add(gen_contexts, c);
+		}
+	}
+	else
+	{
+		for (int i = 0; i < module_count; i++)
+		{
+			GenContext *c = c_gen_module(modules[i], i);
+			if (c)
+			{
+				vec_add(gen_contexts, c);
+			}
+		}
+	}
+
+	c_recording_typeids = false;
+	c_emit_runtime_header(dir);
+	GenContext *rt = c_emit_runtime_c(dir);
+	if (rt)
+	{
+		vec_add(gen_contexts, rt);
+	}
+	if (compiler.build.test_output) c_syntax_check(gen_contexts);
+
+	return (void **)gen_contexts;
 }

@@ -40,6 +40,12 @@ fi
 echo ">>> Running CI Tests using C3C at: $C3C_BIN"
 echo ">>> OS Mode: $OS_MODE (Detected System: $SYSTEM_NAME)"
 
+C3_BACKEND="${C3_BACKEND:-llvm}"
+if [[ "$C3_BACKEND" == "c" ]]; then
+    # c3c reads the C compiler from C3C_CC. Cross targets (wasm, bsd) need clang.
+    export C3C_CC="${C3C_CC:-clang}"
+fi
+
 # --- Create Disposable Workspace ---
 
 # Create temp directory
@@ -62,7 +68,11 @@ ROOT_DIR="$REAL_ROOT_DIR"
 run_c3c() {
     TARGET_ARGS=""
     if [[ "$OS_MODE" == "ios" ]]; then TARGET_ARGS="--target ios-aarch64-sim"; fi
-    "$C3C_BIN" $TARGET_ARGS --output-dir "$MY_WORK_DIR" --build-dir "$MY_WORK_DIR" --obj-out "$MY_WORK_DIR" "$@"
+    BACKEND_ARGS=""
+    if [[ -n "$C3_BACKEND" && "$C3_BACKEND" != "llvm" ]]; then
+        BACKEND_ARGS="--backend=$C3_BACKEND"
+    fi
+    "$C3C_BIN" $TARGET_ARGS $BACKEND_ARGS --output-dir "$MY_WORK_DIR" --build-dir "$MY_WORK_DIR" --obj-out "$MY_WORK_DIR" "$@"
 }
 
 # Helper for ios to simulate compile-run
@@ -201,6 +211,13 @@ run_dynlib_tests() {
         ./multi
     fi
 
+    if [[ "$OS_MODE" == "mac" ]]; then
+        local DL_DIR="$ROOT_DIR/resources/examples/dynlib-test"
+        run_c3c -vv dynamic-lib "$DL_DIR/linked_a.c3" "$DL_DIR/linked_foo.c3" -o linked_a
+        run_c3c -vv dynamic-lib "$DL_DIR/linked_b.c3" "$DL_DIR/linked_foo.c3" -o linked_b
+        run_c3c -vv compile-run "$DL_DIR/linked_main.c3" "$DL_DIR/linked_foo.c3" -l linked_a.dylib -l linked_b.dylib
+    fi
+
     if [[ "$OS_MODE" == "windows" ]]; then
         run_c3c -vv compile-run "$ROOT_DIR/resources/examples/dynlib-test/test.c3" -l "add.lib"
     elif [[ "$OS_MODE" == "mac" ]]; then
@@ -247,6 +264,27 @@ run_staticlib_tests() {
             run_c3c compile-run "$ROOT_DIR/resources/examples/staticlib-test/test.c3" -L . -l add
         fi
     fi
+}
+
+run_sourcelib_tests() {
+    local MY_WORK_DIR="$WORK_DIR/sourcelib"
+    mkdir -p "$MY_WORK_DIR"
+
+    echo "--- Running Source Lib Tests ---"
+    cd "$ROOT_DIR/resources/examples/sourcelib-test"
+
+    # Build the library from a project target, first compressed, then as a directory replacing the file.
+    for flags in "" "--no-compress"; do
+        run_c3c build sourcelib $flags
+        if [[ "$OS_MODE" == "ios" ]]; then
+            sim_run "$ROOT_DIR/resources/examples/sourcelib-test/test.c3" --libdir "$MY_WORK_DIR" --lib sourcelib
+        else
+            run_c3c compile-run "$ROOT_DIR/resources/examples/sourcelib-test/test.c3" --libdir "$MY_WORK_DIR" --lib sourcelib
+        fi
+    done
+
+    # Build the library without a project.
+    run_c3c source-lib src/sourcelib.c3 src/extra/double.c3 -o standalone
 }
 
 run_testproject() {
@@ -467,13 +505,18 @@ run_unit_tests() {
         xcrun simctl spawn booted "$MY_WORK_DIR/testrun" 2>/dev/null || true
     fi
 
+    RUNNER_ARGS=("--no-terminal")
+    if [[ -n "$C3_BACKEND" && "$C3_BACKEND" != "llvm" ]]; then
+        RUNNER_ARGS+=("--backend=$C3_BACKEND")
+    fi
+
     echo "--- Running Test Suite Runner ---"
     (
         cd "$MY_WORK_DIR"
         if [[ "$OS_MODE" == "ios" ]]; then
-            sim_run "$ROOT_DIR/test/src/test_suite_runner.c3" -O1 -- "$C3C_BIN" "$ROOT_DIR/test/test_suite/" --no-terminal
+            sim_run "$ROOT_DIR/test/src/test_suite_runner.c3" -O1 -- "$C3C_BIN" "$ROOT_DIR/test/test_suite/" "${RUNNER_ARGS[@]}"
         else
-            run_c3c compile-run -O1 "$ROOT_DIR/test/src/test_suite_runner.c3" -- "$C3C_BIN" "$ROOT_DIR/test/test_suite/" --no-terminal
+            run_c3c compile-run -O1 "$ROOT_DIR/test/src/test_suite_runner.c3" -- "$C3C_BIN" "$ROOT_DIR/test/test_suite/" "${RUNNER_ARGS[@]}"
         fi
     )
 }
@@ -522,6 +565,7 @@ run_parallel cli run_cli_tests
 run_parallel dynlib run_dynlib_tests
 run_parallel staticlib run_staticlib_tests
 run_parallel testproject run_testproject
+run_parallel sourcelib run_sourcelib_tests
 run_parallel wasm run_wasm_compile
 run_parallel bsd_cross run_bsd_cross_compile
 run_parallel http run_http_server_tests

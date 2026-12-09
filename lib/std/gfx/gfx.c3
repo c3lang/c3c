@@ -1,10 +1,23 @@
 // Copyright (c) 2026 Christoffer Lernö. All rights reserved.
 // Use of this source code is governed by the MIT license
 // a copy of which can be found in the LICENSE_STDLIB file.
-module std::gfx @feat(MACOS, LINUX, BSD, WASM, WIN32) @feat(!(BSD | LINUX) | WAYLAND | !NO_X11);
+module std::gfx @feat(GFX_ENABLED);
 import std::math, std::os, std::os::darwin, libc, std::time, std::collections::enummap;
 import std::gfx::x11 @public, std::gfx::egl @public, std::gfx::gl @public;
 import std::gfx::wl @public;
+
+<* Enables Wayland (on BSD / Linux) *>
+$featdef WAYLAND;
+
+<* Disables X11 (on BSD / Linux) *>
+$featdef NO_X11;
+
+<* Compile with WGPU support *>
+$featdef WGPU;
+
+<* Enable graphics *>
+$featdef GFX_ENABLED = (MACOS | WIN32 | WASM) | ((LINUX | BSD) & (WAYLAND | !NO_X11));
+
 
 // The GFX module provides basic window handling across multiple platforms.
 // This implementation was strongly based on RGFW 2.0 by Riley Mabb
@@ -17,6 +30,7 @@ excuse
 	SURFACE_CREATION_FAILED,
 	WAYLAND_DISPLAY_NOT_LOADED,
 	WAYLAND_COMPOSITOR_NOT_FOUND,
+	WAYLAND_LAYER_SHELL_NOT_SUPPORTED,
 	X11_DISPLAY_NOT_LOADED,
 	X11_WINDOW_CREATION_FAILED,
 	X11_CTX_CREATION_FAILED,
@@ -42,6 +56,7 @@ excuse
 	CLIPBOARD_WRITE_FAILED,
 	FAILED_TO_CREATE_WGL_PIXEL_FORMAT,
 	FAILED_TO_SET_WGL_PIXEL_FORMAT,
+	FAILED_TO_CREATE_WGL_CONTEXT,
 	FAILED_TO_LOAD_SWAP_INTERVAL_FN,
 	MOUSE_NOT_SUPPORTED,
 	IMAGE_COULD_NOT_LOAD,
@@ -55,6 +70,10 @@ excuse
 	EGL_FAILED_TO_INIT_DISPLAY,
 	EGL_DISPLAY_NOT_FOUND,
 	EGL_CONFIG_NOT_FOUND,
+	GL_CONTEXT_NOT_ACTIVE,
+	GL_CONTEXT_NOT_FOUND,
+	OPERATION_NOT_SUPPORTED,
+	GENERAL_ERROR,
 }
 
 const Duration WAIT_FOREVER = Duration::max;
@@ -104,7 +123,7 @@ struct GfxMonitor
 	GfxPoint origin;
 	char[128] name;
 	Vec2 scale;
-	float pixelRatio;
+	float pixel_ratio;
 	Vec2 phys_size;
 	GfxMonitorMode mode;
 	void* user_ptr;
@@ -128,8 +147,7 @@ struct GfxDataTransfer
 
 struct GfxDataDropNode
 {
-	char* data;
-	sz length;
+	char[] data;
 	GfxDataTransferType type;
 	GfxDataDropNode* next;
 }
@@ -154,6 +172,7 @@ struct GfxWindowSrc @feat(MACOS)
 	ObjId             mouse;
 	ObjId             delegate;
 	ObjId             resize_timer;
+	ObjId             metal_layer;
 	GfxBackingContext ctx;
 	GfxBacking        backing;
 }
@@ -167,10 +186,10 @@ struct GfxWindowSrc @feat(WIN32)
 	Win32_HICON         hIconBig;
 	GfxPoint            min_size;
 	GfxPoint            max_size;
-	int                 aspectRatioW, aspectRatioH;
-	bool                actionFrame;
+	int                 aspect_ratio_w, aspect_ratio_h;
+	bool                action_frame;
 	int                 modal_loop_depth;
-	ushort              highSurrogate;
+	ushort              high_surrogate;
 	GfxBackingContext   ctx;
 	GfxBacking          backing;
 }
@@ -186,7 +205,7 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 		XWindow parent;
 		GContext gc;
 		XlibIC ic;
-		Clock flashEnd;
+		Clock flash_end;
 		XSyncCounter counter;
 		XSyncValue resize_id;
 		bool resize_in_progress;
@@ -194,23 +213,23 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 	struct @feat(WAYLAND)
 	{
 		WlProxy* surface;
-		WlProxy* xdgSurface;
-		WlProxy* xdgToplevel;
+		WlProxy* layer_surface;
+		WlProxy* xdg_surface;
+		WlProxy* xdg_toplevel;
 		WlProxy* decoration;
 		WlProxy* locked_pointer;
-		WlProxy* icon;
-		WlProxy* dataSource;
-		WlProxy* customCursorSurface;
-		GfxMonitorNode* activeMonitor;
-		uint decorationMode;
-		bool pendingActivated;
+		WlProxy* data_source;
+		WlProxy* custom_cursor_surface;
+		GfxMonitorNode* active_monitor;
+		uint decoration_mode;
+		bool pending_activated;
 		bool activated;
 		bool resizing;
-		bool pendingMaximized;
+		bool pending_maximized;
 		bool maximized;
 		bool minimized;
 		bool configured;
-		bool usingCustomCursor;
+		bool using_custom_cursor;
 	}
 }
 
@@ -286,7 +305,7 @@ struct GfxDataDragEvent
 	inline GfxCommonEvent common;
 	GfxPoint pos;
 	GfxDndActionType action;
-	GfxDataTransferType dataType;
+	GfxDataTransferType data_type;
 }
 struct GfxScaleUpdatedEvent
 {
@@ -316,7 +335,7 @@ union GfxEvent
 	GfxMouseDeltaEvent delta;
 	GfxMouseMotionEvent mouse;
 	GfxKeyEvent key;
-	GfxKeyCharEvent keyChar;
+	GfxKeyCharEvent key_char;
 	GfxDataDropEvent drop;
 	GfxDataDragEvent drag;
 	GfxScaleUpdatedEvent scale;
@@ -829,7 +848,7 @@ fn void copy_image_data(char* dst_data, int w, int h, GfxFormat dst_format, char
  @require !_gfx.initialized : "Already initialized"
  @require [class_name] class_name.len < 254 : "Class name is too long"
 *>
-fn void? init(String class_name, GfxInitOption options)
+fn void? init(String class_name, GfxInitOption options = {})
 {
 	class_name = class_name ?: "C3GFX";
 	_gfx = { .initialized = true };
@@ -867,7 +886,7 @@ fn void finalize()
 	}
 	assert (_gfx.active_windows == 0);
 	_gfx.windows.free();
-
+	_reset_prev_state(); // Will cleanup the drag and drop.
 	foreach (icon : GfxMouseIcon::values)
 	{
 		if (_gfx.standard_mice[icon.ordinal]) _free_mouse(_gfx.standard_mice[icon.ordinal]);
@@ -875,8 +894,8 @@ fn void finalize()
 	free_monitors();
 	log::info("Global context destroyed", category: log::CATEGORY_VIDEO);
 	unload_egl();
-	unload_opengl();
 	_destroy_platform();
+	unload_opengl();
 	_gfx.root = null;
 	_gfx = {};
 }
@@ -950,7 +969,7 @@ fn void? GfxSurface.init(&self, void* data, int w, int h, GfxFormat format, GfxW
  @require [w] w >= 0 : "Width may not be negative"
  @require [h] h >= 0 : "height may not be negative"
 *>
-fn GfxWindow*? create_window(String name, int x, int y, int w, int h, GfxWindowFlags flags)
+fn GfxWindow*? create_window(String name, int x, int y, int w, int h, GfxWindowFlags flags = {})
 {
 	return _create_window(name, x, y, w, h, flags);
 }
@@ -963,7 +982,7 @@ fn GfxWindow*? create_window(String name, int x, int y, int w, int h, GfxWindowF
  @param button : "The button to test"
  @return "True if the button is down now and was up on the previous poll"
 *>
-fn bool is_mouse_pressed(GfxMouseButton button) => _gfx.mouseButtons[(sz)button].current && !_gfx.mouseButtons[(sz)button].prev;
+fn bool is_mouse_pressed(GfxMouseButton button) => _gfx.mouse_buttons[(sz)button].current && !_gfx.mouse_buttons[(sz)button].prev;
 
 <*
  Request attention for the window, typically by flashing its taskbar entry.
@@ -1085,7 +1104,7 @@ fn String[] get_required_vulkan_extensions()
 
 fn bool get_vulkan_physical_device_presentation_support(VkInstance instance, VkPhysicalDevice physical_device, uint queue_family_index)
 {
-	return get_vulkan_physical_device_presentation_support(instance, physical_device, queue_family_index);
+	return _get_vulkan_physical_device_presentation_support(instance, physical_device, queue_family_index);
 }
 
 <*
@@ -1100,25 +1119,54 @@ fn WGPUSurface? GfxWindow.create_wgpu_surface(&self, WGPUInstance instance)
 }
 
 <*
+ Create a Metal layer for the window, to render to with Metal.
+
+ The layer is a CAMetalLayer with the default Metal device (its `device`) and the BGRA8 pixel format. It is displayed, and the repaint
+ callback is run, inside the Core Animation transaction that resizes the window, so a frame drawn by the callback is shown together with
+ the new window size. The drawable size follows the size of the window in pixels. The layer presents with the transaction, so draw by:
+ commit the command buffer, waitUntilScheduled, then present the drawable.
+
+ It is only supported on MacOS.
+
+ @return "The CAMetalLayer"
+*>
+fn void*? GfxWindow.create_metal_layer(&self)
+{
+	return _window_create_metal_layer_native(self);
+}
+
+<*
  Set the OpenGL buffer swap interval for the window.
 
- Requires an OpenGL context to be current. Not every platform honours this.
+ Requires the window's OpenGL context to be current on the calling thread. X11 (except with
+ GLX_EXT_swap_control), Win32 and EGL check that and log a warning if it is not. Not every platform honours this,
+ and GLX_SGI_swap_control, which only an old X11 driver has alone, can't disable vsync.
 
  @param swap_interval : "0 to disable vsync, 1 to sync to the display refresh"
+ @return? gfx::GL_CONTEXT_NOT_ACTIVE : "If it requires an active context and this isn't active, or the window has none"
+ @return? gfx::GL_CONTEXT_NOT_FOUND : "No active context was found"
+ @return? gfx::OPERATION_NOT_SUPPORTED : "The operation was not supported"
+ @return? gfx::GENERAL_ERROR : "If the operation failed for some other reason"
 *>
-fn void GfxWindow.set_opengl_swap_interval(&self, int swap_interval)
+fn void? GfxWindow.set_opengl_swap_interval(&self, int swap_interval) @maydiscard
 {
-	_window_set_opengl_swap_interval(self, swap_interval);
+	return _window_set_opengl_swap_interval(self, swap_interval);
 }
 
 <*
  Set the EGL buffer swap interval for the window.
 
+ The window's EGL context has to be current on the calling thread, otherwise a warning is logged.
+
  @param swap_interval : "0 to disable vsync, 1 to sync to the display refresh"
+ @return? gfx::GL_CONTEXT_NOT_ACTIVE : "If it requires an active context and this isn't active, or the window has none"
+ @return? gfx::GL_CONTEXT_NOT_FOUND : "No active context was found"
+ @return? gfx::OPERATION_NOT_SUPPORTED : "The operation was not supported"
+ @return? gfx::GENERAL_ERROR : "If the operation failed for some other reason"
 *>
-fn void GfxWindow.set_egl_swap_interval(&self, int swap_interval)
+fn void? GfxWindow.set_egl_swap_interval(&self, int swap_interval) @maydiscard
 {
-	egl::set_swap_interval(self, swap_interval);
+	return egl::set_swap_interval(self, swap_interval);
 }
 
 <*
@@ -1388,7 +1436,7 @@ fn void GfxWindow.set_user_ptr(&self, void* ptr)
 *>
 fn GfxPoint GfxWindow.get_size_in_pixels(&self)
 {
-	return (GfxPoint)((Vec2)self.size * _window_find_monitor(self).pixelRatio) ?? { -1, -1 };
+	return (GfxPoint)((Vec2)self.size * _window_find_monitor(self).pixel_ratio) ?? { -1, -1 };
 }
 
 <*
@@ -1448,7 +1496,7 @@ fn void GfxWindow.set_mouse_passthrough(&self, bool passthrough)
 *>
 fn bool GfxWindow.is_data_dragging(&self)
 {
-	return _gfx.window_state.win == self && _gfx.window_state.dataDragging;
+	return _gfx.window_state.win == self && _gfx.window_state.data_dragging;
 }
 
 <*
@@ -1555,7 +1603,7 @@ fn bool is_key_released(GfxKey key, GfxWindow* window = null)
 *>
 fn bool is_mouse_down(GfxMouseButton button, GfxWindow* window = null)
 {
-	return _gfx.mouseButtons[(sz)button].current && (!window || window.has_focus());
+	return _gfx.mouse_buttons[(sz)button].current && (!window || window.has_focus());
 }
 
 <*
@@ -1567,7 +1615,7 @@ fn bool is_mouse_down(GfxMouseButton button, GfxWindow* window = null)
 *>
 fn bool is_mouse_released(GfxMouseButton button, GfxWindow* window = null)
 {
-	return !_gfx.mouseButtons[button].current && _gfx.mouseButtons[button].prev && (!window || window.has_focus());
+	return !_gfx.mouse_buttons[button].current && _gfx.mouse_buttons[button].prev && (!window || window.has_focus());
 }
 
 <*
@@ -1698,9 +1746,9 @@ fn void event_queue_flush()
 <*
  Append an event to the queue.
 
- Does nothing when queueing is disabled. Superseded move and resize events for the
- same window are removed before appending the newest one. If the queue is full the
- new event is dropped, with an error logged.
+ Does nothing when queueing is disabled. Superseded move, resize, drag and drop events
+ for the same window are removed before appending the newest one. If the queue is full
+ the new event is dropped, with an error logged.
 
  @param [in] event : "The event to copy into the queue"
  @require event != null
@@ -1710,7 +1758,7 @@ fn void event_queue_push(GfxEvent* event)
 	if (!_gfx.queue_events) return;
 	// Like SDL, discard an older superseded geometry event before appending the
 	// replacement. Appending keeps its ordering relative to unrelated events.
-	if ((event.type == WINDOW_RESIZED || event.type == WINDOW_MOVED) && _gfx.event_len)
+	if ((event.type == WINDOW_RESIZED || event.type == WINDOW_MOVED || event.type == DATA_DRAG || event.type == DATA_DROP) && _gfx.event_len)
 	{
 		for (int i = 0; i < _gfx.event_len; i++)
 		{
@@ -1792,9 +1840,9 @@ fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType type
  cannot interrupt that. To keep drawing during it, install a set_repaint_callback callback,
  which is invoked from inside the platform loop.
 
- If a window is given it instead picks next queued event for that window. Events belonging
- to other windows are kept, not discarded; they are rotated to the back of the
- queue and remain available to those windows.
+ If a window is given it instead picks the next queued event for that window, or one
+ that belongs to no window. Events belonging to other windows are not discarded: they stay
+ queued, in their original order, and remain available to those windows.
 
  @param [in] window : "Optionally only get events pertaining to a particular window"
  @return "The next event"
@@ -1818,9 +1866,9 @@ fn GfxEvent? poll(GfxWindow* window = null)
  Use this to drain what is already queued without giving the platform a chance to
  deliver more; poll() is the usual choice.
 
- If a window is given it instead picks next queued event for that window. Events belonging
- to other windows are kept, not discarded; they are rotated to the back of the
- queue and remain available to those windows.
+ If a window is given it instead picks the next queued event for that window, or one
+ that belongs to no window. Events belonging to other windows are not discarded: they stay
+ queued, in their original order, and remain available to those windows.
 
  @param [in] window : "Optionally the window to filter on"
  @return "The next event"
@@ -1857,8 +1905,10 @@ fn uint GfxKey.to_api(self)
 <*
  Translate a physical key into the key the current keyboard layout produces.
 
- On layouts such as AZERTY or Dvorak this differs from the physical key. Platforms
- without a layout API return the key unchanged.
+ On layouts such as AZERTY or Dvorak this differs from the physical key. The key is the one
+ for the active layout with no modifier applied, and only an ASCII character is mapped. A key
+ without one, such as an arrow, a function key or a letter outside ASCII, is returned unchanged,
+ and so is every key on platforms without a layout API. The keypad keys are never mapped.
 
  @return "The layout-mapped key"
 *>
@@ -1896,7 +1946,7 @@ fn void set_queue_events(bool queue)
 *>
 fn GfxDataDropNode* GfxWindow.get_data_drop(&self)
 {
-	if (_gfx.window_state.win != self || !_gfx.window_state.dataDrop) return null;
+	if (_gfx.window_state.win != self || !_gfx.window_state.data_drop) return null;
 	return _gfx.dnd_root;
 }
 
@@ -1953,10 +2003,12 @@ fn void GfxWindow.center_on_screen(&self)
 *>
 fn void? GfxMonitor.scale_to_window(&self, GfxWindow* win)
 {
-	GfxMonitorMode mode;
+	GfxMonitorMode mode = self.mode;
 	mode.size = win.size;
 	defer win.move(self.origin);
-	return _monitor_request_mode(self, &mode, SCALE);
+	if (try _monitor_request_mode(self, &mode, SCALE)) return;
+	GfxMonitorMode closest = self.get_best_matching_mode(mode)!;
+	return self.set_mode_native(&closest);
 }
 
 <*
@@ -2128,10 +2180,23 @@ fn GfxRect GfxMonitor.get_workarea(&monitor)
 	return _monitor_get_workarea(monitor);
 }
 
+fn int _cmp_modes(GfxMonitorMode* a, GfxMonitorMode* b) @local
+{
+	if (a.size.x != b.size.x) return b.size.x - a.size.x;
+	if (a.size.y != b.size.y) return b.size.y - a.size.y;
+	int bpp_a = (int)a.rgb.sum();
+	int bpp_b = (int)b.rgb.sum();
+	if (bpp_a != bpp_b) return bpp_b - bpp_a;
+	int rate_a = (int)(a.refresh_rate * 100.0f);
+	int rate_b = (int)(b.refresh_rate * 100.0f);
+	if (rate_a != rate_b) return rate_b - rate_a;
+	return 0;
+}
+
 <*
  Find the supported mode closest to a desired one.
 
- Modes are scored on size, colour depth and refresh rate, in that order of importance.
+ Enclosing modes are scored by aspect ratio match, resolution, refresh rate, and color depth.
 
  @param mode : "The desired mode"
  @return "The best available match"
@@ -2139,20 +2204,59 @@ fn GfxRect GfxMonitor.get_workarea(&monitor)
 *>
 fn GfxMonitorMode? GfxMonitor.get_best_matching_mode(&monitor, GfxMonitorMode mode) => @pool()
 {
-	GfxMonitorMode* chosen;
-	int top_score = 1;
-	foreach (&mode2 : _monitor_get_modes(monitor))
+	GfxMonitorMode[] modes = alloc::clone_slice(tmem, _monitor_get_modes(monitor));
+	if (!modes.len) return NOT_FOUND~;
+
+	// Sort modes descending, matching SDL's cmpmodes
+	for (sz i = 1; i < modes.len; i++)
 	{
-		int score = 0;
-		if (mode.size == mode2.size) score += 1000;
-		if (mode.rgb == mode2.rgb) score += 100;
-		if (mode.refresh_rate == mode2.refresh_rate) score += 10;
-		if (score > top_score)
+		GfxMonitorMode key = modes[i];
+		sz j = i;
+		while (j > 0 && _cmp_modes(&modes[j - 1], &key) > 0)
 		{
-			top_score = score;
-			chosen = mode2;
+			modes[j] = modes[j - 1];
+			j--;
 		}
+		modes[j] = key;
 	}
+
+	int w = mode.size.x;
+	int h = mode.size.y;
+	float aspect_ratio = h > 0 ? (float)w / (float)h : 1.0f;
+	float target_rate = mode.refresh_rate != 0.0f ? mode.refresh_rate : monitor.mode.refresh_rate;
+
+	GfxMonitorMode* chosen = null;
+
+	foreach (&m : modes)
+	{
+		if (w > m.size.x) break;
+		if (h > m.size.y) continue;
+
+		if (chosen)
+		{
+			float cur_aspect = (float)m.size.x / (float)m.size.y;
+			float chosen_aspect = (float)chosen.size.x / (float)chosen.size.y;
+			if (math::abs(aspect_ratio - chosen_aspect) < math::abs(aspect_ratio - cur_aspect))
+			{
+				continue;
+			}
+
+			if (m.size == chosen.size)
+			{
+				if (math::abs(chosen.refresh_rate - target_rate) < math::abs(m.refresh_rate - target_rate))
+				{
+					continue;
+				}
+				if (chosen.rgb.sum() > m.rgb.sum())
+				{
+					continue;
+				}
+			}
+		}
+
+		chosen = m;
+	}
+
 	return chosen ? *chosen : NOT_FOUND~;
 }
 
@@ -2706,7 +2810,7 @@ fn void GfxWindow.set_dnd(&self, bool allow)
 <*
  Look up an OpenGL function by name.
 
- Requires OpenGL to have been loaded, normally via init() with .init_opengl set.
+ Requires OpenGL to have been loaded, by init() with .init_opengl set or by creating an OpenGL context.
 
  @param [in] s : "The function name"
  @return "The function pointer, or null if it is unavailable"

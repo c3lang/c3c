@@ -33,134 +33,108 @@ fn void main()
 
 /* #expect: mymodule.ll
 
-
 define void @mymodule.main() #0 {
 entry:
   %y = alloca %"char[]", align 8
   %z = alloca %"char[]", align 8
   %switch = alloca %"char[]", align 8
-  store %"char[]" { ptr @.str, i64 4 }, ptr %y, align 8
-  store %"char[]" { ptr @.str.1, i64 4 }, ptr %z, align 8
-  %0 = load %"char[]", ptr %y, align 8
-  %1 = extractvalue %"char[]" %0, 1
-  %2 = extractvalue %"char[]" %0, 0
+  store ptr @.str, ptr %y, align 8
+  %ptradd = getelementptr inbounds i8, ptr %y, i64 8
+  store i64 4, ptr %ptradd, align 8
+  store ptr @.str.1, ptr %z, align 8
+  %ptradd1 = getelementptr inbounds i8, ptr %z, i64 8
+  store i64 4, ptr %ptradd1, align 8
+  %0 = load ptr, ptr %y, align 8
+  %ptradd2 = getelementptr inbounds i8, ptr %y, i64 8
+  %1 = load i64, ptr %ptradd2, align 8
   %eq = icmp eq i64 %1, 4
   br i1 %eq, label %slice_memcmp, label %slice_cmp_exit
-
 slice_memcmp:                                     ; preds = %entry
-  %cmp = call i32 @memcmp(ptr %2, ptr @.str.2, i64 %1)
-  %eq1 = icmp eq i32 %cmp, 0
+  %cmp = call i32 @memcmp(ptr %0, ptr @.str.2, i64 %1)
+  %eq3 = icmp eq i32 %cmp, 0
   br label %slice_cmp_exit
-
 slice_cmp_exit:                                   ; preds = %slice_memcmp, %entry
-  %slice_cmp_phi = phi i1 [ %eq1, %slice_memcmp ], [ false, %entry ]
+  %slice_cmp_phi = phi i1 [ %eq3, %slice_memcmp ], [ false, %entry ]
   br i1 %slice_cmp_phi, label %if.then, label %if.exit
-
 if.then:                                          ; preds = %slice_cmp_exit
   call void (ptr, ...) @printf(ptr @.str.3)
   br label %if.exit
-
 if.exit:                                          ; preds = %if.then, %slice_cmp_exit
-  %3 = load %"char[]", ptr %y, align 8
-  %4 = load %"char[]", ptr %z, align 8
-  %5 = extractvalue %"char[]" %3, 1
-  %6 = extractvalue %"char[]" %4, 1
-  %7 = extractvalue %"char[]" %3, 0
-  %8 = extractvalue %"char[]" %4, 0
-  %eq2 = icmp eq i64 %5, %6
-  br i1 %eq2, label %slice_memcmp3, label %slice_cmp_exit6
-
-slice_memcmp3:                                    ; preds = %if.exit
-  %cmp4 = call i32 @memcmp(ptr %7, ptr %8, i64 %5)
-  %eq5 = icmp eq i32 %cmp4, 0
-  br label %slice_cmp_exit6
-
-slice_cmp_exit6:                                  ; preds = %slice_memcmp3, %if.exit
-  %slice_cmp_phi7 = phi i1 [ %eq5, %slice_memcmp3 ], [ false, %if.exit ]
-  br i1 %slice_cmp_phi7, label %if.then8, label %if.exit9
-
-if.then8:                                         ; preds = %slice_cmp_exit6
+  %2 = load ptr, ptr %y, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %y, i64 8
+  %3 = load i64, ptr %ptradd4, align 8
+  %4 = load ptr, ptr %z, align 8
+  %ptradd5 = getelementptr inbounds i8, ptr %z, i64 8
+  %5 = load i64, ptr %ptradd5, align 8
+  %eq6 = icmp eq i64 %3, %5
+  br i1 %eq6, label %slice_memcmp7, label %slice_cmp_exit10
+slice_memcmp7:                                    ; preds = %if.exit
+  %cmp8 = call i32 @memcmp(ptr %2, ptr %4, i64 %3)
+  %eq9 = icmp eq i32 %cmp8, 0
+  br label %slice_cmp_exit10
+slice_cmp_exit10:                                 ; preds = %slice_memcmp7, %if.exit
+  %slice_cmp_phi11 = phi i1 [ %eq9, %slice_memcmp7 ], [ false, %if.exit ]
+  br i1 %slice_cmp_phi11, label %if.then12, label %if.exit13
+if.then12:                                        ; preds = %slice_cmp_exit10
   call void (ptr, ...) @printf(ptr @.str.4)
-  br label %if.exit9
-
-if.exit9:                                         ; preds = %if.then8, %slice_cmp_exit6
-  call void @llvm.memcpy.p0.p0.i32(ptr align 8 %switch, ptr align 8 %y, i32 16, i1 false)
+  br label %if.exit13
+if.exit13:                                        ; preds = %if.then12, %slice_cmp_exit10
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %switch, ptr align 8 %y, i64 16, i1 false)
   br label %switch.entry
-
-switch.entry:                                     ; preds = %if.exit9
-  %9 = load %"char[]", ptr %switch, align 8
-  %10 = extractvalue %"char[]" %9, 1
-  %11 = extractvalue %"char[]" %9, 0
-  %eq10 = icmp eq i64 4, %10
-  br i1 %eq10, label %slice_memcmp11, label %slice_cmp_exit14
-
-slice_memcmp11:                                   ; preds = %switch.entry
-  %cmp12 = call i32 @memcmp(ptr @.str.5, ptr %11, i64 4)
-  %eq13 = icmp eq i32 %cmp12, 0
-  br label %slice_cmp_exit14
-
-slice_cmp_exit14:                                 ; preds = %slice_memcmp11, %switch.entry
-  %slice_cmp_phi15 = phi i1 [ %eq13, %slice_memcmp11 ], [ false, %switch.entry ]
-  br i1 %slice_cmp_phi15, label %switch.case, label %next_if
-
-switch.case:                                      ; preds = %slice_cmp_exit14
+switch.entry:                                     ; preds = %if.exit13
+  %6 = load ptr, ptr %switch, align 8
+  %ptradd14 = getelementptr inbounds i8, ptr %switch, i64 8
+  %7 = load i64, ptr %ptradd14, align 8
+  %eq15 = icmp eq i64 4, %7
+  br i1 %eq15, label %slice_memcmp16, label %slice_cmp_exit19
+slice_memcmp16:                                   ; preds = %switch.entry
+  %cmp17 = call i32 @memcmp(ptr @.str.5, ptr %6, i64 4)
+  %eq18 = icmp eq i32 %cmp17, 0
+  br label %slice_cmp_exit19
+slice_cmp_exit19:                                 ; preds = %slice_memcmp16, %switch.entry
+  %slice_cmp_phi20 = phi i1 [ %eq18, %slice_memcmp16 ], [ false, %switch.entry ]
+  br i1 %slice_cmp_phi20, label %switch.case, label %next_if
+switch.case:                                      ; preds = %slice_cmp_exit19
   call void (ptr, ...) @printf(ptr @.str.6)
   br label %switch.exit
-
-next_if:                                          ; preds = %slice_cmp_exit14
-  %12 = extractvalue %"char[]" %9, 1
-  %13 = extractvalue %"char[]" %9, 0
-  %eq16 = icmp eq i64 5, %12
-  br i1 %eq16, label %slice_memcmp17, label %slice_cmp_exit20
-
-slice_memcmp17:                                   ; preds = %next_if
-  %cmp18 = call i32 @memcmp(ptr @.str.7, ptr %13, i64 5)
-  %eq19 = icmp eq i32 %cmp18, 0
-  br label %slice_cmp_exit20
-
-slice_cmp_exit20:                                 ; preds = %slice_memcmp17, %next_if
-  %slice_cmp_phi21 = phi i1 [ %eq19, %slice_memcmp17 ], [ false, %next_if ]
-  br i1 %slice_cmp_phi21, label %switch.case22, label %next_if23
-
-switch.case22:                                    ; preds = %slice_cmp_exit20
+next_if:                                          ; preds = %slice_cmp_exit19
+  %eq21 = icmp eq i64 5, %7
+  br i1 %eq21, label %slice_memcmp22, label %slice_cmp_exit25
+slice_memcmp22:                                   ; preds = %next_if
+  %cmp23 = call i32 @memcmp(ptr @.str.7, ptr %6, i64 5)
+  %eq24 = icmp eq i32 %cmp23, 0
+  br label %slice_cmp_exit25
+slice_cmp_exit25:                                 ; preds = %slice_memcmp22, %next_if
+  %slice_cmp_phi26 = phi i1 [ %eq24, %slice_memcmp22 ], [ false, %next_if ]
+  br i1 %slice_cmp_phi26, label %switch.case27, label %next_if28
+switch.case27:                                    ; preds = %slice_cmp_exit25
   call void (ptr, ...) @printf(ptr @.str.8)
   br label %switch.exit
-
-next_if23:                                        ; preds = %slice_cmp_exit20
-  %14 = extractvalue %"char[]" %9, 1
-  %15 = extractvalue %"char[]" %9, 0
-  %eq24 = icmp eq i64 4, %14
-  br i1 %eq24, label %slice_memcmp25, label %slice_cmp_exit28
-
-slice_memcmp25:                                   ; preds = %next_if23
-  %cmp26 = call i32 @memcmp(ptr @.str.9, ptr %15, i64 4)
-  %eq27 = icmp eq i32 %cmp26, 0
-  br label %slice_cmp_exit28
-
-slice_cmp_exit28:                                 ; preds = %slice_memcmp25, %next_if23
-  %slice_cmp_phi29 = phi i1 [ %eq27, %slice_memcmp25 ], [ false, %next_if23 ]
-  br i1 %slice_cmp_phi29, label %switch.case30, label %next_if31
-
-switch.case30:                                    ; preds = %slice_cmp_exit28
+next_if28:                                        ; preds = %slice_cmp_exit25
+  %eq29 = icmp eq i64 4, %7
+  br i1 %eq29, label %slice_memcmp30, label %slice_cmp_exit33
+slice_memcmp30:                                   ; preds = %next_if28
+  %cmp31 = call i32 @memcmp(ptr @.str.9, ptr %6, i64 4)
+  %eq32 = icmp eq i32 %cmp31, 0
+  br label %slice_cmp_exit33
+slice_cmp_exit33:                                 ; preds = %slice_memcmp30, %next_if28
+  %slice_cmp_phi34 = phi i1 [ %eq32, %slice_memcmp30 ], [ false, %next_if28 ]
+  br i1 %slice_cmp_phi34, label %switch.case35, label %next_if36
+switch.case35:                                    ; preds = %slice_cmp_exit33
   call void (ptr, ...) @printf(ptr @.str.10)
   br label %switch.exit
-
-next_if31:                                        ; preds = %slice_cmp_exit28
+next_if36:                                        ; preds = %slice_cmp_exit33
   br label %switch.default
-
-switch.default:                                   ; preds = %next_if31
+switch.default:                                   ; preds = %next_if36
   call void (ptr, ...) @printf(ptr @.str.11)
   br label %switch.exit
-
-switch.exit:                                      ; preds = %switch.default, %switch.case30, %switch.case22, %switch.case
+switch.exit:                                      ; preds = %switch.default, %switch.case35, %switch.case27, %switch.case
   ret void
 }
-
 ; Function Attrs: nounwind ssp uwtable
 define i32 @main(i32 %0, ptr %1) #0 {
 entry:
   call void @mymodule.main()
   ret i32 0
 }
-
 declare i32 @memcmp(ptr, ptr, i64)

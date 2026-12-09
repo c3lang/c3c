@@ -9,6 +9,8 @@ module std::crypto::argon2;
 import std::bits, std::encoding::base64, std::hash::blake2, std::io, std::math;
 import std::thread;
 
+<* Disables argon2 multithreading *>
+$featdef ARGON2_FORCE_SEQUENTIAL;
 
 <* Each Argon2 block is a 1024-byte array. *>
 const sz BLOCK_SIZE = 1024;
@@ -508,7 +510,7 @@ fn String encode(Allocator allocator, char[] hash_value, Argon2Options options, 
 }
 
 <* A simple alias of `encode` implicitly using the temp allocator. *>
-macro tencode(char[] hash_value, Argon2Options options, char key_id = {})
+macro tencode(char[] hash_value, Argon2Options options, char[] key_id = {})
 	=> encode(tmem, hash_value, options, key_id: key_id);
 
 

@@ -1,6 +1,6 @@
 module std::gfx @feat(LINUX, BSD, MACOS, WASM, WIN32) @feat(!(BSD | LINUX) | WAYLAND | !NO_X11) @private;
-import libc, std::math, std::collections::list, std::os, std::gfx::x11 @public, std::gfx::egl @public, std::time;
-import std::gfx::wl @public;
+import libc, std::math, std::collections::list, std::os, std::gfx::win32 @public, std::gfx::x11 @public;
+import std::gfx::egl @public, std::time, std::net::url, std::gfx::wl @public;
 
 const MAX_EVENTS = 32;
 const PREALLOCATED_MONITORS = 0;
@@ -59,13 +59,13 @@ struct GfxContext
 	struct @feat(WIN32)
 	{
 		Win32_HINSTANCE instance;
-		Win32_WNDCLASSW wndClass;
-		ushort[256]     wideClassName;
+		Win32_WNDCLASSW wnd_class;
+		ushort[256]     wide_class_name;
 		Win32_HWND      helper_window;
 	}
 	struct @feat(WASM)
 	{
-		int usingAsyncify;
+		int using_asyncify;
 	}
 
 	GfxDataTransfer* unix_clipboard @feat(LINUX, BSD);
@@ -76,14 +76,14 @@ struct GfxContext
 	{
 		GfxPoint drop;
 		bool mouse_enter;
-		bool dataDragging;
-		bool dataDrop;
+		bool data_dragging;
+		bool data_drop;
 		bool mouse_leave;
 		GfxWindow* win;
 		GfxWindow* win_leave;
-		sz dataLength;
+		sz data_length;
 	}
-	GfxKeyState[8] mouseButtons;
+	GfxKeyState[8] mouse_buttons;
 	GfxKeyState[GFX_KEYS] keyboard;
 	Vec2 scroll;
 	Vec2 vector;
@@ -128,11 +128,12 @@ struct GfxWindowInternal
 	bool in_focus;
 	bool mouse_inside;
 	bool maximized_state;
+	bool window_in_fullscreen;
 	GfxKeyModifier mod;
 	GfxEventMask enabled_events;
 	GfxWindowFlags flags;
 	GfxRect old_bounds;
-	GfxMonitorMode oldMode;
+	GfxMonitorMode old_mode;
 	GfxMouse* mouse;
 }
 
@@ -227,18 +228,23 @@ fn void _init_unix_keycodes() @feat(LINUX, BSD)
 fn void _init_keycodes()
 {
 	_gfx.keycodes = {};
+	_gfx.api_keycodes = {};
 	_init_keycodes_platform();
-	for (int i = 0; i < GFX_KEYS; i++)
+	// Key 0, NULL, keeps the api keycode 0.
+	for (int i = 1; i < GFX_KEYS; i++)
 	{
-		for (int y = 0; y < _gfx.keycodes.len; y++)
+		foreach_r (y, key : _gfx.keycodes)
 		{
-			if (_gfx.keycodes[y] == (GfxKey)i)
+			if (key == (GfxKey)i)
 			{
 				_gfx.api_keycodes[i] = (uint)y;
 				break;
 			}
 		}
 	}
+	$if $feat(WIN32):
+		win32::init_mapped_keys();
+	$endif
 	reset_key();
 }
 
@@ -278,7 +284,7 @@ fn void _event_queue_call_push(GfxEvent* event)
 <*
  Remove and return the oldest queued event belonging to a window.
 
- Events for other windows are rotated to the back of the queue rather than discarded.
+ Events for other windows are kept in order.
 
  @param [in] win : "The window to filter on"
  @return "The oldest event for this window, or a window-independent event"
@@ -286,14 +292,34 @@ fn void _event_queue_call_push(GfxEvent* event)
 *>
 fn GfxEvent? _window_event_queue_pop(GfxWindow* win)
 {
-	GfxEvent ev = event_queue_pop()!;
-	for (int i = 1; i < _gfx.event_len && ev.common.win != win && ev.common.win != null; i++)
+	int event_count = _gfx.event_len;
+	GfxEvent* first = &_gfx.events[0];
+	GfxEvent* last = first + MAX_EVENTS;
+	GfxEvent* current = first + _gfx.event_bottom;
+	for (int i = 0; i < event_count; i++)
 	{
-		event_queue_push(&ev);
-		ev = event_queue_pop()!!;
+		// A match?
+		if (current.common.win != win && current.common.win)
+		{
+			// Nope, continue
+			if (++current == last) current = first;
+			continue;
+		}
+
+		// Match
+		GfxEvent result = *current;
+		// Copy up the bottom
+		for (int j = i; j > 0; j--)
+		{
+			GfxEvent* prev = current--;
+			if (prev == first) current = last - 1;
+			*prev = *current;
+		}
+		_gfx.event_bottom = (_gfx.event_bottom + 1) % MAX_EVENTS;
+		if (_gfx.event_len-- == 1) _gfx.event_error_reported = false;
+		return result;
 	}
-	if (ev.common.win != win && ev.common.win != null) return NO_MORE_ELEMENT~;
-	return ev;
+	return NO_MORE_ELEMENT~;
 }
 
 fn void _reset_prev_state()
@@ -301,7 +327,7 @@ fn void _reset_prev_state()
 	foreach (&entry : _gfx.keyboard) entry.prev = entry.current;
 	foreach (mouse : GfxMouseButton::values)
 	{
-		_gfx.mouseButtons[mouse.ordinal].prev = _gfx.mouseButtons[mouse.ordinal].current;
+		_gfx.mouse_buttons[mouse.ordinal].prev = _gfx.mouse_buttons[mouse.ordinal].current;
 	}
 	_gfx.scroll = {};
 	_gfx.vector = {};
@@ -310,6 +336,7 @@ fn void _reset_prev_state()
 	while (node != null)
 	{
 		GfxDataDropNode* next = node.next;
+		free(node.data);
 		free(node);
 		node = next;
 	}
@@ -342,7 +369,7 @@ fn void _window_release(GfxWindow* win)
 	log::debug("A window was freed", category: log::CATEGORY_VIDEO);
 }
 
-fn GfxWindow*? _create_window(String name, int x, int y, int w, int h, GfxWindowFlags flags)
+fn GfxWindow*? _create_window(String name, int x, int y, int w, int h, GfxWindowFlags flags, void* platform_data = null)
 {
 	if (!_gfx.initialized) return GFX_CONTEXT_NOT_INITIALIZED~;
 
@@ -367,15 +394,20 @@ fn GfxWindow*? _create_window(String name, int x, int y, int w, int h, GfxWindow
 	}
 
 	assert (win, "A window should always be found");
-	defer catch win.internal.is_collected = true;
+	defer catch
+	{
+		win.internal.is_collected = true;
+		_gfx.active_windows--;
+	}
 
 	_gfx.active_windows++;
 	if (!_gfx.root) set_root_window(win);
+
 	win.bounds = { x, y, w, h };
 	win.internal.mouse = _gfx.standard_mice[GfxMouseIcon.NORMAL.ordinal];
 	win.internal.flags = flags;
 	win.internal.enabled_events = ALL_EVENTS;
-	_window_create_platform(win, name, flags)!;
+	_window_create_platform(win, name, flags, platform_data)!;
 	if (!flags.hide_mouse) win.set_mouse_default();
 
 	win.set_name(name);
@@ -391,35 +423,35 @@ fn GfxWindow*? _create_window(String name, int x, int y, int w, int h, GfxWindow
 }
 
 
-fn void _window_set_flags(GfxWindow* win, GfxWindowFlags flags, GfxWindowFlags cmpFlags) @private
+fn void _window_set_flags(GfxWindow* win, GfxWindowFlags flags, GfxWindowFlags cmp_flags) @private
 {
 	switch
 	{
 		case flags.no_border: win.set_border(false);
-		case cmpFlags.no_border: win.set_border(true);
+		case cmp_flags.no_border: win.set_border(true);
 	}
 	if (flags.center) win.center_on_screen();
 	switch
 	{
 		case flags.maximize: win.maximize();
-		case cmpFlags.maximize: win.restore();
+		case cmp_flags.maximize: win.restore();
 	}
 	switch
 	{
 		case flags.minimize: win.minimize();
-		case cmpFlags.minimize: win.restore();
+		case cmp_flags.minimize: win.restore();
 	}
 	if (flags.center_cursor) _window_move_mouse(win, win.origin + win.size / 2);
 	switch
 	{
 		case flags.fullscreen: _window_set_fullscreen(win, true);
-		case cmpFlags.fullscreen: _window_set_fullscreen(win, false);
+		case cmp_flags.fullscreen: _window_set_fullscreen(win, false);
 	}
 	if (flags.hide_mouse)
 	{
 		win.show_mouse(false);
 	}
-	else if (cmpFlags.hide_mouse)
+	else if (cmp_flags.hide_mouse)
 	{
 		win.show_mouse(true);
 	}
@@ -427,7 +459,7 @@ fn void _window_set_flags(GfxWindow* win, GfxWindowFlags flags, GfxWindowFlags c
 	{
 		win.hide();
 	}
-	else if (cmpFlags.hide)
+	else if (cmp_flags.hide)
 	{
 		win.show();
 	}
@@ -435,7 +467,7 @@ fn void _window_set_flags(GfxWindow* win, GfxWindowFlags flags, GfxWindowFlags c
 	{
 		_window_set_floating(win, true);
 	}
-	else if (cmpFlags.floating)
+	else if (cmp_flags.floating)
 	{
 		_window_set_floating(win, false);
 	}
@@ -443,7 +475,7 @@ fn void _window_set_flags(GfxWindow* win, GfxWindowFlags flags, GfxWindowFlags c
 	{
 		win.set_raw_mouse_mode(true);
 	}
-	else if (cmpFlags.raw_mouse)
+	else if (cmp_flags.raw_mouse)
 	{
 		win.set_raw_mouse_mode(false);
 	}
@@ -451,7 +483,7 @@ fn void _window_set_flags(GfxWindow* win, GfxWindowFlags flags, GfxWindowFlags c
 	{
 		win.set_capture_raw_mouse(true);
 	}
-	else if (cmpFlags.capture_mouse)
+	else if (cmp_flags.capture_mouse)
 	{
 		win.set_capture_mouse(false);
 	}
@@ -462,7 +494,7 @@ fn void _window_set_flags(GfxWindow* win, GfxWindowFlags flags, GfxWindowFlags c
 		case flags.no_resize:
 			_window_set_max_size(win, win.size);
 			_window_set_min_size(win, win.size);
-		case cmpFlags.no_resize:
+		case cmp_flags.no_resize:
 			_window_set_max_size(win, {});
 			_window_set_min_size(win, {});
 	}
@@ -482,8 +514,8 @@ fn void _mouse_button_callback(GfxWindow* win, GfxMouseButton button, bool press
 		if (!win.internal.enabled_events.mouse_button_released) return;
 		event.type = MOUSE_BUTTON_RELEASED;
 	}
-	_gfx.mouseButtons[(sz)button].prev = _gfx.mouseButtons[(sz)button].current;
-	_gfx.mouseButtons[(sz)button].current = press;
+	_gfx.mouse_buttons[(sz)button].prev = _gfx.mouse_buttons[(sz)button].current;
+	_gfx.mouse_buttons[(sz)button].current = press;
 	event.button.value = button;
 	event.button.state = press;
 	event.common.win = win;
@@ -546,17 +578,17 @@ fn void _release_all_keys(GfxWindow* win)
 	reset_key();
 }
 
-fn void _data_drag_callback(GfxWindow* win, GfxDataTransferType dataType, GfxDndActionType action, GfxPoint pos)
+fn void _data_drag_callback(GfxWindow* win, GfxDataTransferType data_type, GfxDndActionType action, GfxPoint pos)
 {
 	if (!win.internal.enabled_events.data_drag || !win.internal.flags.allow_dnd) return;
 	_gfx.window_state.win = win;
-	_gfx.window_state.dataDragging = true;
+	_gfx.window_state.data_dragging = true;
 	_gfx.window_state.drop = pos;
 	GfxEvent event;
 	event.type = DATA_DRAG;
 	event.drag.pos = pos;
 	event.drag.action = action;
-	event.drag.dataType = dataType;
+	event.drag.data_type = data_type;
 	event.common.win = win;
 	_event_queue_call_push(&event);
 }
@@ -667,35 +699,49 @@ fn void _window_check_mode_with_bounds(GfxWindow* win, GfxRect bounds)
 	}
 }
 
-fn void _data_drop_callback(GfxWindow* win, char* data, sz length, GfxDataTransferType dataType)
+fn void _drop_url_data(GfxWindow* win, char[] data) => @pool()
+{
+	if (!data.len) return;
+	Splitter splitter = ((String)data).tokenize("\r\n");
+	while (try line = splitter.next())
+	{
+		line = line.trim();
+		if (!line) continue;
+		if (line[0] == '#') continue;
+		Url? url = url::parse(tmem, line);
+		if (catch url) continue;
+		if (url.scheme != "file") continue;
+		_data_drop_callback(win, url.path, FILE);
+	}
+}
+
+fn void _data_drop_callback(GfxWindow* win, char[] data, GfxDataTransferType data_type)
 {
 	if (!win.internal.enabled_events.data_drop || !win.internal.flags.allow_dnd) return;
 	_gfx.window_state.win = win;
-	_gfx.window_state.dataDrop = true;
-	_gfx.window_state.dataLength = length;
-	GfxDataDropNode node = { .data = data, .length = length, .type = dataType };
+	_gfx.window_state.data_drop = true;
+	_gfx.window_state.data_length = data.len;
+	GfxDataDropNode node = { .data = data, .type = data_type };
 	GfxEvent event;
 	event.type = DATA_DROP;
 	event.drop.value = &node;
 	event.common.win = win;
 	if (_gfx.callbacks[event.type] != null) _gfx.callbacks[event.type](&event);
 	if (!_gfx.queue_events && !_gfx.dnd_build) return;
-	char* dataCopy = malloc(length);
-	mem::copy(dataCopy, data, length);
-	node.data = dataCopy;
-	GfxDataDropNode* heapNode = mem::new(GfxDataDropNode);
-	*heapNode = node;
+	node.data = mem::@clone_slice(data);
+	GfxDataDropNode* heap_node = mem::new(GfxDataDropNode);
+	*heap_node = node;
 	if (_gfx.dnd_root == null)
 	{
-		_gfx.dnd_root = heapNode;
-		_gfx.dnd_cur = heapNode;
+		_gfx.dnd_root = heap_node;
+		_gfx.dnd_cur = heap_node;
 	}
 	else
 	{
-		_gfx.dnd_cur.next = heapNode;
-		_gfx.dnd_cur = heapNode;
+		_gfx.dnd_cur.next = heap_node;
+		_gfx.dnd_cur = heap_node;
 	}
-	event.drop.value = heapNode;
+	event.drop.value = _gfx.dnd_root;
 	event_queue_push(&event);
 }
 
@@ -761,7 +807,7 @@ fn void _key_char_callback(GfxWindow* win, uint codepoint)
 	if (!win.internal.enabled_events.key_char) return;
 	GfxEvent event;
 	event.type = KEY_CHAR;
-	event.keyChar.value = codepoint;
+	event.key_char.value = codepoint;
 	event.common.win = win;
 	_event_queue_call_push(&event);
 }

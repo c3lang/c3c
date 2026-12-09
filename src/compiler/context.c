@@ -1,8 +1,10 @@
-//
-// Created by Christoffer Lerno on 2019-08-24.
-//
+// Copyright (c) 2019-2026 Christoffer Lerno. All rights reserved.
+// Use of this source code is governed by the GNU LGPLv3.0 license
+// a copy of which can be found in the LICENSE file.
 
 #include "compiler_internal.h"
+
+static void decl_register(CompilationUnit *unit, Decl *decl);
 
 CompilationUnit *unit_create(File *file)
 {
@@ -12,7 +14,6 @@ CompilationUnit *unit_create(File *file)
 	htable_init(&unit->local_symbols, 1024);
 	return unit;
 }
-
 
 static inline bool create_module_or_check_name(CompilationUnit *unit, Path *module_name)
 {
@@ -66,8 +67,8 @@ static bool filename_to_module_in_buffer(const char *path)
 		}
 		scratch_buffer_append_char(c);
 	}
-	if (last_was_underscore && scratch_buffer.len) scratch_buffer_delete(1);
-	if (!scratch_buffer.len) return false;
+	if (last_was_underscore && scratch_buffer_len()) scratch_buffer_delete(1);
+	if (!scratch_buffer_len()) return false;
 	return true;
 }
 
@@ -88,7 +89,7 @@ bool context_set_module_from_filename(ParseContext *context)
 	Path *path = CALLOCS(Path);
 	path->loc = make_loc(context->span);
 	path->module = module_name;
-	path->len = scratch_buffer.len;
+	path->len = scratch_buffer_len();
 	return create_module_or_check_name(context->unit, path);
 }
 
@@ -105,15 +106,6 @@ bool context_is_macro(SemaContext *context)
 	return context->call_env.current_function && context->call_env.current_function->func_decl.in_macro; // NOLINT
 }
 
-void unit_register_external_symbol(SemaContext *context, Decl *decl)
-{
-	decl = decl_flatten(decl);
-	if (decl->is_external_visible) return;
-	Module *active_module = context->current_macro ? context->original_module : context->compilation_unit->module;
-	if (decl->unit->module == active_module) return;
-	decl->is_external_visible = true;
-}
-
 INLINE void weak_visibility_mismatch(Decl *weak_symbol, Decl *other_symbol)
 {
 	print_error_at(weak_symbol->loc, "The weak symbol '%s' has another definition with a different, visibility.", weak_symbol->name);
@@ -125,7 +117,8 @@ INLINE bool decl_old_should_be_removed(Decl *old, Decl *decl)
 {
 	return old->is_weak && !decl->is_weak;
 }
-void decl_register(CompilationUnit *unit, Decl *decl)
+
+static void decl_register(CompilationUnit *unit, Decl *decl)
 {
 	if (decl->is_templated)
 	{
@@ -147,7 +140,7 @@ void decl_register(CompilationUnit *unit, Decl *decl)
 
 	Decl *old;
 	Decl *replaced_symbol = NULL;
-	if ((old = htable_set(&unit->local_symbols, (void*)decl->name, decl)))
+	if ((old = htable_set(&unit->local_symbols, (void*)decl->name, decl))) // NOLINT
 	{
 		if (old->decl_kind != decl->decl_kind) goto SHADOW_LOCAL;
 		// If we have a weak symbol we can replace it
@@ -186,7 +179,7 @@ SHADOW_LOCAL:
 		return;
 	}
 WEAK_LOCAL:
-	if ((old = htable_set(&unit->module->symbols, (void*)decl->name, decl)))
+	if ((old = htable_set(&unit->module->symbols, (void*)decl->name, decl))) // NOLINT
 	{
 		if (old->visibility == VISIBLE_LOCAL && decl->visibility == VISIBLE_LOCAL) return;
 		if (old->decl_kind != decl->decl_kind) goto SHADOW_MODULE;
@@ -231,7 +224,7 @@ WEAK_LOCAL:
 SHADOW_MODULE:
 		if (old->visibility == VISIBLE_LOCAL)
 		{
-			sema_shadow_error(NULL, old, decl);
+			sema_shadow_error(NULL, old, decl); // NOLINT
 		}
 		else
 		{
@@ -268,7 +261,7 @@ WEAK_MODULE:
 			case DECL_BITSTRUCT:
 			case DECL_TYPEDEF:
 			case DECL_ENUM:
-			case DECL_CONSTDEF:
+			case DECL_CONSTSET:
 			case DECL_STRUCT:
 			case DECL_TYPE_ALIAS:
 			case DECL_UNION:
@@ -297,15 +290,15 @@ void unit_register_global_decl(CompilationUnit *unit, Decl *decl)
 	ASSERT_SPAN(decl, !decl->unit || decl->is_templated);
 	if (decl->is_feat_cond)
 	{
-		switch (sema_remove_due_to_conditionals(decl->attributes))
+		switch (sema_retain_conditional_feat(decl->attributes))
 		{
-			case BOOL_TRUE:
+			case BOOL_FALSE:
 				decl->decl_kind = DECL_ERASED;
 				return;
 			case BOOL_ERR:
 				decl->decl_kind = DECL_POISONED;
 				return;
-			case BOOL_FALSE:
+			case BOOL_TRUE:
 				break;
 		}
 	}
@@ -362,7 +355,7 @@ void unit_register_global_decl(CompilationUnit *unit, Decl *decl)
 			vec_add(unit->aliases, decl);
 			decl_register(unit, decl);
 			return;
-		case DECL_CONSTDEF:
+		case DECL_CONSTSET:
 		case DECL_ENUM:
 			ASSERT(decl->name);
 			vec_add(unit->enums, decl);

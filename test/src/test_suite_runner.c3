@@ -16,6 +16,7 @@ struct TestRunnerContext
 	bool no_terminal;
 	bool only_skipped;
 	String stdlib;
+	String backend;
 	Mutex print_mutex;
 	Path[] files_to_test;
 	sz total_test_files;
@@ -38,6 +39,7 @@ fn void usage(String appname) @noreturn
 	io::printn(" -s, --skipped       only run skipped tests");
 	io::printn(" --no-terminal       disable color and dynamic status line");
 	io::printn(" --stdlib <path>     override the path to stdlib");
+	io::printn(" --backend <name>    override compiler backend (e.g. c, llvm)");
 	io::printfn(" --threads [N]       run tests in N threads (default: %s)", os::num_cpu());
 	os::exit(0);
 }
@@ -539,7 +541,13 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 		"--threads", "1"
 	});
 
-	if (settings.output_files.is_empty())
+	if (context.backend)
+	{
+		cmdline.push(string::tformat("--backend=%s", context.backend));
+	}
+
+	// `--test` keeps unused code for the IR expectations; the C backend has none.
+	if (settings.output_files.is_empty() || context.backend == "c")
 	{
 		cmdline.push("--strip-unused=yes");
 	}
@@ -549,7 +557,14 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 		cmdline.push_all({"--stdlib", context.stdlib});
 	}
 
-	cmdline.push_all({"--llvm-out", test_dir});
+	if (context.backend == "c")
+	{
+		cmdline.push_all({"--obj-out", test_dir});
+	}
+	else
+	{
+		cmdline.push_all({"--llvm-out", test_dir});
+	}
 	cmdline.push_all({"--build-dir", test_dir.tappend("build")!!});
 
 	foreach (file : settings.input_files)
@@ -557,7 +572,7 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 		cmdline.push(test_dir.tappend(file.name)!!);
 	}
 
-	if (!single)
+	if (!single && context.backend != "c")
 	{
 		cmdline.push("--emit-llvm");
 	}
@@ -617,8 +632,11 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 
 	if (!parse_result(out, settings, &cmdline, output_stream, result)) return false;
 
+	// `#expect: x.c` / `x.h` checks the C backend's output, any other name LLVM's.
 	foreach (file : settings.output_files)
 	{
+		bool is_c_output = file.name.ends_with(".c") || file.name.ends_with(".h");
+		if (is_c_output != (context.backend == "c")) continue;
 		Path expected_file = test_dir.tappend(file.name)!!;
 		if (!file::exists(expected_file))
 		{
@@ -783,6 +801,14 @@ fn int main(String[] args)
 						context.stdlib);
 				}
 				context.stdlib = context.start_cwd.tappend(context.stdlib).absolute(mem)!!;
+			case "--backend":
+				if (i == args.len - 1 || args[i + 1].starts_with("-"))
+				{
+					arg_error_exit(appname,
+						"Expected --backend to be followed by the backend name.");
+				}
+				context.backend = args[i + 1];
+				i++;
 			case "--threads":
 				if (i == args.len - 1 || args[i + 1].starts_with("-"))
 				{
@@ -792,6 +818,11 @@ fn int main(String[] args)
 				num_threads = args[i + 1].to_int()!!;
 				i++;
 			default:
+				if (arg.starts_with("--backend="))
+				{
+					context.backend = arg["--backend=".len..];
+					break;
+				}
 				arg_error_exit(appname, "Unknown option '%s'.", args[i]);
 		}
 	}

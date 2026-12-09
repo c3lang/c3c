@@ -16,7 +16,7 @@ typedef struct
 {
 	ParseFn prefix;
 	ParseFn infix;
-	Precedence precedence;
+	Precedence prec;
 } ParseRule;
 
 extern ParseRule rules[TOKEN_EOF + 1];
@@ -32,7 +32,7 @@ bool parse_current_is_expr(ParseContext *c)
  * dot_range ::= ('^'? INTEGER)? .. ('^'? INTEGER)?
  * colon_range ::= ('^'? INTEGER)? : ('^'? INTEGER)?
  */
-bool parse_range(ParseContext *c, Range *range)
+static bool parse_range(ParseContext *c, Range *range)
 {
 	SourceLoc start = c->span;
 	// Insert zero if missing
@@ -116,7 +116,7 @@ Expr *parse_precedence_with_left_side(ParseContext *c, Expr *left_side, SourceLo
 	while (1)
 	{
 		TokenType tok = c->tok;
-		Precedence token_precedence = rules[tok].precedence;
+		Precedence token_precedence = rules[tok].prec;
 		// See if the operator precedence is greater than the last, if so exit.
 		// Note that if the token is not an operator then token_precedence = 0
 		if (precedence > token_precedence) break;
@@ -479,7 +479,7 @@ static Expr *parse_lambda(ParseContext *c, Expr *left, SourceLoc *lhs_span UNUSE
 /**
  * vasplat ::= ...$vaarg ('[' range_expr ']')?
  */
-Expr *parse_vasplat(ParseContext *c)
+static Expr *parse_vasplat(ParseContext *c)
 {
 	Expr *expr = EXPR_NEW_TOKEN(EXPR_VASPLAT);
 	advance_and_verify(c, TOKEN_ELLIPSIS);
@@ -550,7 +550,7 @@ DONE:
  *
  * parameter ::= ((param_path '=')? expr) | param_path
  */
-bool parse_init_list(ParseContext *c, Expr ***result, TokenType param_end, bool *splat, bool vasplat)
+static bool parse_init_list(ParseContext *c, Expr ***result, TokenType param_end, bool *splat, bool vasplat)
 {
 	*result = NULL;
 	if (splat) *splat = false;
@@ -744,21 +744,23 @@ static Expr *parse_type_expr(ParseContext *c, Expr *left, SourceLoc *lhs_start U
 static Expr *parse_ct_stringify(ParseContext *c, Expr *left, SourceLoc *lhs_start UNUSED)
 {
 	ASSERT(!left && "Unexpected left hand side");
-	SourceLocId start_span = make_loc(c->span);
-	const char *start = c->lexer.current;
+	SourceLoc start_span = c->span;
 	advance(c);
 	CONSUME_OR_RET(TOKEN_LPAREN, poisoned_expr);
+	SourceLoc start_loc = c->prev_span;
+	uint32_t start_offset = start_loc.offset + start_loc.length;
 	ASSIGN_EXPR_OR_RET(Expr *inner, parse_expr(c), poisoned_expr);
-	const char *end = c->span.offset + c->lexer.file_begin;
+	uint32_t end_loc = c->span.offset;
 	CONSUME_OR_RET(TOKEN_RPAREN, poisoned_expr);
 	if (inner->expr_kind == EXPR_HASH_IDENT || (inner->expr_kind == EXPR_VAARG))
 	{
-		Expr *expr = expr_new(EXPR_STRINGIFY, start_span);
+		Expr *expr = expr_new(EXPR_STRINGIFY, make_loc(start_span));
 		expr->inner_expr = inner;
 		RANGE_EXTEND_PREV(expr);
 		return expr;
 	}
-	return expr_new_const_string(start_span, str_copy(start, end - start));
+	File *file = source_file_by_id(start_span.file_id);
+	return expr_new_const_string(make_loc(start_span), str_copy(file->contents + start_offset, end_loc - start_offset));
 }
 
 /**
@@ -800,7 +802,7 @@ static Expr *parse_unary_expr(ParseContext *c, Expr *left, SourceLoc *lhs_start 
 	return unary;
 }
 
-static Expr *parse_raise_expr_suffix(ParseContext *c, Expr *left_side, SourceLoc *lhs_start)
+static Expr *parse_throw_expr(ParseContext *c, Expr *left_side, SourceLoc *lhs_start)
 {
 	ASSERT(expr_ok(left_side));
 	if (left_side->expr_kind == EXPR_TYPEINFO)
@@ -931,6 +933,42 @@ static Expr *parse_grouping_expr(ParseContext *c, Expr *left, SourceLoc *lhs_spa
 }
 
 
+static bool index_expr_match(Expr *expr1, Expr *expr2)
+{
+	if (expr1->expr_kind != EXPR_CONST || expr1->const_expr.const_kind != CONST_INTEGER) return false;
+	if (expr2->expr_kind != EXPR_CONST || expr2->const_expr.const_kind != CONST_INTEGER) return false;
+	return int_comp(expr1->const_expr.ixx, expr2->const_expr.ixx, BINARYOP_EQ);
+}
+
+static bool designators_match(DesignatorElement **el1, DesignatorElement **el2)
+{
+	int len = vec_size(el1);
+	if (len != vec_size(el2)) return false;
+	for (int i = 0; i < len; i++)
+	{
+		DesignatorElement *el = el1[i];
+		DesignatorElement *other = el2[i];
+		if (el->kind != other->kind) return false;
+		switch (el->kind)
+		{
+			case DESIGNATOR_FIELD:
+				if (el->field_expr->expr_kind != EXPR_UNRESOLVED_IDENTIFIER) return false;
+				if (other->field_expr->expr_kind != EXPR_UNRESOLVED_IDENTIFIER) return false;
+				if (el->field_expr->unresolved_ident_expr.ident != other->field_expr->unresolved_ident_expr.ident) return false;
+				continue;
+			case DESIGNATOR_RANGE:
+				if (!index_expr_match(el->index_end_expr, other->index_end_expr)) return false;
+				FALLTHROUGH;
+			case DESIGNATOR_ARRAY:
+				if (!index_expr_match(el->index_expr, other->index_expr)) return false;
+				continue;
+			default:
+				UNREACHABLE
+		}
+	}
+	return true;
+}
+
 /**
  * initializer_list
  * 	: '{' initializer_values '}'
@@ -949,13 +987,16 @@ static Expr *parse_initializer_list(ParseContext *c, Expr *left, SourceLoc *lhs_
 	Expr *initializer_list = EXPR_NEW_TOKEN(EXPR_INITIALIZER_LIST);
 	advance_and_verify(c, TOKEN_LBRACE);
 	Expr *splat = NULL;
+	bool duplicates = false;
 	if (!try_consume(c, TOKEN_RBRACE))
 	{
 		Expr **exprs = NULL;
 		if (!parse_init_list(c, &exprs, TOKEN_RBRACE, NULL, true)) return poisoned_expr;
 		int designated = -1;
-		FOREACH_IDX(i, Expr *, expr, exprs)
+		int elements = vec_size(exprs);
+		for (int i = 0; i < elements; i++)
 		{
+			Expr *expr = exprs[i];
 			if (i == 0 && expr->expr_kind == EXPR_SPLAT)
 			{
 				splat = expr;
@@ -969,6 +1010,19 @@ static Expr *parse_initializer_list(ParseContext *c, Expr *left, SourceLoc *lhs_
 					goto ERROR;
 				}
 				designated = expr->designator_expr.path[0]->kind == DESIGNATOR_FIELD ? 1 : 2;
+				if (duplicates) continue;
+				for (int j = 0; j < i; j++)
+				{
+					Expr *other = exprs[j];
+					if (other->expr_kind != EXPR_DESIGNATOR) continue;
+					if (designators_match(expr->designator_expr.path, other->designator_expr.path))
+					{
+						PRINT_ERROR_AT(expr, "This element is assigned twice in the same initializer.");
+						SEMA_NOTE(exprs[j], "The previous assignment was here.");
+						duplicates = true;
+						break;
+					}
+				}
 				continue;
 			}
 			if (designated > 0) goto ERROR;
@@ -1002,7 +1056,7 @@ ERROR:;
 		}
 	}
 	RANGE_EXTEND_PREV(initializer_list);
-	return initializer_list;
+	return duplicates ? poisoned_expr : initializer_list;
 }
 
 static Expr *parse_orelse(ParseContext *c, Expr *left_side, SourceLoc *lhs_start)
@@ -1032,13 +1086,13 @@ static Expr *parse_binary(ParseContext *c, Expr *left_side, SourceLoc *start)
 
 	Expr *right_side;
 	// Assignment operators have precedence right -> left.
-	if (rules[operator_type].precedence == PREC_ASSIGNMENT)
+	if (rules[operator_type].prec == PREC_ASSIGNMENT)
 	{
 		ASSIGN_EXPR_OR_RET(right_side, parse_precedence(c, PREC_ASSIGNMENT), poisoned_expr);
 	}
 	else
 	{
-		ASSIGN_EXPR_OR_RET(right_side, parse_precedence(c, rules[operator_type].precedence + 1), poisoned_expr);
+		ASSIGN_EXPR_OR_RET(right_side, parse_precedence(c, rules[operator_type].prec + 1), poisoned_expr);
 	}
 
 	Expr *expr = expr_new_binary(make_loc(*start), left_side, right_side, binaryop_from_token(operator_type));
@@ -1354,7 +1408,7 @@ static Expr *parse_ct_feat(ParseContext *c, Expr *left, SourceLoc *lhs_start UNU
 	Expr *expr = expr_new_loc(EXPR_CT_FEATURE, &c->span);
 	advance(c);
 	CONSUME_OR_RET(TOKEN_LPAREN, poisoned_expr);
-	ASSIGN_EXPR_OR_RET(expr->inner_expr, parse_expr(c), poisoned_expr);
+	ASSIGN_EXPR_OR_RET(expr->inner_expr, parse_expression_list(c, false), poisoned_expr);
 	CONSUME_OR_RET(TOKEN_RPAREN, poisoned_expr);
 	RANGE_EXTEND_PREV(expr);
 	return expr;
@@ -1409,7 +1463,7 @@ static Expr *parse_identifier(ParseContext *c, Expr *left, SourceLoc *lhs_start 
 }
 
 
-static Expr *parse_identifier_starting_expression(ParseContext *c, Expr *left, SourceLoc *lhs_start)
+static Expr *parse_ident_start_expr(ParseContext *c, Expr *left, SourceLoc *lhs_start)
 {
 	ASSERT(!left && "Unexpected left hand side");
 	Path *path;
@@ -1440,7 +1494,7 @@ static Expr *parse_identifier_starting_expression(ParseContext *c, Expr *left, S
 /**
  * force_unwrap ::= expr '!!'
  */
-static Expr *parse_force_unwrap_expr(ParseContext *c, Expr *left, SourceLoc *lhs_start)
+static Expr *parse_force_unwrap(ParseContext *c, Expr *left, SourceLoc *lhs_start)
 {
 	Expr *force_unwrap_expr = expr_new_loc(EXPR_FORCE_UNWRAP, lhs_start);
 	advance(c);
@@ -1502,7 +1556,7 @@ static Expr *parse_integer_expr(ParseContext *c, bool negated)
 	expr_int->resolve_status = RESOLVE_DONE;
 	size_t len = c->data.lex_len;
 	const char *string = symstr(c);
-	Int128 ixx = { 0, 0 };
+	Int128 ixx = { .low = 0 };
 	int type_bits = 0;
 	int hex_characters = 0;
 	int is_decimal = false;
@@ -1765,9 +1819,10 @@ static Expr *parse_bytes_expr(ParseContext *c, Expr *left, SourceLoc *lhs_start 
 	ASSERT(!left && "Had left hand side");
 	ArrayIndex len = 0;
 	char *data = NULL;
+	SourceLoc loc = c->span;
 	while (c->tok == TOKEN_BYTES)
 	{
-		ArrayIndex next_len = c->data.bytes_len;
+		ArrayIndex next_len = (ArrayIndex)c->data.bytes_len;
 		if (!next_len)
 		{
 			advance(c);
@@ -1784,7 +1839,7 @@ static Expr *parse_bytes_expr(ParseContext *c, Expr *left, SourceLoc *lhs_start 
 		{
 			const char *base64data = c->data.lex_start + 4;
 			const char *end = base64data + c->data.lex_len - 1 - 4;
-			parse_base64(new_data + len, new_data + next_len, base64data, end);
+			parse_base64(new_data + len, new_data + len + next_len, base64data, end);
 		}
 		else
 		{
@@ -1801,7 +1856,8 @@ static Expr *parse_bytes_expr(ParseContext *c, Expr *left, SourceLoc *lhs_start 
 		PRINT_ERROR_LAST("A byte array must be at least 1 byte long. While an array cannot be zero length, you can initialize a zero length slice using '{}'.");
 		return poisoned_expr;
 	}
-	Expr *expr_bytes = EXPR_NEW_TOKEN(EXPR_CONST);
+	loc = extend_loc_with_token(&loc, &c->prev_span);
+	Expr *expr_bytes = expr_new_loc(EXPR_CONST, &loc);
 	expr_bytes->const_expr.bytes.ptr = data;
 	expr_bytes->const_expr.bytes.len = len;
 	expr_bytes->const_expr.const_kind = CONST_BYTES;
@@ -1874,9 +1930,6 @@ static Expr *parse_double(ParseContext *c, Expr *left, SourceLoc *lhs_start UNUS
 	number->const_expr.fxx = f;
 	switch (number->const_expr.fxx.type)
 	{
-		case TYPE_F128:
-			number->type = type_f128;
-			break;
 		case TYPE_F64:
 			number->type = type_double;
 			break;
@@ -1944,7 +1997,7 @@ bool parse_joined_strings(ParseContext *c, const char **str_ref, size_t *len_ref
 			}
 			else
 			{
-				*str_ref = str_cat_len(*str_ref, len - scratch_buffer.len - next_len, scratch_buffer.str, scratch_buffer.len);
+				*str_ref = str_cat_len(*str_ref, len - scratch_buffer_len() - next_len, scratch_buffer_ptr(), scratch_buffer_len());
 			}
 			scratch_buffer_clear();
 			// It might still overrun if it's too big:
@@ -1969,7 +2022,7 @@ ADVANCE:;
 
 	if (*str_ref)
 	{
-		*str_ref = str_cat_len(*str_ref, len - scratch_buffer.len, scratch_buffer.str, scratch_buffer.len);
+		*str_ref = str_cat_len(*str_ref, len - scratch_buffer_len(), scratch_buffer_ptr(), scratch_buffer_len());
 	}
 	else
 	{
@@ -2075,107 +2128,104 @@ Expr *parse_type_expression_with_path(ParseContext *c, Path *path)
 
 
 ParseRule rules[TOKEN_EOF + 1] = {
-		[TOKEN_BOOL] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_CHAR] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_ICHAR] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_SHORT] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_USHORT] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_INT] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_UINT] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_LONG] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_ULONG] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_INT128] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_UINT128] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_SZ] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_USZ] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_IPTR] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_UPTR] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_FLOAT] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_DOUBLE] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_BFLOAT] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_FLOAT16] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_FLOAT128] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_VOID] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_TYPEID] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_FAULT] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_UNTYPEDLIST] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_ANY] = { parse_type_identifier, NULL, PREC_NONE },
-
-		[TOKEN_QUESTION] = { NULL, parse_ternary_expr, PREC_TERNARY },
-		[TOKEN_QUESTQUEST] = { NULL, parse_orelse, PREC_ORELSE },
-		[TOKEN_ELVIS] = { NULL, parse_elvis_expr, PREC_ORELSE },
-		[TOKEN_PLUSPLUS] = { parse_unary_expr, parse_post_unary, PREC_CALL },
-		[TOKEN_MINUSMINUS] = { parse_unary_expr, parse_post_unary, PREC_CALL },
-		[TOKEN_LPAREN] = { parse_grouping_expr, parse_call_expr, PREC_CALL },
-		[TOKEN_BANGBANG] = { parse_unary_expr, parse_force_unwrap_expr, PREC_CALL },
-		[TOKEN_LBRACKET] = { NULL, parse_subscript_expr, PREC_CALL },
-		[TOKEN_LBRACE] = { parse_initializer_list, parse_generic_expr, PREC_PRIMARY },
-		[TOKEN_MINUS] = { parse_unary_expr, parse_binary, PREC_ADDITIVE },
-		[TOKEN_PLUS] = { parse_unary_expr, parse_binary, PREC_ADDITIVE },
-		[TOKEN_DIV] = { NULL, parse_binary, PREC_MULTIPLICATIVE },
-		[TOKEN_MOD] = { NULL, parse_binary, PREC_MULTIPLICATIVE },
-		[TOKEN_STAR] = { parse_unary_expr, parse_binary, PREC_MULTIPLICATIVE },
-		[TOKEN_DOT] = { NULL, parse_access_expr, PREC_CALL },
-		[TOKEN_BANG] = { parse_unary_expr, parse_rethrow_expr, PREC_CALL },
-		[TOKEN_BYTES] = { parse_bytes_expr, NULL, PREC_NONE },
-		[TOKEN_BIT_NOT] = { parse_unary_expr, parse_raise_expr_suffix, PREC_CALL },
-		[TOKEN_BIT_XOR] = { NULL, parse_binary, PREC_BIT },
-		[TOKEN_BIT_OR] = { NULL, parse_binary, PREC_BIT },
-		[TOKEN_AMP] = { parse_unary_expr, parse_binary, PREC_BIT },
-		[TOKEN_EQEQ] = { NULL, parse_binary, PREC_RELATIONAL },
-		[TOKEN_NOT_EQUAL] = { NULL, parse_binary, PREC_RELATIONAL },
-		[TOKEN_GREATER] = { NULL, parse_binary, PREC_RELATIONAL },
-		[TOKEN_GREATER_EQ] = { NULL, parse_binary, PREC_RELATIONAL },
-		[TOKEN_LESS] = { NULL, parse_binary, PREC_RELATIONAL },
-		[TOKEN_LESS_EQ] = { NULL, parse_binary, PREC_RELATIONAL },
-		[TOKEN_SHL] = { NULL, parse_binary, PREC_SHIFT },
-		[TOKEN_SHR] = { NULL, parse_binary, PREC_SHIFT },
-		[TOKEN_TRUE] = { parse_bool, NULL, PREC_NONE },
-		[TOKEN_FALSE] = { parse_bool, NULL, PREC_NONE },
-		[TOKEN_NULL] = { parse_null, NULL, PREC_NONE },
-		[TOKEN_LENGTHOF] = { parse_lengthof, NULL, PREC_NONE },
-		[TOKEN_INTEGER] = { parse_integer, NULL, PREC_NONE },
-		[TOKEN_BUILTIN] = { parse_builtin, NULL, PREC_NONE },
-		[TOKEN_CHAR_LITERAL] = { parse_char_lit, NULL, PREC_NONE },
-		[TOKEN_STRING] = { parse_string_literal, NULL, PREC_NONE },
-		[TOKEN_REAL] = { parse_double, NULL, PREC_NONE },
-		[TOKEN_OR] = { NULL, parse_binary, PREC_OR },
-		[TOKEN_CT_OR] = { NULL, parse_binary, PREC_OR },
-		[TOKEN_CT_CONCAT] = { NULL, parse_binary, PREC_ADDITIVE },
-		[TOKEN_CT_CONCAT_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_AND] = { parse_unary_expr, parse_binary, PREC_AND },
-		[TOKEN_CT_AND] = { parse_unary_expr, parse_binary, PREC_AND },
-		[TOKEN_EQ] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_PLUS_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_MINUS_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_MULT_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_MOD_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_DIV_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_BIT_XOR_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_BIT_AND_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_BIT_OR_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_SHR_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-		[TOKEN_SHL_ASSIGN] = { NULL, parse_binary, PREC_ASSIGNMENT },
-
-		[TOKEN_IDENT] = { parse_identifier_starting_expression, NULL, PREC_NONE },
-		[TOKEN_TYPE_IDENT] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_CT_IDENT] = { parse_ct_ident, NULL, PREC_NONE },
-		[TOKEN_CONST_IDENT] = { parse_identifier, NULL, PREC_NONE },
-		[TOKEN_CT_CONST_IDENT] = { parse_ct_ident, NULL, PREC_NONE },
-		[TOKEN_CT_TYPE_IDENT] = { parse_type_identifier, NULL, PREC_NONE },
-		[TOKEN_HASH_IDENT] = { parse_hash_ident, NULL, PREC_NONE },
-		[TOKEN_AT_IDENT] = { parse_identifier, NULL, PREC_NONE },
-		[TOKEN_ELLIPSIS] = { parse_splat, NULL, PREC_NONE },
-		[TOKEN_FN] = { parse_lambda, NULL, PREC_NONE },
-		[TOKEN_CT_DEFINED] = { parse_ct_defined, NULL, PREC_NONE },
-		[TOKEN_CT_EMBED] = { parse_ct_embed, NULL, PREC_NONE },
-		[TOKEN_CT_EVAL] = { parse_ct_eval, NULL, PREC_NONE },
-		[TOKEN_CT_FEATURE] = { parse_ct_feature, NULL, PREC_NONE },
-		[TOKEN_CT_FEAT] = { parse_ct_feat, NULL, PREC_NONE },
-		[TOKEN_CT_REFLECT] = { parse_ct_reflect, NULL, PREC_NONE },
-		[TOKEN_CT_STRINGIFY] = { parse_ct_stringify, NULL, PREC_NONE },
-		[TOKEN_CT_TERNARY] = { NULL, parse_ternary_expr, PREC_TERNARY },
-		[TOKEN_CT_TYPEFROM] = { parse_type_expr, NULL, PREC_NONE },
-		[TOKEN_CT_TYPEOF] = { parse_type_expr, NULL, PREC_NONE },
-		[TOKEN_CT_VAARG] = { parse_vaarg, NULL, PREC_NONE },
+	[TOKEN_BOOL] =              { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CHAR] =              { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_ICHAR] =             { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_SHORT] =             { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_USHORT] =            { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_INT] =               { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_UINT] =              { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_LONG] =              { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_ULONG] =             { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_INT128] =            { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_UINT128] =           { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_SZ] =                { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_USZ] =               { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_IPTR] =              { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_UPTR] =              { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_FLOAT] =             { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_DOUBLE] =            { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_BFLOAT] =            { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_FLOAT16] =           { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_VOID] =              { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_TYPEID] =            { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_FAULT] =             { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_UNTYPEDLIST] =       { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_ANY] =               { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_QUESTION] =          { .prefix = NULL,                   .infix = parse_ternary_expr,   .prec = PREC_TERNARY },
+	[TOKEN_QUESTQUEST] =        { .prefix = NULL,                   .infix = parse_orelse,         .prec = PREC_ORELSE },
+	[TOKEN_ELVIS] =             { .prefix = NULL,                   .infix = parse_elvis_expr,     .prec = PREC_ORELSE },
+	[TOKEN_PLUSPLUS] =          { .prefix = parse_unary_expr,       .infix = parse_post_unary,     .prec = PREC_CALL },
+	[TOKEN_MINUSMINUS] =        { .prefix = parse_unary_expr,       .infix = parse_post_unary,     .prec = PREC_CALL },
+	[TOKEN_LPAREN] =            { .prefix = parse_grouping_expr,    .infix = parse_call_expr,      .prec = PREC_CALL },
+	[TOKEN_BANGBANG] =          { .prefix = parse_unary_expr,       .infix = parse_force_unwrap,   .prec = PREC_CALL },
+	[TOKEN_LBRACKET] =          { .prefix = NULL,                   .infix = parse_subscript_expr, .prec = PREC_CALL },
+	[TOKEN_LBRACE] =            { .prefix = parse_initializer_list, .infix = parse_generic_expr,   .prec = PREC_PRIMARY },
+	[TOKEN_MINUS] =             { .prefix = parse_unary_expr,       .infix = parse_binary,         .prec = PREC_ADDITIVE },
+	[TOKEN_PLUS] =              { .prefix = parse_unary_expr,       .infix = parse_binary,         .prec = PREC_ADDITIVE },
+	[TOKEN_DIV] =               { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_MULTIPLICATIVE },
+	[TOKEN_MOD] =               { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_MULTIPLICATIVE },
+	[TOKEN_STAR] =              { .prefix = parse_unary_expr,       .infix = parse_binary,         .prec = PREC_MULTIPLICATIVE },
+	[TOKEN_DOT] =               { .prefix = NULL,                   .infix = parse_access_expr,    .prec = PREC_CALL },
+	[TOKEN_BANG] =              { .prefix = parse_unary_expr,       .infix = parse_rethrow_expr,   .prec = PREC_CALL },
+	[TOKEN_BYTES] =             { .prefix = parse_bytes_expr,       .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_BIT_NOT] =           { .prefix = parse_unary_expr,       .infix = parse_throw_expr,     .prec = PREC_CALL },
+	[TOKEN_BIT_XOR] =           { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_BIT },
+	[TOKEN_BIT_OR] =            { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_BIT },
+	[TOKEN_AMP] =               { .prefix = parse_unary_expr,       .infix = parse_binary,         .prec = PREC_BIT },
+	[TOKEN_EQEQ] =              { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_RELATIONAL },
+	[TOKEN_NOT_EQUAL] =         { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_RELATIONAL },
+	[TOKEN_GREATER] =           { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_RELATIONAL },
+	[TOKEN_GREATER_EQ] =        { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_RELATIONAL },
+	[TOKEN_LESS] =              { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_RELATIONAL },
+	[TOKEN_LESS_EQ] =           { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_RELATIONAL },
+	[TOKEN_SHL] =               { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_SHIFT },
+	[TOKEN_SHR] =               { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_SHIFT },
+	[TOKEN_TRUE] =              { .prefix = parse_bool,             .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_FALSE] =             { .prefix = parse_bool,             .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_NULL] =              { .prefix = parse_null,             .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_LENGTHOF] =          { .prefix = parse_lengthof,         .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_INTEGER] =           { .prefix = parse_integer,          .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_BUILTIN] =           { .prefix = parse_builtin,          .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CHAR_LITERAL] =      { .prefix = parse_char_lit,         .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_STRING] =            { .prefix = parse_string_literal,   .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_REAL] =              { .prefix = parse_double,           .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_OR] =                { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_OR },
+	[TOKEN_CT_OR] =             { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_OR },
+	[TOKEN_CT_CONCAT] =         { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ADDITIVE },
+	[TOKEN_CT_CONCAT_ASSIGN] =  { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_AND] =               { .prefix = parse_unary_expr,       .infix = parse_binary,         .prec = PREC_AND },
+	[TOKEN_CT_AND] =            { .prefix = parse_unary_expr,       .infix = parse_binary,         .prec = PREC_AND },
+	[TOKEN_EQ] =                { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_PLUS_ASSIGN] =       { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_MINUS_ASSIGN] =      { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_MULT_ASSIGN] =       { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_MOD_ASSIGN] =        { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_DIV_ASSIGN] =        { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_BIT_XOR_ASSIGN] =    { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_BIT_AND_ASSIGN] =    { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_BIT_OR_ASSIGN] =     { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_SHR_ASSIGN] =        { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_SHL_ASSIGN] =        { .prefix = NULL,                   .infix = parse_binary,         .prec = PREC_ASSIGNMENT },
+	[TOKEN_IDENT] =             { .prefix = parse_ident_start_expr, .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_TYPE_IDENT] =        { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_IDENT] =          { .prefix = parse_ct_ident,         .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CONST_IDENT] =       { .prefix = parse_identifier,       .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_CONST_IDENT] =    { .prefix = parse_ct_ident,         .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_TYPE_IDENT] =     { .prefix = parse_type_identifier,  .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_HASH_IDENT] =        { .prefix = parse_hash_ident,       .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_AT_IDENT] =          { .prefix = parse_identifier,       .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_ELLIPSIS] =          { .prefix = parse_splat,            .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_FN] =                { .prefix = parse_lambda,           .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_DEFINED] =        { .prefix = parse_ct_defined,       .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_EMBED] =          { .prefix = parse_ct_embed,         .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_EVAL] =           { .prefix = parse_ct_eval,          .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_FEATURE] =        { .prefix = parse_ct_feature,       .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_FEAT] =           { .prefix = parse_ct_feat,          .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_REFLECT] =        { .prefix = parse_ct_reflect,       .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_STRINGIFY] =      { .prefix = parse_ct_stringify,     .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_TERNARY] =        { .prefix = NULL,                   .infix = parse_ternary_expr,   .prec = PREC_TERNARY },
+	[TOKEN_CT_TYPEFROM] =       { .prefix = parse_type_expr,        .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_TYPEOF] =         { .prefix = parse_type_expr,        .infix = NULL,                 .prec = PREC_NONE },
+	[TOKEN_CT_VAARG] =          { .prefix = parse_vaarg,            .infix = NULL,                 .prec = PREC_NONE },
 };

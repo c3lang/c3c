@@ -29,9 +29,11 @@ typedef struct
 	AsmArgBits vec_bits : 16;
 } AsmArgType;
 
+#define CPU_FEATURE_WORDS 3
+
 typedef struct CpuFeatures
 {
-	unsigned long long bits[2];
+	unsigned long long bits[CPU_FEATURE_WORDS];
 } CpuFeatures;
 
 typedef struct
@@ -119,11 +121,6 @@ typedef struct
 		} aarch64;
 		struct
 		{
-			bool is_darwin : 1;
-			bool is_win32 : 1;
-		} aarch;
-		struct
-		{
 			bool is_win32 : 1;
 			ARMVariant variant : 3;
 			ARMABIVariant abi_variant : 3;
@@ -152,7 +149,6 @@ typedef struct
 	bool emulated_tls;
 	bool tls_supported;
 	bool asm_supported;
-	bool float128;
 	bool float16;
 	bool vec128i;
 	bool vec64i;

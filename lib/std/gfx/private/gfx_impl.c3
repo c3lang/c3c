@@ -439,7 +439,7 @@ fn void _window_blit_surface(GfxWindow* win, GfxSurface* surface)
 <*
  Create the actual window on the platform itself.
 *>
-fn void? _window_create_platform(GfxWindow* win, String name, GfxWindowFlags flags)
+fn void? _window_create_platform(GfxWindow* win, String name, GfxWindowFlags flags, void* platform_data = null)
 {
 	$switch:
 		$case $feat(MACOS):
@@ -449,11 +449,11 @@ fn void? _window_create_platform(GfxWindow* win, String name, GfxWindowFlags fla
 		$case $feat(WIN32):
 			return win32::window_create_platform(win, name, flags);
 		$case WAYLAND_ONLY:
-			return wl::window_create_platform(win, name, flags);
+			return wl::window_create_platform(win, name, flags, platform_data);
 		$case X11_ONLY:
 			return x11::window_create_platform(win, name, flags);
 		$case X11_OR_WAYLAND:
-			if (_gfx.use_wayland) return wl::window_create_platform(win, name, flags);
+			if (_gfx.use_wayland) return wl::window_create_platform(win, name, flags, platform_data);
 			return x11::window_create_platform(win, name, flags);
 		$default:
 			unreachable();
@@ -1134,6 +1134,17 @@ fn void _window_show_platform(GfxWindow* win)
 	$endswitch
 }
 
+// Window - metal
+
+fn void*? _window_create_metal_layer_native(GfxWindow* win)
+{
+	$if $feat(MACOS):
+		return macos::window_create_metal_layer(win);
+	$else
+		return NOT_IMPLEMENTED~;
+	$endif
+}
+
 // Window - opengl
 
 fn void _window_destroy_opengl_context(GfxWindow* win, GfxGlContext* ctx)
@@ -1221,7 +1232,7 @@ fn void _window_opengl_swap_buffers(GfxWindow* win)
 	$endswitch
 }
 
-fn void _window_set_opengl_swap_interval(GfxWindow* win, int swap_interval)
+fn void? _window_set_opengl_swap_interval(GfxWindow* win, int swap_interval) @maydiscard
 {
 	$switch:
 		$case $feat(MACOS):
@@ -1520,6 +1531,8 @@ fn void _init_keycodes_platform()
 
 fn GfxKey _physical_to_mapped_key(GfxKey key)
 {
+	// The layout doesn't change the keypad keys, and they should not become digits and operators on some platforms.
+	if (key >= PAD_SLASH && key <= PAD_RETURN) return key;
 	$switch:
 		$case $feat(MACOS):
 			return macos::physical_to_mapped_key(key);

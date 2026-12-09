@@ -1,10 +1,10 @@
-// Copyright (c) 2020 Christoffer Lerno. All rights reserved.
+// Copyright (c) 2020-2026 Christoffer Lerno. All rights reserved.
 // Use of this source code is governed by a LGPLv3.0
 // a copy of which can be found in the LICENSE file.
 
 #include "compiler/c_abi_internal.h"
 
-ABIArgInfo *win64_classify(Regs *regs, ParamInfo param, bool is_return, bool is_vector_call)
+static ABIArgInfo *win64_classify(Regs *regs, ParamInfo param, bool is_return, bool is_vector_call)
 {
 	Type *type = param.type;
 	if (type_is_void(type)) return abi_arg_ignore();
@@ -19,14 +19,14 @@ ABIArgInfo *win64_classify(Regs *regs, ParamInfo param, bool is_return, bool is_
 	}
 
 	Type *base = NULL;
-	int elements = 0;
+	ArrayIndex elements = 0;
 	if (is_vector_call && type_is_homogeneous_aggregate(type, &base, &elements))
 	{
 		// Enough registers AND return / builtin / vector
-		if (regs->float_regs >= elements &&
+		if (regs->float_regs >= (int)elements &&
 			(is_return || type_is_builtin(type->type_kind) || type->type_kind == TYPE_SIMD_VECTOR))
 		{
-			regs->float_regs -= elements;
+			regs->float_regs -= (int)elements;
 			return abi_arg_new_direct(param);
 		}
 		// HVAs are handled later.
@@ -38,6 +38,11 @@ ABIArgInfo *win64_classify(Regs *regs, ParamInfo param, bool is_return, bool is_
 	}
 	ByteSize size = type_size(type);
 	bool type_is_vector_to_pass_as_array = compiler.build.feature.pass_win64_simd_as_arrays && type->type_kind == TYPE_SIMD_VECTOR;
+	// Vectors are returned in XMM0 (YMM0 / ZMM0 for wider ones).
+	if (is_return && type->type_kind == TYPE_SIMD_VECTOR && !type_is_vector_to_pass_as_array)
+	{
+		return abi_arg_new_direct(param);
+	}
 	if (type_is_vector_to_pass_as_array || type_is_abi_aggregate(type))
 	{
 		// Not 1, 2, 4, 8? Pass indirect.
@@ -46,7 +51,7 @@ ABIArgInfo *win64_classify(Regs *regs, ParamInfo param, bool is_return, bool is_
 			return abi_arg_new_indirect_not_by_val(type, param);
 		}
 		// Coerce to integer.
-		return abi_arg_new_direct_coerce_type_bits(size * 8, param);
+		return abi_arg_new_direct_coerce_type_bits((int)size * 8, param);
 	}
 	if (type_is_builtin(type->type_kind))
 	{
@@ -71,17 +76,17 @@ ABIArgInfo *win64_classify(Regs *regs, ParamInfo param, bool is_return, bool is_
 	return abi_arg_new_direct(param);
 }
 
-ABIArgInfo *win64_reclassify_hva_arg(Regs *regs, ParamInfo param, ABIArgInfo *info)
+static ABIArgInfo *win64_reclassify_hva_arg(Regs *regs, ParamInfo param, ABIArgInfo *info)
 {
 	// Assumes vectorCall calling convention.
 	Type *base = NULL;
-	int elements = 0;
+	ArrayIndex elements = 0;
 	Type *type = type_lowering(param.type);
 	if (!type_is_builtin(type->type_kind) && type->type_kind != TYPE_SIMD_VECTOR && type_is_homogeneous_aggregate(type, &base, &elements))
 	{
 		if (regs->float_regs >= elements)
 		{
-			regs->float_regs -= elements;
+			regs->float_regs -= (int)elements;
 			ABIArgInfo *new_info = abi_arg_new_direct_by_reg(true, param);
 			return new_info;
 		}
@@ -92,9 +97,9 @@ ABIArgInfo *win64_reclassify_hva_arg(Regs *regs, ParamInfo param, ABIArgInfo *in
 static void win64_vector_call_args(Regs *regs, FunctionPrototype *prototype, ParamInfo *params, int param_count, bool is_vector)
 {
 	static const int max_param_vector_calls_as_reg = 6;
-	int count = 0;
 	if (param_count)
 	{
+		int count = 0;
 		ABIArgInfo **args = MALLOC(sizeof(ABIArgInfo) * param_count);
 		for (int i = 0; i < param_count; i++)
 		{
@@ -120,7 +125,7 @@ static void win64_vector_call_args(Regs *regs, FunctionPrototype *prototype, Par
 	}
 }
 
-ABIArgInfo **win64_create_params(ParamInfo *params, int param_count, Regs *regs,bool is_vector_call)
+static ABIArgInfo **win64_create_params(ParamInfo *params, int param_count, Regs *regs,bool is_vector_call)
 {
 	if (!param_count) return NULL;
 	ABIArgInfo **args = MALLOC(sizeof(ABIArgInfo) * param_count);
@@ -136,7 +141,7 @@ void c_abi_func_create_win64(FunctionPrototype *prototype, ParamInfo *params, in
 	// allow calling sysv?
 
 	// Set up return registers.
-	Regs regs = { 0, 0 };
+	Regs regs = { .int_regs = 0, .float_regs = 0 };
 	bool is_vector_call = false;
 	switch (prototype->call_abi)
 	{

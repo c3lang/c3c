@@ -3,6 +3,21 @@ import std::math;
 import std::core::test;
 
 
+fn void test_inverse_lerp() @test
+{
+	float f = math::inverse_lerp(10.0f, 20.0f, 12.5f);
+	$assert $Typeof(f) == float;
+	test::eq_approx(f, 0.25f, 6);
+	test::eq_approx(math::inverse_lerp(10.0f, 20.0f, 5.0f), -0.5f, 6);
+	test::eq_approx(math::inverse_lerp(10.0f, 0.0f, 7.5f), 0.25f, 6);
+
+	double d = math::inverse_lerp(-4.0, 12.0, 8.0);
+	$assert $Typeof(d) == double;
+	test::eq_approx(d, 0.75, 12);
+	test::eq_approx(math::lerp(-4.0, 12.0, d), 8.0, 12);
+}
+
+
 fn void test_sincos() @test
 {
 	$assert(@typeid(math::sincos(1.0)) == double[<2>]::typeid);
@@ -86,7 +101,7 @@ fn void test_acos() @test
 	}
 	for (int i = 2; i < 5; i++)
 	{
-		int ii = i-2;
+		int ii = i - 2;
 		double x = math::acos(in[i]);
 		assert(math::is_approx_rel(x, out[ii], 1e-12), "acos(%d)=%f is not equal to %f", in[i], x, out[ii]);
 		float f = math::acos((float)in[i]);
@@ -119,7 +134,7 @@ fn void test_acosh() @test
 	}
 	for (int i = 2; i < 5; i++)
 	{
-		int ii = i-2;
+		int ii = i - 2;
 		double x = math::acosh(in[i]);
 		assert(math::is_approx_rel(x, out[ii], 1e-12), "acosh(%d)=%f is not equal to %f", in[i], x, out[ii]);
 		float f = math::acosh((float)in[i]);
@@ -146,7 +161,7 @@ fn void test_asin() @test
 	}
 	for (int i = 2; i < 5; i++)
 	{
-		int ii = i-2;
+		int ii = i - 2;
 		double x = math::asin(in[i]);
 		assert(math::is_approx_rel(x, out[ii], 1e-12), "asin(%d)=%f is not equal to %f", in[i], x, out[ii]);
 		float f = math::asin((float)in[i]);
@@ -607,6 +622,32 @@ fn void test_sign() @test
 	assert($Typeof(math::sign(y)) == uint);
 }
 
+fn void test_sign_float() @test
+{
+	double d = -21.5;
+	assert(math::sign(d) == -1.0);
+	d = 1e-310;
+	assert(math::sign(d) == 1.0);
+	d = -double::inf;
+	assert(math::sign(d) == -1.0);
+	d = double::inf;
+	assert(math::sign(d) == 1.0);
+	d = 0.0;
+	assert(math::sign(d) == 0.0 && !math::signbit(math::sign(d)));
+	d = -0.0;
+	assert(math::sign(d) == 0.0 && math::signbit(math::sign(d)));
+	d = double::nan;
+	assert(math::is_nan(math::sign(d)));
+	assert($Typeof(math::sign(d)) == double);
+	float f = -3.0f;
+	assert(math::sign(f) == -1.0f);
+	f = 1e-40f;
+	assert(math::sign(f) == 1.0f);
+	f = float::nan;
+	assert(math::is_nan(math::sign(f)));
+	assert($Typeof(math::sign(f)) == float);
+}
+
 
 fn void test_sin() @test
 {
@@ -767,7 +808,7 @@ fn void test_lcm() @test
 	assert(math::lcm(-8,20) == 40);
 	assert(math::lcm(8,-20) == 40);
 	assert(math::lcm(-8,-20) == 40);
-	assert(math::lcm(11,17) == 11*17);
-	assert(math::lcm(11,17,227,263) == 11*17*227*263);
+	assert(math::lcm(11,17) == 11 * 17);
+	assert(math::lcm(11,17,227,263) == 11 * 17 * 227 * 263);
 }
 

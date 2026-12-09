@@ -27,13 +27,12 @@ define void @test.test(i32 %0) #0 {
 entry:
   %zonk = alloca i32, align 4
   %literal = alloca [2 x i32], align 4
-  call void @llvm.memcpy.p0.p0.i32(ptr align 4 %literal, ptr align 4 @.__const, i32 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %literal, ptr align 4 @.__const, i64 8, i1 false)
   %1 = insertvalue %"int[]" undef, ptr %literal, 0
   %2 = insertvalue %"int[]" %1, i64 2, 1
-  %3 = extractvalue %"int[]" %2, 0
   %sext = sext i32 %0 to i64
-  %ptroffset = getelementptr inbounds [4 x i8], ptr %3, i64 %sext
-  %4 = load i32, ptr %ptroffset, align 4
-  store i32 %4, ptr %zonk, align 4
+  %ptroffset = getelementptr inbounds [4 x i8], ptr %literal, i64 %sext
+  %3 = load i32, ptr %ptroffset, align 4
+  store i32 %3, ptr %zonk, align 4
   ret void
 }

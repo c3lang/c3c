@@ -1,10 +1,12 @@
-// Copyright (c) 2021-2023 Christoffer Lerno. All rights reserved.
+// Copyright (c) 2021-2026 Christoffer Lerno. All rights reserved.
 // Use of this source code is governed by the MIT license
 // a copy of which can be found in the LICENSE_STDLIB file.
 module std::core::mem;
 import std::core::mem::allocators @public;
 import std::os::posix, std::os::win32, std::math, std::io;
 
+<* Enable leak checks in non-safe mode *>
+$featdef MEMORY_ASSERTS;
 
 <* The largest alignment any allocation in this module may request. *>
 const MAX_MEMORY_ALIGNMENT = 0x1000_0000;

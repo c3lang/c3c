@@ -30,13 +30,13 @@ TypeSize abi_type_size(AbiType type)
 		case ABI_TYPE_INT_40:         return 5;
 		case ABI_TYPE_INT_48:         return 6;
 		case ABI_TYPE_INT_56:         return 7;
-		case ABI_TYPE_INT_VEC_2:      return 8;
+		case ABI_TYPE_INT_VEC_2:      return 8; // NOLINT
 		case ABI_TYPE_FLOAT_VEC_2:    return 8;
 		case ABI_TYPE_FLOAT16_VEC_2:  return 4;
 		case ABI_TYPE_FLOAT16_VEC_4:  return 8;
 		case ABI_TYPE_BFLOAT16_VEC_2: return 4;
 		case ABI_TYPE_BFLOAT16_VEC_4: return 8;
-		case ABI_TYPE_INT_VEC_4:      return 16;
+		case ABI_TYPE_INT_VEC_4:      return 16; // NOLINT
 		case ABI_TYPE_FLOAT_VEC_4:    return 16;
 		case ABI_TYPE_DOUBLE_VEC_2:   return 16;
 		case ABI_TYPE_LONG_VEC_2:     return 16;
@@ -276,6 +276,12 @@ void c_abi_func_create(Signature *sig, FunctionPrototype *proto, Expr **vaargs)
 		Decl *decl = sig->params[i];
 		Type *flat_type = type_flatten(decl->type);
 		ParamInfo param_info = (ParamInfo) { .type = flat_type };
+		if (flat_type->type_kind == TYPE_SLICE)
+		{
+			params[param_count++] = (ParamInfo) { .type = type_get_ptr(flat_type->array.base), .rewrite = PARAM_RW_EXPAND_ELEMENTS };
+			params[param_count++] = (ParamInfo) { .type = type_sz };
+			continue;
+		}
 		if (flat_type->type_kind == TYPE_VECTOR)
 		{
 			param_info.rewrite = PARAM_RW_VEC_TO_ARRAY;

@@ -18,12 +18,12 @@ struct AddrInfo
 	AISockType ai_socktype;
 	AIProtocol ai_protocol;
 	Socklen_t ai_addrlen;
-	struct @feat(WIN32, DARWIN, ANDROID, NETBSD)
+	struct @feat(WIN32, DARWIN, ANDROID, NETBSD, FREEBSD)
 	{
 		ZString ai_canonname;
 		SockAddrPtr ai_addr;
 	}
-	struct @feat(LINUX, OPENBSD, FREEBSD, EMSCRIPTEN)
+	struct @feat(LINUX, OPENBSD, EMSCRIPTEN)
 	{
 		SockAddrPtr ai_addr;
 		ZString ai_canonname;
@@ -93,7 +93,7 @@ const AIFamily PLATFORM_AF_INET6        = (AIFamily)0;
 const AIFamily PLATFORM_AF_IPX          = (AIFamily)0;
 const AIFamily PLATFORM_AF_APPLETALK    = (AIFamily)0;
 
-const IPPPOTO_IP = 0;
+const IPPROTO_IP = 0;
 const IPPROTO_ICMP = 1;
 const IPPROTO_IGMP = 2;
 const IPPROTO_IPV4 = 4;

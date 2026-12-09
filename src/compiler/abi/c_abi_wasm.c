@@ -52,7 +52,7 @@ static ABIArgInfo *wasm_classify_return(ParamInfo param)
 	return c_abi_classify_return_type_default(param);
 }
 
-ABIArgInfo **wasm_create_params(ParamInfo *params, int param_count)
+static ABIArgInfo **wasm_create_params(ParamInfo *params, int param_count)
 {
 	if (!param_count) return NULL;
 	ABIArgInfo **args = MALLOC(sizeof(ABIArgInfo) * param_count);

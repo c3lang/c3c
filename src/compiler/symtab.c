@@ -9,12 +9,10 @@
 typedef struct SymtabEntry_
 {
 	struct SymtabEntry_* next;
-	const char *value;
-	uint16_t key_len;
-	TokenType type : 16;
-	uint32_t hash;
-	uint32_t index;
 	const char* symbol;
+	uint32_t index;
+	uint32_t key_len;
+	TokenType type;
 } SymtabEntry;
 
 typedef struct
@@ -40,6 +38,7 @@ const char *attribute_list[NUMBER_OF_ATTRIBUTES];
 const char *builtin_list[NUMBER_OF_BUILTINS];
 const char *builtin_defines[NUMBER_OF_BUILTIN_DEFINES];
 const char *type_property_list[NUMBER_OF_TYPE_PROPERTIES];
+const char *builtin_feats[NUMBER_OF_BUILTIN_FEATURES];
 const char *kw_at_align;
 const char *kw_at_deprecated;
 const char *kw_at_ensure;
@@ -153,11 +152,66 @@ void symtab_init(uint32_t capacity)
 	builtin_defines[BUILTIN_DEF_LINE] = KW_DEF("LINE");
 	builtin_defines[BUILTIN_DEF_LINE_RAW] = KW_DEF("LINE_RAW");
 	builtin_defines[BUILTIN_DEF_MODULE] = KW_DEF("MODULE");
+	builtin_defines[BUILTIN_DEF_PANIC_FN] = KW_DEF("PANIC_FN");
 	builtin_defines[BUILTIN_DEF_TIME] = KW_DEF("TIME");
 	builtin_defines[BUILTIN_DEF_BENCHMARK_NAMES] = KW_DEF("BENCHMARK_NAMES");
 	builtin_defines[BUILTIN_DEF_BENCHMARK_FNS] = KW_DEF("BENCHMARK_FNS");
 	builtin_defines[BUILTIN_DEF_TEST_NAMES] = KW_DEF("TEST_NAMES");
 	builtin_defines[BUILTIN_DEF_TEST_FNS] = KW_DEF("TEST_FNS");
+
+	builtin_feats[BF_AARCH64] = KW_DEF("AARCH64");
+	builtin_feats[BF_ANDROID] = KW_DEF("ANDROID");
+	builtin_feats[BF_ARCH_128_BIT] = KW_DEF("ARCH_128_BIT");
+	builtin_feats[BF_ARCH_16_BIT] = KW_DEF("ARCH_16_BIT");
+	builtin_feats[BF_ARCH_32_BIT] = KW_DEF("ARCH_32_BIT");
+	builtin_feats[BF_ARCH_64_BIT] = KW_DEF("ARCH_64_BIT");
+	builtin_feats[BF_ARCH_8_BIT] = KW_DEF("ARCH_8_BIT");
+	builtin_feats[BF_ARM] = KW_DEF("ARM");
+	builtin_feats[BF_ARMB] = KW_DEF("ARMB");
+	builtin_feats[BF_ASAN] = KW_DEF("ASAN");
+	builtin_feats[BF_BACKTRACE] = KW_DEF("BACKTRACE");
+	builtin_feats[BF_BENCHMARKING] = KW_DEF("BENCHMARKING");
+	builtin_feats[BF_BIG_ENDIAN] = KW_DEF("BIG_ENDIAN");
+	builtin_feats[BF_BSD] = KW_DEF("BSD");
+	builtin_feats[BF_CUSTOM_LIBC] = KW_DEF("CUSTOM_LIBC");
+	builtin_feats[BF_DARWIN] = KW_DEF("DARWIN");
+	builtin_feats[BF_DEBUG_SYMBOLS] = KW_DEF("DEBUG_SYMBOLS");
+	builtin_feats[BF_EMSCRIPTEN] = KW_DEF("EMSCRIPTEN");
+	builtin_feats[BF_FREEBSD] = KW_DEF("FREEBSD");
+	builtin_feats[BF_FREESTANDING] = KW_DEF("FREESTANDING");
+	builtin_feats[BF_FREESTANDING_ELF] = KW_DEF("FREESTANDING_ELF");
+	builtin_feats[BF_FREESTANDING_MACHO] = KW_DEF("FREESTANDING_MACHO");
+	builtin_feats[BF_FREESTANDING_PE32] = KW_DEF("FREESTANDING_PE32");
+	builtin_feats[BF_FREESTANDING_WASM] = KW_DEF("FREESTANDING_WASM");
+	builtin_feats[BF_IOS] = KW_DEF("IOS");
+	builtin_feats[BF_LIBC] = KW_DEF("LIBC");
+	builtin_feats[BF_LINUX] = KW_DEF("LINUX");
+	builtin_feats[BF_LITTLE_ENDIAN] = KW_DEF("LITTLE_ENDIAN");
+	builtin_feats[BF_MACOS] = KW_DEF("MACOS");
+	builtin_feats[BF_MSAN] = KW_DEF("MSAN");
+	builtin_feats[BF_NATIVE_F16] = KW_DEF("NATIVE_F16");
+	builtin_feats[BF_NATIVE_I128] = KW_DEF("NATIVE_I128");
+	builtin_feats[BF_NETBSD] = KW_DEF("NETBSD");
+	builtin_feats[BF_NO_LIBC] = KW_DEF("NO_LIBC");
+	builtin_feats[BF_OPENBSD] = KW_DEF("OPENBSD");
+	builtin_feats[BF_POSIX] = KW_DEF("POSIX");
+	builtin_feats[BF_PRINT_PANIC] = KW_DEF("PRINT_PANIC");
+	builtin_feats[BF_RISCV32] = KW_DEF("RISCV32");
+	builtin_feats[BF_RISCV64] = KW_DEF("RISCV64");
+	builtin_feats[BF_SAFE_MODE] = KW_DEF("SAFE_MODE");
+	builtin_feats[BF_TESTING] = KW_DEF("TESTING");
+	builtin_feats[BF_TSAN] = KW_DEF("TSAN");
+	builtin_feats[BF_TVOS] = KW_DEF("TVOS");
+	builtin_feats[BF_WASI] = KW_DEF("WASI");
+	builtin_feats[BF_WASM] = KW_DEF("WASM");
+	builtin_feats[BF_WASM32] = KW_DEF("WASM32");
+	builtin_feats[BF_WASM64] = KW_DEF("WASM64");
+	builtin_feats[BF_WATCHOS] = KW_DEF("WATCHOS");
+	builtin_feats[BF_WIN32] = KW_DEF("WIN32");
+	builtin_feats[BF_X86] = KW_DEF("X86");
+	builtin_feats[BF_X86_64] = KW_DEF("X86_64");
+	builtin_feats[BF_XTENSA] = KW_DEF("XTENSA");
+
 	kw_FILE_NOT_FOUND = KW_DEF("FILE_NOT_FOUND");
 
 	type = TOKEN_TYPE_IDENT;
@@ -403,6 +457,7 @@ void symtab_init(uint32_t capacity)
 	kw_at_return = KW_DEF("@return");
 	attribute_list[ATTRIBUTE_ALIGN] = kw_at_align;
 	attribute_list[ATTRIBUTE_ALLOW_DEPRECATED] = KW_DEF("@allow_deprecated");
+	attribute_list[ATTRIBUTE_ASMNAME] = KW_DEF("@asmname");
 	attribute_list[ATTRIBUTE_BENCHMARK] = KW_DEF("@benchmark");
 	attribute_list[ATTRIBUTE_BIGENDIAN] = KW_DEF("@bigendian");
 	attribute_list[ATTRIBUTE_BUILTIN] = KW_DEF("@builtin");
@@ -621,7 +676,7 @@ void htable_init(HTable *table, uint32_t initial_size)
 	ASSERT(initial_size && "Size must be larger than 0");
 	size_t size = next_highest_power_of_2(initial_size);
 
-	size_t mem_size = initial_size * sizeof(HTEntry);
+	size_t mem_size = size * sizeof(HTEntry *);
 	table->entries = calloc_arena(mem_size);
 
 	table->mask = size - 1;
@@ -680,7 +735,7 @@ void pathtable_init(PathTable *table, uint32_t initial_size)
 	ASSERT(initial_size && "Size must be larger than 0");
 	size_t size = next_highest_power_of_2(initial_size);
 
-	size_t mem_size = initial_size * sizeof(PathTableEntry);
+	size_t mem_size = size * sizeof(PathTableEntry *);
 	table->entries = calloc_arena(mem_size);
 
 	table->mask = size - 1;
@@ -697,7 +752,7 @@ void pathtable_set(PathTable *table, Decl *value)
 	PathTableEntry *entry = *entry_ref;
 	if (!entry)
 	{
-		entry = CALLOCS(HTEntry);
+		entry = CALLOCS(PathTableEntry);
 		entry->short_path = short_path;
 		entry->name = name;
 		entry->value = value;
@@ -715,7 +770,7 @@ void pathtable_set(PathTable *table, Decl *value)
 		entry = entry->next;
 	} while (entry);
 
-	entry = CALLOCS(HTEntry);
+	entry = CALLOCS(PathTableEntry);
 	entry->short_path = short_path;
 	entry->name = name;
 	entry->value = value;

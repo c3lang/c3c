@@ -32,14 +32,12 @@ entry:
   %literal = alloca [1 x %Window], align 8
   %blockret = alloca %Window, align 8
   unreachable
-
 after_macro:                                      ; No predecessors!
   unreachable
-
 after_macro1:                                     ; No predecessors!
   store %Window poison, ptr %literal, align 8
-  %0 = insertvalue %"Window[]" undef, ptr %literal, 0
-  %1 = insertvalue %"Window[]" %0, i64 1, 1
-  store %"Window[]" %1, ptr %windows, align 8
+  store ptr %literal, ptr %windows, align 8
+  %ptradd = getelementptr inbounds i8, ptr %windows, i64 8
+  store i64 1, ptr %ptradd, align 8
   ret void
 }

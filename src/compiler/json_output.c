@@ -97,7 +97,7 @@ static inline const char *decl_type_to_string(Decl *type)
 		case DECL_STRUCT: return "struct";
 		case DECL_UNION: return "union";
  		case DECL_TYPE_ALIAS: return "type_alias";
-		case DECL_CONSTDEF: return "constdef";
+		case DECL_CONSTSET: return "constset";
 		case DECL_BODYPARAM:
 		case DECL_DECLARRAY:
 		case DECL_ERASED:
@@ -454,7 +454,7 @@ static inline void emit_constants(FILE *file)
                     }
                     fputs("\",\n", file);
                     fputs("\t\t\t\"value\": \"", file);
-                    print_var_expr(file, decl->var.init_expr);
+                    if (decl->var.init_expr) print_var_expr(file, decl->var.init_expr);
                     fputs("\"\n\t\t}", file);
 		FOREACH_DECL_END;
 	}

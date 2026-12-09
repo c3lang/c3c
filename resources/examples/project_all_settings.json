@@ -53,6 +53,8 @@
   "optsize": "none",
   // Relocation model: "none", "pic", "PIC", "pie", "PIE".
   "reloc": "none",
+  // Panic on empty infinite loops in safe mode.
+  "infinite-loop-detect": false,
   // Trap on signed and unsigned integer wrapping for testing.
   "trap-on-wrap": false,
   // Turn safety (contracts, runtime bounds checking, null pointer checks etc).
@@ -63,6 +65,8 @@
   "soft-float": false,
   // Strip unused code and globals from the output.
   "strip-unused": true,
+  // Run static analysis, such as null pointer tracking.
+  "static-analysis": true,
   // The size of the symtab, which limits the amount
   // of symbols that can be used. Should usually not be changed.
   "symtab": 1048576,

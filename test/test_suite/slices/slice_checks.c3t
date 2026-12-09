@@ -25,104 +25,82 @@ fn void main()
   store i32 0, ptr %ptradd1, align 4
   %ptradd2 = getelementptr inbounds i8, ptr %array, i64 12
   store i32 0, ptr %ptradd2, align 4
-  %0 = insertvalue %"int[]" undef, ptr %array, 0
-  %1 = insertvalue %"int[]" %0, i64 4, 1
-  store %"int[]" %1, ptr %slice, align 8
-  %2 = load %"int[]", ptr %slice, align 8
-  %3 = extractvalue %"int[]" %2, 0
-  %4 = extractvalue %"int[]" %2, 1
-  %gt = icmp sgt i64 2, %4
-  %5 = call i1 @llvm.expect.i1(i1 %gt, i1 false)
-  br i1 %5, label %panic, label %checkok
-
+  store ptr %array, ptr %slice, align 8
+  %ptradd3 = getelementptr inbounds i8, ptr %slice, i64 8
+  store i64 4, ptr %ptradd3, align 8
+  %0 = load ptr, ptr %slice, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %slice, i64 8
+  %1 = load i64, ptr %ptradd4, align 8
+  %2 = icmp sgt i64 2, %1
+  br i1 %2, label %panic, label %checkok
 checkok:                                          ; preds = %entry
-  %lt = icmp slt i64 %4, 6
-  %6 = call i1 @llvm.expect.i1(i1 %lt, i1 false)
-  br i1 %6, label %panic5, label %checkok12
-
-checkok12:                                        ; preds = %checkok
-  %ptradd13 = getelementptr inbounds i8, ptr %3, i64 8
-  %7 = insertvalue %"int[]" undef, ptr %ptradd13, 0
-  %8 = insertvalue %"int[]" %7, i64 4, 1
-  store %"int[]" %8, ptr %slice1, align 8
-  %9 = load %"int[]", ptr %slice, align 8
-  %10 = extractvalue %"int[]" %9, 0
-  %11 = extractvalue %"int[]" %9, 1
-  %gt14 = icmp sgt i64 6, %11
-  %12 = call i1 @llvm.expect.i1(i1 %gt14, i1 false)
-  br i1 %12, label %panic15, label %checkok22
-
-checkok22:                                        ; preds = %checkok12
-  %size = sub i64 %11, 6
-  %ptradd23 = getelementptr inbounds i8, ptr %10, i64 24
-  %13 = insertvalue %"int[]" undef, ptr %ptradd23, 0
-  %14 = insertvalue %"int[]" %13, i64 %size, 1
-  store %"int[]" %14, ptr %slice2, align 8
-  %15 = load %"int[]", ptr %slice, align 8
-  %16 = extractvalue %"int[]" %15, 0
-  %17 = extractvalue %"int[]" %15, 1
-  %gt24 = icmp sgt i64 0, %17
-  %18 = call i1 @llvm.expect.i1(i1 %gt24, i1 false)
-  br i1 %18, label %panic25, label %checkok32
-
-checkok32:                                        ; preds = %checkok22
-  %lt33 = icmp slt i64 %17, 10
-  %19 = call i1 @llvm.expect.i1(i1 %lt33, i1 false)
-  br i1 %19, label %panic34, label %checkok41
-
-checkok41:                                        ; preds = %checkok32
-  %20 = insertvalue %"int[]" undef, ptr %16, 0
-  %21 = insertvalue %"int[]" %20, i64 10, 1
-  store %"int[]" %21, ptr %slice3, align 8
-  %22 = load %"int[]", ptr %slice, align 8
-  %23 = extractvalue %"int[]" %22, 0
-  %24 = extractvalue %"int[]" %22, 1
-  %gt42 = icmp sgt i64 5, %24
-  %25 = call i1 @llvm.expect.i1(i1 %gt42, i1 false)
-  br i1 %25, label %panic43, label %checkok50
-
-checkok50:                                        ; preds = %checkok41
-  %lt51 = icmp slt i64 %24, 15
-  %26 = call i1 @llvm.expect.i1(i1 %lt51, i1 false)
-  br i1 %26, label %panic52, label %checkok59
-
-checkok59:                                        ; preds = %checkok50
-  %ptradd60 = getelementptr inbounds i8, ptr %23, i64 20
-  %27 = insertvalue %"int[]" undef, ptr %ptradd60, 0
-  %28 = insertvalue %"int[]" %27, i64 10, 1
-  store %"int[]" %28, ptr %slice4, align 8
-  %29 = load %"int[]", ptr %slice, align 8
-  %30 = extractvalue %"int[]" %29, 0
-  %31 = extractvalue %"int[]" %29, 1
-  %gt61 = icmp sgt i64 1, %31
-  %32 = call i1 @llvm.expect.i1(i1 %gt61, i1 false)
-  br i1 %32, label %panic62, label %checkok69
-
-checkok69:                                        ; preds = %checkok59
-  %lt70 = icmp slt i64 %31, 4
-  %33 = call i1 @llvm.expect.i1(i1 %lt70, i1 false)
-  br i1 %33, label %panic71, label %checkok78
-
-checkok78:                                        ; preds = %checkok69
-  %ptradd79 = getelementptr inbounds i8, ptr %30, i64 4
-  %34 = insertvalue %"int[]" undef, ptr %ptradd79, 0
-  %35 = insertvalue %"int[]" %34, i64 3, 1
-  store %"int[]" %35, ptr %slice5, align 8
-  %36 = load %"int[]", ptr %slice, align 8
-  %37 = extractvalue %"int[]" %36, 0
-  %38 = extractvalue %"int[]" %36, 1
-  %gt80 = icmp sgt i64 2, %38
-  %39 = call i1 @llvm.expect.i1(i1 %gt80, i1 false)
-  br i1 %39, label %panic81, label %checkok88
-
-checkok88:                                        ; preds = %checkok78
-  %lt89 = icmp slt i64 %38, 12
-  %40 = call i1 @llvm.expect.i1(i1 %lt89, i1 false)
-  br i1 %40, label %panic90, label %checkok97
-
-checkok97:                                        ; preds = %checkok88
-  %ptradd98 = getelementptr inbounds i8, ptr %37, i64 8
-  %41 = insertvalue %"int[]" undef, ptr %ptradd98, 0
-  %42 = insertvalue %"int[]" %41, i64 10, 1
-  store %"int[]" %42, ptr %slice6, align 8
+  %lt = icmp slt i64 %1, 6
+  br i1 %lt, label %panic5, label %checkok6
+checkok6:                                         ; preds = %checkok
+  %ptradd7 = getelementptr inbounds i8, ptr %0, i64 8
+  store ptr %ptradd7, ptr %slice1, align 8
+  %ptradd8 = getelementptr inbounds i8, ptr %slice1, i64 8
+  store i64 4, ptr %ptradd8, align 8
+  %3 = load ptr, ptr %slice, align 8
+  %ptradd9 = getelementptr inbounds i8, ptr %slice, i64 8
+  %4 = load i64, ptr %ptradd9, align 8
+  %5 = icmp ugt i64 6, %4
+  br i1 %5, label %panic10, label %checkok11
+checkok11:                                        ; preds = %checkok6
+  %size = sub i64 %4, 6
+  %ptradd12 = getelementptr inbounds i8, ptr %3, i64 24
+  store ptr %ptradd12, ptr %slice2, align 8
+  %ptradd13 = getelementptr inbounds i8, ptr %slice2, i64 8
+  store i64 %size, ptr %ptradd13, align 8
+  %6 = load ptr, ptr %slice, align 8
+  %ptradd14 = getelementptr inbounds i8, ptr %slice, i64 8
+  %7 = load i64, ptr %ptradd14, align 8
+  %8 = icmp sgt i64 0, %7
+  br i1 %8, label %panic15, label %checkok16
+checkok16:                                        ; preds = %checkok11
+  %lt17 = icmp slt i64 %7, 10
+  br i1 %lt17, label %panic18, label %checkok19
+checkok19:                                        ; preds = %checkok16
+  store ptr %6, ptr %slice3, align 8
+  %ptradd20 = getelementptr inbounds i8, ptr %slice3, i64 8
+  store i64 10, ptr %ptradd20, align 8
+  %9 = load ptr, ptr %slice, align 8
+  %ptradd21 = getelementptr inbounds i8, ptr %slice, i64 8
+  %10 = load i64, ptr %ptradd21, align 8
+  %11 = icmp sgt i64 5, %10
+  br i1 %11, label %panic22, label %checkok23
+checkok23:                                        ; preds = %checkok19
+  %lt24 = icmp slt i64 %10, 15
+  br i1 %lt24, label %panic25, label %checkok26
+checkok26:                                        ; preds = %checkok23
+  %ptradd27 = getelementptr inbounds i8, ptr %9, i64 20
+  store ptr %ptradd27, ptr %slice4, align 8
+  %ptradd28 = getelementptr inbounds i8, ptr %slice4, i64 8
+  store i64 10, ptr %ptradd28, align 8
+  %12 = load ptr, ptr %slice, align 8
+  %ptradd29 = getelementptr inbounds i8, ptr %slice, i64 8
+  %13 = load i64, ptr %ptradd29, align 8
+  %14 = icmp sgt i64 1, %13
+  br i1 %14, label %panic30, label %checkok31
+checkok31:                                        ; preds = %checkok26
+  %lt32 = icmp slt i64 %13, 4
+  br i1 %lt32, label %panic33, label %checkok34
+checkok34:                                        ; preds = %checkok31
+  %ptradd35 = getelementptr inbounds i8, ptr %12, i64 4
+  store ptr %ptradd35, ptr %slice5, align 8
+  %ptradd36 = getelementptr inbounds i8, ptr %slice5, i64 8
+  store i64 3, ptr %ptradd36, align 8
+  %15 = load ptr, ptr %slice, align 8
+  %ptradd37 = getelementptr inbounds i8, ptr %slice, i64 8
+  %16 = load i64, ptr %ptradd37, align 8
+  %17 = icmp sgt i64 2, %16
+  br i1 %17, label %panic38, label %checkok39
+checkok39:                                        ; preds = %checkok34
+  %lt40 = icmp slt i64 %16, 12
+  br i1 %lt40, label %panic41, label %checkok42
+checkok42:                                        ; preds = %checkok39
+  %ptradd43 = getelementptr inbounds i8, ptr %15, i64 8
+  store ptr %ptradd43, ptr %slice6, align 8
+  %ptradd44 = getelementptr inbounds i8, ptr %slice6, i64 8
+  store i64 10, ptr %ptradd44, align 8
   ret void

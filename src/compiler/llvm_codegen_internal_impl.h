@@ -69,15 +69,15 @@ INLINE void llvm_value_ext_trunc(GenContext *c, BEValue *value, Type *type)
 	{
 		if (type_is_signed(from_type))
 		{
-			value->value = LLVMBuildSExt(c->builder, value->value, current_type, "sext");
+			llvm_value_set_raw(value, LLVMBuildSExt(c->builder, llvm_value_raw(*value), current_type, "sext"));
 			value->type = type;
 			return;
 		}
-		value->value = LLVMBuildZExt(c->builder, value->value, current_type, "zext");
+		llvm_value_set_raw(value, LLVMBuildZExt(c->builder, llvm_value_raw(*value), current_type, "zext"));
 		value->type = type;
 		return;
 	}
-	value->value = LLVMBuildTrunc(c->builder, value->value, current_type, "trunc");
+	llvm_value_set_raw(value, LLVMBuildTrunc(c->builder, llvm_value_raw(*value), current_type, "trunc"));
 	value->type = type;
 }
 
@@ -92,7 +92,7 @@ INLINE LLVMValueRef llvm_store_decl(GenContext *c, Decl *decl, BEValue *value)
 INLINE LLVMValueRef llvm_store_raw(GenContext *c, BEValue *destination, LLVMValueRef raw_value)
 {
 	ASSERT(llvm_value_is_addr(destination));
-	return llvm_store_to_ptr_raw_aligned(c, destination->value, raw_value, destination->alignment);
+	return llvm_store_to_ptr_raw_aligned(c, llvm_value_raw(*destination), raw_value, destination->alignment);
 }
 
 
@@ -161,15 +161,25 @@ INLINE LLVMValueRef llvm_emit_extract_value(GenContext *c, LLVMValueRef agg, int
 			return LLVMBuildExtractElement(c->builder, agg, LLVMConstInt(c->size_type, index, false), "");
 		case LLVMArrayTypeKind:
 		case LLVMStructTypeKind:
+			while (LLVMIsAInsertValueInst(agg) && LLVMGetNumIndices(agg) == 1)
+			{
+				if (LLVMGetIndices(agg)[0] == (unsigned)index) return LLVMGetOperand(agg, 1);
+				agg = LLVMGetOperand(agg, 0);
+			}
 			return LLVMBuildExtractValue(c->builder, agg, index, "");
 		default:
 			UNREACHABLE;
 	}
 }
 
+INLINE bool llvm_use_debug_variables(GenContext *context)
+{
+	return context->debug.builder && compiler.build.debug_info == DEBUG_INFO_FULL;
+}
+
 INLINE bool llvm_use_accurate_debug_info(GenContext *context)
 {
-	return context->debug.builder && compiler.build.optlevel <= OPTIMIZATION_NONE;
+	return llvm_use_debug_variables(context) && compiler.build.optlevel <= OPTIMIZATION_NONE;
 }
 
 INLINE bool llvm_use_debug(GenContext *context) { return context->debug.builder != NULL; }
@@ -245,7 +255,7 @@ INLINE LLVMValueRef llvm_emit_or_raw(GenContext *c, LLVMValueRef lhs, LLVMValueR
 
 INLINE LLVMValueRef llvm_emit_and(GenContext *c, BEValue *lhs, BEValue *rhs)
 {
-	return llvm_emit_and_raw(c, lhs->value, rhs->value);
+	return llvm_emit_and_raw(c, llvm_value_raw(*lhs), llvm_value_raw(*rhs));
 }
 
 INLINE LLVMValueRef llvm_get_zero(GenContext *c, Type *type)

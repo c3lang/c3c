@@ -15,12 +15,12 @@ fn void? init_platform(String class_name, GfxInitOption flags) => @pool()
 		assert(class_name.len < 254);
 		WString str = class_name.to_temp_wstring()!;
 		sz len = str.len();
-		mem::copy(&gfx::_gfx.wideClassName, str, len);
-		gfx::_gfx.wideClassName[len] = 0;
+		mem::copy(&gfx::_gfx.wide_class_name, str, len);
+		gfx::_gfx.wide_class_name[len] = 0;
 	};
 
-	gfx::_gfx.wndClass = {
-		.lpszClassName = (WString)&gfx::_gfx.wideClassName,
+	gfx::_gfx.wnd_class = {
+		.lpszClassName = (WString)&gfx::_gfx.wide_class_name,
 		.hInstance = instance,
 		.hCursor = win32::loadCursorA(null, (Win32_LPCSTR)win32::IDC_ARROW),
 		.lpfnWndProc = &gfx::_wnd_proc,
@@ -28,23 +28,22 @@ fn void? init_platform(String class_name, GfxInitOption flags) => @pool()
 		.hIcon = (Win32_HICON)win32::loadImageA(instance, "C3GFX", 1 /* IMAGE_ICON */, 0, 0, 0x00000040 | 0x00008000 /* LR_DEFAULTSIZE|LR_SHARED */)
 	};
 
-	if (!gfx::_gfx.wndClass.hIcon)
+	if (!gfx::_gfx.wnd_class.hIcon)
 	{
-		gfx::_gfx.wndClass.hIcon = (Win32_HICON)win32::loadImageA(null, (Win32_LPCSTR)win32::IDI_APPLICATION, 1, 0, 0, 0x00000040 | 0x00008000);
+		gfx::_gfx.wnd_class.hIcon = (Win32_HICON)win32::loadImageA(null, (Win32_LPCSTR)win32::IDI_APPLICATION, 1, 0, 0, 0x00000040 | 0x00008000);
 	}
 
-	win32::registerClassW(&gfx::_gfx.wndClass);
-	gfx::_gfx.helper_window = win32::createWindowExW(0, gfx::_gfx.wndClass.lpszClassName, null, 0, 0, 0, 0, 0, null, null, instance, null);
+	win32::registerClassW(&gfx::_gfx.wnd_class);
+	gfx::_gfx.helper_window = win32::createWindowExW(0, gfx::_gfx.wnd_class.lpszClassName, null, 0, 0, 0, 0, 0, null, null, instance, null);
 
-	char[4] blk;
-	gfx::_gfx.hidden_mouse = win32::create_mouse(&blk, { 1, 1 }, RGBA8) ?? null;
+	gfx::_gfx.hidden_mouse = win32::create_mouse(&&(char[4]){}, { 1, 1 }, RGBA8) ?? null;
 }
 
 fn void destroy_platform()
 {
 	win32::timeEndPeriod(1);
 	if (gfx::_gfx.helper_window) win32::destroyWindow(gfx::_gfx.helper_window);
-	if (gfx::_gfx.instance) win32::unregisterClassW(gfx::_gfx.wndClass.lpszClassName, gfx::_gfx.instance);
+	if (gfx::_gfx.instance) win32::unregisterClassW(gfx::_gfx.wnd_class.lpszClassName, gfx::_gfx.instance);
 	if (gfx::_gfx.hidden_mouse != null) free_mouse(gfx::_gfx.hidden_mouse);
 }
 
@@ -190,10 +189,10 @@ fn void poll_monitors()
 {
 	for (GfxMonitorNode* node = gfx::_gfx.monitors.list.head; node != null; node = node.next) node.disconnected = true;
 
-	for (uint adapterNum = 0;; adapterNum++)
+	for (uint adapter_num = 0;; adapter_num++)
 	{
 		Win32_DISPLAY_DEVICEW adapter = { .cb = Win32_DISPLAY_DEVICEW::size };
-		if (!win32::enumDisplayDevicesW(null, adapterNum, &adapter, 0)) break;
+		if (!win32::enumDisplayDevicesW(null, adapter_num, &adapter, 0)) break;
 		if (!(adapter.stateFlags & win32::DISPLAY_DEVICE_ACTIVE)) continue;
 
 		Win32_DWORD device_num;
@@ -249,33 +248,33 @@ fn GfxMouse*? create_mouse(char* data, GfxSize size, GfxFormat format)
 
 fn GfxMouse*? create_standard_mouse(GfxMouseIcon mouse)
 {
-	iptr mouseIcon;
+	iptr mouse_icon;
 	switch (mouse)
 	{
 		case NORMAL:
-		case ARROW:          mouseIcon = win32::IDC_ARROW;
-		case IBEAM:          mouseIcon = win32::IDC_IBEAM;
-		case WAIT:           mouseIcon = win32::IDC_WAIT;
-		case CROSSHAIR:      mouseIcon = win32::IDC_CROSS;
-		case PROGRESS:       mouseIcon = win32::IDC_APPSTARTING;
+		case ARROW:          mouse_icon = win32::IDC_ARROW;
+		case IBEAM:          mouse_icon = win32::IDC_IBEAM;
+		case WAIT:           mouse_icon = win32::IDC_WAIT;
+		case CROSSHAIR:      mouse_icon = win32::IDC_CROSS;
+		case PROGRESS:       mouse_icon = win32::IDC_APPSTARTING;
 		case RESIZE_NW:
 		case RESIZE_SE:
-		case RESIZE_NWSE:    mouseIcon = win32::IDC_SIZENWSE;
+		case RESIZE_NWSE:    mouse_icon = win32::IDC_SIZENWSE;
 		case RESIZE_NE:
 		case RESIZE_SW:
-		case RESIZE_NESW:    mouseIcon = win32::IDC_SIZENESW;
+		case RESIZE_NESW:    mouse_icon = win32::IDC_SIZENESW;
 		case RESIZE_E:
 		case RESIZE_W:
-		case RESIZE_EW:      mouseIcon = win32::IDC_SIZEWE;
+		case RESIZE_EW:      mouse_icon = win32::IDC_SIZEWE;
 		case RESIZE_N:
 		case RESIZE_S:
-		case RESIZE_NS:      mouseIcon = win32::IDC_SIZENS;
-		case RESIZE_ALL:     mouseIcon = win32::IDC_SIZEALL;
-		case NOT_ALLOWED:    mouseIcon = win32::IDC_NO;
-		case POINTING_HAND:  mouseIcon = win32::IDC_HAND;
+		case RESIZE_NS:      mouse_icon = win32::IDC_SIZENS;
+		case RESIZE_ALL:     mouse_icon = win32::IDC_SIZEALL;
+		case NOT_ALLOWED:    mouse_icon = win32::IDC_NO;
+		case POINTING_HAND:  mouse_icon = win32::IDC_HAND;
 		default: return gfx::MOUSE_NOT_SUPPORTED~;
 	}
-	void* cursor = win32::loadCursorA(null, (Win32_LPCSTR)mouseIcon);
+	void* cursor = win32::loadCursorA(null, (Win32_LPCSTR)mouse_icon);
 	if (!cursor) return gfx::MOUSE_NOT_SUPPORTED~;
 	return cursor;
 }
@@ -307,7 +306,7 @@ fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flag
 	win.src.hIconSmall = null; win.src.hIconBig = null;
 	win.src.max_size = {};
 	win.src.min_size = {};
-	win.src.aspectRatioW = 0; win.src.aspectRatioH = 0;
+	win.src.aspect_ratio_w = 0; win.src.aspect_ratio_h = 0;
 
 	uint window_style = win32::WS_CLIPSIBLINGS | win32::WS_CLIPCHILDREN;
 	if (!flags.no_border)
@@ -322,12 +321,23 @@ fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flag
 
 	Win32_RECT rect = {0, 0, win.width, win.height};
 	uint style = gfx::_winapi_window_get_style(flags);
-	uint exStyle = gfx::_winapi_window_get_style_ex(win, flags);
-	win32::adjustWindowRectEx(&rect, style, 0, exStyle);
+	uint ex_style = gfx::_winapi_window_get_style_ex(win, flags);
+	win32::adjustWindowRectEx(&rect, style, 0, ex_style);
 
-	win.src.window = win32::createWindowExW(0, gfx::_gfx.wndClass.lpszClassName, name.to_wstring(tmem)!!, window_style, win.x + rect.left, win.y + rect.top, rect.right - rect.left, rect.bottom - rect.top, null, null, gfx::_gfx.instance, null);
+	int init_x = win.x + rect.left;
+	int init_y = win.y + rect.top;
+	if (!flags.no_border)
+	{
+		if (win.x >= 0 && init_x < 0) init_x = 0;
+		if (win.y >= 0 && init_y < 0) init_y = 0;
+	}
+
+	win.src.window = win32::createWindowExW(0, gfx::_gfx.wnd_class.lpszClassName, name.to_wstring(tmem)!!, window_style, init_x, init_y, rect.right - rect.left, rect.bottom - rect.top, null, null, gfx::_gfx.instance, null);
 	win32::setPropW(win.src.window, gfx::RENAME_PROP_NAME, win);
 	win.resize(win.size);
+	Win32_POINT pt = {};
+	win32::clientToScreen(win.src.window, &pt);
+	win.origin = { pt.x, pt.y };
 
 	if (flags.allow_dnd)
 	{
@@ -447,7 +457,15 @@ fn void window_move_mouse(GfxWindow* win, GfxPoint where)
 fn void window_move_platform(GfxWindow* win, GfxPoint where)
 {
 	win.origin = where;
-	win32::setWindowPos(win.src.window, (Win32_HWND){}, ...where, 0, 0, 0x0001 /* SWP_NOSIZE */);
+	Win32_RECT r;
+	win32::getWindowRect(win.src.window, &r);
+	Win32_POINT pt = {};
+	win32::clientToScreen(win.src.window, &pt);
+
+	int x = where.x + (r.left - pt.x);
+	int y = where.y + (r.top - pt.y);
+
+	win32::setWindowPos(win.src.window, null, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010);
 }
 
 fn void window_raise(GfxWindow* win)
@@ -461,8 +479,8 @@ fn void window_resize_platform(GfxWindow* win, GfxSize size)
 	win.size = size;
 	Win32_RECT rect = { 0, 0, ...size };
 	uint style = gfx::_winapi_window_get_style(win.internal.flags);
-	uint exStyle = gfx::_winapi_window_get_style_ex(win, win.internal.flags);
-	win32::adjustWindowRectEx(&rect, style, 0, exStyle);
+	uint ex_style = gfx::_winapi_window_get_style_ex(win, win.internal.flags);
+	win32::adjustWindowRectEx(&rect, style, 0, ex_style);
 	win32::setWindowPos(win.src.window, (Win32_HWND*)(uptr)0, 0, 0, rect.right - rect.left, rect.bottom - rect.top, 0x0010 | 0x0200 | 0x0002 | 0x0004);
 }
 
@@ -470,35 +488,18 @@ fn void window_restore_platform(GfxWindow* win) {}
 
 fn void window_set_aspect_ratio(GfxWindow* win, int w, int h) @private
 {
-	win.src.aspectRatioW = w;
-	win.src.aspectRatioH = h;
+	win.src.aspect_ratio_w = w;
+	win.src.aspect_ratio_h = h;
 }
 
 fn void window_set_border(GfxWindow* win, bool border)
 {
 	win.internal.flags.no_border = !border;
-	Win32_RECT rect;
-	win32::getClientRect(win.src.window, &rect);
-	Win32_LONG style = win32::getWindowLongW(win.src.window, win32::GWL_STYLE);
-	style |= (Win32_LONG)gfx::_winapi_window_get_style(win.internal.flags);
-
-	if (!border)
-	{
-		style &= ~(Win32_LONG)win32::WS_OVERLAPPEDWINDOW;
-	}
-	else
-	{
-		if (win.internal.flags.no_resize) style &= ~(Win32_LONG)win32::WS_MAXIMIZEBOX;
-		style |= win32::WS_OVERLAPPEDWINDOW;
-	}
-
-	Win32_DWORD exStyle = gfx::_winapi_window_get_style_ex(win, win.internal.flags);
-	win32::clientToScreen(win.src.window, (Win32_POINT*)&rect.left);
-	win32::clientToScreen(win.src.window, (Win32_POINT*)&rect.right);
-	win32::adjustWindowRectEx(&rect, (Win32_DWORD)style, 0, exStyle);
-	win32::setWindowLongW(win.src.window, -16, style);
-	win32::setWindowPos(win.src.window, win32::HWND_TOP, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, 0x0020 | 0x0010 | 0x0004); // SWP_FRAMECHANGED|NOACTIVATE|NOZORDER
+	// A fullscreen window has no border, the one asked for is applied when it leaves fullscreen.
+	if (win.internal.window_in_fullscreen) return;
+	_apply_border(win, border);
 }
+
 
 fn void window_set_capture_mouse_platform(GfxWindow* win, bool state)
 {
@@ -529,30 +530,34 @@ fn void window_set_floating(GfxWindow* win, bool floating)
 
 fn void window_set_fullscreen(GfxWindow* win, bool fullscreen)
 {
+	if (win.internal.window_in_fullscreen == fullscreen) return;
 	GfxMonitor*? mon = window_find_monitor(win);
 	if (catch mon) return;
 
 	if (!fullscreen)
 	{
+		win.internal.window_in_fullscreen = false;
+		win.internal.flags.fullscreen = false;
+		win.bounds = win.internal.old_bounds;
+
 		// Ignore errors
-		(void)monitor_set_mode(mon, &win.internal.oldMode);
-		window_set_border(win, true);
+		(void)monitor_set_mode(mon, &win.internal.old_mode);
+		_apply_border(win, !win.internal.flags.no_border);
 
 		Win32_RECT rect = {0, 0, ...win.internal.old_bounds.size};
 		uint style = gfx::_winapi_window_get_style(win.internal.flags);
-		uint exStyle = gfx::_winapi_window_get_style_ex(win, win.internal.flags);
-		win32::adjustWindowRectEx(&rect, style, 0, exStyle);
-		win32::setWindowPos(win.src.window, null, ...win.internal.old_bounds.origin, rect.right - rect.left, rect.bottom - rect.top, 0x0010 | 0x0200 | 0x0004);
-
-		win.internal.flags.fullscreen = false;
-		win.bounds = win.internal.old_bounds;
+		uint ex_style = gfx::_winapi_window_get_style_ex(win, win.internal.flags);
+		win32::adjustWindowRectEx(&rect, style, 0, ex_style);
+		Win32_HWND z_order = win.internal.flags.floating ? win32::HWND_TOPMOST : (Win32_HWND*)(uptr)(-2) /* HWND_NOTOPMOST */;
+		win32::setWindowPos(win.src.window, z_order, ...win.internal.old_bounds.origin, rect.right - rect.left, rect.bottom - rect.top, 0x0010 | 0x0200 | 0x0020);
 		return;
 	}
 
 	win.internal.old_bounds = win.bounds;
-	win.internal.oldMode = mon.mode;
+	win.internal.old_mode = mon.mode;
 	win.internal.flags.fullscreen = true;
-	window_set_border(win, false);
+	_apply_border(win, false);
+	win.internal.window_in_fullscreen = true;
 
 	win32::setWindowPos(win.src.window, win32::HWND_TOPMOST, ...mon.origin, 0, 0, 0x0200 | 0x0020 | 0x0040 | 0x0001);
 	win.origin = mon.origin;
@@ -569,9 +574,9 @@ fn bool window_set_icon(GfxWindow* win, char* data, int w, int h, GfxFormat form
 
 	if (!data)
 	{
-		Win32_HICON defaultIcon = win32::loadIconA(null, (Win32_LPCSTR)win32::IDI_APPLICATION);
-		if (type & WINDOW) win32::sendMessageA(win.src.window, win32::WM_SETICON, 0, (iptr)defaultIcon);
-		if (type & TASKBAR) win32::sendMessageA(win.src.window, win32::WM_SETICON, 1, (iptr)defaultIcon);
+		Win32_HICON default_icon = win32::loadIconA(null, (Win32_LPCSTR)win32::IDI_APPLICATION);
+		if (type & WINDOW) win32::sendMessageA(win.src.window, win32::WM_SETICON, 0, (iptr)default_icon);
+		if (type & TASKBAR) win32::sendMessageA(win.src.window, win32::WM_SETICON, 1, (iptr)default_icon);
 		return true;
 	}
 
@@ -603,20 +608,20 @@ fn void window_set_mouse_passthrough(GfxWindow* win, bool passthrough)
 	uint key = 0;
 	char alpha = 0;
 	uint flags = 0;
-	CLong exStyle = win32::getWindowLongW(win.src.window, win32::GWL_EXSTYLE);
-	if (exStyle & (CLong)win32::WS_EX_LAYERED) win32::getLayeredWindowAttributes(win.src.window, &key, &alpha, &flags);
+	CLong ex_style = win32::getWindowLongW(win.src.window, win32::GWL_EXSTYLE);
+	if (ex_style & (CLong)win32::WS_EX_LAYERED) win32::getLayeredWindowAttributes(win.src.window, &key, &alpha, &flags);
 
 	if (passthrough)
 	{
-		exStyle |= (CLong)(win32::WS_EX_TRANSPARENT | win32::WS_EX_LAYERED);
+		ex_style |= (CLong)(win32::WS_EX_TRANSPARENT | win32::WS_EX_LAYERED);
 	}
 	else
 	{
-		exStyle &= ~(CLong)win32::WS_EX_TRANSPARENT;
-		if (exStyle & (CLong)win32::WS_EX_LAYERED && flags & 2 == 0) exStyle &= ~(CLong)win32::WS_EX_LAYERED;
+		ex_style &= ~(CLong)win32::WS_EX_TRANSPARENT;
+		if (ex_style & (CLong)win32::WS_EX_LAYERED && flags & 2 == 0) ex_style &= ~(CLong)win32::WS_EX_LAYERED;
 	}
 
-	win32::setWindowLongW(win.src.window, win32::GWL_EXSTYLE, exStyle);
+	win32::setWindowLongW(win.src.window, win32::GWL_EXSTYLE, ex_style);
 	if (passthrough) win32::setLayeredWindowAttributes(win.src.window, key, alpha, flags);
 }
 
@@ -651,50 +656,57 @@ fn void window_show_platform(GfxWindow* win)
 
 // Window - opengl
 
+
 fn void? window_init_opengl_context_platform(GfxWindow* win, GfxGlContext* ctx, GfxGlHints* hints)
 {
-	win.src.ctx.native = ctx;
-	win.src.backing = { .opengl };
-
+	// Does nothing if init() already loaded OpenGL.
+	load_opengl()!;
 	Win32_PIXELFORMATDESCRIPTOR pfd = {
-		.nSize = Win32_PIXELFORMATDESCRIPTOR::size,
-		.nVersion = 1,
-		.dwFlags = win32::PFD_DRAW_TO_WINDOW | win32::PFD_SUPPORT_OPENGL | win32::PFD_DOUBLEBUFFER,
-		.iPixelType = win32::PFD_TYPE_RGBA,
-		.iLayerType = win32::PFD_MAIN_PLANE,
-		.cColorBits = 32,
-		.cAlphaBits = 8,
-		.cDepthBits = 24,
-		.cStencilBits = (char)hints.stencil,
-		.cAuxBuffers = (char)hints.aux_buffers,
+		.nSize           = Win32_PIXELFORMATDESCRIPTOR::size,
+		.nVersion        = 1,
+		.dwFlags         = win32::PFD_DRAW_TO_WINDOW | win32::PFD_SUPPORT_OPENGL,
+		.iPixelType      = win32::PFD_TYPE_RGBA,
+		.iLayerType      = win32::PFD_MAIN_PLANE,
+		.cColorBits      = (char)(hints.rgba_size.r + hints.rgba_size.g + hints.rgba_size.b),
+		.cRedBits        = (char)hints.rgba_size.r,
+		.cGreenBits      = (char)hints.rgba_size.g,
+		.cBlueBits       = (char)hints.rgba_size.b,
+		.cAlphaBits      = (char)hints.rgba_size.a,
+		.cAccumBits      = (char)(hints.accum_size.r + hints.accum_size.g + hints.accum_size.b + hints.accum_size.a),
+		.cAccumRedBits   = (char)hints.accum_size.r,
+		.cAccumGreenBits = (char)hints.accum_size.g,
+		.cAccumBlueBits  = (char)hints.accum_size.b,
+		.cAccumAlphaBits = (char)hints.accum_size.a,
+		.cDepthBits      = (char)hints.depth,
+		.cStencilBits    = (char)hints.stencil,
+		.cAuxBuffers     = (char)hints.aux_buffers,
 	};
+	if (hints.double_buffer) pfd.dwFlags |= win32::PFD_DOUBLEBUFFER;
 	if (hints.stereo) pfd.dwFlags |= win32::PFD_STEREO;
-	if (hints.renderer == SOFTWARE) pfd.dwFlags |= win32::PFD_GENERIC_FORMAT | win32::PFD_GENERIC_ACCELERATED;
 
-	int pixelFormat = win32::choosePixelFormat(win.src.hdc, &pfd);
+	int pixel_format = 0;
 	if (gfx::wgl_choose_pixel_format_arb_fn)
 	{
 		FixedList{int, 50} stack;
 		stack.push_all({
-			WGL_ACCELERATION_ARB, WGL_FULL_ACCELERATION_ARB,
 			WGL_DRAW_TO_WINDOW_ARB, 1,
-			WGL_PIXEL_TYPE_ARB, WGL_TYPE_RGBA_ARB,
 			WGL_SUPPORT_OPENGL_ARB, 1,
-			WGL_COLOR_BITS_ARB, 32,
-			WGL_DOUBLE_BUFFER_ARB, 1,
-			WGL_ALPHA_BITS_ARB,         hints.rgba_size.a,
-			WGL_DEPTH_BITS_ARB,         hints.depth,
-			WGL_STENCIL_BITS_ARB,       hints.stencil,
-			WGL_STEREO_ARB,             hints.stereo,
-			WGL_AUX_BUFFERS_ARB,        hints.aux_buffers,
-			WGL_RED_BITS_ARB,           hints.rgba_size.r,
-			WGL_GREEN_BITS_ARB,         hints.rgba_size.g,
-			WGL_BLUE_BITS_ARB,          hints.rgba_size.b,
-			WGL_ACCUM_RED_BITS_ARB,     hints.accum_size.r,
-			WGL_ACCUM_GREEN_BITS_ARB,   hints.accum_size.g,
-			WGL_ACCUM_BLUE_BITS_ARB,    hints.accum_size.b,
-			WGL_ACCUM_ALPHA_BITS_ARB,   hints.accum_size.a,
+			WGL_PIXEL_TYPE_ARB, WGL_TYPE_RGBA_ARB,
+			WGL_RED_BITS_ARB, hints.rgba_size.r,
+			WGL_GREEN_BITS_ARB, hints.rgba_size.g,
+			WGL_BLUE_BITS_ARB, hints.rgba_size.b,
+			WGL_DOUBLE_BUFFER_ARB, hints.double_buffer,
+			WGL_DEPTH_BITS_ARB, hints.depth,
 		});
+		if (hints.rgba_size.a) stack.push_all({ WGL_ALPHA_BITS_ARB, hints.rgba_size.a });
+		if (hints.stencil) stack.push_all({ WGL_STENCIL_BITS_ARB, hints.stencil });
+		if (hints.accum_size.r) stack.push_all({ WGL_ACCUM_RED_BITS_ARB, hints.accum_size.r });
+		if (hints.accum_size.g) stack.push_all({ WGL_ACCUM_GREEN_BITS_ARB, hints.accum_size.g });
+		if (hints.accum_size.b) stack.push_all({ WGL_ACCUM_BLUE_BITS_ARB, hints.accum_size.b });
+		if (hints.accum_size.a) stack.push_all({ WGL_ACCUM_ALPHA_BITS_ARB, hints.accum_size.a });
+		if (hints.stereo) stack.push_all({ WGL_STEREO_ARB, 1 });
+		if (hints.aux_buffers) stack.push_all({ WGL_AUX_BUFFERS_ARB, hints.aux_buffers });
+		if (hints.samples) stack.push_all({ WGL_SAMPLE_BUFFERS_ARB, 1, WGL_SAMPLES_ARB, hints.samples });
 		if (hints.srgb)
 		{
 			if (hints.profile != ES)
@@ -706,29 +718,37 @@ fn void? window_init_opengl_context_platform(GfxWindow* win, GfxGlContext* ctx, 
 				stack.push_all({WGL_COLORSPACE_SRGB_EXT, (int)hints.srgb});
 			}
 		}
-		stack.push_all({ WGL_COVERAGE_SAMPLES_NV, hints.samples, 0, 0 });
-
-		int newPixelFormat;
-		uint numFormats;
-		gfx::wgl_choose_pixel_format_arb_fn(win.src.hdc, stack.array_view(), null, 1, &newPixelFormat, &numFormats);
-		if (!numFormats) return gfx::FAILED_TO_CREATE_WGL_PIXEL_FORMAT~;
-		pixelFormat = newPixelFormat;
+		stack.push_all({ WGL_ACCELERATION_ARB, hints.renderer == SOFTWARE ? WGL_NO_ACCELERATION_ARB : WGL_FULL_ACCELERATION_ARB, 0, 0 });
+		pixel_format = _choose_pixel_format_arb(win.src.hdc, stack.array_view());
 	}
+	if (!pixel_format) pixel_format = _choose_pixel_format(win.src.hdc, &pfd, hints.renderer);
+	if (!pixel_format) return gfx::FAILED_TO_CREATE_WGL_PIXEL_FORMAT~;
+	if (!win32::setPixelFormat(win.src.hdc, pixel_format, &pfd)) return gfx::FAILED_TO_SET_WGL_PIXEL_FORMAT~;
 
-	Win32_PIXELFORMATDESCRIPTOR suggested;
-	if (!win32::describePixelFormat(win.src.hdc, pixelFormat, Win32_PIXELFORMATDESCRIPTOR::size, &suggested)
-		|| !win32::setPixelFormat(win.src.hdc, pixelFormat, &pfd)) return gfx::FAILED_TO_SET_WGL_PIXEL_FORMAT~;
+	Win32_HGLRC share = hints.share ? hints.share.ctx : null;
+	bool legacy_context = hints.major < 3 && hints.profile != ES && hints.profile != FORWARD_COMPATIBILITY
+		&& !hints.debug && !hints.robustness && !hints.no_error;
 
-	if (gfx::wgl_create_context_attribs_arb_fn != null)
+	if (legacy_context)
 	{
+		ctx.ctx = gfx::wgl_create_context_fn(win.src.hdc);
+		if (!ctx.ctx) return gfx::FAILED_TO_CREATE_WGL_CONTEXT~;
+		if (share && !gfx::wgl_share_lists_fn(share, ctx.ctx))
+		{
+			gfx::wgl_delete_context_fn(ctx.ctx);
+			ctx.ctx = null;
+			return gfx::FAILED_TO_CREATE_WGL_CONTEXT~;
+		}
+	}
+	else
+	{
+		if (!gfx::wgl_create_context_attribs_arb_fn) return gfx::FAILED_TO_CREATE_WGL_CONTEXT~;
 		FixedList{int, 40} stack;
-
 		int mask = 0;
 		switch (hints.profile)
 		{
 			case ES: mask |= WGL_CONTEXT_ES_PROFILE_BIT_EXT;
 			case COMPATIBILITY: mask |= WGL_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB;
-			case FORWARD_COMPATIBILITY: mask |= WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB;
 			default: mask |= WGL_CONTEXT_CORE_PROFILE_BIT_ARB;
 		}
 		stack.push_all({ WGL_CONTEXT_PROFILE_MASK_ARB, mask });
@@ -753,26 +773,26 @@ fn void? window_init_opengl_context_platform(GfxWindow* win, GfxGlContext* ctx, 
 
 		int flags = 0;
 		if (hints.debug) flags |= WGL_CONTEXT_DEBUG_BIT_ARB;
+		if (hints.profile == FORWARD_COMPATIBILITY) flags |= WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB;
 		if (hints.robustness && opengl_extension_is_supported_platform("WGL_ARB_create_context_robustness")) flags |= WGL_CONTEXT_ROBUST_ACCESS_BIT_ARB;
 		if (flags) stack.push_all({ WGL_CONTEXT_FLAGS_ARB, flags });
 
 		stack.push_all({ 0, 0 });
-		win.src.ctx.native.ctx = gfx::wgl_create_context_attribs_arb_fn(win.src.hdc, null, stack.array_view());
-	}
-
-	if (gfx::wgl_create_context_attribs_arb_fn == null || win.src.ctx.native.ctx == null)
-	{
-		log::warn("Failed to create accelerated OpenGL context", category: log::CATEGORY_VIDEO);
-		win.src.ctx.native.ctx = gfx::wgl_create_context_fn(win.src.hdc);
+		ctx.ctx = gfx::wgl_create_context_attribs_arb_fn(win.src.hdc, share, stack.array_view());
+		if (!ctx.ctx) return gfx::FAILED_TO_CREATE_WGL_CONTEXT~;
 	}
 
 	win32::releaseDC(win.src.window, win.src.hdc);
 	win.src.hdc = win32::getDC(win.src.window);
 
-	if (hints.share != null) gfx::wgl_share_lists_fn(get_current_opengl_context(), hints.share.ctx);
-
-	gfx::wgl_make_current_fn(win.src.hdc, win.src.ctx.native.ctx);
-	log::info("Failed to create accelerated OpenGL context", category: log::CATEGORY_VIDEO);
+	if (!gfx::wgl_make_current_fn(win.src.hdc, ctx.ctx))
+	{
+		gfx::wgl_delete_context_fn(ctx.ctx);
+		return gfx::FAILED_TO_CREATE_WGL_CONTEXT~;
+	}
+	win.src.ctx.native = ctx;
+	win.src.backing = { .opengl };
+	log::info("OpenGL context initialized.", category: log::CATEGORY_VIDEO);
 }
 
 fn void window_make_current_opengl_context(GfxWindow* win)
@@ -796,11 +816,34 @@ fn void window_release_opengl_context_platform(GfxWindow* win, GfxGlContext* ctx
 	win.src.ctx.native.ctx = null;
 }
 
-fn void window_set_opengl_swap_interval(GfxWindow* win, int swap_interval)
+fn void? window_set_opengl_swap_interval(GfxWindow* win, int swap_interval)
 {
-	if (!gfx::wgl_swap_interval_ext_fn || !gfx::wgl_swap_interval_ext_fn(swap_interval))
+	if (!win.src.ctx.native)
 	{
-		log::error("Failed to set OpenGL swap interval", category: log::CATEGORY_VIDEO);
+		log::warn("The swap interval can't be set, the window has no OpenGL context.", category: log::CATEGORY_VIDEO);
+		return gfx::GL_CONTEXT_NOT_ACTIVE~;
+	}
+	if (!gfx::wgl_swap_interval_ext_fn)
+	{
+		log::warn("The swap interval can't be set, WGL_EXT_swap_control is not available.", category: log::CATEGORY_VIDEO);
+		return gfx::OPERATION_NOT_SUPPORTED~;
+	}
+	// wglSwapIntervalEXT sets the interval of the current context, which has to be the one of this window.
+	void* current = get_current_opengl_context();
+	if (!current)
+	{
+		log::warn("The swap interval can't be set, no OpenGL context is current.", category: log::CATEGORY_VIDEO);
+		return gfx::GL_CONTEXT_NOT_FOUND~;
+	}
+	if (current != win.src.ctx.native.ctx)
+	{
+		log::warn("The swap interval is set for the current context, which is not the one of the window.", category: log::CATEGORY_VIDEO);
+		return gfx::GL_CONTEXT_NOT_ACTIVE~;
+	}
+	if (!gfx::wgl_swap_interval_ext_fn(swap_interval))
+	{
+		log::warn("wglSwapIntervalEXT(%d) failed with error %d.", swap_interval, win32::getLastError(), category: log::CATEGORY_VIDEO);
+		return gfx::GENERAL_ERROR~;
 	}
 }
 
@@ -825,14 +868,14 @@ fn VkSurfaceKHR? window_create_vulkan_surface(GfxWindow* win, VkInstance instanc
 
 fn WGPUSurface? window_create_wgpu_surface(GfxWindow* window, WGPUInstance instance)
 {
-	WgpuSurfaceSourceWindowsHWND fromHwnd;
-	fromHwnd.chain.next = null;
-	fromHwnd.chain.sType = gfx::WGPU_STYPE_SURFACE_SOURCE_WINDOWS_HWND;
-	fromHwnd.hwnd = window.src.window;
-	fromHwnd.hinstance = gfx::_gfx.instance;
-	WgpuSurfaceDescriptor surfaceDesc;
-	surfaceDesc.nextInChain = (WgpuChainedStruct*)&fromHwnd;
-	return gfx::wgpuInstanceCreateSurface(instance, &surfaceDesc) ?: gfx::SURFACE_CREATION_FAILED~;
+	WgpuSurfaceSourceWindowsHWND from_hwnd;
+	from_hwnd.chain.next = null;
+	from_hwnd.chain.sType = gfx::WGPU_STYPE_SURFACE_SOURCE_WINDOWS_HWND;
+	from_hwnd.hwnd = window.src.window;
+	from_hwnd.hinstance = gfx::_gfx.instance;
+	WgpuSurfaceDescriptor surface_desc;
+	surface_desc.nextInChain = (WgpuChainedStruct*)&from_hwnd;
+	return gfx::wgpuInstanceCreateSurface(instance, &surface_desc) ?: gfx::SURFACE_CREATION_FAILED~;
 }
 
 // --- Clipboard
@@ -937,16 +980,16 @@ fn void? load_opengl()
 	gfx::wgl_get_current_context_fn = os::dlsym_try(gfx::_gfx.gl.native_handle, "wglGetCurrentContext")!;
 	gfx::wgl_share_lists_fn = os::dlsym_try(gfx::_gfx.gl.native_handle, "wglShareLists")!;
 
-	Win32_HWND dummyWin = win32::createWindowExW(0, gfx::_gfx.wndClass.lpszClassName, null, 0, 0, 0, 0, 0, null, null, gfx::_gfx.instance, null);
-	defer win32::destroyWindow(dummyWin);
-	Win32_HDC dummy_dc = win32::getDC(dummyWin);
-	defer win32::releaseDC(dummyWin, dummy_dc);
-	uint pfdFlags = win32::PFD_DRAW_TO_WINDOW | win32::PFD_SUPPORT_OPENGL | win32::PFD_DOUBLEBUFFER;
+	Win32_HWND dummy_win = win32::createWindowExW(0, gfx::_gfx.wnd_class.lpszClassName, null, 0, 0, 0, 0, 0, null, null, gfx::_gfx.instance, null);
+	defer win32::destroyWindow(dummy_win);
+	Win32_HDC dummy_dc = win32::getDC(dummy_win);
+	defer win32::releaseDC(dummy_win, dummy_dc);
+	uint pfd_flags = win32::PFD_DRAW_TO_WINDOW | win32::PFD_SUPPORT_OPENGL | win32::PFD_DOUBLEBUFFER;
 
 	Win32_PIXELFORMATDESCRIPTOR pfd = {
 		.nSize = Win32_PIXELFORMATDESCRIPTOR::size,
 		.nVersion = 1,
-		.dwFlags = pfdFlags,
+		.dwFlags = pfd_flags,
 		.iPixelType = win32::PFD_TYPE_RGBA,
 		.cColorBits = 32,
 		.cAlphaBits = 8,
@@ -955,8 +998,8 @@ fn void? load_opengl()
 		.cStencilBits = 8
 	};
 
-	int dummyPixelFormat = win32::choosePixelFormat(dummy_dc, &pfd);
-	win32::setPixelFormat(dummy_dc, dummyPixelFormat, &pfd);
+	int dummy_pixel_format = win32::choosePixelFormat(dummy_dc, &pfd);
+	win32::setPixelFormat(dummy_dc, dummy_pixel_format, &pfd);
 
 	void* dummy_context = gfx::wgl_create_context_fn(dummy_dc);
 	void* cur = gfx::wgl_get_current_context_fn();
@@ -1034,21 +1077,72 @@ fn void init_keycodes_platform()
 	};
 }
 
+struct MappedKeys
+{
+	void* layout;
+	GfxKey[gfx::GFX_KEYS] keys;
+}
+
+const MAPPED_LAYOUTS = 8;
+MappedKeys[MAPPED_LAYOUTS] mapped_layouts;
+int next_mapped_layout;
+
 fn GfxKey physical_to_mapped_key(GfxKey key)
 {
+	void* layout = win32::getKeyboardLayout(0);
+	foreach (&entry : mapped_layouts)
+	{
+		if (entry.layout == layout) return entry.keys[key];
+	}
+	// A layout that is not built yet, see update_mapped_keys.
+	return key;
+}
+
+// Translates the keys of the layout that is in use. Building them clears a dead key that is pending, so it is done at init.
+fn void init_mapped_keys() => update_mapped_keys(win32::getKeyboardLayout(0));
+
+// Translates the keys of the layout, unless that has been done.
+fn void update_mapped_keys(void* layout)
+{
+	foreach (&entry : mapped_layouts)
+	{
+		if (entry.layout == layout) return;
+	}
+	MappedKeys* mapped = &mapped_layouts[next_mapped_layout];
+	next_mapped_layout = (next_mapped_layout + 1) % MAPPED_LAYOUTS;
+	_reset_dead_keys(layout);
+	for (int i = 0; i < gfx::GFX_KEYS; i++) mapped.keys[i] = _map_key((GfxKey)i, layout);
+	mapped.layout = layout;
+}
+
+// Clears a dead key that is pending, by typing a space: it would change the translation of the next key.
+fn void _reset_dead_keys(void* layout)
+{
+	char[256] keyboard_state;
+	uint vsc = win32::mapVirtualKeyW(0x20 /* VK_SPACE */, 0 /* MAPVK_VK_TO_VSC */);
+	ushort[16] buffer;
+	for (int i = 0; i < 5; i++)
+	{
+		if (win32::toUnicodeEx(0x20, vsc, (char*)&keyboard_state, &buffer, buffer.len, 0, layout) > 0) return;
+	}
+}
+
+fn GfxKey _map_key(GfxKey key, void* layout)
+{
 	uint vsc = key.to_api();
-	char[256] keyboardState;
-	if (win32::getKeyboardState((char*)&keyboardState) == 0) return key;
+	char[256] keyboard_state;
 
 	uint vk = win32::mapVirtualKeyW(vsc, 1 /* MAPVK_VSC_TO_VK */);
-	void* layout = win32::getKeyboardLayout(0);
 
-	ushort[4] charBuffer;
-	int result = win32::toUnicodeEx(vk, vsc, (char*)&keyboardState, &charBuffer, 1, 0, layout);
-	if (result == 1 && charBuffer[0] < 256) return (GfxKey)charBuffer[0];
+	ushort[4] char_buffer;
+	int result = win32::toUnicodeEx(vk, vsc, (char*)&keyboard_state, &char_buffer, char_buffer.len, 1 << 2, layout);
+	if (result < 0) _reset_dead_keys(layout);
+	if (result == 1 && char_buffer[0] >= 32 && char_buffer[0] < 128) return (GfxKey)char_buffer[0];
 
 	switch (vk)
 	{
+		case 0x08: return BACK_SPACE; case 0x09: return TAB; case 0x1B: return ESCAPE; case 0x2E: return DELETE;
+		case 0x0D: return ENTER;
 		case 0x70: return F1; case 0x71: return F2; case 0x72: return F3;
 		case 0x73: return F4; case 0x74: return F5; case 0x75: return F6;
 		case 0x76: return F7; case 0x77: return F8; case 0x78: return F9;
@@ -1065,24 +1159,19 @@ fn GfxKey physical_to_mapped_key(GfxKey key)
 		case 0x26: return UP; case 0x28: return DOWN; case 0x25: return LEFT; case 0x27: return RIGHT;
 		case 0x24: return HOME; case 0x23: return END; case 0x21: return PAGE_UP; case 0x22: return PAGE_DOWN;
 		case 0x2D: return INSERT; case 0x5D: return MENU;
-		case 0x6B: return PAD_PLUS; case 0x6D: return PAD_MINUS; case 0x6A: return PAD_MULTIPLY;
-		case 0x6F: return PAD_SLASH; case 0x0D: return PAD_RETURN; case 0x6E: return PAD_PERIOD;
-		case 0x60: return PAD0; case 0x61: return PAD1; case 0x62: return PAD2;
-		case 0x63: return PAD3; case 0x64: return PAD4; case 0x65: return PAD5;
-		case 0x66: return PAD6; case 0x67: return PAD7; case 0x68: return PAD8; case 0x69: return PAD9;
 		case 0x2C: return PRINT_SCREEN; case 0x13: return PAUSE;
-		default: return NULL;
+		default: return key;
 	}
 }
 
 // ---- WGL pixel-format / context attributes ----
 const int WGL_ACCELERATION_ARB = 0x2003;
+const int WGL_NO_ACCELERATION_ARB = 0x2025;
 const int WGL_FULL_ACCELERATION_ARB = 0x2027;
 const int WGL_DRAW_TO_WINDOW_ARB = 0x2001;
 const int WGL_PIXEL_TYPE_ARB = 0x2013;
 const int WGL_TYPE_RGBA_ARB = 0x202b;
 const int WGL_SUPPORT_OPENGL_ARB = 0x2010;
-const int WGL_COLOR_BITS_ARB = 0x2014;
 const int WGL_DOUBLE_BUFFER_ARB = 0x2011;
 const int WGL_ALPHA_BITS_ARB = 0x201b;
 const int WGL_DEPTH_BITS_ARB = 0x2022;
@@ -1102,7 +1191,8 @@ const int WGL_CONTEXT_RELEASE_BEHAVIOR_ARB = 0x2097;
 const int WGL_CONTEXT_RELEASE_BEHAVIOR_NONE_ARB = 0x0000;
 const int WGL_CONTEXT_RELEASE_BEHAVIOR_FLUSH_ARB = 0x2098;
 const int WGL_CONTEXT_FLAGS_ARB = 0x2094;
-const int WGL_COVERAGE_SAMPLES_NV = 0x2042;
+const int WGL_SAMPLE_BUFFERS_ARB = 0x2041;
+const int WGL_SAMPLES_ARB = 0x2042;
 const int WGL_CONTEXT_ES_PROFILE_BIT_EXT = 0x00000004;
 const int WGL_CONTEXT_PROFILE_MASK_ARB = 0x9126;
 const int WGL_CONTEXT_CORE_PROFILE_BIT_ARB = 0x00000001;
@@ -1115,6 +1205,73 @@ const int WGL_CONTEXT_DEBUG_BIT_ARB = 0x00000001;
 const int WGL_CONTEXT_ROBUST_ACCESS_BIT_ARB = 0x00000004;
 
 // --- helpers
+
+fn int _choose_pixel_format(Win32_HDC hdc, Win32_PIXELFORMATDESCRIPTOR* target, GfxGlRenderer renderer)
+{
+	Win32_PIXELFORMATDESCRIPTOR pfd;
+	int count = win32::describePixelFormat(hdc, 1, Win32_PIXELFORMATDESCRIPTOR::size, null);
+	int best = 0;
+	uint best_dist = uint::max;
+	int[<12>] want = _pixel_format_bits(target);
+	for (int index = 1; index <= count; index++)
+	{
+		if (!win32::describePixelFormat(hdc, index, Win32_PIXELFORMATDESCRIPTOR::size, &pfd)) continue;
+		if ((pfd.dwFlags & target.dwFlags) != target.dwFlags) continue;
+		if (pfd.iLayerType != target.iLayerType || pfd.iPixelType != target.iPixelType) continue;
+		bool generic = (pfd.dwFlags & win32::PFD_GENERIC_FORMAT) != 0;
+		bool generic_accelerated = (pfd.dwFlags & win32::PFD_GENERIC_ACCELERATED) != 0;
+		if (renderer == ACCELERATED && generic && !generic_accelerated) continue;
+		if (renderer == SOFTWARE && (!generic || generic_accelerated)) continue;
+		int[<12>] diff = _pixel_format_bits(&pfd) - want;
+		if (diff.min() < 0) continue;
+		uint dist = (uint)diff.sum();
+		if (dist < best_dist)
+		{
+			best = index;
+			best_dist = dist;
+		}
+	}
+	return best;
+}
+
+fn int[<12>] _pixel_format_bits(Win32_PIXELFORMATDESCRIPTOR* pfd) => {
+	pfd.cColorBits, pfd.cRedBits, pfd.cGreenBits, pfd.cBlueBits, pfd.cAlphaBits,
+	pfd.cAccumBits, pfd.cAccumRedBits, pfd.cAccumGreenBits, pfd.cAccumBlueBits, pfd.cAccumAlphaBits,
+	pfd.cDepthBits, pfd.cStencilBits
+};
+
+fn int _choose_pixel_format_arb(Win32_HDC hdc, int[] attribs)
+{
+	int pixel_format;
+	uint matching;
+	if (!gfx::wgl_choose_pixel_format_arb_fn(hdc, attribs, null, 1, &pixel_format, &matching) || !matching) return 0;
+	return pixel_format;
+}
+
+fn void _apply_border(GfxWindow* win, bool border)
+{
+	Win32_RECT rect;
+	win32::getClientRect(win.src.window, &rect);
+	Win32_LONG style = win32::getWindowLongW(win.src.window, win32::GWL_STYLE);
+
+	if (!border)
+	{
+		style &= ~(Win32_LONG)win32::WS_OVERLAPPEDWINDOW;
+		style |= (Win32_LONG)win32::WS_POPUP;
+	}
+	else
+	{
+		style &= ~(Win32_LONG)win32::WS_POPUP;
+		style |= (Win32_LONG)gfx::_winapi_window_get_style(win.internal.flags);
+	}
+
+	Win32_DWORD ex_style = gfx::_winapi_window_get_style_ex(win, win.internal.flags);
+	win32::clientToScreen(win.src.window, (Win32_POINT*)&rect.left);
+	win32::clientToScreen(win.src.window, (Win32_POINT*)&rect.right);
+	win32::adjustWindowRectEx(&rect, (Win32_DWORD)style, 0, ex_style);
+	win32::setWindowLongW(win.src.window, -16, style);
+	win32::setWindowPos(win.src.window, win32::HWND_TOP, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, 0x0020 | 0x0010 | 0x0004);
+}
 
 fn Win32_HICON _load_handle_image(char* data, int w, int h, GfxFormat format, int icon) @local
 {
@@ -1133,19 +1290,36 @@ fn Win32_HICON _load_handle_image(char* data, int w, int h, GfxFormat format, in
 	gfx::copy_image_data(target, w, h, BGRA8, data, format, null);
 	win32::releaseDC(null, dc);
 
-	Win32_HBITMAP mask = win32::createBitmap(w, h, 1, 1, null);
+	sz row_bytes = mem::aligned_offset(w, 16) / 8;
+	@pool()
+	{
+		char[] mask_data = mem::temp_array(char, row_bytes * h);
+		for (sz y = 0; y < h; y++)
+		{
+			for (sz x = 0; x < w; x++)
+			{
+				char* px = &target[(y * w + x) * 4];
+				if (!px[3])
+				{
+					mask_data[(sz)y * row_bytes + x / 8] |= 0x80 >> (x % 8);
+					px[0..2] = 0;
+				}
+			}
+		}
+		Win32_HBITMAP mask = win32::createBitmap(w, h, 1, 1, mask_data);
 
-	Win32_ICONINFO ii;
-	ii.fIcon = icon;
-	ii.xHotspot = (uint)w / 2;
-	ii.yHotspot = (uint)h / 2;
-	ii.hbmMask = mask;
-	ii.hbmColor = color;
+		Win32_ICONINFO ii;
+		ii.fIcon = icon;
+		ii.xHotspot = (uint)w / 2;
+		ii.yHotspot = (uint)h / 2;
+		ii.hbmMask = mask;
+		ii.hbmColor = color;
 
-	Win32_HICON handle = win32::createIconIndirect(&ii);
-	win32::deleteObject(color);
-	win32::deleteObject(mask);
-	return handle;
+		Win32_HICON handle = win32::createIconIndirect(&ii);
+		win32::deleteObject(color);
+		win32::deleteObject(mask);
+		return handle;
+	};
 }
 
 module std::gfx @feat(WIN32) @private;
@@ -1171,8 +1345,8 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 
 	Win32_RECT frame;
 	uint style = _winapi_window_get_style(win.internal.flags);
-	uint exStyle = _winapi_window_get_style_ex(win, win.internal.flags);
-	win32::adjustWindowRectEx(&frame, style, 0, exStyle);
+	uint ex_style = _winapi_window_get_style_ex(win, win.internal.flags);
+	win32::adjustWindowRectEx(&frame, style, 0, ex_style);
 
 	switch (message)
 	{
@@ -1196,24 +1370,24 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 		case win32::WM_MOUSEACTIVATE:
 			if ((lParam >> 16) & 0xffff == win32::WM_LBUTTONDOWN)
 			{
-				if ((lParam & 0xffff) != win32::HTCLIENT) win.src.actionFrame = true;
+				if ((lParam & 0xffff) != win32::HTCLIENT) win.src.action_frame = true;
 			}
 		case win32::WM_CAPTURECHANGED:
-			if (!lParam && win.src.actionFrame)
+			if (!lParam && win.src.action_frame)
 			{
 				win32::window_set_capture_mouse_platform(win, win.internal.capture_mouse);
-				win.src.actionFrame = false;
+				win.src.action_frame = false;
 			}
 		case win32::WM_DPICHANGED:
-			float scaleX = (float)((wParam >> 16) & 0xffff) / 96.0f;
-			float scaleY = (float)(wParam & 0xffff) / 96.0f;
-			_scale_updated_callback(win, { scaleX, scaleY});
+			float scale_x = (float)((wParam >> 16) & 0xffff) / 96.0f;
+			float scale_y = (float)(wParam & 0xffff) / 96.0f;
+			_scale_updated_callback(win, { scale_x, scale_y});
 			return win32::defWindowProcW(hWnd, message, wParam, lParam);
 		case win32::WM_SIZING:
-			if (!win.src.aspectRatioW && !win.src.aspectRatioH) break;
+			if (!win.src.aspect_ratio_w && !win.src.aspect_ratio_h) break;
 			Win32_RECT* area = (Win32_RECT*)(uptr)lParam;
 			int edge = (int)wParam;
-			double ratio = (double)win.src.aspectRatioW / (double)win.src.aspectRatioH;
+			double ratio = (double)win.src.aspect_ratio_w / (double)win.src.aspect_ratio_h;
 			switch (edge)
 			{
 				case win32::WMSZ_LEFT:
@@ -1231,19 +1405,29 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 			return 1;
 		case win32::WM_GETMINMAXINFO:
 			Win32_MINMAXINFO* mmi = (Win32_MINMAXINFO*)(uptr)lParam;
-			bool resize = win.src.min_size == win.src.max_size;
-			win.internal.flags.no_resize = resize;
+			if (win.internal.flags.no_resize)
+			{
+				mmi.ptMinTrackSize.x = win.width + (frame.right - frame.left);
+				mmi.ptMinTrackSize.y = win.height + (frame.bottom - frame.top);
+				mmi.ptMaxTrackSize.x = win.width + (frame.right - frame.left);
+				mmi.ptMaxTrackSize.y = win.height + (frame.bottom - frame.top);
+				return 0;
+			}
 
-			mmi.ptMinTrackSize.x = win.src.min_size.x + (frame.right - frame.left);
-			mmi.ptMinTrackSize.y = win.src.min_size.y + (frame.bottom - frame.top);
-			if (win.src.max_size == { 0, 0 }) return win32::defWindowProcW(hWnd, message, wParam, lParam);
-
-			mmi.ptMaxTrackSize.x = win.src.max_size.x + (frame.right - frame.left);
-			mmi.ptMaxTrackSize.y = win.src.max_size.y + (frame.bottom - frame.top);
+			if (win.src.min_size != { 0, 0 })
+			{
+				mmi.ptMinTrackSize.x = win.src.min_size.x + (frame.right - frame.left);
+				mmi.ptMinTrackSize.y = win.src.min_size.y + (frame.bottom - frame.top);
+			}
+			if (win.src.max_size != { 0, 0 })
+			{
+				mmi.ptMaxTrackSize.x = win.src.max_size.x + (frame.right - frame.left);
+				mmi.ptMaxTrackSize.y = win.src.max_size.y + (frame.bottom - frame.top);
+			}
 			return win32::defWindowProcW(hWnd, message, wParam, lParam);
 		case win32::WM_ENTERSIZEMOVE:
 		case win32::WM_ENTERMENULOOP:
-			if (win.src.actionFrame) win32::window_set_capture_mouse_platform(win, win.internal.capture_mouse);
+			if (win.src.action_frame) win32::window_set_capture_mouse_platform(win, win.internal.capture_mouse);
 			if (++win.src.modal_loop_depth == 1)
 			{
 				win32::setTimer(win.src.window, MODAL_REDRAW_TIMER, win32::USER_TIMER_MINIMUM, null);
@@ -1252,7 +1436,7 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 			}
 		case win32::WM_EXITSIZEMOVE:
 		case win32::WM_EXITMENULOOP:
-			if (win.src.actionFrame) win32::window_set_capture_mouse_platform(win, win.internal.capture_mouse);
+			if (win.src.action_frame) win32::window_set_capture_mouse_platform(win, win.internal.capture_mouse);
 			if (win.src.modal_loop_depth > 0 && --win.src.modal_loop_depth == 0)
 			{
 				win32::killTimer(win.src.window, MODAL_REDRAW_TIMER);
@@ -1262,7 +1446,8 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 			if (wParam != MODAL_REDRAW_TIMER) break;
 			_window_refresh_callback(win, { 0, 0, ...win.size });
 		case win32::WM_NCLBUTTONDOWN:
-		// workaround for half-second pause when starting to move window
+			if (win.is_maximized()) break;
+			// workaround for half-second pause when starting to move window
 			Win32_POINT point = {};
 			if (win32::sendMessageA(win.src.window, win32::WM_NCHITTEST, wParam, lParam) != win32::HTCAPTION || !win32::getCursorPos(&point)) break;
 			win32::screenToClient(win.src.window, &point);
@@ -1288,15 +1473,15 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 		case win32::WM_SYSCHAR:
 			if (wParam >= 0xd800 && wParam <= 0xdbff)
 			{
-				win.src.highSurrogate = (ushort)wParam;
+				win.src.high_surrogate = (ushort)wParam;
 				return 0;
 			}
 			uint codepoint = 0;
 			if (wParam >= 0xdc00 && wParam <= 0xdfff)
 			{
-				if (win.src.highSurrogate != 0)
+				if (win.src.high_surrogate != 0)
 				{
-					codepoint += (uint)((win.src.highSurrogate - 0xd800) << 10);
+					codepoint += (uint)((win.src.high_surrogate - 0xd800) << 10);
 					codepoint += (uint)((ushort)wParam - 0xdc00);
 					codepoint += 0x10000;
 				}
@@ -1305,7 +1490,7 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 			{
 				codepoint = (ushort)wParam;
 			}
-			win.src.highSurrogate = 0;
+			win.src.high_surrogate = 0;
 			_key_char_callback(win, codepoint);
 			return 0;
 		case win32::WM_UNICHAR:
@@ -1361,8 +1546,8 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 
 			if (raw.header.dwType != win32::RIM_TYPEMOUSE || (!raw.mouse.lLastX && !raw.mouse.lLastY)) break;
 
-			float vecX = 0.0f;
-			float vecY = 0.0f;
+			float vec_x = 0.0f;
+			float vec_y = 0.0f;
 
 			if (raw.mouse.usFlags & win32::MOUSE_MOVE_ABSOLUTE)
 			{
@@ -1385,16 +1570,16 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 				pos.y += (int)(((float)raw.mouse.lLastY / 65535.0f) * (float)height);
 				win32::screenToClient(win.src.window, &pos);
 
-				vecX = (float)(pos.x - win.internal.last_mouse.x);
-				vecY = (float)(pos.y - win.internal.last_mouse.y);
+				vec_x = (float)(pos.x - win.internal.last_mouse.x);
+				vec_y = (float)(pos.y - win.internal.last_mouse.y);
 			}
 			else
 			{
-				vecX = (float)raw.mouse.lLastX;
-				vecY = (float)raw.mouse.lLastY;
+				vec_x = (float)raw.mouse.lLastX;
+				vec_y = (float)raw.mouse.lLastY;
 			}
 
-			_raw_motion_callback(win, { vecX, vecY });
+			_raw_motion_callback(win, { vec_x, vec_y });
 		case win32::WM_MOUSELEAVE:
 			_mouse_notify_callback(win, win.internal.last_mouse, false);
 		case 0x0201: _mouse_button_callback(win, LEFT, true);
@@ -1406,17 +1591,20 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 		case 0x0208: _mouse_button_callback(win, MIDDLE, false);
 		case 0x020C: _mouse_button_callback(win, (GfxMouseButton)(GfxMouseButton.MISC1.ordinal + (((wParam >> 16) & 0xffff) == 2 ? 1 : 0)), false);
 		case win32::WM_MOUSEWHEEL:
-			float scrollY = (float)((short)((wParam >> 16) & 0xffff)) / 120.0f; // WHEEL_DELTA
-			_mouse_scroll_callback(win, { 0.0f, scrollY });
+			float scroll_y = (float)((short)((wParam >> 16) & 0xffff)) / 120.0f; // WHEEL_DELTA
+			_mouse_scroll_callback(win, { 0.0f, scroll_y });
 		case win32::WM_MOUSEHWHEEL:
-			float scrollX = -(float)((short)((wParam >> 16) & 0xffff)) / 120.0f;
-			_mouse_scroll_callback(win, { scrollX, 0.0f });
+			float scroll_x = -(float)((short)((wParam >> 16) & 0xffff)) / 120.0f;
+			_mouse_scroll_callback(win, { scroll_x, 0.0f });
+		case win32::WM_INPUTLANGCHANGE:
+			win32::update_mapped_keys((void*)lParam);
 		case win32::WM_DROPFILES:
 			void* drop = (void*)wParam;
 			Win32_POINT pt;
 			win32::dragQueryPoint(drop, &pt);
 			_data_drag_callback(win, FILE, MOVE, { pt.x, pt.y });
-			if (!win.internal.enabled_events.data_drop) return win32::defWindowProcW(hWnd, message, wParam, lParam);
+			defer win32::dragFinish(drop);
+			if (!win.internal.enabled_events.data_drop) return 0;
 			uint count = win32::dragQueryFileW(drop, 0xffffffff, null, 0);
 			for (uint i = 0; i < count; i++) @pool()
 			{
@@ -1430,9 +1618,9 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 					log::error("Failed to convert drag %s", e, category: log::CATEGORY_VIDEO);
 					continue;
 				}
-				_data_drop_callback(win, s, s.len + 1, FILE);
+				_data_drop_callback(win, s, FILE);
 			};
-			win32::dragFinish(drop);
+			return 0;
 		default:
 			break;
 	}
@@ -1468,24 +1656,24 @@ fn void _create_monitor(Win32_DISPLAY_DEVICEW* adapter, Win32_DISPLAY_DEVICEW* d
 
 	_win32_get_mode(&dm, &node.mon.mode);
 
-	Win32_MONITORINFOEXW monitorInfo;
-	monitorInfo.cbSize = Win32_MONITORINFOEXW::size;
-	win32::getMonitorInfoW(node.monitor, &monitorInfo);
+	Win32_MONITORINFOEXW monitor_info;
+	monitor_info.cbSize = Win32_MONITORINFOEXW::size;
+	win32::getMonitorInfoW(node.monitor, &monitor_info);
 
-	node.mon.origin = { monitorInfo.rcMonitor.left, monitorInfo.rcMonitor.top};
+	node.mon.origin = { monitor_info.rcMonitor.left, monitor_info.rcMonitor.top};
 
-	Win32_HDC hdc = win32::createDCW((WString)&monitorInfo.szDevice, null, null, null);
-	float dpiX = win32::getDeviceCaps(hdc, 88 /* LOGPIXELSX */);
-	float dpiY = win32::getDeviceCaps(hdc, 90 /* LOGPIXELSY */);
-	node.mon.scale = { dpiX / 96.0f, dpiY / 96.0f };
-	node.mon.pixelRatio = dpiX >= 192.0f ? 2.0f : 1.0f;
+	Win32_HDC hdc = win32::createDCW((WString)&monitor_info.szDevice, null, null, null);
+	float dpi_x = win32::getDeviceCaps(hdc, 88 /* LOGPIXELSX */);
+	float dpi_y = win32::getDeviceCaps(hdc, 90 /* LOGPIXELSY */);
+	node.mon.scale = { dpi_x / 96.0f, dpi_y / 96.0f };
+	node.mon.pixel_ratio = dpi_x >= 192.0f ? 2.0f : 1.0f;
 	node.mon.phys_size = {
 		win32::getDeviceCaps(hdc, 4 /* HORZSIZE */) / 25.4f,
 		win32::getDeviceCaps(hdc, 6 /* VERTSIZE */) / 25.4f
 	};
 	win32::deleteDC(hdc);
 
-	if (monitorInfo.dwFlags & win32::MONITORINFOF_PRIMARY) _gfx.monitors.primary = node;
+	if (monitor_info.dwFlags & win32::MONITORINFOF_PRIMARY) _gfx.monitors.primary = node;
 	_monitor_callback(_gfx.root, &node.mon, true);
 }
 
