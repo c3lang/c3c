@@ -180,7 +180,7 @@ static inline bool parse_asm_offset(ParseContext *c, ExprAsmArg *asm_arg)
 		PRINT_ERROR_HERE("The value is too high for an offset.");
 		return false;
 	}
-	asm_arg->offset = i.i.low;
+	asm_arg->offset = (int64_t)i.i.low;
 	return true;
 }
 
@@ -904,7 +904,7 @@ static inline Ast* parse_foreach_stmt(ParseContext *c)
 {
 	Ast *ast = NEW_AST_TOKEN(AST_FOREACH_STMT);
 
-	if (!((ast->foreach_stmt.is_reverse = try_consume(c, TOKEN_FOREACH_R)))) // NOLINE
+	if (!((ast->foreach_stmt.is_reverse = try_consume(c, TOKEN_FOREACH_R)))) // NOLINT
 	{
 		advance_and_verify(c, TOKEN_FOREACH);
 	}
@@ -1595,7 +1595,7 @@ Ast* parse_compound_stmt(ParseContext *c)
  * starting with a macro with a body, so "=> @pool() {", we should avoid parsing the ";"
  * In the lambda case that's part of the expression EOS, in the other case we're simply removing it.
  */
-Ast *parse_short_body(ParseContext *c, Decl *func_or_method, bool is_lambda)
+Ast *parse_short_body(ParseContext *c, Decl *func_or_macro, bool is_lambda)
 {
 	// Advance past the =>
 	advance(c);
@@ -1609,7 +1609,7 @@ Ast *parse_short_body(ParseContext *c, Decl *func_or_method, bool is_lambda)
 	ast_append(&next, ret);
 
 	// Let's grab the rtype to figure out whether it's a plain `void`
-	TypeInfo *rtype = type_infoptrzero(func_or_method->func_decl.signature.rtype);
+	TypeInfo *rtype = type_infoptrzero(func_or_macro->func_decl.signature.rtype);
 	bool is_void_return = rtype && rtype->resolve_status == RESOLVE_DONE && type_is_void(rtype->type);
 
 	// Parse the expression inside.

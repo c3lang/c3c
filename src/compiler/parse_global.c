@@ -190,7 +190,7 @@ ON_MISMATCH:;
 	decl->generic_decl.id = ++compiler.context.generic_id_counter;
 }
 
-bool parse_attach_contracts(Decl *generics, ContractDescription *contracts)
+static bool parse_attach_contracts(Decl *generics, ContractDescription *contracts)
 {
 	if (!generics)
 	{
@@ -813,7 +813,7 @@ TypeInfo *parse_optional_type(ParseContext *c)
 	return parse_optional_type_maybe_generic(c, true);
 }
 
-TypeInfo *parse_optional_type_no_generic(ParseContext *c)
+static TypeInfo *parse_optional_type_no_generic(ParseContext *c)
 {
 	return parse_optional_type_maybe_generic(c, false);
 }
@@ -828,7 +828,7 @@ TypeInfo *parse_optional_type_no_generic(ParseContext *c)
  * @param interfaces_ref the list to add interfaces to
  * @return false if the parsing failed
  */
-bool parse_interface_impls(ParseContext *c, TypeInfo ***interfaces_ref)
+static bool parse_interface_impls(ParseContext *c, TypeInfo ***interfaces_ref)
 {
 	if (!try_consume(c, TOKEN_LPAREN)) return true;
 	TypeInfo **interfaces = NULL;
