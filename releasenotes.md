@@ -196,6 +196,7 @@
 - Add `nolibc::scalbnf` implementation.
 - `math::uuid` now supports uuid version 7, and parsing uuids from strings.
 - Added experimental `std::math::linalg` module.
+- Add `path::symlink`, `path::readlink` and `path::treadlink`.
 
 ## 0.8.6 Change list
 - `File.write` declared its buffer `[out]` instead of `[in]`, and `UrlQueryValues.add` declared `self` `[in]` although it modifies it.
