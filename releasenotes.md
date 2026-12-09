@@ -181,6 +181,7 @@
 - Casting an integer vector to an enum vector did not check the ordinals in safe mode.
 - Casting a constant integer vector with an out-of-range ordinal to an enum vector hit an assert instead of giving an error.
 - `-P` crashed on `extern const` declarations. #3594
+- `File.write` declared its buffer `[out]` instead of `[in]`, and `UrlQueryValues.add` declared `self` `[in]` although it modifies it.
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.
@@ -196,9 +197,9 @@
 - Add `nolibc::scalbnf` implementation.
 - `math::uuid` now supports uuid version 7, and parsing uuids from strings.
 - Added experimental `std::math::linalg` module.
+- `FlatMap` and `FlatSet` added.
 
 ## 0.8.6 Change list
-- `File.write` declared its buffer `[out]` instead of `[in]`, and `UrlQueryValues.add` declared `self` `[in]` although it modifies it.
 
 ### Changes / improvements
 - `@asmname` allows defining external names like `@cname` but without normal name mangling.
