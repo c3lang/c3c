@@ -1356,7 +1356,7 @@ ADD_VAR:
 }
 
 
-void sema_unwrap_var(SemaContext *context, Decl *decl)
+Decl *sema_unwrap_var(SemaContext *context, Decl *decl)
 {
 	Decl *alias = decl_copy(decl);
 	alias->var.kind = VARDECL_UNWRAPPED;
@@ -1364,6 +1364,7 @@ void sema_unwrap_var(SemaContext *context, Decl *decl)
 	alias->type = alias->type->optional;
 	alias->resolve_status = RESOLVE_DONE;
 	sema_append_local(context, alias);
+	return alias;
 }
 
 void sema_rewrap_var(SemaContext *context, Decl *decl)

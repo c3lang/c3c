@@ -2763,7 +2763,7 @@ BoolErr sema_retain_feat(Attr *attr);
 BoolErr sema_evaluate_feature_expr_list(Expr** exprs);
 bool sema_error_failed_cast(SemaContext *context, Expr *expr, Type *from, Type *to);
 bool sema_add_local(SemaContext *context, Decl *decl);
-void sema_unwrap_var(SemaContext *context, Decl *decl);
+Decl *sema_unwrap_var(SemaContext *context, Decl *decl);
 void sema_rewrap_var(SemaContext *context, Decl *decl);
 void sema_erase_var(SemaContext *context, Decl *decl);
 void sema_erase_unwrapped(SemaContext *context, Decl *decl);

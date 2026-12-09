@@ -31,7 +31,7 @@ static inline bool sema_analyse_defer_stmt_body(SemaContext *context, Ast *state
 static inline bool sema_analyse_for_cond(SemaContext *context, ExprId *cond_ref, bool *infinite);
 static inline bool assert_create_from_contract(SemaContext *context, Expr *directive, bool is_ensure, AstId **asserts, SourceLocId evaluation_location, SourceLocId* arg_loc_map);
 static bool sema_analyse_asm_string_stmt(SemaContext *context, Ast *stmt);
-static void sema_unwrappable_from_catch_in_else(SemaContext *c, Expr *cond);
+static void sema_unwrappable_from_catch_in_else(SemaContext *c, Expr *cond, bool poison);
 static inline bool sema_analyse_try_unwrap(SemaContext *context, Expr *expr);
 static inline bool sema_analyse_try_unwrap_chain(SemaContext *context, Expr *expr, CondType cond_type, CondResult *result);
 static void sema_remove_unwraps_from_try(SemaContext *c, Expr *cond);
@@ -380,22 +380,10 @@ static inline Expr *sema_dive_into_expression(Expr *expr)
 
 }
 
-static bool sema_catch_in_cond(Expr *cond)
-{
-	ASSERT(cond->expr_kind == EXPR_COND && "Assumed cond");
-
-	Expr *last = VECLAST(cond->cond_expr);
-	ASSERT(last);
-	last = sema_dive_into_expression(last);
-
-	// Skip any non-unwraps
-	return last->expr_kind == EXPR_CATCH;
-}
-
 /**
  * If we have "if (catch x)", then we want to unwrap x in the else clause.
  **/
-static void sema_unwrappable_from_catch_in_else(SemaContext *c, Expr *cond)
+static void sema_unwrappable_from_catch_in_else(SemaContext *c, Expr *cond, bool poison)
 {
 	ASSERT(cond->expr_kind == EXPR_COND && "Assumed cond");
 
@@ -424,8 +412,11 @@ static void sema_unwrappable_from_catch_in_else(SemaContext *c, Expr *cond)
 		{
 			case VARDECL_LOCAL:
 			case VARDECL_GLOBAL:
-				sema_unwrap_var(c, decl);
+			{
+				Decl *unwrapped = sema_unwrap_var(c, decl);
+				if (poison) decl_poison(unwrapped);
 				break;
+			}
 			default:
 				break;
 		}
@@ -2115,7 +2106,7 @@ static inline bool sema_analyse_if_stmt(SemaContext *context, Ast *statement)
 			{
 				if (result == COND_TRUE) context->active_scope.is_dead = true;
 				sema_remove_unwraps_from_try(context, cond);
-				sema_unwrappable_from_catch_in_else(context, cond);
+				sema_unwrappable_from_catch_in_else(context, cond, false);
 				success = sema_analyse_statement(context, else_body);
 				else_jump = context->active_scope.end_jump.active && !(statement->if_stmt.flow.label && statement->if_stmt.flow.has_break);
 			}
@@ -2132,12 +2123,12 @@ END:
 	if (is_invalid) context->active_scope.is_poisoned = true;
 	if (!success)
 	{
-		if (then_jump && sema_catch_in_cond(cond)) context->active_scope.is_poisoned = true;
+		sema_unwrappable_from_catch_in_else(context, cond, true);
 		return false;
 	}
 	if (then_jump)
 	{
-		sema_unwrappable_from_catch_in_else(context, cond);
+		sema_unwrappable_from_catch_in_else(context, cond, false);
 	}
 	if (then_jump && else_jump && !statement->flow.has_break)
 	{
