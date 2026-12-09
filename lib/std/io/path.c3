@@ -146,50 +146,71 @@ macro bool? rmdir(path)
 <*
  Create a symbolic link at `link` pointing to `target`.
 
- On Windows, creating symbolic links may require Developer Mode or elevated privileges.
+ The target is stored as given, without normalization, and does not need to exist.
+ On Windows, creating symbolic links may require Developer Mode or elevated privileges,
+ '/' in the target is stored as '\\', and whether the link is a directory link is decided
+ when it is created: a target that does not exist (yet) gives a file link.
 
  @param target : `The path the link should point to, may be relative to the directory of the link`
  @param link : `The path of the symbolic link to create`
  @require @is_pathlike(target) : "Expected a Path or String as target"
  @require @is_pathlike(link) : "Expected a Path or String as link"
- @return? INVALID_PATH : `if either path was invalid`
+ @return? INVALID_PATH : `if the target was empty or the link path was invalid`
  @return? io::ALREADY_EXISTS : `if something already exists at the link path`
  @return? io::NO_PERMISSION : `if the link could not be created due to missing permissions`
+ @return? io::PARENT_DIR_MISSING : `if the directory the link should be created in does not exist`
+ @return? io::FILE_NOT_FOUND : `if a component of the link path is not a directory`
+ @return? io::NAME_TOO_LONG : `if the link path or target was too long`
+ @return? io::OUT_OF_SPACE : `if there was no space left to create the link`
+ @return? io::SYMLINK_FAILED : `if there were too many symbolic links in the link path`
+ @return? io::UNSUPPORTED_OPERATION : `if the platform does not support symbolic links`
 *>
 macro void? symlink(target, link)
 {
-	@pool()
-	{
-		$if $Typeof(target) == String:
-			Path t = tnew(target)!;
-		$else
-			Path t = target;
-		$endif
-		$if $Typeof(link) == String:
-			Path l = tnew(link)!;
-		$else
-			Path l = link;
-		$endif
-		return _symlink(t, l);
-	};
+	$if $Typeof(link) == String:
+		@stack_mem(1024; smem)
+		{
+			return _symlink((String)target, new(smem, link));
+		};
+	$else
+		return _symlink((String)target, link);
+	$endif
 }
 
 <*
- Read the target of a symbolic link, without resolving it.
+ Read the target of a symbolic link, without resolving or normalizing it.
+
+ On Windows, junctions are read as well, other reparse points return FILE_NOT_VALID.
 
  @param link : `The symbolic link to read`
- @return `The target of the link`
+ @require @is_pathlike(link) : "Expected a Path or String as link"
+ @return `The target of the link, exactly as stored`
  @return? INVALID_PATH : `if the link path was empty or invalid`
  @return? io::FILE_NOT_VALID : `if the path is not a symbolic link`
  @return? io::FILE_NOT_FOUND : `if the path does not exist`
+ @return? io::NO_PERMISSION : `if the link could not be read due to missing permissions`
+ @return? io::NAME_TOO_LONG : `if the link path or target was too long`
+ @return? io::SYMLINK_FAILED : `if there were too many symbolic links in the link path`
+ @return? io::UNSUPPORTED_OPERATION : `if the platform does not support symbolic links`
 *>
-fn Path? readlink(Allocator allocator, Path link)
+macro String? readlink(Allocator allocator, link)
 {
-	if (!link) return INVALID_PATH~;
-	return os::native_readlink(allocator, link);
+	$if $Typeof(link) == String:
+		@stack_mem(1024; smem)
+		{
+			return _readlink(allocator, new(smem, link));
+		};
+	$else
+		return _readlink(allocator, link);
+	$endif
 }
 
-fn Path? treadlink(Path link) => readlink(tmem, link) @inline;
+<*
+ Like [readlink], using the temp allocator.
+
+ @require @is_pathlike(link) : "Expected a Path or String as link"
+*>
+macro String? treadlink(link) => readlink(tmem, link);
 
 <*
  Like [rmdir] but deletes a directory even if it contains items.
@@ -632,10 +653,16 @@ fn bool? _mkdir(Path path, bool recursive = false, MkdirPermissions permissions 
 	return os::native_mkdir(path, permissions);
 }
 
-fn void? _symlink(Path target, Path link) @private
+fn void? _symlink(String target, Path link) @private
 {
 	if (!target || !link) return INVALID_PATH~;
 	return os::native_symlink(target, link);
+}
+
+fn String? _readlink(Allocator allocator, Path link) @private
+{
+	if (!link) return INVALID_PATH~;
+	return os::native_readlink(allocator, link);
 }
 
 fn bool? _rmdir(Path path) @private

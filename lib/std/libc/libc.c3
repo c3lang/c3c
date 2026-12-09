@@ -140,7 +140,7 @@ extern fn void qsort(void* base, usz items, usz size, CompareFunction compare);
 extern fn CInt raise(CInt signal);
 extern fn CInt rand();
 extern fn sz read(Fd fd, void* buf, usz nbyte) @feat(!WIN32);
-extern fn sz readlink(ZString pathname, char* buf, int bufsize) @feat(!WIN32);
+extern fn sz readlink(ZString pathname, char* buf, sz bufsize) @feat(!WIN32);
 extern fn void* realloc(void* ptr, usz size);
 extern fn CInt remove(ZString filename);
 extern fn CInt rename(ZString old_name, ZString new_name);
