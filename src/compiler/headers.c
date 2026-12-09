@@ -146,9 +146,6 @@ static void header_print_type(HeaderContext *c, Type *type)
 		case TYPE_F64:
 			PRINTF("double");
 			return;
-		case TYPE_F128:
-			PRINTF("__float128");
-			return;
 		case TYPE_TYPEID:
 			PRINTF("c3typeid_t");
 			return;
@@ -235,6 +232,21 @@ static void header_print_type(HeaderContext *c, Type *type)
 	}
 }
 
+static void header_print_param(HeaderContext *c, Decl *param)
+{
+	Type *flat = type_flatten(param->type);
+	if (flat->type_kind != TYPE_SLICE)
+	{
+		header_print_type(c, param->type);
+		if (param->name) PRINTF(" %s", param->name);
+		return;
+	}
+	header_print_type(c, type_get_ptr(flat->array.base));
+	if (param->name) PRINTF(" %s_ptr", param->name);
+	PRINTF(", size_t");
+	if (param->name) PRINTF(" %s_len", param->name);
+}
+
 static void header_gen_function_ptr(HeaderContext *c, Type *type)
 {
 	TypeFunction *fun = &type_flatten(type)->pointer->function;
@@ -269,8 +281,7 @@ static void header_gen_function_ptr(HeaderContext *c, Type *type)
 	FOREACH_IDX(i, Decl *, param, sig->params)
 	{
 		if (i || extra_ret) PRINTF(", ");
-		header_print_type(c, param->type);
-		if (param->name) PRINTF(" %s", param->name);
+		header_print_param(c, param);
 	}
 	PRINTF(");\n");
 }
@@ -323,8 +334,7 @@ static void header_gen_function(HeaderContext *c, Decl *decl, bool print_fn, boo
 		if (print_fn)
 		{
 			if (i || extra_ret) PRINTF(", ");
-			header_print_type(c, param->type);
-			if (param->name) PRINTF(" %s", param->name);
+			header_print_param(c, param);
 		}
 		else
 		{
@@ -511,9 +521,12 @@ RETRY:
 		case ALL_INTS:
 		case TYPE_ANYFAULT:
 		case TYPE_TYPEID:
-		case TYPE_SLICE:
 		case TYPE_ANY:
 		case TYPE_INTERFACE:
+			return;
+		case TYPE_SLICE:
+			if (htable_get(c->gen_decl, type->array.base)) return;
+			header_gen_maybe_generate_type(c, type->array.base, true);
 			return;
 		case TYPE_TYPEDEF:
 		{

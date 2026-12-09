@@ -132,7 +132,6 @@ typedef struct {
 "float"			{ return(FLOAT); }
 "bfloat16"      { return(BFLOAT16); }
 "float16"       { return(FLOAT16); }
-"float128"      { return(FLOAT128); }
 "fn"            { return(FN); }
 "for"			{ return(FOR); }
 "foreach"		{ return(FOREACH); }

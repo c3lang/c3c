@@ -15,9 +15,9 @@ const char* JSON_EXE =
 		"  // Libraries to use for all targets.\n"
 		"  \"dependencies\": [ ],\n"
 		"  // Authors, optionally with email.\n"
-		"  \"authors\": [ \"John Doe <john.doe@example.com>\" ],\n"
+		"  \"authors\": [ {{AUTHORS}} ],\n"
 		"  // Version using semantic versioning.\n"
-		"  \"version\": \"0.1.0\",\n"
+		"  \"version\": \"{{PROJECT_VERSION}}\",\n"
 		"  // Sources compiled for all targets.\n"
 		"  \"sources\": [ \"src/**\" ],\n"
 		"  // Test sources compiled for all targets.\n"
@@ -36,7 +36,7 @@ const char* JSON_EXE =
 		"  // \"target\": \"windows-x64\",\n"
 		"  // Targets.\n"
 		"  \"targets\": {\n"
-		"    \"%s\": {\n"
+		"    \"{{PROJECT_NAME}}\": {\n"
 		"      // Executable or library.\n"
 		"      \"type\": \"executable\",\n"
 		"      // Additional libraries, sources\n"
@@ -62,9 +62,9 @@ const char* JSON_STATIC =
 		"  // Libraries to use for all targets.\n"
 		"  \"dependencies\": [ ],\n"
 		"  // Authors, optionally with email.\n"
-		"  \"authors\": [ \"John Doe <john.doe@example.com>\" ],\n"
+		"  \"authors\": [ {{AUTHORS}} ],\n"
 		"  // Version using semantic versioning.\n"
-		"  \"version\": \"0.1.0\",\n"
+		"  \"version\": \"{{PROJECT_VERSION}}\",\n"
 		"  // Sources compiled for all targets.\n"
 		"  \"sources\": [ \"src/**\" ],\n"
 		"  // Test sources compiled for all targets.\n"
@@ -81,7 +81,7 @@ const char* JSON_STATIC =
 		"  // \"target\": \"windows-x64\",\n"
 		"  // Targets.\n"
 		"  \"targets\": {\n"
-		"    \"%s\": {\n"
+		"    \"{{PROJECT_NAME}}\": {\n"
 		"      // Executable or library.\n"
 		"      \"type\": \"static-lib\",\n"
 		"      // Additional libraries, sources\n"
@@ -105,9 +105,9 @@ const char* JSON_DYNAMIC =
 		"  // Libraries to use for all targets.\n"
 		"  \"dependencies\": [ ],\n"
 		"  // Authors, optionally with email.\n"
-		"  \"authors\": [ \"John Doe <john.doe@example.com>\" ],\n"
+		"  \"authors\": [ {{AUTHORS}} ],\n"
 		"  // Version using semantic versioning.\n"
-		"  \"version\": \"0.1.0\",\n"
+		"  \"version\": \"{{PROJECT_VERSION}}\",\n"
 		"  // Sources compiled for all targets.\n"
 		"  \"sources\": [ \"src/**\" ],\n"
 		"  // Test sources compiled for all targets.\n"
@@ -124,7 +124,7 @@ const char* JSON_DYNAMIC =
 		"  // \"target\": \"windows-x64\",\n"
 		"  // Targets.\n"
 		"  \"targets\": {\n"
-		"    \"%s\": {\n"
+		"    \"{{PROJECT_NAME}}\": {\n"
 		"      // Executable or library.\n"
 		"      \"type\": \"dynamic-lib\",\n"
 		"      // Additional libraries, sources\n"
@@ -140,6 +140,7 @@ const char* JSON_DYNAMIC =
 const char *MANIFEST_TEMPLATE =
 		"{\n"
 		"  \"provides\" : \"%s\",\n"
+		"%s"
 		"  // \"sources\" : [ \"src/**\" ],\n"
         "  \"linklib-dir\" : \"linked-libs\",\n"
 		"  \"targets\" : {\n"
@@ -212,6 +213,9 @@ const char *LIB_README = "Welcome to the %s library.\n";
 static bool check_name(const char *name);
 static char* get_cwd_project_name(void);
 static void exit_fail(const char *fmt, ...);
+static const char *authors_json(BuildOptions *build_options);
+static const char *version_json(BuildOptions *build_options);
+static const char *fill_template(const char *template, const char *name, const char *version, const char *authors);
 NORETURN static void delete_dir_and_exit(BuildOptions *build_options, const char *fmt, ...);
 static void mkdir_or_fail(BuildOptions *build_options, const char *name);
 static void chdir_or_fail(BuildOptions *build_options, const char *name);
@@ -248,6 +252,12 @@ void create_library(BuildOptions *build_options)
 
 	chdir_or_fail(build_options, dir);
 
+	const char *version = version_json(build_options);
+	const char *authors = authors_json(build_options);
+	const char *properties = "";
+	if (version) properties = str_printf("  \"version\" : \"%s\",\n", version);
+	if (authors) properties = str_printf("%s  \"authors\" : [ %s ],\n", properties, authors);
+
 	create_file_or_fail(build_options, "LICENSE", NULL);
 	create_file_or_fail(build_options, "README.md", LIB_README, build_options->project_name);
 	mkdir_or_fail(build_options, "scripts");
@@ -264,7 +274,7 @@ void create_library(BuildOptions *build_options)
 		scratch_buffer_printf(MANIFEST_TARGET, target);
 		mkdir_or_fail(build_options, file_append_path_temp("linked-libs", target));
 	}
-	create_file_or_fail(build_options, "manifest.json", MANIFEST_TEMPLATE, build_options->project_name, scratch_buffer_to_string());
+	create_file_or_fail(build_options, "manifest.json", MANIFEST_TEMPLATE, build_options->project_name, properties, scratch_buffer_to_string());
 	printf("The '%s' library has been set up in the directory '%s'.\n", build_options->project_name, dir);
 }
 
@@ -335,7 +345,12 @@ CREATE:
 	create_file_or_fail(build_options, ".gitignore", GITIGNORE_TEMPLATE);
 	create_file_or_fail(build_options, "LICENSE", NULL);
 	create_file_or_fail(build_options, "README.md", NULL);
-	create_file_or_fail(build_options, "project.json", template, build_options->project_name);
+	const char *version = version_json(build_options);
+	const char *authors = authors_json(build_options);
+	const char *project_json = fill_template(template, build_options->project_name,
+	                                         version ? version : "0.1.0",
+	                                         authors ? authors : "\"John Doe <john.doe@example.com>\"");
+	create_file_or_fail(build_options, "project.json", "%s", project_json);
 	mkdir_or_fail(build_options, "build");
 	mkdir_or_fail(build_options, "docs");
 	mkdir_or_fail(build_options, "lib");
@@ -353,6 +368,63 @@ CREATE:
 }
 
 // Helper functions:
+
+static const char *fill_template(const char *template, const char *name, const char *version, const char *authors)
+{
+	const char *keys[3] = { "{{PROJECT_NAME}}", "{{PROJECT_VERSION}}", "{{AUTHORS}}" };
+	const char *values[3] = { name, version, authors };
+	scratch_buffer_clear();
+	const char *p = template;
+	char c;
+	while ((c = p[0]) != 0)
+	{
+		if (c == '{' && p[1] == '{')
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				if (str_start_with(p, keys[i]))
+				{
+					scratch_buffer_append(values[i]);
+					p += strlen(keys[i]);
+					goto NEXT;
+				}
+			}
+		}
+		scratch_buffer_append_char(c);
+		p++;
+NEXT:;
+	}
+	return scratch_buffer_copy();
+}
+
+static const char *version_json(BuildOptions *build_options)
+{
+	if (!build_options->project_version_override) return NULL;
+	scratch_buffer_clear();
+	scratch_buffer_append_in_quote(build_options->project_version_override);
+	return scratch_buffer_copy();
+}
+
+static const char *authors_json(BuildOptions *build_options)
+{
+	if (!build_options->authors_add) return NULL;
+	scratch_buffer_clear();
+	FOREACH_IDX(i, AuthorEntry, entry, build_options->authors_add)
+	{
+		if (i) scratch_buffer_append(", ");
+		scratch_buffer_append_char('"');
+		scratch_buffer_append_in_quote(entry.author);
+		if (entry.email)
+		{
+			if (entry.author[0]) scratch_buffer_append_char(' ');
+			scratch_buffer_append_char('<');
+			scratch_buffer_append_in_quote(entry.email);
+			scratch_buffer_append_char('>');
+		}
+		scratch_buffer_append_char('"');
+	}
+	return scratch_buffer_copy();
+}
 
 static const char *module_name(BuildOptions *build_options)
 {

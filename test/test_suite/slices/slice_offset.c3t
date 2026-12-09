@@ -13,8 +13,8 @@ entry:
   %y = alloca %"int[]", align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x, ptr align 4 @.__const, i64 12, i1 false)
   %ptradd = getelementptr inbounds i8, ptr %x, i64 4
-  %0 = insertvalue %"int[]" undef, ptr %ptradd, 0
-  %1 = insertvalue %"int[]" %0, i64 2, 1
-  store %"int[]" %1, ptr %y, align 8
+  store ptr %ptradd, ptr %y, align 8
+  %ptradd1 = getelementptr inbounds i8, ptr %y, i64 8
+  store i64 2, ptr %ptradd1, align 8
   ret void
 }

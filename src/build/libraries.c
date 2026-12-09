@@ -764,24 +764,18 @@ void build_source_library(BuildTarget *target)
 
 	// Strings must be prepared before the manifest, which uses the scratch buffer.
 	const char **authors = NULL;
-	if (target->project_dir)
+	FOREACH(AuthorEntry, author, target->authors)
 	{
-		FOREACH(AuthorEntry, author, target->authors)
-		{
-			vec_add(authors, author.email ? str_printf("%s <%s>", author.author, author.email) : author.author); // NOLINT
-		}
+		vec_add(authors, author.email ? str_printf(author.author[0] ? "%s <%s>" : "%s<%s>", author.author, author.email) : author.author); // NOLINT
 	}
 	const char **source_patterns = source_lib_paths(target->source_dirs);
 	const char **csource_patterns = source_lib_paths(target->csource_dirs);
 	const char **include_patterns = source_lib_paths(target->cinclude_dirs);
 	scratch_buffer_clear();
 	scratch_buffer_printf("{\n  \"provides\": \"%s\"", name);
-	if (target->project_dir)
-	{
-		manifest_add_string("version", target->version);
-		manifest_add_list("authors", authors);
-		manifest_add_string("langrev", target->langrev);
-	}
+	if (target->project_dir || target->version_override) manifest_add_string("version", target->version);
+	manifest_add_list("authors", authors);
+	if (target->project_dir) manifest_add_string("langrev", target->langrev);
 	manifest_add_list("dependencies", target->libs);
 	manifest_add_list("sources", source_patterns);
 	manifest_add_list("c-sources", csource_patterns);

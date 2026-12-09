@@ -289,8 +289,6 @@ const char *token_type_to_string(TokenType type)
 			return "untypedlist";
 		case TOKEN_BOOL:
 			return "bool";
-		case TOKEN_FLOAT128:
-			return "float128";
 		case TOKEN_DOUBLE:
 			return "double";
 		case TOKEN_FLOAT:
@@ -361,6 +359,8 @@ const char *token_type_to_string(TokenType type)
 			return "$expand";
 		case TOKEN_CT_FEAT:
 			return "$feat";
+		case TOKEN_CT_FEATDEF:
+			return "$featdef";
 		case TOKEN_CT_FEATURE:
 			return "$feature";
 		case TOKEN_CT_FOR:

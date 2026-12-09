@@ -22,7 +22,7 @@ void yyerror(YYLTYPE * yylloc_param , yyscan_t yyscanner, const char *yymsgp);
 %token XOR_ASSIGN OR_ASSIGN VAR NUL ELVIS NEXTCASE
 %token MODULE IMPORT TYPEDEF ATTRMACRO EXCUSE EXTERN
 %token CHAR SHORT INT LONG FLOAT DOUBLE CONST VOID USZ SZ UPTR IPTR ANY
-%token ICHAR USHORT UINT ULONG BOOL INT128 UINT128 FLOAT16 FLOAT128 BFLOAT16
+%token ICHAR USHORT UINT ULONG BOOL INT128 UINT128 FLOAT16 BFLOAT16
 %token TYPEID BITSTRUCT STATIC BANGBANG AT_CONST_IDENT HASH_TYPE_IDENT
 %token STRUCT UNION ENUM ELLIPSIS DOTDOT BYTES
 
@@ -931,7 +931,6 @@ base_type_no_user_defined
 	| DOUBLE
 	| FLOAT16
 	| BFLOAT16
-	| FLOAT128
 	| IPTR
 	| UPTR
 	| SZ
@@ -1209,11 +1208,13 @@ ct_if_stmt
 
 assert_expr_list
 	: expr
+	| expr ','
 	| expr ',' assert_expr_list
 	;
 
 assert_stmt
 	: ASSERT '(' expr ')' ';'
+	| ASSERT '(' expr ',' ')' ';'
 	| ASSERT '(' expr ',' assert_expr_list ')' ';'
 	;
 

@@ -5,7 +5,7 @@
 
 #include "../build/build.h"
 
-void compiler_init(BuildOptions *options);
+void compiler_init(BuildOptions *build_options);
 void compile(void);
 void compile_target(BuildOptions *options);
 void compile_file_list(BuildOptions *options);

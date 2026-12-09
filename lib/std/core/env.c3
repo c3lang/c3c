@@ -1,7 +1,10 @@
-// Copyright (c) 2021-2024 Christoffer Lerno. All rights reserved.
+// Copyright (c) 2021-2026 Christoffer Lerno. All rights reserved.
 // Use of this source code is governed by the MIT license
 // a copy of which can be found in the LICENSE_STDLIB file.
 module std::core::env;
+
+$featdef DISABLE_BUILTIN_EXPECT;
+$featdef DISABLE_BUILTIN_PREFETCH;
 
 enum CompilerOptLevel
 {
@@ -130,7 +133,6 @@ const CompilerOptLevel COMPILER_OPT_LEVEL = CompilerOptLevel::from_ordinal($$COM
 const bool BIG_ENDIAN = $feat(BIG_ENDIAN);
 const bool I128_NATIVE_SUPPORT = $feat(NATIVE_I128);
 const bool F16_SUPPORT = $feat(NATIVE_F16);
-const bool F128_SUPPORT = $feat(NATIVE_F128);
 const REGISTER_SIZE = $$REGISTER_SIZE;
 const bool COMPILER_SAFE_MODE = $feat(SAFE_MODE);
 const bool DEBUG_SYMBOLS = $feat(DEBUG_SYMBOLS);

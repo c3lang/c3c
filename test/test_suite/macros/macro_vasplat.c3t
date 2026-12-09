@@ -70,79 +70,77 @@ entry:
   %x = alloca i32, align 4
   %varargslots = alloca [2 x %any], align 16
   %retparam = alloca i64, align 8
-  %a1 = alloca [1 x i32], align 4
-  %i2 = alloca i64, align 8
-  %x3 = alloca i32, align 4
-  %varargslots4 = alloca [2 x %any], align 16
-  %retparam6 = alloca i64, align 8
-  %a7 = alloca [4 x i32], align 16
-  %.anon8 = alloca i64, align 8
-  %i12 = alloca i64, align 8
-  %x13 = alloca i32, align 4
-  %varargslots15 = alloca [2 x %any], align 16
-  %retparam17 = alloca i64, align 8
-  %a20 = alloca [2 x i32], align 4
-  %.anon21 = alloca i64, align 8
-  %i25 = alloca i64, align 8
-  %x26 = alloca i32, align 4
-  %varargslots28 = alloca [2 x %any], align 16
-  %retparam30 = alloca i64, align 8
-  %a33 = alloca [3 x i32], align 4
-  %.anon34 = alloca i64, align 8
-  %i38 = alloca i64, align 8
-  %x39 = alloca i32, align 4
-  %varargslots41 = alloca [2 x %any], align 16
-  %retparam43 = alloca i64, align 8
-  %a46 = alloca [1 x i32], align 4
-  %i47 = alloca i64, align 8
-  %x48 = alloca i32, align 4
+  %a3 = alloca [1 x i32], align 4
+  %i4 = alloca i64, align 8
+  %x5 = alloca i32, align 4
+  %varargslots6 = alloca [2 x %any], align 16
+  %retparam10 = alloca i64, align 8
+  %a11 = alloca [4 x i32], align 16
+  %.anon12 = alloca i64, align 8
+  %i16 = alloca i64, align 8
+  %x17 = alloca i32, align 4
+  %varargslots19 = alloca [2 x %any], align 16
+  %retparam23 = alloca i64, align 8
+  %a26 = alloca [2 x i32], align 4
+  %.anon27 = alloca i64, align 8
+  %i31 = alloca i64, align 8
+  %x32 = alloca i32, align 4
+  %varargslots34 = alloca [2 x %any], align 16
+  %retparam38 = alloca i64, align 8
+  %a41 = alloca [3 x i32], align 4
+  %.anon42 = alloca i64, align 8
+  %i46 = alloca i64, align 8
+  %x47 = alloca i32, align 4
   %varargslots49 = alloca [2 x %any], align 16
-  %retparam51 = alloca i64, align 8
-  %a52 = alloca [2 x i32], align 4
-  %.anon53 = alloca i64, align 8
+  %retparam53 = alloca i64, align 8
+  %a56 = alloca [1 x i32], align 4
   %i57 = alloca i64, align 8
   %x58 = alloca i32, align 4
-  %varargslots60 = alloca [2 x %any], align 16
-  %retparam62 = alloca i64, align 8
-  %a65 = alloca [5 x i32], align 16
-  %.anon66 = alloca i64, align 8
-  %i70 = alloca i64, align 8
-  %x71 = alloca i32, align 4
-  %varargslots73 = alloca [2 x %any], align 16
-  %retparam75 = alloca i64, align 8
-  %a78 = alloca [8 x i32], align 16
-  %.anon79 = alloca i64, align 8
-  %i83 = alloca i64, align 8
-  %x84 = alloca i32, align 4
-  %varargslots86 = alloca [2 x %any], align 16
-  %retparam88 = alloca i64, align 8
+  %varargslots59 = alloca [2 x %any], align 16
+  %retparam63 = alloca i64, align 8
+  %a64 = alloca [2 x i32], align 4
+  %.anon65 = alloca i64, align 8
+  %i69 = alloca i64, align 8
+  %x70 = alloca i32, align 4
+  %varargslots72 = alloca [2 x %any], align 16
+  %retparam76 = alloca i64, align 8
+  %a79 = alloca [5 x i32], align 16
+  %.anon80 = alloca i64, align 8
+  %i84 = alloca i64, align 8
+  %x85 = alloca i32, align 4
+  %varargslots87 = alloca [2 x %any], align 16
+  %retparam91 = alloca i64, align 8
+  %a94 = alloca [8 x i32], align 16
+  %.anon95 = alloca i64, align 8
+  %i99 = alloca i64, align 8
+  %x100 = alloca i32, align 4
+  %varargslots102 = alloca [2 x %any], align 16
+  %retparam106 = alloca i64, align 8
   %b = alloca [7 x i32], align 16
-  %.anon91 = alloca i64, align 8
-  %i95 = alloca i64, align 8
-  %x96 = alloca i32, align 4
-  %varargslots98 = alloca [2 x %any], align 16
-  %retparam100 = alloca i64, align 8
+  %.anon109 = alloca i64, align 8
+  %i113 = alloca i64, align 8
+  %x114 = alloca i32, align 4
+  %varargslots116 = alloca [2 x %any], align 16
+  %retparam120 = alloca i64, align 8
   %c = alloca [8 x i32], align 16
-  %.anon103 = alloca i64, align 8
-  %i107 = alloca i64, align 8
-  %x108 = alloca i32, align 4
-  %varargslots110 = alloca [2 x %any], align 16
-  %retparam112 = alloca i64, align 8
-  %a115 = alloca [6 x i32], align 16
-  %.anon116 = alloca i64, align 8
-  %i120 = alloca i64, align 8
-  %x121 = alloca i32, align 4
-  %varargslots123 = alloca [2 x %any], align 16
-  %retparam125 = alloca i64, align 8
+  %.anon123 = alloca i64, align 8
+  %i127 = alloca i64, align 8
+  %x128 = alloca i32, align 4
+  %varargslots130 = alloca [2 x %any], align 16
+  %retparam134 = alloca i64, align 8
+  %a137 = alloca [6 x i32], align 16
+  %.anon138 = alloca i64, align 8
+  %i142 = alloca i64, align 8
+  %x143 = alloca i32, align 4
+  %varargslots145 = alloca [2 x %any], align 16
+  %retparam149 = alloca i64, align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a, ptr align 4 @.__const, i64 12, i1 false)
   store i64 0, ptr %.anon, align 8
   br label %loop.cond
-
 loop.cond:                                        ; preds = %loop.body, %entry
   %0 = load i64, ptr %.anon, align 8
   %lt = icmp slt i64 %0, 3
   br i1 %lt, label %loop.body, label %loop.exit
-
 loop.body:                                        ; preds = %loop.cond
   %1 = load i64, ptr %.anon, align 8
   store i64 %1, ptr %i, align 8
@@ -150,313 +148,285 @@ loop.body:                                        ; preds = %loop.cond
   %ptroffset = getelementptr inbounds [4 x i8], ptr %a, i64 %2
   %3 = load i32, ptr %ptroffset, align 4
   store i32 %3, ptr %x, align 4
-  %4 = insertvalue %any undef, ptr %i, 0
-  %5 = insertvalue %any %4, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %5, ptr %varargslots, align 16
-  %6 = insertvalue %any undef, ptr %x, 0
-  %7 = insertvalue %any %6, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 16
-  store %any %7, ptr %ptradd, align 16
-  %8 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 8, ptr %varargslots, i64 2)
-  %9 = load i64, ptr %.anon, align 8
-  %addnsw = add nsw i64 %9, 1
+  store ptr %i, ptr %varargslots, align 16
+  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd, align 8
+  %ptradd1 = getelementptr inbounds i8, ptr %varargslots, i64 16
+  store ptr %x, ptr %ptradd1, align 16
+  %ptradd2 = getelementptr inbounds i8, ptr %ptradd1, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd2, align 8
+  %4 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 8, ptr %varargslots, i64 2)
+  %5 = load i64, ptr %.anon, align 8
+  %addnsw = add nsw i64 %5, 1
   store i64 %addnsw, ptr %.anon, align 8
   br label %loop.cond
-
 loop.exit:                                        ; preds = %loop.cond
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a1, ptr align 4 @.__const.1, i64 4, i1 false)
-  store i64 0, ptr %i2, align 8
-  %10 = load i32, ptr %a1, align 4
-  store i32 %10, ptr %x3, align 4
-  %11 = insertvalue %any undef, ptr %i2, 0
-  %12 = insertvalue %any %11, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %12, ptr %varargslots4, align 16
-  %13 = insertvalue %any undef, ptr %x3, 0
-  %14 = insertvalue %any %13, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd5 = getelementptr inbounds i8, ptr %varargslots4, i64 16
-  store %any %14, ptr %ptradd5, align 16
-  %15 = call i64 @std.io.printfn(ptr %retparam6, ptr @.str.2, i64 8, ptr %varargslots4, i64 2)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %a7, ptr align 16 @.__const.3, i64 16, i1 false)
-  store i64 0, ptr %.anon8, align 8
-  br label %loop.cond9
-
-loop.cond9:                                       ; preds = %loop.body11, %loop.exit
-  %16 = load i64, ptr %.anon8, align 8
-  %lt10 = icmp slt i64 %16, 4
-  br i1 %lt10, label %loop.body11, label %loop.exit19
-
-loop.body11:                                      ; preds = %loop.cond9
-  %17 = load i64, ptr %.anon8, align 8
-  store i64 %17, ptr %i12, align 8
-  %18 = load i64, ptr %.anon8, align 8
-  %ptroffset14 = getelementptr inbounds [4 x i8], ptr %a7, i64 %18
-  %19 = load i32, ptr %ptroffset14, align 4
-  store i32 %19, ptr %x13, align 4
-  %20 = insertvalue %any undef, ptr %i12, 0
-  %21 = insertvalue %any %20, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %21, ptr %varargslots15, align 16
-  %22 = insertvalue %any undef, ptr %x13, 0
-  %23 = insertvalue %any %22, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd16 = getelementptr inbounds i8, ptr %varargslots15, i64 16
-  store %any %23, ptr %ptradd16, align 16
-  %24 = call i64 @std.io.printfn(ptr %retparam17, ptr @.str.4, i64 6, ptr %varargslots15, i64 2)
-  %25 = load i64, ptr %.anon8, align 8
-  %addnsw18 = add nsw i64 %25, 1
-  store i64 %addnsw18, ptr %.anon8, align 8
-  br label %loop.cond9
-
-loop.exit19:                                      ; preds = %loop.cond9
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a20, ptr align 4 @.__const.5, i64 8, i1 false)
-  store i64 0, ptr %.anon21, align 8
-  br label %loop.cond22
-
-loop.cond22:                                      ; preds = %loop.body24, %loop.exit19
-  %26 = load i64, ptr %.anon21, align 8
-  %lt23 = icmp slt i64 %26, 2
-  br i1 %lt23, label %loop.body24, label %loop.exit32
-
-loop.body24:                                      ; preds = %loop.cond22
-  %27 = load i64, ptr %.anon21, align 8
-  store i64 %27, ptr %i25, align 8
-  %28 = load i64, ptr %.anon21, align 8
-  %ptroffset27 = getelementptr inbounds [4 x i8], ptr %a20, i64 %28
-  %29 = load i32, ptr %ptroffset27, align 4
-  store i32 %29, ptr %x26, align 4
-  %30 = insertvalue %any undef, ptr %i25, 0
-  %31 = insertvalue %any %30, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %31, ptr %varargslots28, align 16
-  %32 = insertvalue %any undef, ptr %x26, 0
-  %33 = insertvalue %any %32, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd29 = getelementptr inbounds i8, ptr %varargslots28, i64 16
-  store %any %33, ptr %ptradd29, align 16
-  %34 = call i64 @std.io.printfn(ptr %retparam30, ptr @.str.6, i64 6, ptr %varargslots28, i64 2)
-  %35 = load i64, ptr %.anon21, align 8
-  %addnsw31 = add nsw i64 %35, 1
-  store i64 %addnsw31, ptr %.anon21, align 8
-  br label %loop.cond22
-
-loop.exit32:                                      ; preds = %loop.cond22
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a33, ptr align 4 @.__const.7, i64 12, i1 false)
-  store i64 0, ptr %.anon34, align 8
-  br label %loop.cond35
-
-loop.cond35:                                      ; preds = %loop.body37, %loop.exit32
-  %36 = load i64, ptr %.anon34, align 8
-  %lt36 = icmp slt i64 %36, 3
-  br i1 %lt36, label %loop.body37, label %loop.exit45
-
-loop.body37:                                      ; preds = %loop.cond35
-  %37 = load i64, ptr %.anon34, align 8
-  store i64 %37, ptr %i38, align 8
-  %38 = load i64, ptr %.anon34, align 8
-  %ptroffset40 = getelementptr inbounds [4 x i8], ptr %a33, i64 %38
-  %39 = load i32, ptr %ptroffset40, align 4
-  store i32 %39, ptr %x39, align 4
-  %40 = insertvalue %any undef, ptr %i38, 0
-  %41 = insertvalue %any %40, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %41, ptr %varargslots41, align 16
-  %42 = insertvalue %any undef, ptr %x39, 0
-  %43 = insertvalue %any %42, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd42 = getelementptr inbounds i8, ptr %varargslots41, i64 16
-  store %any %43, ptr %ptradd42, align 16
-  %44 = call i64 @std.io.printfn(ptr %retparam43, ptr @.str.8, i64 8, ptr %varargslots41, i64 2)
-  %45 = load i64, ptr %.anon34, align 8
-  %addnsw44 = add nsw i64 %45, 1
-  store i64 %addnsw44, ptr %.anon34, align 8
-  br label %loop.cond35
-
-loop.exit45:                                      ; preds = %loop.cond35
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a46, ptr align 4 @.__const.9, i64 4, i1 false)
-  store i64 0, ptr %i47, align 8
-  %46 = load i32, ptr %a46, align 4
-  store i32 %46, ptr %x48, align 4
-  %47 = insertvalue %any undef, ptr %i47, 0
-  %48 = insertvalue %any %47, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %48, ptr %varargslots49, align 16
-  %49 = insertvalue %any undef, ptr %x48, 0
-  %50 = insertvalue %any %49, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd50 = getelementptr inbounds i8, ptr %varargslots49, i64 16
-  store %any %50, ptr %ptradd50, align 16
-  %51 = call i64 @std.io.printfn(ptr %retparam51, ptr @.str.10, i64 8, ptr %varargslots49, i64 2)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a52, ptr align 4 @.__const.11, i64 8, i1 false)
-  store i64 0, ptr %.anon53, align 8
-  br label %loop.cond54
-
-loop.cond54:                                      ; preds = %loop.body56, %loop.exit45
-  %52 = load i64, ptr %.anon53, align 8
-  %lt55 = icmp slt i64 %52, 2
-  br i1 %lt55, label %loop.body56, label %loop.exit64
-
-loop.body56:                                      ; preds = %loop.cond54
-  %53 = load i64, ptr %.anon53, align 8
-  store i64 %53, ptr %i57, align 8
-  %54 = load i64, ptr %.anon53, align 8
-  %ptroffset59 = getelementptr inbounds [4 x i8], ptr %a52, i64 %54
-  %55 = load i32, ptr %ptroffset59, align 4
-  store i32 %55, ptr %x58, align 4
-  %56 = insertvalue %any undef, ptr %i57, 0
-  %57 = insertvalue %any %56, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %57, ptr %varargslots60, align 16
-  %58 = insertvalue %any undef, ptr %x58, 0
-  %59 = insertvalue %any %58, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd61 = getelementptr inbounds i8, ptr %varargslots60, i64 16
-  store %any %59, ptr %ptradd61, align 16
-  %60 = call i64 @std.io.printfn(ptr %retparam62, ptr @.str.12, i64 8, ptr %varargslots60, i64 2)
-  %61 = load i64, ptr %.anon53, align 8
-  %addnsw63 = add nsw i64 %61, 1
-  store i64 %addnsw63, ptr %.anon53, align 8
-  br label %loop.cond54
-
-loop.exit64:                                      ; preds = %loop.cond54
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %a65, ptr align 16 @.__const.13, i64 20, i1 false)
-  store i64 0, ptr %.anon66, align 8
-  br label %loop.cond67
-
-loop.cond67:                                      ; preds = %loop.body69, %loop.exit64
-  %62 = load i64, ptr %.anon66, align 8
-  %lt68 = icmp slt i64 %62, 5
-  br i1 %lt68, label %loop.body69, label %loop.exit77
-
-loop.body69:                                      ; preds = %loop.cond67
-  %63 = load i64, ptr %.anon66, align 8
-  store i64 %63, ptr %i70, align 8
-  %64 = load i64, ptr %.anon66, align 8
-  %ptroffset72 = getelementptr inbounds [4 x i8], ptr %a65, i64 %64
-  %65 = load i32, ptr %ptroffset72, align 4
-  store i32 %65, ptr %x71, align 4
-  %66 = insertvalue %any undef, ptr %i70, 0
-  %67 = insertvalue %any %66, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %67, ptr %varargslots73, align 16
-  %68 = insertvalue %any undef, ptr %x71, 0
-  %69 = insertvalue %any %68, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd74 = getelementptr inbounds i8, ptr %varargslots73, i64 16
-  store %any %69, ptr %ptradd74, align 16
-  %70 = call i64 @std.io.printfn(ptr %retparam75, ptr @.str.14, i64 8, ptr %varargslots73, i64 2)
-  %71 = load i64, ptr %.anon66, align 8
-  %addnsw76 = add nsw i64 %71, 1
-  store i64 %addnsw76, ptr %.anon66, align 8
-  br label %loop.cond67
-
-loop.exit77:                                      ; preds = %loop.cond67
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %a78, ptr align 16 @.__const.15, i64 32, i1 false)
-  store i64 0, ptr %.anon79, align 8
-  br label %loop.cond80
-
-loop.cond80:                                      ; preds = %loop.body82, %loop.exit77
-  %72 = load i64, ptr %.anon79, align 8
-  %lt81 = icmp slt i64 %72, 8
-  br i1 %lt81, label %loop.body82, label %loop.exit90
-
-loop.body82:                                      ; preds = %loop.cond80
-  %73 = load i64, ptr %.anon79, align 8
-  store i64 %73, ptr %i83, align 8
-  %74 = load i64, ptr %.anon79, align 8
-  %ptroffset85 = getelementptr inbounds [4 x i8], ptr %a78, i64 %74
-  %75 = load i32, ptr %ptroffset85, align 4
-  store i32 %75, ptr %x84, align 4
-  %76 = insertvalue %any undef, ptr %i83, 0
-  %77 = insertvalue %any %76, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %77, ptr %varargslots86, align 16
-  %78 = insertvalue %any undef, ptr %x84, 0
-  %79 = insertvalue %any %78, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd87 = getelementptr inbounds i8, ptr %varargslots86, i64 16
-  store %any %79, ptr %ptradd87, align 16
-  %80 = call i64 @std.io.printfn(ptr %retparam88, ptr @.str.16, i64 8, ptr %varargslots86, i64 2)
-  %81 = load i64, ptr %.anon79, align 8
-  %addnsw89 = add nsw i64 %81, 1
-  store i64 %addnsw89, ptr %.anon79, align 8
-  br label %loop.cond80
-
-loop.exit90:                                      ; preds = %loop.cond80
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a3, ptr align 4 @.__const.1, i64 4, i1 false)
+  store i64 0, ptr %i4, align 8
+  %6 = load i32, ptr %a3, align 4
+  store i32 %6, ptr %x5, align 4
+  store ptr %i4, ptr %varargslots6, align 16
+  %ptradd7 = getelementptr inbounds i8, ptr %varargslots6, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd7, align 8
+  %ptradd8 = getelementptr inbounds i8, ptr %varargslots6, i64 16
+  store ptr %x5, ptr %ptradd8, align 16
+  %ptradd9 = getelementptr inbounds i8, ptr %ptradd8, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd9, align 8
+  %7 = call i64 @std.io.printfn(ptr %retparam10, ptr @.str.2, i64 8, ptr %varargslots6, i64 2)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %a11, ptr align 16 @.__const.3, i64 16, i1 false)
+  store i64 0, ptr %.anon12, align 8
+  br label %loop.cond13
+loop.cond13:                                      ; preds = %loop.body15, %loop.exit
+  %8 = load i64, ptr %.anon12, align 8
+  %lt14 = icmp slt i64 %8, 4
+  br i1 %lt14, label %loop.body15, label %loop.exit25
+loop.body15:                                      ; preds = %loop.cond13
+  %9 = load i64, ptr %.anon12, align 8
+  store i64 %9, ptr %i16, align 8
+  %10 = load i64, ptr %.anon12, align 8
+  %ptroffset18 = getelementptr inbounds [4 x i8], ptr %a11, i64 %10
+  %11 = load i32, ptr %ptroffset18, align 4
+  store i32 %11, ptr %x17, align 4
+  store ptr %i16, ptr %varargslots19, align 16
+  %ptradd20 = getelementptr inbounds i8, ptr %varargslots19, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd20, align 8
+  %ptradd21 = getelementptr inbounds i8, ptr %varargslots19, i64 16
+  store ptr %x17, ptr %ptradd21, align 16
+  %ptradd22 = getelementptr inbounds i8, ptr %ptradd21, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd22, align 8
+  %12 = call i64 @std.io.printfn(ptr %retparam23, ptr @.str.4, i64 6, ptr %varargslots19, i64 2)
+  %13 = load i64, ptr %.anon12, align 8
+  %addnsw24 = add nsw i64 %13, 1
+  store i64 %addnsw24, ptr %.anon12, align 8
+  br label %loop.cond13
+loop.exit25:                                      ; preds = %loop.cond13
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a26, ptr align 4 @.__const.5, i64 8, i1 false)
+  store i64 0, ptr %.anon27, align 8
+  br label %loop.cond28
+loop.cond28:                                      ; preds = %loop.body30, %loop.exit25
+  %14 = load i64, ptr %.anon27, align 8
+  %lt29 = icmp slt i64 %14, 2
+  br i1 %lt29, label %loop.body30, label %loop.exit40
+loop.body30:                                      ; preds = %loop.cond28
+  %15 = load i64, ptr %.anon27, align 8
+  store i64 %15, ptr %i31, align 8
+  %16 = load i64, ptr %.anon27, align 8
+  %ptroffset33 = getelementptr inbounds [4 x i8], ptr %a26, i64 %16
+  %17 = load i32, ptr %ptroffset33, align 4
+  store i32 %17, ptr %x32, align 4
+  store ptr %i31, ptr %varargslots34, align 16
+  %ptradd35 = getelementptr inbounds i8, ptr %varargslots34, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd35, align 8
+  %ptradd36 = getelementptr inbounds i8, ptr %varargslots34, i64 16
+  store ptr %x32, ptr %ptradd36, align 16
+  %ptradd37 = getelementptr inbounds i8, ptr %ptradd36, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd37, align 8
+  %18 = call i64 @std.io.printfn(ptr %retparam38, ptr @.str.6, i64 6, ptr %varargslots34, i64 2)
+  %19 = load i64, ptr %.anon27, align 8
+  %addnsw39 = add nsw i64 %19, 1
+  store i64 %addnsw39, ptr %.anon27, align 8
+  br label %loop.cond28
+loop.exit40:                                      ; preds = %loop.cond28
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a41, ptr align 4 @.__const.7, i64 12, i1 false)
+  store i64 0, ptr %.anon42, align 8
+  br label %loop.cond43
+loop.cond43:                                      ; preds = %loop.body45, %loop.exit40
+  %20 = load i64, ptr %.anon42, align 8
+  %lt44 = icmp slt i64 %20, 3
+  br i1 %lt44, label %loop.body45, label %loop.exit55
+loop.body45:                                      ; preds = %loop.cond43
+  %21 = load i64, ptr %.anon42, align 8
+  store i64 %21, ptr %i46, align 8
+  %22 = load i64, ptr %.anon42, align 8
+  %ptroffset48 = getelementptr inbounds [4 x i8], ptr %a41, i64 %22
+  %23 = load i32, ptr %ptroffset48, align 4
+  store i32 %23, ptr %x47, align 4
+  store ptr %i46, ptr %varargslots49, align 16
+  %ptradd50 = getelementptr inbounds i8, ptr %varargslots49, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd50, align 8
+  %ptradd51 = getelementptr inbounds i8, ptr %varargslots49, i64 16
+  store ptr %x47, ptr %ptradd51, align 16
+  %ptradd52 = getelementptr inbounds i8, ptr %ptradd51, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd52, align 8
+  %24 = call i64 @std.io.printfn(ptr %retparam53, ptr @.str.8, i64 8, ptr %varargslots49, i64 2)
+  %25 = load i64, ptr %.anon42, align 8
+  %addnsw54 = add nsw i64 %25, 1
+  store i64 %addnsw54, ptr %.anon42, align 8
+  br label %loop.cond43
+loop.exit55:                                      ; preds = %loop.cond43
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a56, ptr align 4 @.__const.9, i64 4, i1 false)
+  store i64 0, ptr %i57, align 8
+  %26 = load i32, ptr %a56, align 4
+  store i32 %26, ptr %x58, align 4
+  store ptr %i57, ptr %varargslots59, align 16
+  %ptradd60 = getelementptr inbounds i8, ptr %varargslots59, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd60, align 8
+  %ptradd61 = getelementptr inbounds i8, ptr %varargslots59, i64 16
+  store ptr %x58, ptr %ptradd61, align 16
+  %ptradd62 = getelementptr inbounds i8, ptr %ptradd61, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd62, align 8
+  %27 = call i64 @std.io.printfn(ptr %retparam63, ptr @.str.10, i64 8, ptr %varargslots59, i64 2)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 4 %a64, ptr align 4 @.__const.11, i64 8, i1 false)
+  store i64 0, ptr %.anon65, align 8
+  br label %loop.cond66
+loop.cond66:                                      ; preds = %loop.body68, %loop.exit55
+  %28 = load i64, ptr %.anon65, align 8
+  %lt67 = icmp slt i64 %28, 2
+  br i1 %lt67, label %loop.body68, label %loop.exit78
+loop.body68:                                      ; preds = %loop.cond66
+  %29 = load i64, ptr %.anon65, align 8
+  store i64 %29, ptr %i69, align 8
+  %30 = load i64, ptr %.anon65, align 8
+  %ptroffset71 = getelementptr inbounds [4 x i8], ptr %a64, i64 %30
+  %31 = load i32, ptr %ptroffset71, align 4
+  store i32 %31, ptr %x70, align 4
+  store ptr %i69, ptr %varargslots72, align 16
+  %ptradd73 = getelementptr inbounds i8, ptr %varargslots72, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd73, align 8
+  %ptradd74 = getelementptr inbounds i8, ptr %varargslots72, i64 16
+  store ptr %x70, ptr %ptradd74, align 16
+  %ptradd75 = getelementptr inbounds i8, ptr %ptradd74, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd75, align 8
+  %32 = call i64 @std.io.printfn(ptr %retparam76, ptr @.str.12, i64 8, ptr %varargslots72, i64 2)
+  %33 = load i64, ptr %.anon65, align 8
+  %addnsw77 = add nsw i64 %33, 1
+  store i64 %addnsw77, ptr %.anon65, align 8
+  br label %loop.cond66
+loop.exit78:                                      ; preds = %loop.cond66
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %a79, ptr align 16 @.__const.13, i64 20, i1 false)
+  store i64 0, ptr %.anon80, align 8
+  br label %loop.cond81
+loop.cond81:                                      ; preds = %loop.body83, %loop.exit78
+  %34 = load i64, ptr %.anon80, align 8
+  %lt82 = icmp slt i64 %34, 5
+  br i1 %lt82, label %loop.body83, label %loop.exit93
+loop.body83:                                      ; preds = %loop.cond81
+  %35 = load i64, ptr %.anon80, align 8
+  store i64 %35, ptr %i84, align 8
+  %36 = load i64, ptr %.anon80, align 8
+  %ptroffset86 = getelementptr inbounds [4 x i8], ptr %a79, i64 %36
+  %37 = load i32, ptr %ptroffset86, align 4
+  store i32 %37, ptr %x85, align 4
+  store ptr %i84, ptr %varargslots87, align 16
+  %ptradd88 = getelementptr inbounds i8, ptr %varargslots87, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd88, align 8
+  %ptradd89 = getelementptr inbounds i8, ptr %varargslots87, i64 16
+  store ptr %x85, ptr %ptradd89, align 16
+  %ptradd90 = getelementptr inbounds i8, ptr %ptradd89, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd90, align 8
+  %38 = call i64 @std.io.printfn(ptr %retparam91, ptr @.str.14, i64 8, ptr %varargslots87, i64 2)
+  %39 = load i64, ptr %.anon80, align 8
+  %addnsw92 = add nsw i64 %39, 1
+  store i64 %addnsw92, ptr %.anon80, align 8
+  br label %loop.cond81
+loop.exit93:                                      ; preds = %loop.cond81
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %a94, ptr align 16 @.__const.15, i64 32, i1 false)
+  store i64 0, ptr %.anon95, align 8
+  br label %loop.cond96
+loop.cond96:                                      ; preds = %loop.body98, %loop.exit93
+  %40 = load i64, ptr %.anon95, align 8
+  %lt97 = icmp slt i64 %40, 8
+  br i1 %lt97, label %loop.body98, label %loop.exit108
+loop.body98:                                      ; preds = %loop.cond96
+  %41 = load i64, ptr %.anon95, align 8
+  store i64 %41, ptr %i99, align 8
+  %42 = load i64, ptr %.anon95, align 8
+  %ptroffset101 = getelementptr inbounds [4 x i8], ptr %a94, i64 %42
+  %43 = load i32, ptr %ptroffset101, align 4
+  store i32 %43, ptr %x100, align 4
+  store ptr %i99, ptr %varargslots102, align 16
+  %ptradd103 = getelementptr inbounds i8, ptr %varargslots102, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd103, align 8
+  %ptradd104 = getelementptr inbounds i8, ptr %varargslots102, i64 16
+  store ptr %x100, ptr %ptradd104, align 16
+  %ptradd105 = getelementptr inbounds i8, ptr %ptradd104, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd105, align 8
+  %44 = call i64 @std.io.printfn(ptr %retparam106, ptr @.str.16, i64 8, ptr %varargslots102, i64 2)
+  %45 = load i64, ptr %.anon95, align 8
+  %addnsw107 = add nsw i64 %45, 1
+  store i64 %addnsw107, ptr %.anon95, align 8
+  br label %loop.cond96
+loop.exit108:                                     ; preds = %loop.cond96
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %b, ptr align 16 @.__const.17, i64 28, i1 false)
-  store i64 0, ptr %.anon91, align 8
-  br label %loop.cond92
-
-loop.cond92:                                      ; preds = %loop.body94, %loop.exit90
-  %82 = load i64, ptr %.anon91, align 8
-  %lt93 = icmp slt i64 %82, 7
-  br i1 %lt93, label %loop.body94, label %loop.exit102
-
-loop.body94:                                      ; preds = %loop.cond92
-  %83 = load i64, ptr %.anon91, align 8
-  store i64 %83, ptr %i95, align 8
-  %84 = load i64, ptr %.anon91, align 8
-  %ptroffset97 = getelementptr inbounds [4 x i8], ptr %b, i64 %84
-  %85 = load i32, ptr %ptroffset97, align 4
-  store i32 %85, ptr %x96, align 4
-  %86 = insertvalue %any undef, ptr %i95, 0
-  %87 = insertvalue %any %86, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %87, ptr %varargslots98, align 16
-  %88 = insertvalue %any undef, ptr %x96, 0
-  %89 = insertvalue %any %88, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd99 = getelementptr inbounds i8, ptr %varargslots98, i64 16
-  store %any %89, ptr %ptradd99, align 16
-  %90 = call i64 @std.io.printfn(ptr %retparam100, ptr @.str.18, i64 8, ptr %varargslots98, i64 2)
-  %91 = load i64, ptr %.anon91, align 8
-  %addnsw101 = add nsw i64 %91, 1
-  store i64 %addnsw101, ptr %.anon91, align 8
-  br label %loop.cond92
-
-loop.exit102:                                     ; preds = %loop.cond92
+  store i64 0, ptr %.anon109, align 8
+  br label %loop.cond110
+loop.cond110:                                     ; preds = %loop.body112, %loop.exit108
+  %46 = load i64, ptr %.anon109, align 8
+  %lt111 = icmp slt i64 %46, 7
+  br i1 %lt111, label %loop.body112, label %loop.exit122
+loop.body112:                                     ; preds = %loop.cond110
+  %47 = load i64, ptr %.anon109, align 8
+  store i64 %47, ptr %i113, align 8
+  %48 = load i64, ptr %.anon109, align 8
+  %ptroffset115 = getelementptr inbounds [4 x i8], ptr %b, i64 %48
+  %49 = load i32, ptr %ptroffset115, align 4
+  store i32 %49, ptr %x114, align 4
+  store ptr %i113, ptr %varargslots116, align 16
+  %ptradd117 = getelementptr inbounds i8, ptr %varargslots116, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd117, align 8
+  %ptradd118 = getelementptr inbounds i8, ptr %varargslots116, i64 16
+  store ptr %x114, ptr %ptradd118, align 16
+  %ptradd119 = getelementptr inbounds i8, ptr %ptradd118, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd119, align 8
+  %50 = call i64 @std.io.printfn(ptr %retparam120, ptr @.str.18, i64 8, ptr %varargslots116, i64 2)
+  %51 = load i64, ptr %.anon109, align 8
+  %addnsw121 = add nsw i64 %51, 1
+  store i64 %addnsw121, ptr %.anon109, align 8
+  br label %loop.cond110
+loop.exit122:                                     ; preds = %loop.cond110
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %c, ptr align 16 @.__const.19, i64 32, i1 false)
-  store i64 0, ptr %.anon103, align 8
-  br label %loop.cond104
-
-loop.cond104:                                     ; preds = %loop.body106, %loop.exit102
-  %92 = load i64, ptr %.anon103, align 8
-  %lt105 = icmp slt i64 %92, 8
-  br i1 %lt105, label %loop.body106, label %loop.exit114
-
-loop.body106:                                     ; preds = %loop.cond104
-  %93 = load i64, ptr %.anon103, align 8
-  store i64 %93, ptr %i107, align 8
-  %94 = load i64, ptr %.anon103, align 8
-  %ptroffset109 = getelementptr inbounds [4 x i8], ptr %c, i64 %94
-  %95 = load i32, ptr %ptroffset109, align 4
-  store i32 %95, ptr %x108, align 4
-  %96 = insertvalue %any undef, ptr %i107, 0
-  %97 = insertvalue %any %96, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %97, ptr %varargslots110, align 16
-  %98 = insertvalue %any undef, ptr %x108, 0
-  %99 = insertvalue %any %98, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd111 = getelementptr inbounds i8, ptr %varargslots110, i64 16
-  store %any %99, ptr %ptradd111, align 16
-  %100 = call i64 @std.io.printfn(ptr %retparam112, ptr @.str.20, i64 9, ptr %varargslots110, i64 2)
-  %101 = load i64, ptr %.anon103, align 8
-  %addnsw113 = add nsw i64 %101, 1
-  store i64 %addnsw113, ptr %.anon103, align 8
-  br label %loop.cond104
-
-loop.exit114:                                     ; preds = %loop.cond104
-  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %a115, ptr align 16 @.__const.21, i64 24, i1 false)
-  store i64 0, ptr %.anon116, align 8
-  br label %loop.cond117
-
-loop.cond117:                                     ; preds = %loop.body119, %loop.exit114
-  %102 = load i64, ptr %.anon116, align 8
-  %lt118 = icmp slt i64 %102, 6
-  br i1 %lt118, label %loop.body119, label %loop.exit127
-
-loop.body119:                                     ; preds = %loop.cond117
-  %103 = load i64, ptr %.anon116, align 8
-  store i64 %103, ptr %i120, align 8
-  %104 = load i64, ptr %.anon116, align 8
-  %ptroffset122 = getelementptr inbounds [4 x i8], ptr %a115, i64 %104
-  %105 = load i32, ptr %ptroffset122, align 4
-  store i32 %105, ptr %x121, align 4
-  %106 = insertvalue %any undef, ptr %i120, 0
-  %107 = insertvalue %any %106, i64 ptrtoint (ptr @"$ct.long" to i64), 1
-  store %any %107, ptr %varargslots123, align 16
-  %108 = insertvalue %any undef, ptr %x121, 0
-  %109 = insertvalue %any %108, i64 ptrtoint (ptr @"$ct.int" to i64), 1
-  %ptradd124 = getelementptr inbounds i8, ptr %varargslots123, i64 16
-  store %any %109, ptr %ptradd124, align 16
-  %110 = call i64 @std.io.printfn(ptr %retparam125, ptr @.str.22, i64 6, ptr %varargslots123, i64 2)
-  %111 = load i64, ptr %.anon116, align 8
-  %addnsw126 = add nsw i64 %111, 1
-  store i64 %addnsw126, ptr %.anon116, align 8
-  br label %loop.cond117
-
-loop.exit127:                                     ; preds = %loop.cond117
+  store i64 0, ptr %.anon123, align 8
+  br label %loop.cond124
+loop.cond124:                                     ; preds = %loop.body126, %loop.exit122
+  %52 = load i64, ptr %.anon123, align 8
+  %lt125 = icmp slt i64 %52, 8
+  br i1 %lt125, label %loop.body126, label %loop.exit136
+loop.body126:                                     ; preds = %loop.cond124
+  %53 = load i64, ptr %.anon123, align 8
+  store i64 %53, ptr %i127, align 8
+  %54 = load i64, ptr %.anon123, align 8
+  %ptroffset129 = getelementptr inbounds [4 x i8], ptr %c, i64 %54
+  %55 = load i32, ptr %ptroffset129, align 4
+  store i32 %55, ptr %x128, align 4
+  store ptr %i127, ptr %varargslots130, align 16
+  %ptradd131 = getelementptr inbounds i8, ptr %varargslots130, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd131, align 8
+  %ptradd132 = getelementptr inbounds i8, ptr %varargslots130, i64 16
+  store ptr %x128, ptr %ptradd132, align 16
+  %ptradd133 = getelementptr inbounds i8, ptr %ptradd132, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd133, align 8
+  %56 = call i64 @std.io.printfn(ptr %retparam134, ptr @.str.20, i64 9, ptr %varargslots130, i64 2)
+  %57 = load i64, ptr %.anon123, align 8
+  %addnsw135 = add nsw i64 %57, 1
+  store i64 %addnsw135, ptr %.anon123, align 8
+  br label %loop.cond124
+loop.exit136:                                     ; preds = %loop.cond124
+  call void @llvm.memcpy.p0.p0.i64(ptr align 16 %a137, ptr align 16 @.__const.21, i64 24, i1 false)
+  store i64 0, ptr %.anon138, align 8
+  br label %loop.cond139
+loop.cond139:                                     ; preds = %loop.body141, %loop.exit136
+  %58 = load i64, ptr %.anon138, align 8
+  %lt140 = icmp slt i64 %58, 6
+  br i1 %lt140, label %loop.body141, label %loop.exit151
+loop.body141:                                     ; preds = %loop.cond139
+  %59 = load i64, ptr %.anon138, align 8
+  store i64 %59, ptr %i142, align 8
+  %60 = load i64, ptr %.anon138, align 8
+  %ptroffset144 = getelementptr inbounds [4 x i8], ptr %a137, i64 %60
+  %61 = load i32, ptr %ptroffset144, align 4
+  store i32 %61, ptr %x143, align 4
+  store ptr %i142, ptr %varargslots145, align 16
+  %ptradd146 = getelementptr inbounds i8, ptr %varargslots145, i64 8
+  store i64 ptrtoint (ptr @"$ct.long" to i64), ptr %ptradd146, align 8
+  %ptradd147 = getelementptr inbounds i8, ptr %varargslots145, i64 16
+  store ptr %x143, ptr %ptradd147, align 16
+  %ptradd148 = getelementptr inbounds i8, ptr %ptradd147, i64 8
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd148, align 8
+  %62 = call i64 @std.io.printfn(ptr %retparam149, ptr @.str.22, i64 6, ptr %varargslots145, i64 2)
+  %63 = load i64, ptr %.anon138, align 8
+  %addnsw150 = add nsw i64 %63, 1
+  store i64 %addnsw150, ptr %.anon138, align 8
+  br label %loop.cond139
+loop.exit151:                                     ; preds = %loop.cond139
   ret void
 }

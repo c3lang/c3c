@@ -1,6 +1,7 @@
 fn void a_new()
 {
 }
+$featdef USE_NEW;
 
 fn void a_old()
 {

@@ -547,6 +547,7 @@ BUILD:
 
 	target->backend = options->backend;
 
+	target->removed_feature_list = options->removed_feature_names;
 	// Remove feature flags
 	FOREACH(const char *, remove_feature, options->removed_feature_names)
 	{
@@ -605,6 +606,8 @@ BUILD:
 	set_if_updated(target->win.crt_linking, options->win.crt_linking);
 	set_if_updated(target->win.subsystem, options->win.subsystem);
 	set_if_updated(target->feature.implicit_float, options->implicit_float);
+	set_if_updated(target->feature.soft_float, options->soft_float);
+	set_if_updated(target->feature.x86_struct_return, options->x86_struct_return);
 	set_if_updated(target->feature.fp_math, options->fp_math);
 	set_if_updated(target->feature.x86_vector_capability, options->x86_vector_capability);
 	set_if_updated(target->feature.x86_cpu_set, options->x86_cpu_set);
@@ -617,6 +620,7 @@ BUILD:
 	set_if_updated(target->stack_protector, options->stack_protector);
 
 	OVERRIDE_IF_SET(output_dir);
+	OVERRIDE_IF_SET(extension);
 	OVERRIDE_IF_SET(no_compress);
 	OVERRIDE_IF_SET(panicfn);
 	OVERRIDE_IF_SET(testfn);
@@ -674,6 +678,7 @@ BUILD:
 			update_warning_if_not_set(&target->warnings.dead_code, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.unused_parameter, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.unused_local, WARNING_SILENT);
+			update_warning_if_not_set(&target->warnings.unknown_feature, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.recursive_contracts, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.deprecation, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.method_visibility, WARNING_WARN);
@@ -683,6 +688,7 @@ BUILD:
 			target->validation_level = VALIDATION_STRICT;
 			FALLTHROUGH;
 		case VALIDATION_STRICT:
+			update_warning_if_not_set(&target->warnings.unknown_feature, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.unused_parameter, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.unused_local, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.builtin, WARNING_WARN);
@@ -693,6 +699,7 @@ BUILD:
 			update_warning_if_not_set(&target->warnings.recursive_contracts, WARNING_ERROR);
 			break;
 		case VALIDATION_OBNOXIOUS:
+			update_warning_if_not_set(&target->warnings.unknown_feature, WARNING_ERROR);
 			update_warning_if_not_set(&target->warnings.builtin, WARNING_ERROR);
 			update_warning_if_not_set(&target->warnings.dead_code, WARNING_ERROR);
 			update_warning_if_not_set(&target->warnings.deprecation, WARNING_ERROR);
@@ -706,6 +713,7 @@ BUILD:
 	update_warning(&target->warnings.builtin, options->warnings.builtin);
 	update_warning(&target->warnings.dead_code, options->warnings.dead_code);
 	update_warning(&target->warnings.recursive_contracts, options->warnings.recursive_contracts);
+	update_warning(&target->warnings.unknown_feature, options->warnings.unknown_feature);
 	update_warning(&target->warnings.deprecation, options->warnings.deprecation);
 	update_warning(&target->warnings.method_visibility, options->warnings.method_visibility);
 	update_warning(&target->warnings.methods_not_resolved, options->warnings.methods_not_resolved);
@@ -933,6 +941,18 @@ BUILD:
 		&& target->single_module != SINGLE_MODULE_ON && target->type == TARGET_TYPE_OBJECT_FILES)
 	{
 		error_exit("'-o' cannot be used when generating multiple output files, try using '--single-module=yes' to compile into a single object file.");
+	}
+	if (options->project_version_override)
+	{
+		target->version = options->project_version_override;
+		target->version_override = true;
+	}
+	if (options->authors_add)
+	{
+		AuthorEntry *authors = NULL;
+		FOREACH(AuthorEntry, entry, target->authors) vec_add(authors, entry);
+		FOREACH(AuthorEntry, entry, options->authors_add) author_list_add(&authors, entry);
+		target->authors = authors;
 	}
 	for (int i = 0; i < options->lib_dir_count; i++)
 	{

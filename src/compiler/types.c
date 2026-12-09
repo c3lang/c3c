@@ -12,7 +12,7 @@ static struct
 {
 	Type u0, u1, i8, i16, i32, i64, i128;
 	Type u8, u16, u32, u64, u128;
-	Type bf16, f16, f32, f64, f128;
+	Type bf16, f16, f32, f64;
 	Type usz, sz, uptr, iptr;
 	Type string;
 	Type voidstar, typeid, fault, member, reflection, typeinfo, untypedlist;
@@ -26,7 +26,6 @@ Type *type_float16 = &t.f16;
 Type *type_bfloat = &t.bf16;
 Type *type_float = &t.f32;
 Type *type_double = &t.f64;
-Type *type_f128 = &t.f128;
 Type *type_typeid = &t.typeid;
 Type *type_any = &t.any;
 Type *type_typeinfo = &t.typeinfo;
@@ -1598,8 +1597,6 @@ void type_setup(PlatformTarget *target)
 	type_create_float("bfloat", &t.bf16, TYPE_BF16, BITS16);
 	type_create_float("float", &t.f32, TYPE_F32, BITS32);
 	type_create_float("double", &t.f64, TYPE_F64, BITS64);
-	type_create_float("float128", &t.f128, TYPE_F128, BITS128);
-
 
 	type_init_int("ichar", &t.i8, TYPE_I8, BITS8);
 	type_init_int("short", &t.i16, TYPE_I16, BITS16);
@@ -1672,7 +1669,6 @@ int type_kind_bitsize(TypeKind kind)
 			return 64;
 		case TYPE_I128:
 		case TYPE_U128:
-		case TYPE_F128:
 			return 128;
 		default:
 			UNREACHABLE;
@@ -1790,8 +1786,6 @@ Type *type_from_token(TokenType type)
 			return type_double;
 		case TOKEN_FLOAT:
 			return type_float;
-		case TOKEN_FLOAT128:
-			return type_f128;
 		case TOKEN_INT128:
 			return type_i128;
 		case TOKEN_ICHAR:
@@ -2043,7 +2037,6 @@ Type *type_find_max_num_type(Type *num_type, Type *other_num)
 			case TYPE_F16:
 			case TYPE_F32:
 			case TYPE_F64:
-			case TYPE_F128:
 				// Pick the biggest, which will be in other_num due to ordering.
 				return other_num;
 			default:
@@ -2423,7 +2416,6 @@ int type_get_introspection_kind(TypeKind kind)
 		case TYPE_BF16:
 		case TYPE_F32:
 		case TYPE_F64:
-		case TYPE_F128:
 			return INTROSPECT_TYPE_FLOAT;
 		case TYPE_ANY:
 			return INTROSPECT_TYPE_ANY;

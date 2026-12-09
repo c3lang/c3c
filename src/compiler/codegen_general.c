@@ -50,9 +50,6 @@ static bool type_is_homogenous_base_type(Type *type)
 		case ABI_PPC64_SVR4:
 			switch (type->type_kind)
 			{
-				case TYPE_F128:
-					if (!compiler.platform.float128) return false;
-					FALLTHROUGH;
 				case TYPE_F32:
 				case TYPE_F64:
 					return !compiler.platform.ppc64.is_softfp;
@@ -106,7 +103,6 @@ static bool type_is_homogenous_base_type(Type *type)
 			{
 				case TYPE_F32:
 				case TYPE_F64:
-				case TYPE_F128:
 					return true;
 				case TYPE_SIMD_VECTOR:
 					switch (type_size(type))
@@ -133,12 +129,11 @@ static bool type_is_homogenous_base_type(Type *type)
 }
 
 
-static bool type_homogenous_aggregate_small_enough(Type *type, int members)
+static bool type_homogenous_aggregate_small_enough(Type *type, ArrayIndex members)
 {
 	switch (compiler.platform.abi)
 	{
 		case ABI_PPC64_SVR4:
-			if (type->type_kind == TYPE_F128 && compiler.platform.float128) return members <= 8;
 			if (type->type_kind == TYPE_SIMD_VECTOR) return members <= 8;
 			// Use max 8 registers.
 			return ((type_size(type) + 7) / 8) * members <= 8;
@@ -168,7 +163,7 @@ static bool type_homogenous_aggregate_small_enough(Type *type, int members)
  * @param elements the elements found
  * @return true if it is an aggregate, false otherwise.
  */
-bool type_is_homogeneous_aggregate(LoweredType *type, Type **base, int *elements)
+bool type_is_homogeneous_aggregate(LoweredType *type, Type **base, ArrayIndex *elements)
 {
 	ASSERT(base && type && elements);
 	*elements = 0;
@@ -195,7 +190,7 @@ bool type_is_homogeneous_aggregate(LoweredType *type, Type **base, int *elements
 			{
 				FOREACH(Decl *, member, type->decl->strukt.members)
 				{
-					int member_mult = 1;
+					ArrayIndex member_mult = 1;
 					// Flatten the type.
 					LoweredType *member_type = lowered_member_type(member);
 					// Go down deep into  a nester array.
@@ -205,7 +200,7 @@ bool type_is_homogeneous_aggregate(LoweredType *type, Type **base, int *elements
 						member_mult *= member_type->array.len;
 						member_type = member_type->array.base;
 					}
-					int member_members = 0;
+					ArrayIndex member_members = 0;
 
 					// Check recursively if the field member is homogeneous
 					if (!type_is_homogeneous_aggregate(member_type, base, &member_members)) return false;

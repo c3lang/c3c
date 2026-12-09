@@ -140,7 +140,7 @@ const char *c_scalar_convert_str(GenContext *c, Type *to, Type *from, const char
 		if (to->type_kind == TYPE_BOOL) return str_printf("__c3_u128_nonzero(%s)", expr);
 		if (type_is_float(to))
 		{
-			bool is_double = to->type_kind == TYPE_F64 || to->type_kind == TYPE_F128;
+			bool is_double = to->type_kind == TYPE_F64;
 			return str_printf("(%s)__c3_%c128_to_%s(%s)", tname, c_type_is_i128(from) ? 'i' : 'u', is_double ? "f64" : "f32", expr);
 		}
 		return str_printf("(%s)%s__c3_u128_lo(%s)", tname, c_type_is_c_pointer(to) ? "(uintptr_t)" : "", expr);

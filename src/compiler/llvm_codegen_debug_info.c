@@ -700,7 +700,6 @@ static inline LLVMMetadataRef llvm_get_debug_type_internal(GenContext *c, Type *
 		case TYPE_BF16:
 		case TYPE_F32:
 		case TYPE_F64:
-		case TYPE_F128:
 			return llvm_debug_simple_type(c, type, DW_ATE_float);
 		case VECTORS:
 			return llvm_set_backend_debug_type(type, llvm_debug_vector_type(c, type));

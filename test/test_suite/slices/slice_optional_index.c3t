@@ -20,100 +20,85 @@ fn void test()
   store %"int[]" %1, ptr %a, align 8
   store i32 0, ptr %i, align 4
   br label %loop.cond
-
-loop.cond:                                        ; preds = %after_assign15, %entry
+loop.cond:                                        ; preds = %after_assign18, %entry
   %2 = load i32, ptr %i, align 4
   %lt = icmp slt i32 %2, 3
   br i1 %lt, label %loop.body, label %loop.exit
-
 loop.body:                                        ; preds = %loop.cond
   %3 = load i32, ptr %i, align 4
   %eq = icmp eq i32 %3, 0
   br i1 %eq, label %cond.lhs, label %cond.rhs
-
 cond.lhs:                                         ; preds = %loop.body
   store i64 ptrtoint (ptr @std.core.builtin.NOT_FOUND to i64), ptr %b.f, align 8
   br label %after_assign
-
 cond.rhs:                                         ; preds = %loop.body
   %4 = load i32, ptr %i, align 4
   br label %cond.phi
-
 cond.phi:                                         ; preds = %cond.rhs
   store i32 %4, ptr %b, align 4
   store i64 0, ptr %b.f, align 8
   br label %after_assign
-
 after_assign:                                     ; preds = %cond.phi, %cond.lhs
-  %5 = load %"int[]", ptr %a, align 8
-  %6 = extractvalue %"int[]" %5, 0
+  %5 = load ptr, ptr %a, align 8
+  %ptradd = getelementptr inbounds i8, ptr %a, i64 8
+  %6 = load i64, ptr %ptradd, align 8
   %optval = load i64, ptr %b.f, align 8
   %not_err = icmp eq i64 %optval, 0
   br i1 %not_err, label %after_check, label %assign_optional
-
 assign_optional:                                  ; preds = %after_assign
   store i64 %optval, ptr %y.f, align 8
-  br label %after_assign1
-
+  br label %after_assign2
 after_check:                                      ; preds = %after_assign
   %7 = load i32, ptr %b, align 4
   %sext = sext i32 %7 to i64
   %add = add i64 0, %sext
   %size = sub i64 %add, 0
-  %8 = insertvalue %"int[]" undef, ptr %6, 0
-  %9 = insertvalue %"int[]" %8, i64 %size, 1
-  store %"int[]" %9, ptr %y, align 8
+  store ptr %5, ptr %y, align 8
+  %ptradd1 = getelementptr inbounds i8, ptr %y, i64 8
+  store i64 %size, ptr %ptradd1, align 8
   store i64 0, ptr %y.f, align 8
-  br label %after_assign1
-
-after_assign1:                                    ; preds = %after_check, %assign_optional
-  %10 = load %"int[]", ptr %a, align 8
-  %11 = extractvalue %"int[]" %10, 0
-  %optval2 = load i64, ptr %b.f, align 8
-  %not_err3 = icmp eq i64 %optval2, 0
-  br i1 %not_err3, label %after_check5, label %assign_optional4
-
-assign_optional4:                                 ; preds = %after_assign1
-  store i64 %optval2, ptr %w.f, align 8
-  br label %after_assign8
-
-after_check5:                                     ; preds = %after_assign1
-  %12 = load i32, ptr %b, align 4
-  %sext6 = sext i32 %12 to i64
-  %13 = extractvalue %"int[]" %10, 1
-  %size7 = sub i64 %13, %sext6
-  %ptroffset = getelementptr inbounds [4 x i8], ptr %11, i64 %sext6
-  %14 = insertvalue %"int[]" undef, ptr %ptroffset, 0
-  %15 = insertvalue %"int[]" %14, i64 %size7, 1
-  store %"int[]" %15, ptr %w, align 8
+  br label %after_assign2
+after_assign2:                                    ; preds = %after_check, %assign_optional
+  %8 = load ptr, ptr %a, align 8
+  %ptradd3 = getelementptr inbounds i8, ptr %a, i64 8
+  %9 = load i64, ptr %ptradd3, align 8
+  %optval4 = load i64, ptr %b.f, align 8
+  %not_err5 = icmp eq i64 %optval4, 0
+  br i1 %not_err5, label %after_check7, label %assign_optional6
+assign_optional6:                                 ; preds = %after_assign2
+  store i64 %optval4, ptr %w.f, align 8
+  br label %after_assign11
+after_check7:                                     ; preds = %after_assign2
+  %10 = load i32, ptr %b, align 4
+  %sext8 = sext i32 %10 to i64
+  %size9 = sub i64 %9, %sext8
+  %ptroffset = getelementptr inbounds [4 x i8], ptr %8, i64 %sext8
+  store ptr %ptroffset, ptr %w, align 8
+  %ptradd10 = getelementptr inbounds i8, ptr %w, i64 8
+  store i64 %size9, ptr %ptradd10, align 8
   store i64 0, ptr %w.f, align 8
-  br label %after_assign8
-
-after_assign8:                                    ; preds = %after_check5, %assign_optional4
-  %16 = load ptr, ptr %a, align 8
-  %optval9 = load i64, ptr %b.f, align 8
-  %not_err10 = icmp eq i64 %optval9, 0
-  br i1 %not_err10, label %after_check12, label %assign_optional11
-
-assign_optional11:                                ; preds = %after_assign8
-  store i64 %optval9, ptr %z.f, align 8
-  br label %after_assign15
-
-after_check12:                                    ; preds = %after_assign8
-  %17 = load i32, ptr %b, align 4
-  %sext13 = sext i32 %17 to i64
-  %ptroffset14 = getelementptr inbounds [4 x i8], ptr %16, i64 %sext13
-  %18 = load i32, ptr %ptroffset14, align 4
-  store i32 %18, ptr %z, align 4
+  br label %after_assign11
+after_assign11:                                   ; preds = %after_check7, %assign_optional6
+  %11 = load ptr, ptr %a, align 8
+  %optval12 = load i64, ptr %b.f, align 8
+  %not_err13 = icmp eq i64 %optval12, 0
+  br i1 %not_err13, label %after_check15, label %assign_optional14
+assign_optional14:                                ; preds = %after_assign11
+  store i64 %optval12, ptr %z.f, align 8
+  br label %after_assign18
+after_check15:                                    ; preds = %after_assign11
+  %12 = load i32, ptr %b, align 4
+  %sext16 = sext i32 %12 to i64
+  %ptroffset17 = getelementptr inbounds [4 x i8], ptr %11, i64 %sext16
+  %13 = load i32, ptr %ptroffset17, align 4
+  store i32 %13, ptr %z, align 4
   store i64 0, ptr %z.f, align 8
-  br label %after_assign15
-
-after_assign15:                                   ; preds = %after_check12, %assign_optional11
-  %19 = load i32, ptr %i, align 4
-  %add16 = add i32 %19, 1
-  store i32 %add16, ptr %i, align 4
+  br label %after_assign18
+after_assign18:                                   ; preds = %after_check15, %assign_optional14
+  %14 = load i32, ptr %i, align 4
+  %add19 = add i32 %14, 1
+  store i32 %add19, ptr %i, align 4
   br label %loop.cond
-
 loop.exit:                                        ; preds = %loop.cond
   ret void
 }

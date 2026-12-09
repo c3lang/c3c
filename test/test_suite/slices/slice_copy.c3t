@@ -11,41 +11,26 @@ fn int main()
 }
 
 /* #expect: test.ll
+
 define i32 @main() #0 {
 entry:
   %str = alloca %"char[]", align 8
   call void @llvm.memset.p0.i64(ptr align 8 %str, i8 0, i64 16, i1 false)
-  %0 = load %"char[]", ptr %str, align 8
-  %1 = extractvalue %"char[]" %0, 0
-  %2 = extractvalue %"char[]" %0, 1
-  %3 = icmp sgt i64 0, %2
-  br i1 %3, label %panic, label %checkok
-
+  %0 = load ptr, ptr %str, align 8
+  %ptradd = getelementptr inbounds i8, ptr %str, i64 8
+  %1 = load i64, ptr %ptradd, align 8
+  %2 = icmp sgt i64 0, %1
+  br i1 %2, label %panic, label %checkok
 checkok:                                          ; preds = %entry
-  %lt = icmp slt i64 %2, 3
+  %lt = icmp slt i64 %1, 3
   br i1 %lt, label %panic1, label %checkok2
-
 checkok2:                                         ; preds = %checkok
-  %4 = insertvalue %"char[]" undef, ptr %1, 0
-  %5 = insertvalue %"char[]" %4, i64 3, 1
-  %6 = extractvalue %"char[]" %5, 0
-  %7 = extractvalue %"char[]" %5, 1
-  %ne = icmp ne i64 %7, 3
-  br i1 %ne, label %panic3, label %checkok4
-
-checkok4:                                         ; preds = %checkok2
-  call void @llvm.memmove.p0.p0.i64(ptr align 1 %6, ptr align 1 @.str.1, i64 3, i1 false)
+  call void @llvm.memmove.p0.p0.i64(ptr align 1 %0, ptr align 1 @.str.1, i64 3, i1 false)
   ret i32 0
-
 panic:                                            ; preds = %entry
-  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.2, i32 7, i64 1, i64 0, i64 undef, i64 %2) #4
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.2, i32 7, i64 1, i64 0, i64 undef, i64 %1) #4
   unreachable
-
 panic1:                                           ; preds = %checkok
-  call void @std.core.runtime.panics.slice_end.long.long(ptr @.panic_str, ptr @.panic_str.2, i32 7, i64 2, i64 %2) #4
-  unreachable
-
-panic3:                                           ; preds = %checkok2
-  call void @std.core.runtime.panics.slice_copy.long.long(ptr @.panic_str, ptr @.panic_str.2, i32 7, i64 %7, i64 3) #4
+  call void @std.core.runtime.panics.slice_end.long.long(ptr @.panic_str, ptr @.panic_str.2, i32 7, i64 2, i64 %1) #4
   unreachable
 }

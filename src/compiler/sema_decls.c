@@ -1478,10 +1478,19 @@ static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, 
 				return decl_poison(param);
 			}
 		}
-		if (type_info && param->var.no_alias && !type_is_pointer(param->type) && type_flatten(param->type)->type_kind != TYPE_SLICE)
+		if (type_info && param->var.no_alias)
 		{
-			SEMA_ERROR(param, "The parameter was set to @noalias, but it was neither a slice nor a pointer. You need to either remove '@noalias' or use pointer/slice type.");
-			return decl_poison(param);
+			if (decl->decl_kind == DECL_FNTYPE)
+			{
+				SEMA_ERROR(param, "'@noalias' cannot be used on the parameters of a function type.");
+				return decl_poison(param);
+			}
+			TypeKind kind = type_flatten(param->type)->type_kind;
+			if (kind != TYPE_POINTER && kind != TYPE_SLICE)
+			{
+				SEMA_ERROR(param, "The parameter was set to @noalias, but it was neither a slice nor a pointer. You need to either remove '@noalias' or use pointer/slice type.");
+				return decl_poison(param);
+			}
 		}
 		switch (var_kind)
 		{
@@ -3185,11 +3194,6 @@ static inline bool sema_analyse_method(SemaContext *context, Decl *decl)
 		{
 			ASSERT(implemented_method->resolve_status == RESOLVE_DONE);
 			if (!sema_compare_method_with_interface(context, decl, implemented_method)) return false;
-			decl->func_decl.interface_method = declid(implemented_method);
-		}
-		else
-		{
-			decl->func_decl.interface_method = 0;
 		}
 	}
 	// Is it an operator?
@@ -4354,13 +4358,31 @@ static inline BoolErr sema_evaluate_feature(Expr *expr)
 		RETURN_PRINT_ERROR_AT(BOOL_ERR, expr, "A feature name cannot have a path, did you want to use `@if` instead?");
 	}
 	const char *name = expr->unresolved_ident_expr.ident;
-	return htable_get(&compiler.context.features, (void *)name) ? BOOL_TRUE : BOOL_FALSE;
+
+	if (htable_get(&compiler.context.features, (void *)name)) return BOOL_TRUE;
+	if (htable_get(&compiler.context.feature_def_table, (void *)name) == NULL)
+	{
+		htable_set(&compiler.context.feature_def_table, (void *)name, poisoned_decl);
+		switch (compiler.build.warnings.deprecation)
+		{
+			case WARNING_NOT_SET:
+				UNREACHABLE;
+			case WARNING_SILENT:
+				break;
+			case WARNING_WARN:
+				sema_warning_at(expr->loc, "This feature has not been defined, use $featdef to define it. Checking for a feature without defining it is deprecated.");
+				break;
+			case WARNING_ERROR:
+				RETURN_PRINT_ERROR_AT(BOOL_ERR, expr, "This feature has not been defined, use $featdef to define it.");
+		}
+	}
+	return BOOL_FALSE;
 
 }
 
 static inline BoolErr sema_evaluate_feature_expression(Expr *expr)
 {
-	if (expr->expr_kind == EXPR_UNARY && expr->unary_expr.operator)
+	if (expr->expr_kind == EXPR_UNARY && expr->unary_expr.operator == UNARYOP_NOT)
 	{
 		switch (sema_evaluate_feature_expression(expr->unary_expr.expr))
 		{

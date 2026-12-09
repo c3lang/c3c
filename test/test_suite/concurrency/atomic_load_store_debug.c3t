@@ -20,6 +20,7 @@ fn void main()
 }
 
 /* #expect: test.ll
+
 %.introspect = type { i8, i64, ptr, i64, i64, i64, [0 x i64] }
 %any = type { ptr, i64 }
 @"$ct.test.Ghh" = linkonce global %.introspect { i8 10, i64 0, ptr null, i64 12, i64 0, i64 3, [0 x i64] zeroinitializer }, align 8
@@ -55,10 +56,10 @@ entry:
   store i32 %add1, ptr %value2, align 4
   %5 = load i32, ptr %value2, align 4, !dbg !44
   store atomic volatile i32 %5, ptr %a monotonic, align 4, !dbg !44
-  %6 = insertvalue %any undef, ptr %a, 0, !dbg !45
-  %7 = insertvalue %any %6, i64 ptrtoint (ptr @"$ct.int" to i64), 1, !dbg !45
-  store %any %7, ptr %varargslots, align 16, !dbg !45
-  %8 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 2, ptr %varargslots, i64 1), !dbg !46
+  store ptr %a, ptr %varargslots, align 16, !dbg !45
+  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8, !dbg !45
+  store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd, align 8, !dbg !45
+  %6 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 2, ptr %varargslots, i64 1), !dbg !46
   ret void, !dbg !47
 }
 

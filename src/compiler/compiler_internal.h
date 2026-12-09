@@ -596,8 +596,6 @@ typedef struct
 			union
 			{
 				uint32_t priority;
-				DeclId interface_method;
-				DeclId default_method;
 				Decl **generated_lambda;
 				Decl **lambda_ct_parameters;
 			};
@@ -2163,6 +2161,8 @@ typedef struct
 	Decl ***locals_list;
 	HTable compiler_defines;
 	HTable features;
+	Decl **feature_defs;
+	HTable feature_def_table;
 	Module std_module;
 	MethodTable method_extensions;
 	Decl **unregistered_method_specializations;
@@ -2198,6 +2198,9 @@ typedef struct
 	double exec_time;
 	double script_time;
 	const char *base_dir;
+	char old_path[PATH_MAX + 1];
+	char script_path[PATH_MAX + 1];
+	char exec_path[PATH_MAX + 1];
 } CompilerState;
 
 extern CompilerState compiler;
@@ -2208,7 +2211,7 @@ extern Type *poisoned_type;
 extern TypeInfo *poisoned_type_info;
 
 extern Type *type_bool, *type_void, *type_voidptr;
-extern Type *type_float16, *type_bfloat, *type_float, *type_double, *type_f128;
+extern Type *type_float16, *type_bfloat, *type_float, *type_double;
 extern Type *type_ichar, *type_short, *type_int, *type_long, *type_sz;
 extern Type *type_char, *type_ushort, *type_uint, *type_ulong, *type_usz;
 extern Type *type_iptr, *type_uptr;
@@ -2239,6 +2242,7 @@ extern const char *attribute_list[NUMBER_OF_ATTRIBUTES];
 extern const char *builtin_list[NUMBER_OF_BUILTINS];
 extern const char *builtin_defines[NUMBER_OF_BUILTIN_DEFINES];
 extern const char *type_property_list[NUMBER_OF_TYPE_PROPERTIES];
+extern const char *builtin_feats[NUMBER_OF_BUILTIN_FEATURES];
 extern const char *kw_std__core;
 extern const char *kw_std__core__types;
 extern const char *kw_std__core__runtime;
@@ -2575,10 +2579,10 @@ const char *build_base_name(void);
 
 void global_context_clear_errors(void);
 void global_context_add_type(Type *type);
-void global_context_add_decl(Decl *type_decl);
+void global_context_add_decl(Decl *decl);
 void global_context_replace_decl(Decl *old, Decl *new_symbol);
 
-void linking_add_link(Linking *linker, const char *link);
+void linking_add_link(Linking *linking, const char *link);
 const char *static_lib_name(void);
 
 Module *compiler_find_or_create_module(Path *module_name);
@@ -2888,6 +2892,17 @@ bool os_is_apple(OsType os_type);
 bool os_is_bsd(OsType os_type);
 bool os_supports_stacktrace(OsType os_type);
 bool arch_is_wasm(ArchType type);
+
+INLINE BoolErr bool_err_negate(BoolErr bool_err)
+{
+	switch (bool_err)
+	{
+		case BOOL_ERR: return BOOL_ERR;
+		case BOOL_TRUE: return BOOL_FALSE;
+		case BOOL_FALSE: return BOOL_TRUE;
+	}
+	UNREACHABLE;
+}
 
 const char *darwin_sysroot(void);
 DarwinSDK *macos_sysroot_sdk_information(const char *sdk_path);

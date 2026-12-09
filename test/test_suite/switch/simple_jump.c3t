@@ -73,18 +73,22 @@ fn void test6(int a)
 @jumptable.4 = private unnamed_addr constant [4 x ptr] [ptr blockaddress(@simple_jump.test5, %switch.case), ptr blockaddress(@simple_jump.test5, %switch.default), ptr blockaddress(@simple_jump.test5, %switch.default), ptr blockaddress(@simple_jump.test5, %switch.case1)], align 8
 @jumptable.5 = private unnamed_addr constant [5 x ptr] [ptr blockaddress(@simple_jump.test6, %switch.case), ptr blockaddress(@simple_jump.test6, %switch.default), ptr blockaddress(@simple_jump.test6, %switch.default), ptr blockaddress(@simple_jump.test6, %switch.case1), ptr blockaddress(@simple_jump.test6, %switch.case2)], align 8
 
-after_check12:                                    ; preds = %noerr_block8
-  br label %noerr_block14
-
-guard_block13:                                    ; preds = %assign_optional11
+noerr_block10:                                    ; preds = %after_check8
+  %5 = call i64 @std.io.File.flush(ptr %1)
+  %not_err12 = icmp eq i64 %5, 0
+  br i1 %not_err12, label %after_check14, label %assign_optional13
+assign_optional13:                                ; preds = %noerr_block10
+  store i64 %5, ptr %error_var11, align 8
+  br label %guard_block15
+after_check14:                                    ; preds = %noerr_block10
+  br label %noerr_block16
+guard_block15:                                    ; preds = %assign_optional13
   br label %voiderr
-
-noerr_block14:                                    ; preds = %after_check12
-  %11 = load i64, ptr %len, align 8
-  %add = add i64 %11, 1
+noerr_block16:                                    ; preds = %after_check14
+  %6 = load i64, ptr %len, align 8
+  %add = add i64 %6, 1
   br label %voiderr
-
-voiderr:                                          ; preds = %noerr_block14, %guard_block13, %guard_block7, %guard_block
+voiderr:                                          ; preds = %noerr_block16, %guard_block15, %guard_block9, %guard_block
   ret void
 }
 
@@ -93,26 +97,21 @@ entry:
   %switch = alloca i32, align 4
   store i32 %0, ptr %switch, align 4
   br label %switch.entry
-
 switch.entry:                                     ; preds = %entry
   %1 = load i32, ptr %switch, align 4
   %2 = icmp ugt i32 %1, 2
   br i1 %2, label %switch.exit, label %jumpblock
-
 jumpblock:                                        ; preds = %switch.entry
   %zext = zext i32 %1 to i64
   %ptroffset = getelementptr inbounds [8 x i8], ptr @jumptable, i64 %zext
   %target = load ptr, ptr %ptroffset, align 8
   indirectbr ptr %target, [label %switch.case, label %switch.case1, label %switch.exit]
-
 switch.case:                                      ; preds = %jumpblock
   call void @simple_jump.res(i32 1)
   br label %switch.exit
-
 switch.case1:                                     ; preds = %jumpblock
   call void @simple_jump.res(i32 2)
   br label %switch.exit
-
 switch.exit:                                      ; preds = %jumpblock, %switch.case1, %switch.case, %switch.entry
   call void @simple_jump.res(i32 0)
   ret void
@@ -123,27 +122,22 @@ entry:
   %switch = alloca i32, align 4
   store i32 %0, ptr %switch, align 4
   br label %switch.entry
-
 switch.entry:                                     ; preds = %entry
   %1 = load i32, ptr %switch, align 4
   %2 = sub i32 %1, 1
   %3 = icmp ugt i32 %2, 1
   br i1 %3, label %switch.exit, label %jumpblock
-
 jumpblock:                                        ; preds = %switch.entry
   %zext = zext i32 %2 to i64
   %ptroffset = getelementptr inbounds [8 x i8], ptr @jumptable.1, i64 %zext
   %target = load ptr, ptr %ptroffset, align 8
   indirectbr ptr %target, [label %switch.case, label %switch.case1, label %switch.exit]
-
 switch.case:                                      ; preds = %jumpblock
   call void @simple_jump.res(i32 1)
   br label %switch.exit
-
 switch.case1:                                     ; preds = %jumpblock
   call void @simple_jump.res(i32 2)
   br label %switch.exit
-
 switch.exit:                                      ; preds = %jumpblock, %switch.case1, %switch.case, %switch.entry
   ret void
 }
@@ -153,27 +147,22 @@ entry:
   %switch = alloca i32, align 4
   store i32 %0, ptr %switch, align 4
   br label %switch.entry
-
 switch.entry:                                     ; preds = %entry
   %1 = load i32, ptr %switch, align 4
   %2 = sub i32 %1, 1
   %3 = icmp ugt i32 %2, 2
   br i1 %3, label %switch.exit, label %jumpblock
-
 jumpblock:                                        ; preds = %switch.entry
   %zext = zext i32 %2 to i64
   %ptroffset = getelementptr inbounds [8 x i8], ptr @jumptable.2, i64 %zext
   %target = load ptr, ptr %ptroffset, align 8
   indirectbr ptr %target, [label %switch.case, label %switch.case1, label %switch.exit, label %switch.exit]
-
 switch.case:                                      ; preds = %jumpblock
   call void @simple_jump.res(i32 1)
   br label %switch.exit
-
 switch.case1:                                     ; preds = %jumpblock
   call void @simple_jump.res(i32 3)
   br label %switch.exit
-
 switch.exit:                                      ; preds = %jumpblock, %jumpblock, %switch.case1, %switch.case, %switch.entry
   ret void
 }
@@ -183,27 +172,22 @@ entry:
   %switch = alloca i32, align 4
   store i32 %0, ptr %switch, align 4
   br label %switch.entry
-
 switch.entry:                                     ; preds = %entry
   %1 = load i32, ptr %switch, align 4
   %2 = sub i32 %1, 1
   %3 = icmp ugt i32 %2, 0
   br i1 %3, label %switch.default, label %jumpblock
-
 jumpblock:                                        ; preds = %switch.entry
   %zext = zext i32 %2 to i64
   %ptroffset = getelementptr inbounds [8 x i8], ptr @jumptable.3, i64 %zext
   %target = load ptr, ptr %ptroffset, align 8
   indirectbr ptr %target, [label %switch.case, label %switch.default]
-
 switch.case:                                      ; preds = %jumpblock
   call void @simple_jump.res(i32 1)
   br label %switch.exit
-
 switch.default:                                   ; preds = %jumpblock, %switch.entry
   call void @simple_jump.res(i32 -1)
   br label %switch.exit
-
 switch.exit:                                      ; preds = %switch.default, %switch.case
   ret void
 }
@@ -213,78 +197,63 @@ entry:
   %switch = alloca i32, align 4
   store i32 %0, ptr %switch, align 4
   br label %switch.entry
-
 switch.entry:                                     ; preds = %entry
   %1 = load i32, ptr %switch, align 4
   %2 = sub i32 %1, 1
   %3 = icmp ugt i32 %2, 3
   br i1 %3, label %switch.default, label %jumpblock
-
 jumpblock:                                        ; preds = %switch.entry
   %zext = zext i32 %2 to i64
   %ptroffset = getelementptr inbounds [8 x i8], ptr @jumptable.4, i64 %zext
   %target = load ptr, ptr %ptroffset, align 8
   indirectbr ptr %target, [label %switch.case, label %switch.case1, label %switch.default, label %switch.default]
-
 switch.case:                                      ; preds = %jumpblock
   call void @simple_jump.res(i32 1)
   br label %switch.exit
-
 switch.case1:                                     ; preds = %jumpblock
   call void @simple_jump.res(i32 4)
   br label %switch.exit
-
 switch.default:                                   ; preds = %jumpblock, %jumpblock, %switch.entry
   call void @simple_jump.res(i32 -1)
   br label %switch.exit
-
 switch.exit:                                      ; preds = %switch.default, %switch.case1, %switch.case
   ret void
 }
-
 ; Function Attrs: nounwind ssp uwtable
 define void @simple_jump.test6(i32 %0) #0 {
 entry:
   %switch = alloca i32, align 4
   store i32 %0, ptr %switch, align 4
   br label %switch.entry
-
 switch.entry:                                     ; preds = %entry
   %1 = load i32, ptr %switch, align 4
   %2 = sub i32 %1, 1
   %3 = icmp ugt i32 %2, 4
   br i1 %3, label %switch.default, label %jumpblock
-
 jumpblock:                                        ; preds = %switch.entry
   %zext = zext i32 %2 to i64
   %ptroffset = getelementptr inbounds [8 x i8], ptr @jumptable.5, i64 %zext
   %target = load ptr, ptr %ptroffset, align 8
   indirectbr ptr %target, [label %switch.case, label %switch.case1, label %switch.case2, label %switch.default, label %switch.default]
-
 switch.case:                                      ; preds = %jumpblock, %jumpblock3
   call void @simple_jump.res(i32 1)
   br label %switch.exit
-
 switch.case1:                                     ; preds = %jumpblock, %jumpblock3
   call void @simple_jump.res(i32 4)
   br label %switch.exit
-
 switch.case2:                                     ; preds = %jumpblock, %jumpblock3
   %mul = mul i32 %0, 2
   %4 = sub i32 %mul, 1
   %5 = icmp ugt i32 %4, 4
   br i1 %5, label %switch.default, label %jumpblock3
-
 jumpblock3:                                       ; preds = %switch.case2
   %zext4 = zext i32 %4 to i64
   %ptroffset5 = getelementptr inbounds [8 x i8], ptr @jumptable.5, i64 %zext4
   %target6 = load ptr, ptr %ptroffset5, align 8
   indirectbr ptr %target6, [label %switch.case, label %switch.case1, label %switch.case2, label %switch.default]
-
 switch.default:                                   ; preds = %jumpblock, %jumpblock, %jumpblock3, %switch.case2, %switch.entry
   call void @simple_jump.res(i32 -1)
   br label %switch.exit
-
 switch.exit:                                      ; preds = %switch.default, %switch.case1, %switch.case
   ret void
 }

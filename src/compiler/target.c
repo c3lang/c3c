@@ -24,7 +24,6 @@ static OsType os_from_llvm_string(StringSlice string);
 static VendorType vendor_from_llvm_string(StringSlice slice);
 static int os_target_supports_int128(OsType os, ArchType arch);
 static int os_target_supports_float16(OsType os, ArchType arch);
-static int os_target_supports_float128(OsType os, ArchType arch);
 static int os_target_supports_vec(OsType os, ArchType arch, int bits, bool is_int);
 static void x86_features_from_host(CpuFeatures *cpu_features);
 static void x86_features_add_feature(CpuFeatures *cpu_features, X86Feature feature);
@@ -1570,29 +1569,6 @@ static int os_target_supports_float16(OsType os UNUSED, ArchType arch)
 	}
 }
 
-static int os_target_supports_float128(OsType os, ArchType arch)
-{
-	switch (arch)
-	{
-		case ARCH_TYPE_RISCV64:
-		case ARCH_TYPE_RISCV32:
-			return true;
-		case ARCH_TYPE_AARCH64:
-			return false;
-		case ARCH_TYPE_PPC64:
-			if (os == OS_TYPE_MACOSX) return true;
-			return false;
-		case ARCH_TYPE_PPC:
-			if (os == OS_TYPE_MACOSX) return false; // Only for later OS X 10.4+
-			return false;
-		case ARCH_TYPE_X86:
-			if (os == OS_TYPE_MACOSX) return true;
-			return false;
-		default:
-			return false;
-	}
-}
-
 static int os_target_supports_vec(OsType os, ArchType arch, int bits, bool is_int)
 {
 	if (bits != 64 && bits != 128) return false;
@@ -2356,7 +2332,6 @@ void target_setup(BuildTarget *build_target)
 	compiler.platform.vec128i = os_target_supports_vec(compiler.platform.os, compiler.platform.arch, 128, true);
 	compiler.platform.vec64f = os_target_supports_vec(compiler.platform.os, compiler.platform.arch, 64, false);
 	compiler.platform.vec64i = os_target_supports_vec(compiler.platform.os, compiler.platform.arch, 64, true);
-	compiler.platform.float128 = os_target_supports_float128(compiler.platform.os, compiler.platform.arch);
 	compiler.platform.float16 = os_target_supports_float16(compiler.platform.os, compiler.platform.arch);
 	for (BitSizes i = BITS8; i < BITSIZES_LEN; i++)
 	{

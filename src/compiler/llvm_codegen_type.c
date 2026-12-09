@@ -324,8 +324,6 @@ LLVMTypeRef llvm_get_type(GenContext *c, Type *any_type)
 			return llvm_set_backend_type(any_type, LLVMBFloatTypeInContext(c->context));
 		case TYPE_F32:
 			return llvm_set_backend_type(any_type, LLVMFloatTypeInContext(c->context));
-		case TYPE_F128:
-			return llvm_set_backend_type(any_type, LLVMFP128TypeInContext(c->context));
 		case ALL_SIGNED_INTS:
 		case ALL_UNSIGNED_INTS:
 			return llvm_set_backend_type(any_type, LLVMIntTypeInContext(c->context, any_type->builtin.bitsize));
