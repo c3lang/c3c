@@ -12,7 +12,7 @@
 module std::compression::zip;
 import std::io, std::collections::list, std::hash::crc32, std::time, std::math;
 import std::encoding::codepage, std::compression::deflate;
-import std::crypto::aes, std::hash::sha1;
+import std::crypto::aes, std::hash::sha1, std::sort;
 import libc;
 
 excuse
@@ -25,7 +25,8 @@ excuse
 	PASSWORD_NEEDED,
 	PASSWORD_MISMATCH,
 	UNSUPPORTED_METHOD,
-	INVALID_PATH
+	INVALID_PATH,
+	OVERLAPPING_ENTRIES
 }
 <*
  Describes a single entry within a ZIP archive.
@@ -142,15 +143,7 @@ fn ZipArchive? open(Allocator allocator, String path, String mode = "r")
 
 	for (long i = 0; i < num_entries; i++)
 	{
-		ZipEntry entry;
-		bool? parsed = _parse_zip_cd_entry(archive.file, allocator, &entry);
-		if (catch err = parsed)
-		{
-			if (err == io::EOF) return CORRUPTED_DATA~;
-			return err~;
-		}
-		if (!parsed) return CORRUPTED_DATA~;
-		archive.entries.push(entry);
+		archive.entries.push(_parse_zip_cd_entry(archive.file, allocator))!;
 	}
 
 	return archive;
@@ -167,10 +160,7 @@ fn ZipArchive? recover(Allocator allocator, String path)
 {
 	File f = file::open(path, "rb")!;
 	bool owned = false;
-	defer catch
-	{
-		if (!owned) (void)f.close();
-	}
+	defer catch if (!owned) (void)f.close();
 
 	ZipArchive archive = {
 		.allocator = allocator,
@@ -232,6 +222,11 @@ fn ZipArchive? recover(Allocator allocator, String path)
 			archive.file.seek(lfh.extra_field_len.val, FROM_CURSOR)!;
 		}
 
+		if (uncompressed_size < 0 || compressed_size < 0)
+		{
+			alloc::free(allocator, name);
+			break;
+		}
 		ZipEntry entry = {
 			.name = name,
 			.compressed_size = compressed_size,
@@ -247,7 +242,6 @@ fn ZipArchive? recover(Allocator allocator, String path)
 
 		archive.entries.push(entry);
 
-		if (compressed_size < 0) return io::OVERFLOW~;
 		archive.file.seek(compressed_size, FROM_CURSOR)!;
 	}
 
@@ -291,12 +285,14 @@ fn void? ZipArchive.close(&self)
 
 <*
  Extracts the entire archive to the specified directory.
+ Like unzip, it stops with OVERLAPPING_ENTRIES when an entry reuses data of another entry.
  @param output_dir : `The directory to extract to.`
  @param password : `The password if a file is encrypted.`
 *>
 fn void? ZipArchive.extract(&self, String output_dir, String password = "") => @pool()
 {
 	Path dir = path::tnew(output_dir)!;
+	List{ZipSpan} read_spans;
 	for (sz i = 0; i < self.count(); i++)
 	{
 		ZipEntry entry = self.stat_at(i) ?? ENTRY_NOT_FOUND~!;
@@ -321,6 +317,11 @@ fn void? ZipArchive.extract(&self, String output_dir, String password = "") => @
 
 		ZipEntryReader reader = self.open_reader(entry.name, password)!;
 		defer (void)reader.close();
+		long data_start = reader.adapter.start_offset;
+		// Like unzip, refuse entries that start inside data that was already extracted (overlapping entries zip bomb).
+		sz index = sort::binarysearch(&read_spans, (ZipSpan){ data_start, data_start }, fn int(ZipSpan s, ZipSpan pos) => s.y <= pos.x ? -1 : (int)(s.x > pos.x));
+		long next_start = index < read_spans.len() ? read_spans[index].x : long::max;
+		if (next_start <= data_start) return OVERLAPPING_ENTRIES~;
 
 		File f = file::open(out_file, "wb")!;
 		bool closed = false;
@@ -336,6 +337,12 @@ fn void? ZipArchive.extract(&self, String output_dir, String password = "") => @
 			crc.update(buffer[:n]);
 			if (f.write(buffer[:n])! != n) return IO_ERROR~;
 		}
+		long data_end = data_start + reader.adapter.pos;
+		if (reader.inflater) data_end -= reader.inflater.copy_unused_input(&buffer);
+		// The whole ciphertext of an AE entry is read to check its HMAC.
+		if (reader.adapter.aex) data_end = data_start + reader.adapter.size;
+		if (next_start < data_end) return OVERLAPPING_ENTRIES~;
+		read_spans.insert_at(index, { data_start, data_end });
 		// Close before setting the time, flushing the buffered data would change it again.
 		closed = true;
 		f.close()!;
@@ -565,11 +572,7 @@ fn ZipEntryReader? ZipArchive.open_reader(&self, String filename, String passwor
 	reader.adapter.archive = self;
 	long start_offset = entry.offset + ZipLFH::size + lfh.filename_len.val + lfh.extra_field_len.val;
 	reader.adapter.start_offset = start_offset;
-	// For STORE: adapter.size is uncompressed size.
-	// For DEFLATE: adapter.size is compressed size.
-	reader.adapter.size = entry.method == STORE
-		? entry.uncompressed_size
-		: entry.compressed_size;
+	reader.adapter.size = entry.compressed_size;
 	reader.size = entry.uncompressed_size;
 	reader.method = entry.method;
 
@@ -578,6 +581,8 @@ fn ZipEntryReader? ZipArchive.open_reader(&self, String filename, String passwor
 	{
 		_init_aex_reader(self.file, &entry, &lfh, password, &reader)!;
 	}
+	// Like unzip, trust the compressed size of a STORE entry over its uncompressed size.
+	if (reader.method == STORE) reader.size = reader.adapter.size;
 
 	return reader;
 }
@@ -970,6 +975,8 @@ fn bool? _find_eocd(File* f, long file_size, ZipEOCD* eocd, long* eocd_pos) @loc
 	return false;
 }
 
+alias ZipSpan @local = long[<2>];
+
 <*
  Looks for the ZIP64 end of central directory record that precedes the end of central directory record.
  Returns false if there is none. Updates `cd_offset` and `num_entries` when found.
@@ -1055,19 +1062,15 @@ fn bool _is_directory_entry(String name, ushort version_made_by, uint external_a
 	return false;
 }
 
-fn bool? _parse_zip_cd_entry(File* f, Allocator allocator, ZipEntry* entry) @local
+fn ZipEntry? _parse_zip_cd_entry(File* f, Allocator allocator) @local
 {
 	ZipCDH cdh;
-	if (io::read_any(f, &cdh)! != ZipCDH::size) return false;
-	if (cdh.signature.val != ZIP_CDH_SIG) return false;
+	if (io::read_any(f, &cdh)! != ZipCDH::size) return CORRUPTED_DATA~;
+	if (cdh.signature.val != ZIP_CDH_SIG) return CORRUPTED_DATA~;
 
 	char[] raw_name = alloc::alloc_array(allocator, char, cdh.filename_len.val);
 	defer catch alloc::free(allocator, raw_name);
-	if (raw_name.len && io::read_buffer(f, raw_name)! != (sz)cdh.filename_len.val)
-	{
-		alloc::free(allocator, raw_name);
-		return false;
-	}
+	if (raw_name.len && io::read_buffer(f, raw_name)! != (sz)cdh.filename_len.val) return CORRUPTED_DATA~;
 
 	String name = _decode_filename(allocator, raw_name, (cdh.flags.val & 0x0800) != 0)!;
 	raw_name = {};
@@ -1093,7 +1096,9 @@ fn bool? _parse_zip_cd_entry(File* f, Allocator allocator, ZipEntry* entry) @loc
 		_parse_zip64_extra(extra_field, &cdh, &uncompressed_size, &compressed_size, &offset)!;
 	}
 
-	*entry = {
+	if (uncompressed_size < 0 || compressed_size < 0) return CORRUPTED_DATA~;
+
+	return {
 		.name = name,
 		.uncompressed_size = uncompressed_size,
 		.compressed_size = compressed_size,
@@ -1105,7 +1110,6 @@ fn bool? _parse_zip_cd_entry(File* f, Allocator allocator, ZipEntry* entry) @loc
 		.is_directory = _is_directory_entry(name, cdh.version_made_by.val, cdh.external_attr.val),
 		.is_encrypted = (cdh.flags.val & 1) != 0
 	};
-	return true;
 }
 
 fn void? _write_cd_entry(File* f, Allocator allocator, ZipEntry* entry, long* cd_size) @local
@@ -1278,10 +1282,10 @@ fn void? _init_aex_reader(File* f, ZipEntry* entry, ZipLFH* lfh, String password
 		char[] salt        = buf[0:salt_len];
 		char[] pv_stored   = buf[salt_len:2];
 
-		sz cipher_len = (sz)entry.compressed_size - salt_len - 2 - 10;
-		if (cipher_len < 0) return CORRUPTED_DATA~;
+		long cipher_len = entry.compressed_size - salt_len - 2L - 10L;
+		if (cipher_len < 0 || cipher_len > sz::max) return CORRUPTED_DATA~;
 
-		char[] cipher = mem::temp_array(char, cipher_len);
+		char[] cipher = alloc::alloc_array_try(tmem, char, (sz)cipher_len)!;
 		cipher = io::read_buffer_to_end(f, cipher)!;
 		if (cipher.len != cipher_len) return CORRUPTED_DATA~;
 

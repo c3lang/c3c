@@ -1234,6 +1234,97 @@ fn void test_zip_extract_detects_corrupt_data()
 	};
 }
 
+fn void test_zip_extract_rejects_overlapping_entries()
+{
+	@pool()
+	{
+		String path = "unittest_overlap.zip";
+		String out_dir = "unittest_overlap_out";
+		if (file::exists(out_dir)) (void)path::rmtree(path::tnew(out_dir)!!);
+		ZipArchive zip = zip::open(mem, path, "w")!!;
+		zip.write_file("a.txt", "aaaaa", STORE)!!;
+		zip.write_file("b.txt", "aaaaa", STORE)!!;
+		(void)zip.close();
+		char[] bytes = file::load(tmem, path)!!;
+		defer {
+			(void)file::delete(path);
+			if (file::exists(out_dir)) (void)path::rmtree(path::tnew(out_dir)!!);
+		}
+		sz cdh1 = zip_find_signature(bytes, 0x02014B50);
+		sz cdh2 = cdh1 + zip_find_signature(bytes[cdh1 + 4..], 0x02014B50) + 4;
+
+		// b.txt reuses the data of a.txt.
+		char[] bad = alloc::clone_slice(tmem, bytes);
+		bad[cdh2 + 42:4] = 0;
+		file::save(path, bad)!!;
+		zip = zip::open(mem, path)!!;
+		@expect_fault(zip.extract(out_dir), zip::OVERLAPPING_ENTRIES);
+		(void)zip.close();
+		assert(!file::exists("unittest_overlap_out/b.txt"));
+
+		// a.txt reads the data of b.txt, then b.txt starts at a.txt and runs into it.
+		bytes[cdh1 + 42] = (char)(zip_find_signature(bytes[4..], 0x04034B50) + 4);
+		bytes[cdh2 + 42:4] = 0;
+		bytes[cdh2 + 20] = 60;
+		file::save(path, bytes)!!;
+		zip = zip::open(mem, path)!!;
+		defer (void)zip.close();
+		@expect_fault(zip.extract(out_dir), zip::OVERLAPPING_ENTRIES);
+	};
+}
+
+fn void test_zip_extract_ignores_compressed_bytes_after_the_stream()
+{
+	@pool()
+	{
+		String path = "unittest_unused.zip";
+		String out_dir = "unittest_unused_out";
+		ZipArchive zip = zip::open(mem, path, "w")!!;
+		zip.write_file("a.txt", "some deflated text some deflated text", DEFLATE)!!;
+		zip.write_file("b.txt", "hello", STORE)!!;
+		(void)zip.close();
+		char[] bytes = file::load(tmem, path)!!;
+		defer {
+			(void)file::delete(path);
+			if (file::exists(out_dir)) (void)path::rmtree(path::tnew(out_dir)!!);
+		}
+
+		// The compressed size of a.txt now covers b.txt, only the bytes the DEFLATE stream uses count.
+		bytes[zip_find_signature(bytes, 0x02014B50) + 20] += 60;
+		file::save(path, bytes)!!;
+		zip = zip::open(mem, path)!!;
+		defer (void)zip.close();
+		zip.extract(out_dir)!!;
+		assert(file::load(tmem, "unittest_unused_out/a.txt")!! == "some deflated text some deflated text");
+		assert(file::load(tmem, "unittest_unused_out/b.txt")!! == "hello");
+	};
+}
+
+fn void test_zip_store_uses_compressed_size()
+{
+	@pool()
+	{
+		String path = "unittest_storesize.zip";
+		String out_dir = "unittest_storesize_out";
+		char[] bytes = zip_make_small(path);
+		defer {
+			(void)file::delete(path);
+			if (file::exists(out_dir)) (void)path::rmtree(path::tnew(out_dir)!!);
+		}
+
+		// Declare 10 bytes for the 17 byte STORE entry a.txt, like unzip the compressed size is used.
+		bytes[zip_find_signature(bytes, 0x02014B50) + 24] = 10;
+		file::save(path, bytes)!!;
+
+		ZipArchive zip = zip::open(mem, path)!!;
+		defer (void)zip.close();
+		assert(zip.stat("a.txt")!!.uncompressed_size == 10);
+		assert(zip.read_file_all(tmem, "a.txt")!! == "hello hello hello");
+		zip.extract(out_dir)!!;
+		assert(file::load(tmem, "unittest_storesize_out/a.txt")!! == "hello hello hello");
+	};
+}
+
 fn void test_zip_reader_seek_and_empty_read()
 {
 	@pool()

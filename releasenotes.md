@@ -184,6 +184,7 @@
 - `-P` crashed on `extern const` declarations. #3594
 - `c3c init .` in an existing project would append to `project.json` before failing. #3696
 - An error inside an `if (catch x)` body could cause a "variable is unwrapped" error on later uses of `x`. #3659
+- Zip `extract` now rejects overlapping entries (a zip bomb technique) with `OVERLAPPING_ENTRIES`, and STORE entries use their compressed size, like unzip. #3627
 
 ### Stdlib changes
 - `atomic::fetch_add` and the other `fetch_*` macros now require the alignment to be at most `mem::MAX_MEMORY_ALIGNMENT`; `fetch_max` and `fetch_min` check it at all.

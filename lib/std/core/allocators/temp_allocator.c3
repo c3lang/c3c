@@ -243,6 +243,7 @@ fn void*? TempAllocator.acquire(&self, sz size, AllocInitType init_type, sz alig
 		mem = mem::aligned_pointer(mem, alignment);
 	}
 	sz new_usage = (sz)(mem - start_mem) + size;
+	if (new_usage < 0 || new_usage > sz::max / 2) return mem::OUT_OF_MEMORY~;
 
 	// Arena allocation, simple!
 	if (new_usage <= self.capacity)
