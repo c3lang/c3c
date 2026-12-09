@@ -312,6 +312,14 @@ void create_project(BuildOptions *build_options)
 		{
 			error_exit("The parent directory (which is '%s') is not a valid project name.", build_options->project_name);
 		}
+		static const char *existing[] = { PROJECT_JSON, PROJECT_JSON5, "build", "docs", "lib", "resources", "scripts", "src", "test" };
+		for (size_t i = 0; i < ELEMENTLEN(existing); i++)
+		{
+			if (file_exists(existing[i]))
+			{
+				error_exit("'%s' already exists, a project can't be created in this directory.", existing[i]);
+			}
+		}
 		goto CREATE;
 	}
 
