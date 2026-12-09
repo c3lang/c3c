@@ -93,8 +93,8 @@ fn sz? decode_bytes_into(char[] dst, char[] src)
 	return i;
 }
 
-const char[*] HEXALPHABET @private = "0123456789abcdef";
-const char[*] HEXREVERSE @private =
+const char[*] HEXALPHABET = "0123456789abcdef";
+const char[*] HEXREVERSE =
 x`ffffffffffffffffffffffffffffffff
   ffffffffffffffffffffffffffffffff
   ffffffffffffffffffffffffffffffff

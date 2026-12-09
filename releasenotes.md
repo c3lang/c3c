@@ -194,6 +194,7 @@
 - `std::encoding::csv` can remove quotes from quoted fields.
 - Make `scalbn` generic.
 - Add `nolibc::scalbnf` implementation.
+- `math::uuid` now supports uuid version 7, and parsing uuids from strings.
 - Added experimental `std::math::linalg` module.
 
 ## 0.8.6 Change list
