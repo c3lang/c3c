@@ -940,6 +940,7 @@ fn void reduce_len(BigInt* self) @private
 
 
 <*
+ @param [&in] self
  @param [&inout] quotient
  @param [&in] bi2
  @param [&inout] remainder
@@ -992,6 +993,7 @@ fn void single_byte_divide(BigInt* self, BigInt* bi2, BigInt* quotient, BigInt* 
 }
 
 <*
+ @param [&in] self
  @param [&inout] quotient
  @param [&in] other
  @param [&inout] remainder

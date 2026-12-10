@@ -1612,3 +1612,215 @@ fn void ok_bool_cast_compare() @export
 	int* q = &c_g;
 	if ((bool)p == (bool)q) *p = 1;
 }
+
+// Documented nullable parameters
+
+int np_global;
+extern fn bool np_flag();
+struct NpS { int a; }
+
+<* @param [in] x *>
+fn int np_plain(int* x) @export => *x; // #error: may dereference a null pointer
+
+<* @param [&in] x *>
+fn int ok_np_byref(int* x) @export => *x;
+
+fn int ok_np_no_contract(int* x) @export => *x;
+
+<* @param [in] x *>
+fn int ok_np_checked(int* x) @export
+{
+	if (!x) return 1;
+	return *x;
+}
+
+<*
+ @param [in] x
+ @require x != null
+*>
+fn int ok_np_required(int* x) @export => *x;
+
+<* @param [in] x *>
+fn int ok_np_flag_param(int* x, bool is_null) @export
+{
+	if (is_null) return 0;
+	return *x;
+}
+
+<* @param [in] x *>
+fn int ok_np_global_flag(int* x) @export
+{
+	if (np_global > 0) return 0;
+	return *x;
+}
+
+<* @param [in] x *>
+fn int ok_np_call_flag(int* x) @export
+{
+	bool b = np_flag();
+	if (b) return 0;
+	return *x;
+}
+
+<* @param [in] x *>
+fn int np_known_false(int* x) @export
+{
+	bool b = false;
+	if (b) return 0;
+	return *x; // #error: may dereference a null pointer
+}
+
+<* @param [in] x *>
+fn int np_both_arms_live(int* x) @export
+{
+	if (np_flag()) np_global = 1;
+	return *x; // #error: may dereference a null pointer
+}
+
+<* @param [in] x *>
+fn int ok_np_inside_branch(int* x) @export
+{
+	if (np_flag()) return *x;
+	return 0;
+}
+
+<* @param [in] x *>
+fn bool ok_np_short_circuit(int* x) @export => np_flag() && *x > 0;
+
+<* @param [in] x *>
+fn int np_copied(int* x) @export
+{
+	int* y = x;
+	return *y; // #error: may dereference a null pointer
+}
+
+<* @param [in] x *>
+fn int np_copied_by_assign(int* x) @export
+{
+	int* y;
+	y = x;
+	return *y; // #error: may dereference a null pointer
+}
+
+<*
+ @param [in] x
+ @param [&in] z
+*>
+fn int ok_np_reassigned(int* x, int* z) @export
+{
+	x = z;
+	return *x;
+}
+
+<* @param [out] x *>
+fn void np_out(int* x) @export
+{
+	*x = 1; // #error: may dereference a null pointer
+}
+
+<* @param [inout] x *>
+fn void np_inout(int* x) @export
+{
+	*x += 1; // #error: may dereference a null pointer
+}
+
+<* @param [in] s *>
+fn int np_member(NpS* s) @export => s.a; // #error: access may dereference
+
+<* @param [&in] y *>
+fn int np_takes_ref(int* y) => *y;
+
+<* @param [in] x *>
+fn int np_pass_on(int* x) @export => np_takes_ref(x); // #error: value may be null
+
+<* @param [in] x *>
+fn int ok_np_asserted(int* x) @export
+{
+	assert(np_flag());
+	return *x;
+}
+
+<* @param [in] x *>
+fn int ok_np_nested_exit(int* x) @export
+{
+	if (np_flag())
+	{
+		if (np_flag()) return 0;
+	}
+	return *x;
+}
+
+<* @param [in] x *>
+fn int ok_np_else_exit(int* x) @export
+{
+	if (x)
+	{
+		np_global = 1;
+	}
+	else
+	{
+		return 0;
+	}
+	return *x;
+}
+
+<* @param [in] x *>
+fn int np_known_null_wins(int* x) @export
+{
+	if (x) return 0;
+	return *x; // #error: would dereference a null pointer
+}
+
+<* @param [inout] x *>
+fn int np_deref_reported_once(int* x) @export
+{
+	*x = 1; // #error: may dereference a null pointer
+	*x = 2;
+	return *x;
+}
+
+<* @param [in] x *>
+fn int np_deref_twice_same_line(int* x) @export => *x + *x; // #error: may dereference a null pointer
+
+<* @param [in] x *>
+fn int np_pass_then_deref(int* x) @export => np_takes_ref(x) + *x; // #error: value may be null
+
+<* @param [inout] s *>
+fn int np_access_reported_once(NpS* s) @export
+{
+	s.a = 1; // #error: access may dereference
+	return s.a;
+}
+
+<* @param [inout] x *>
+fn int np_deref_in_branch_narrows(int* x) @export
+{
+	if (np_flag()) *x = 1;
+	return *x; // #error: may dereference a null pointer
+}
+
+<* @param [&in] p *>
+fn void np_takes_two(int* p, int* q) {}
+
+<* doc *>
+fn void np_arg_reassigned_null(int* p) @export
+{
+	np_takes_two(p, p = null); // #error: value may be null
+	np_takes_ref(p); // #error: parameter must be non-null
+}
+
+<* doc *>
+fn void np_arg_reassigned_maybe(int* p, int* r) @export
+{
+	np_takes_two(p, p = r); // #error: value may be null
+	np_takes_ref(p); // #error: value may be null
+}
+
+<* @param [&in] p *>
+fn void np_takes_ref_int(int* p, int v) {}
+
+<* doc *>
+fn void np_arg_then_deref(int* p) @export
+{
+	np_takes_ref_int(p, *p); // #error: value may be null
+}

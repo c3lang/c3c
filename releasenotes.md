@@ -1,5 +1,10 @@
 # C3C Release Notes
 
+## 0.8.8 Change list
+
+### Changes / improvements
+- Static analysis will flag "maybe null" pointers.
+
 ## 0.8.7 Change list
 
 ### Changes / improvements

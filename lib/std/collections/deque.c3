@@ -389,6 +389,7 @@ fn sz next_front_idx(Deque* self) @inline @private
 <*
  More optimized version of 'pop_back', when we know that the size is not 0.
 
+ @param [&inout] self
  @require self.size > 0 : "Size should be greater than 0"
 *>
 fn Type _pop_back(Deque* self) @private
@@ -401,6 +402,7 @@ fn Type _pop_back(Deque* self) @private
 <*
  More optimized version of 'pop_front', when we know that the size is not 0.
 
+ @param [&inout] self
  @require self.size > 0 : "Size should be greater than 0"
 *>
 fn Type _pop_front(Deque* self) @private

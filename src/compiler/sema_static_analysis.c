@@ -15,6 +15,8 @@ typedef struct
 {
 	FlagSlot is_null;
 	FlagSlot not_null;
+	FlagSlot maybe_null;
+	bool excused;
 	bool dead;
 } SAState;
 
@@ -25,6 +27,7 @@ typedef struct
 	int slot_count;
 	SAState state;
 	FlagSlot untracked; // Taken address, so no tracking.
+	bool guarded;
 } SAContext;
 
 typedef enum
@@ -63,9 +66,12 @@ static bool sa_expr_is_null_const(Expr *expr);
 
 static void sa_narrow(SAContext *c, Expr *expr, bool truth);
 static void sa_narrow_nullable(SAContext *c, Expr *expr, SAValue nullability);
+static bool sa_maybe_null(SAContext *c, Expr *expr);
 
 INLINE bool sa_expr_is_simple(Expr *expr);
+INLINE bool sa_report_maybe_null(SAContext *c, Expr *expr);
 INLINE SAValue sa_negate(SAValue value);
+INLINE Expr *sa_flatten_expr(Expr *expr);
 
 static SAState sa_state_join(SAState a, SAState b);
 static SASlotId sa_allocate_slot(SAContext *c, Decl *decl);
@@ -103,12 +109,19 @@ static void sa_analyse_function(SAContext *c, Decl *func)
 	c->state = (SAState) { .dead = false };
 	c->untracked = 0;
 	c->slot_count = 0; // No slots in use
+	c->guarded = false;
 
 	FOREACH(Decl *, param, func->func_decl.signature.params)
 	{
 		if (!param) continue;
 		SASlotId slot = sa_allocate_slot(c, param);
-		if (slot >= 0) sa_set_slot_nullability(c, slot, param->var.not_null ? SA_POSITIVE : SA_UNKNOWN);
+		if (slot < 0) continue;
+		sa_set_slot_nullability(c, slot, param->var.not_null ? SA_POSITIVE : SA_UNKNOWN);
+		if (param->var.not_null) continue;
+		if (func->docs)
+		{
+			c->state.maybe_null |= 1ULL << slot;
+		}
 	}
 	Ast *body = astptr(func->func_decl.body);
 	ASSERT(body->ast_kind == AST_COMPOUND_STMT);
@@ -235,7 +248,9 @@ static SAValue sa_analyse_declare(SAContext *c, Decl *decl)
 	SASlotId slot = sa_allocate_slot(c, decl);
 	if (slot >= 0)
 	{
+		bool maybe_null = init && sa_maybe_null(c, init);
 		sa_set_slot_nullability(c, slot, state);
+		if (maybe_null) c->state.maybe_null |= 1ULL << slot;
 	}
 	return state;
 }
@@ -267,6 +282,7 @@ static void sa_analyse_assert(SAContext *c, Ast *stmt)
 	bool was_dead = c->state.dead;
 	if (sa_expr_is_simple(expr)) sa_narrow(c, expr, true);
 	if (value == SA_ZERO) c->state.dead = true;
+	if (value == SA_UNKNOWN) c->state.excused = true;
 	if (was_dead || !c->state.dead || expr_is_const(expr)) return;
 	print_error_at(expr->loc, "This assertion is always false.");
 }
@@ -282,6 +298,8 @@ static void sa_analyse_if(SAContext *c, Ast *stmt)
 	SAValue value = sa_analyse_expr(c, cond);
 	bool is_simple = sa_expr_is_simple(cond);
 	SAState stored = c->state;
+	bool guarded = c->guarded;
+	if (value == SA_UNKNOWN) c->guarded = true;
 	if (is_simple) sa_narrow(c, cond, true);
 	if (value == SA_ZERO) c->state.dead = true;
 	sa_analyse_stmt(c, astptrzero(stmt->if_stmt.then_body));
@@ -290,7 +308,10 @@ static void sa_analyse_if(SAContext *c, Ast *stmt)
 	if (is_simple) sa_narrow(c, cond, false);
 	if (value == SA_POSITIVE) c->state.dead = true;
 	sa_analyse_stmt(c, astptrzero(stmt->if_stmt.else_body));
+	c->guarded = guarded;
+	bool one_arm_exits = then_state.dead != c->state.dead;
 	c->state = sa_state_join(then_state, c->state);
+	if (value == SA_UNKNOWN && one_arm_exits) c->state.excused = true;
 }
 
 static void sa_analyse_for(SAContext *c, Ast *stmt)
@@ -310,17 +331,21 @@ static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
 	c->bail = true;
 }
 
-static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value)
+static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value, bool maybe_null)
 {
 	if (lhs->expr_kind != EXPR_IDENTIFIER) return;
 	SASlotId slot = sa_allocate_slot(c, lhs->ident_expr);
-	if (slot >= 0 && !BIT_SET(c->untracked, slot)) sa_set_slot_nullability(c, slot, value);
+	if (slot < 0 || BIT_SET(c->untracked, slot)) return;
+	sa_set_slot_nullability(c, slot, value);
+	if (maybe_null) c->state.maybe_null |= 1ULL << slot;
 }
 
 static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullability)
 {
 	ASSERT(slot >= 0 && slot < MAX_SLOTS);
 	FlagSlot bit = 1ULL << slot;
+	// If it's not null, then it's no longer maybe null.
+	if (nullability != SA_ZERO) c->state.maybe_null &= ~bit;
 	switch (nullability)
 	{
 		case SA_POSITIVE:
@@ -337,6 +362,19 @@ static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullabi
 			return;
 	}
 	UNREACHABLE_VOID;
+}
+
+static bool sa_maybe_null(SAContext *c, Expr *expr)
+{
+	expr = sa_flatten_expr(expr);
+	if (expr->expr_kind != EXPR_IDENTIFIER) return false;
+	SASlotId slot = sa_find_tracked_slot(c, expr->ident_expr);
+	return slot >= 0 && BIT_SET(c->state.maybe_null, slot) && !BIT_SET(c->state.is_null, slot);
+}
+
+INLINE bool sa_report_maybe_null(SAContext *c, Expr *expr)
+{
+	return !c->bail && !c->state.dead && !c->guarded && !c->state.excused && sa_maybe_null(c, expr);
 }
 
 static SASlotId sa_find_slot(SAContext *c, Decl *decl)
@@ -379,7 +417,12 @@ static SAState sa_state_join(SAState a, SAState b)
 {
 	if (a.dead) return b;
 	if (b.dead) return a;
-	return (SAState){ .is_null = a.is_null & b.is_null, .not_null = a.not_null & b.not_null };
+	return (SAState){
+		.is_null = a.is_null & b.is_null,
+		.not_null = a.not_null & b.not_null,
+		.maybe_null = a.maybe_null | b.maybe_null,
+		.excused = a.excused || b.excused
+	};
 }
 
 static SAValue sa_analyse_expr(SAContext *c, Expr *expr)
@@ -519,8 +562,9 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 		case BINARYOP_ASSIGN:
 		{
 			SAValue value = sa_analyse_expr(c, right);
+			bool maybe_null = sa_maybe_null(c, right);
 			sa_analyse_expr(c, left);
-			sa_assign_slot(c, left, value);
+			sa_assign_slot(c, left, value, maybe_null);
 			return value;
 		}
 		case BINARYOP_AND:
@@ -533,12 +577,17 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 			SAValue decides = BOOLTOVAL(!right_runs_when);
 			if (simple) sa_narrow(c, left, right_runs_when);
 			if (lhs == decides) c->state.dead = true;
+			bool guarded = c->guarded;
+			if (lhs == SA_UNKNOWN) c->guarded = true;
 			SAValue rhs = sa_analyse_expr(c, right);
+			c->guarded = guarded;
 			SAState taken = c->state;
 			c->state = after_left;
 			if (simple) sa_narrow(c, left, !right_runs_when);
 			if (lhs == sa_negate(decides)) c->state.dead = true;
+			bool one_path_exits = taken.dead != c->state.dead;
 			c->state = sa_state_join(taken, c->state);
+			if (lhs == SA_UNKNOWN && one_path_exits) c->state.excused = true;
 			if (lhs == decides || rhs == decides) return decides;
 			if (lhs == SA_UNKNOWN || rhs == SA_UNKNOWN) return SA_UNKNOWN;
 			return BOOLTOVAL(right_runs_when);
@@ -593,7 +642,7 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 			{
 				value = BOOLTOVAL((lhs == rhs) == (op == BINARYOP_EQ));
 			}
-			if (op > BINARYOP_ASSIGN) sa_assign_slot(c, left, value);
+			if (op > BINARYOP_ASSIGN) sa_assign_slot(c, left, value, false);
 			return value;
 		}
 	}
@@ -621,6 +670,7 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 	Decl **params = callee && callee->decl_kind == DECL_FUNC ? callee->func_decl.signature.params : NULL;
 	int param_count = vec_size(params);
 	SAValue values[MAX_PARAMS];
+	bool maybe_null[MAX_PARAMS];
 	bool varargs_done = !expr->call_expr.varargs;
 	FOREACH_IDX(i, Expr *, arg, expr->call_expr.arguments)
 	{
@@ -630,18 +680,29 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 			varargs_done = true;
 		}
 		SAValue v = sa_analyse_expr(c, arg);
-		if (i < MAX_PARAMS) values[i] = v;
+		if (i >= MAX_PARAMS) continue;
+		values[i] = v;
+		maybe_null[i] = arg && sa_report_maybe_null(c, arg);
+		if (i < param_count && params[i] && params[i]->var.not_null && v != SA_ZERO) sa_narrow_nullable(c, arg, SA_POSITIVE);
 	}
 	if (!varargs_done) sa_analyse_varargs(c, expr);
 	if (c->bail) return SA_UNKNOWN;
 	FOREACH_IDX(j, Expr *, arg, expr->call_expr.arguments)
 	{
 		if (j >= param_count || j >= MAX_PARAMS || !params[j] || !params[j]->var.not_null) continue;
-		if (values[j] != SA_ZERO) continue;
 		if (c->state.dead) continue;
+		if (values[j] == SA_ZERO)
+		{
+			print_error_at(arg->loc, params[j]->var.self_addr
+				? "This method may not be called on a value known to be null."
+				: "This value is null, but the parameter must be non-null.");
+			sema_note_prev_at(params[j]->loc, "The definition is here.");
+			continue;
+		}
+		if (!maybe_null[j]) continue;
 		print_error_at(arg->loc, params[j]->var.self_addr
-			? "This method may not be called on a value known to be null."
-			: "This value is null, but the parameter must be non-null.");
+			? "This method may be called on a null value, check it first or mark the parameter non-null with '&'."
+			: "This value may be null, but the parameter must be non-null; check it first or mark it non-null with '&'.");
 		sema_note_prev_at(params[j]->loc, "The definition is here.");
 	}
 	if (expr->call_expr.no_return) c->state.dead = true;
@@ -681,7 +742,7 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 		case UNARYOP_INC:
 		case UNARYOP_DEC:
 			sa_analyse_expr(c, inner);
-			sa_assign_slot(c, inner, SA_UNKNOWN);
+			sa_assign_slot(c, inner, SA_UNKNOWN, false);
 			return SA_UNKNOWN;
 		case UNARYOP_ADDR:
 			if (inner->expr_kind == EXPR_ACCESS_RESOLVED) return sa_analyse_address_base(c, inner);
@@ -703,7 +764,13 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 			if (sa_analyse_expr(c, inner) == SA_ZERO && !c->bail && !c->state.dead)
 			{
 				print_error_at(expr->loc, "This would dereference a null pointer.");
+				return SA_UNKNOWN;
 			}
+			if (sa_report_maybe_null(c, inner))
+			{
+				print_error_at(expr->loc, "This may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
+			}
+			sa_narrow_nullable(c, inner, SA_POSITIVE);
 			return SA_UNKNOWN;
 	}
 	UNREACHABLE
@@ -714,10 +781,17 @@ static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr)
 	Expr *parent = expr->access_resolved_expr.parent;
 	if (parent->expr_kind == EXPR_UNARY && parent->unary_expr.operator == UNARYOP_DEREF)
 	{
-		if (sa_analyse_expr(c, parent->unary_expr.expr) == SA_ZERO && !c->bail && !c->state.dead)
+		Expr *pointer = parent->unary_expr.expr;
+		if (sa_analyse_expr(c, pointer) == SA_ZERO && !c->bail && !c->state.dead)
 		{
 			print_error_at(expr->loc, "This access would dereference a null pointer.");
+			return SA_UNKNOWN;
 		}
+		if (sa_report_maybe_null(c, pointer))
+		{
+			print_error_at(expr->loc, "This access may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
+		}
+		sa_narrow_nullable(c, pointer, SA_POSITIVE);
 		return SA_UNKNOWN;
 	}
 	sa_analyse_expr(c, parent);
