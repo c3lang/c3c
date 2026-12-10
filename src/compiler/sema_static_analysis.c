@@ -5,6 +5,7 @@
 #include "sema_internal.h"
 
 #define MAX_SLOTS 64
+#define MAX_ESCAPES 8
 #define MAX_LOOP_PASSES 8
 #define MAX_FUNCTION_LOOP_PASSES 64
 #define BIT_SET(_x, _bit) (((_x) >> (_bit)) & 1)
@@ -20,6 +21,9 @@ typedef struct
 	FlagSlot not_negative;
 	FlagSlot not_positive;
 	FlagSlot maybe_null;
+	FlagSlot local;
+	FlagSlot escaped;
+	SourceLocId escape_stores[MAX_ESCAPES];
 	bool excused;
 	bool dead;
 } SAState;
@@ -39,9 +43,12 @@ typedef struct
 	bool guarded;
 	bool in_proble_pass;
 	int slot_count;
+	int global_count;
 	int loop_passes;
 	FlagSlot untracked; // Taken address, so no tracking.
+	FlagSlot reported;
 	DeclId slots[MAX_SLOTS];
+	DeclId globals[MAX_ESCAPES];
 	SAState state;
 	SALoop *loop;
 } SAContext;
@@ -92,6 +99,9 @@ static void sa_narrow_nullable(SAContext *c, Expr *expr, SAValue nullability);
 static void sa_narrow_compare(SAContext *c, BinaryOp op, bool truth, Expr *left, Expr *right);
 static bool sa_maybe_null(SAContext *c, Expr *expr);
 static bool sa_only_params(SAContext *c, Expr *expr, bool *has_param);
+static bool sa_is_stack_object(Expr *expr);
+static bool sa_is_stack_address(SAContext *c, Expr *expr);
+static void sa_check_escapes(SAContext *c);
 
 INLINE bool sa_expr_is_simple(Expr *expr);
 INLINE bool sa_report_maybe_null(SAContext *c, Expr *expr);
@@ -139,6 +149,8 @@ static void sa_analyse_function(SAContext *c, Decl *func)
 	c->in_proble_pass = false;
 	c->loop = NULL;
 	c->loop_passes = 0;
+	c->global_count = 0;
+	c->reported = 0;
 
 	FOREACH(Decl *, param, func->func_decl.signature.params)
 	{
@@ -162,6 +174,7 @@ static void sa_analyse_function(SAContext *c, Decl *func)
 		sa_analyse_stmt(c, stmt);
 		if (c->bail) break;
 	}
+	sa_check_escapes(c);
 }
 
 static void sa_analyse_stmt(SAContext *c, Ast *stmt)
@@ -278,8 +291,10 @@ static SAValue sa_analyse_declare(SAContext *c, Decl *decl)
 	if (slot >= 0)
 	{
 		bool maybe_null = init && sa_maybe_null(c, init);
+		bool local = init && sa_is_stack_address(c, init);
 		sa_set_slot_nullability(c, slot, state);
 		if (maybe_null) c->state.maybe_null |= 1ULL << slot;
+		if (local) c->state.local |= 1ULL << slot;
 	}
 	return state;
 }
@@ -293,7 +308,13 @@ static void sa_analyse_return(SAContext *c, Ast *stmt)
 		return;
 	}
 	if (expr) sa_analyse_expr(c, expr);
+	if (expr && !c->bail && !c->state.dead && !c->in_proble_pass && sa_is_stack_address(c, expr))
+	{
+		print_error_at(expr->loc, "A pointer to a local variable will be invalid once the function returns. "
+								  "Allocate the data on the heap or temp memory to return a pointer.");
+	}
 	sa_analyse_stmt_chain(c, stmt->return_stmt.cleanup);
+	sa_check_escapes(c);
 	c->state.dead = true;
 }
 
@@ -454,13 +475,35 @@ static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
 	c->state.dead = true;
 }
 
-static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value, bool maybe_null)
+static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value, bool maybe_null, bool local)
 {
-	if (lhs->expr_kind != EXPR_IDENTIFIER) return;
-	SASlotId slot = sa_allocate_slot(c, lhs->ident_expr);
+	if (lhs->expr_kind != EXPR_IDENTIFIER)
+	{
+		if (!sa_is_stack_object(lhs)) c->state.escaped = 0;
+		return;
+	}
+	Decl *decl = lhs->ident_expr;
+	if (decl->decl_kind == DECL_VAR && (decl->var.kind == VARDECL_GLOBAL || decl->var.is_static || decl->var.is_threadlocal))
+	{
+		DeclId id = declid(decl);
+		int index = 0;
+		while (index < c->global_count && c->globals[index] != id) index++;
+		if (index == c->global_count)
+		{
+			if (!local || index == MAX_ESCAPES) return;
+			c->globals[c->global_count++] = id;
+		}
+		c->state.escaped &= ~(1ULL << index);
+		if (!local) return;
+		c->state.escaped |= 1ULL << index;
+		c->state.escape_stores[index] = lhs->loc;
+		return;
+	}
+	SASlotId slot = sa_allocate_slot(c, decl);
 	if (slot < 0 || BIT_SET(c->untracked, slot)) return;
 	sa_set_slot_nullability(c, slot, value);
 	if (maybe_null) c->state.maybe_null |= 1ULL << slot;
+	if (local) c->state.local |= 1ULL << slot;
 }
 
 static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullability)
@@ -468,6 +511,7 @@ static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullabi
 	ASSERT(slot >= 0 && slot < MAX_SLOTS);
 	FlagSlot bit = 1ULL << slot;
 	c->state.maybe_null &= ~bit;
+	c->state.local &= ~bit;
 	c->state.is_null &= ~bit;
 	c->state.not_null &= ~bit;
 	c->state.not_negative &= ~bit;
@@ -532,20 +576,22 @@ static bool sa_state_equal(SAState a, SAState b)
 	return a.is_null == b.is_null && a.not_null == b.not_null
 		&& a.not_negative == b.not_negative && a.not_positive == b.not_positive
 		&& a.maybe_null == b.maybe_null
+		&& a.local == b.local && a.escaped == b.escaped
 		&& a.excused == b.excused && a.dead == b.dead;
 }
 static SAState sa_state_join(SAState a, SAState b)
 {
 	if (a.dead) return b;
 	if (b.dead) return a;
-	return (SAState){
-		.is_null = a.is_null & b.is_null,
-		.not_null = a.not_null & b.not_null,
-		.not_negative = a.not_negative & b.not_negative,
-		.not_positive = a.not_positive & b.not_positive,
-		.maybe_null = a.maybe_null | b.maybe_null,
-		.excused = a.excused || b.excused
-	};
+	a.is_null &= b.is_null;
+	a.not_null &= b.not_null;
+	a.not_negative &= b.not_negative;
+	a.not_positive &= b.not_positive;
+	a.maybe_null |= b.maybe_null;
+	a.local &= b.local;
+	a.escaped &= b.escaped;
+	a.excused |= b.excused;
+	return a;
 }
 
 static SAValue sa_analyse_expr(SAContext *c, Expr *expr)
@@ -695,8 +741,9 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 		{
 			SAValue value = sa_analyse_expr(c, right);
 			bool maybe_null = sa_maybe_null(c, right);
+			bool local = sa_is_stack_address(c, right);
 			sa_analyse_expr(c, left);
-			sa_assign_slot(c, left, value, maybe_null);
+			sa_assign_slot(c, left, value, maybe_null, local);
 			return value;
 		}
 		case BINARYOP_AND:
@@ -783,7 +830,7 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 			{
 				value = BOOLTOVAL((lhs == rhs) == (op == BINARYOP_EQ));
 			}
-			if (op > BINARYOP_ASSIGN) sa_assign_slot(c, left, value, false);
+			if (op > BINARYOP_ASSIGN) sa_assign_slot(c, left, value, false, false);
 			return value;
 		}
 	}
@@ -846,6 +893,7 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 			: "This value may be null, but the parameter must be non-null; check it first or mark it non-null with '&'.");
 		sema_note_prev_at(params[j]->loc, "The definition is here.");
 	}
+	c->state.escaped = 0;
 	if (expr->call_expr.no_return) c->state.dead = true;
 	return SA_UNKNOWN;
 }
@@ -893,7 +941,7 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 		case UNARYOP_INC:
 		case UNARYOP_DEC:
 			sa_analyse_expr(c, inner);
-			sa_assign_slot(c, inner, SA_UNKNOWN, false);
+			sa_assign_slot(c, inner, SA_UNKNOWN, false, false);
 			return SA_UNKNOWN;
 		case UNARYOP_ADDR:
 			if (inner->expr_kind == EXPR_ACCESS_RESOLVED) return sa_analyse_address_base(c, inner);
@@ -1309,5 +1357,40 @@ static SAValue sa_arithmetic_signs(BinaryOp op, SAValue left, SAValue right)
 			return SA_UNKNOWN;
 		default:
 			return SA_UNKNOWN;
+	}
+}
+
+static bool sa_is_stack_object(Expr *expr)
+{
+	while (expr->expr_kind == EXPR_ACCESS_RESOLVED) expr = expr->access_resolved_expr.parent;
+	if (expr->expr_kind != EXPR_IDENTIFIER) return false;
+	Decl *decl = expr->ident_expr;
+	if (decl->decl_kind != DECL_VAR) return false;
+	if (decl->var.kind == VARDECL_PARAM) return true;
+	return decl->var.kind == VARDECL_LOCAL && !decl->var.is_static && !decl->var.is_threadlocal;
+}
+
+static bool sa_is_stack_address(SAContext *c, Expr *expr)
+{
+	expr = sa_flatten_expr(expr);
+	if (expr->expr_kind == EXPR_IDENTIFIER)
+	{
+		SASlotId slot = sa_find_tracked_slot(c, expr->ident_expr);
+		return slot >= 0 && BIT_SET(c->state.local, slot);
+	}
+	if (expr->expr_kind != EXPR_UNARY) return false;
+	if (expr->unary_expr.operator == UNARYOP_TADDR) return true;
+	return expr->unary_expr.operator == UNARYOP_ADDR && sa_is_stack_object(expr->unary_expr.expr);
+}
+
+static void sa_check_escapes(SAContext *c)
+{
+	if (c->bail || c->state.dead || c->in_proble_pass) return;
+	FlagSlot escaped = c->state.escaped & ~c->reported;
+	c->reported |= escaped;
+	for (int i = 0; i < c->global_count; i++)
+	{
+		if (!BIT_SET(escaped, i)) continue;
+		print_error_at(c->state.escape_stores[i], "The address of a local variable is stored here and is still held when the function returns.");
 	}
 }
