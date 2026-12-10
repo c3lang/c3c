@@ -1147,10 +1147,18 @@ BuildTarget *project_select_target(const char *filename, Project *project, const
 	UNREACHABLE
 }
 
-JSONObject *project_json_load(const char **filename_ref)
+/**
+ * Locate the project file upwards from the working directory, change to its directory and parse it.
+ *
+ * @return the project, or NULL with the reason in problem_ref.
+ */
+static JSONObject *project_json_try_load(const char **filename_ref, const char **problem_ref)
 {
-	// Locate the project.json
-	file_find_top_dir();
+	if (!file_find_top_dir())
+	{
+		*problem_ref = str_printf("The root build directory containing %s could not be found. Did you use the correct directory?", PROJECT_JSON);
+		return NULL;
+	}
 	const char *filename = *filename_ref = file_exists(PROJECT_JSON5) ? PROJECT_JSON5 : PROJECT_JSON;
 
 	size_t size;
@@ -1162,14 +1170,40 @@ JSONObject *project_json_load(const char **filename_ref)
 
 	if (parser.error_message)
 	{
-		error_exit("Error on line %d reading '%s':'%s'", parser.line, filename, parser.error_message);
+		*problem_ref = str_printf("Error on line %d reading '%s':'%s'", parser.line, filename, parser.error_message);
+		return NULL;
 	}
 	if (!json || json->type != J_OBJECT)
 	{
-		error_exit("Expected a map of targets in '%s'.", filename);
+		*problem_ref = str_printf("Expected a map of targets in '%s'.", filename);
+		return NULL;
 	}
-
 	return json;
+}
+
+JSONObject *project_json_load(const char **filename_ref)
+{
+	const char *problem = NULL;
+	JSONObject *json = project_json_try_load(filename_ref, &problem);
+	if (!json) error_exit("%s", problem);
+	return json;
+}
+
+/**
+ * Check whether the project containing the working directory has a target with the name.
+ * The working directory is left unchanged, and a missing project or one that does not parse has no targets.
+ */
+bool project_has_target(const char *name)
+{
+	char cwd[PATH_MAX + 1];
+	if (!getcwd(cwd, PATH_MAX)) error_exit("Failed to store path.");
+	const char *filename;
+	const char *problem;
+	JSONObject *json = project_json_try_load(&filename, &problem);
+	JSONObject *targets = json ? json_map_get(json, "targets") : NULL;
+	bool found = targets && targets->type == J_OBJECT && str_findlist(name, vec_size(targets->keys), targets->keys) >= 0;
+	if (!dir_change(cwd)) error_exit("Failed to return to the directory '%s'.", cwd);
+	return found;
 }
 
 Project *project_load(const char **filename_ref)

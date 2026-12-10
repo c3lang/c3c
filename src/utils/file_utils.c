@@ -557,7 +557,8 @@ void file_get_dir_and_filename_from_full(const char *full_path, char **filename,
 	}
 }
 
-void file_find_top_dir(void)
+// Change to the closest directory upwards containing the project file, returns false if there is none.
+bool file_find_top_dir(void)
 {
 	while (1)
 	{
@@ -572,7 +573,7 @@ void file_find_top_dir(void)
 		}
 
 		// Everything worked and it's a regular file? We're done!
-		if (!err && S_ISREG(mode)) return; // NOLINT(hicpp-signed-bitwise)
+		if (!err && S_ISREG(mode)) return true; // NOLINT(hicpp-signed-bitwise)
 
 		// Otherwise just continue upwards.
 		// Note that symbolically linked files are ignored.
@@ -585,8 +586,7 @@ void file_find_top_dir(void)
 		char new_path[PATH_MAX + 1];
 		getcwd(new_path, PATH_MAX);
 		if (strcmp(new_path, start_path) != 0) continue;
-		error_exit("The root build directory containing %s could not be found. Did you use the correct directory?",
-				   PROJECT_JSON);
+		return false;
 	}
 }
 

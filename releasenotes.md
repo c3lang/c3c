@@ -37,6 +37,7 @@
 - Allow trailing ',' in assert. #3708
 - Add `$featdef` to define the definable features.
 - Improve error messages when generics are recursive due to grouping.
+- `c3c docgen <target>` documents a project target, like `c3c build <target>`. A target takes precedence over a path with the same name. Docgen no longer builds `depends-on` targets.
 
 ### Fixes
 - `nextcase x` in a `@jump` switch read `x` after the defers of the case had run.

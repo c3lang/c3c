@@ -111,13 +111,13 @@ int main_real(int argc, const char *argv[])
 			compile_target(&build_options);
 			break;
 		case COMMAND_DOCGEN:
-			if (vec_size(build_options.files) > 0)
+			if (build_options.is_project)
 			{
-				compile_target(&build_options);
+				compile_file_list(&build_options);
 			}
 			else
 			{
-				compile_file_list(&build_options);
+				compile_target(&build_options);
 			}
 			break;
 		case COMMAND_CLEAN:

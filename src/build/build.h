@@ -735,6 +735,8 @@ const char *check_output_extension(const char *extension);
 const char *parse_author(const char *author, AuthorEntry *entry);
 void author_list_add(AuthorEntry **list_ref, AuthorEntry entry);
 void view_project(BuildOptions *build_options);
+bool project_has_target(const char *name);
+void docgen_select_target(BuildOptions *options);
 void add_target_project(BuildOptions *build_options);
 void fetch_project(BuildOptions* options);
 void print_build_env(void);
