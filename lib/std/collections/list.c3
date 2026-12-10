@@ -543,6 +543,7 @@ fn void list_reserve(ListPrivate* self, sz added, sz element_size, sz alignment)
 }
 
 <*
+ @param [&inout] self
  @require new_size >= 0 : "The new size cannot be negative"
  @require new_size == 0 || self.capacity > 0
 *>

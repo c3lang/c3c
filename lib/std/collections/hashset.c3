@@ -478,6 +478,7 @@ fn void hashset_add_entry(HashSet* set, uint hash, Value value, int bucket_index
 }
 
 <*
+ @param [&inout] self
  @require new_capacity > 0 : "Expected positive capacity"
 *>
 fn void hashset_resize(HashSet* self, int new_capacity) @private

@@ -17,6 +17,8 @@ typedef struct
 {
 	FlagSlot is_null;
 	FlagSlot not_null;
+	FlagSlot not_negative;
+	FlagSlot not_positive;
 	FlagSlot maybe_null;
 	bool excused;
 	bool dead;
@@ -27,6 +29,7 @@ typedef struct SALoop_
 	Ast *stmt;
 	SAState breaks;
 	SAState continues;
+	bool cond_unknown;
 	struct SALoop_ *outer;
 } SALoop;
 
@@ -45,9 +48,10 @@ typedef struct
 
 typedef enum
 {
-	SA_UNKNOWN,
-	SA_ZERO,
-	SA_POSITIVE,
+	SA_NEGATIVE = 1,
+	SA_ZERO = 2,
+	SA_POSITIVE = 4,
+	SA_UNKNOWN = 7,
 } SAValue;
 
 static void sa_analyse_functions(Decl **functions);
@@ -57,7 +61,7 @@ static void sa_analyse_stmt_chain(SAContext *c, AstId ast_id);
 static void sa_analyse_expr_stmt(SAContext *c, Expr *expr);
 static void sa_analyse_return(SAContext *c, Ast *stmt);
 static void sa_analyse_block_exit(SAContext *c, Ast *stmt);
-static void sa_analyse_assert(SAContext *c, Ast *stmt);
+static void sa_analyse_assert(SAContext *c, Expr *expr, bool is_ensure, SourceLocId loc);
 static void sa_analyse_if(SAContext *c, Ast *stmt);
 static void sa_analyse_for(SAContext *c, Ast *stmt);
 static void sa_analyse_switch(SAContext *c, Ast *stmt);
@@ -65,6 +69,10 @@ static void sa_analyse_nextcase(SAContext *c, Ast *stmt);
 static void sa_analyse_break_continue(SAContext *c, Ast *stmt);
 static SAValue sa_analyse_declare(SAContext *c, Decl *decl);
 static void sa_analyse_loop_cond(SAContext *c, Expr *cond, SAState *exit);
+static SAValue sa_compare_signs(BinaryOp op, SAValue left, SAValue right);
+static SAValue sa_arithmetic_signs(BinaryOp op, SAValue left, SAValue right);
+static bool sa_sign_compare_possible(BinaryOp op, bool truth, int left, int right);
+static void sa_filter_signs(BinaryOp op, bool truth, SAValue *left, SAValue *right);
 
 static SAValue sa_analyse_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_const_expr(SAContext *c, Expr *expr);
@@ -81,7 +89,9 @@ static bool sa_expr_is_null_const(Expr *expr);
 
 static void sa_narrow(SAContext *c, Expr *expr, bool truth);
 static void sa_narrow_nullable(SAContext *c, Expr *expr, SAValue nullability);
+static void sa_narrow_compare(SAContext *c, BinaryOp op, bool truth, Expr *left, Expr *right);
 static bool sa_maybe_null(SAContext *c, Expr *expr);
+static bool sa_only_params(SAContext *c, Expr *expr, bool *has_param);
 
 INLINE bool sa_expr_is_simple(Expr *expr);
 INLINE bool sa_report_maybe_null(SAContext *c, Expr *expr);
@@ -187,7 +197,7 @@ static void sa_analyse_stmt(SAContext *c, Ast *stmt)
 			sa_analyse_block_exit(c, stmt);
 			return;
 		case AST_ASSERT_STMT:
-			sa_analyse_assert(c, stmt);
+			sa_analyse_assert(c, exprptr(stmt->assert_stmt.expr), stmt->assert_stmt.is_ensure, exprptr(stmt->assert_stmt.expr)->loc);
 			return;
 		case AST_IF_STMT:
 			sa_analyse_if(c, stmt);
@@ -292,18 +302,31 @@ static void sa_analyse_block_exit(SAContext *c, Ast *stmt)
 	c->bail = true;
 }
 
-static void sa_analyse_assert(SAContext *c, Ast *stmt)
+static void sa_analyse_assert(SAContext *c, Expr *expr, bool is_ensure, SourceLocId loc)
 {
-	Expr *expr = exprptr(stmt->assert_stmt.expr);
 	if (c->bail) return;
+	Expr *inner = sa_flatten_expr(expr);
+	if (is_ensure && inner->expr_kind == EXPR_BINARY && inner->binary_expr.operator == BINARYOP_AND)
+	{
+		sa_analyse_assert(c, exprptr(inner->binary_expr.left), true, loc);
+		sa_analyse_assert(c, exprptr(inner->binary_expr.right), true, loc);
+		return;
+	}
 	SAValue value = sa_analyse_expr(c, expr);
 	if (c->bail) return;
 	bool was_dead = c->state.dead;
+	bool has_param = false;
+	if (value == SA_UNKNOWN && !is_ensure && !was_dead && !c->in_proble_pass && !c->guarded
+		&& !c->state.excused && sa_only_params(c, expr, &has_param) && has_param)
+	{
+		print_error_at(loc, "This assertion may fail, check the value first or add an '@require'.");
+	}
 	if (sa_expr_is_simple(expr)) sa_narrow(c, expr, true);
 	if (value == SA_ZERO) c->state.dead = true;
-	if (value == SA_UNKNOWN) c->state.excused = true;
-	if (was_dead || c->in_proble_pass || !c->state.dead || expr_is_const(expr)) return;
-	print_error_at(expr->loc, "This assertion is always false.");
+	if (value == SA_UNKNOWN && (!is_ensure || !sa_expr_is_simple(expr)
+		|| (sa_only_params(c, expr, &has_param) && has_param))) c->state.excused = true;
+	if (was_dead || c->in_proble_pass || !c->state.dead || (!is_ensure && expr_is_const(expr))) return;
+	print_error_at(loc, "This assertion is always false.");
 }
 
 static void sa_analyse_if(SAContext *c, Ast *stmt)
@@ -365,6 +388,7 @@ static void sa_analyse_loop_cond(SAContext *c, Expr *cond, SAState *exit)
 	if (is_simple) sa_narrow(c, cond, true);
 	if (value == SA_ZERO) c->state.dead = true;
 	if (value == SA_UNKNOWN) c->guarded = true;
+	c->loop->cond_unknown = value == SA_UNKNOWN;
 }
 
 
@@ -398,7 +422,7 @@ static void sa_analyse_for(SAContext *c, Ast *stmt)
 	SAState back = sa_analyse_loop_pass(c, stmt, head, &exit);
 	c->loop = loop.outer;
 	c->state = exit;
-	if (back.excused) c->state.excused = true;
+	if (back.excused || (loop.cond_unknown && back.dead && loop.breaks.dead && !exit.dead)) c->state.excused = true;
 }
 
 static void sa_analyse_switch(SAContext *c, Ast *stmt)
@@ -444,22 +468,14 @@ static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullabi
 	ASSERT(slot >= 0 && slot < MAX_SLOTS);
 	FlagSlot bit = 1ULL << slot;
 	c->state.maybe_null &= ~bit;
-	switch (nullability)
-	{
-		case SA_POSITIVE:
-			c->state.not_null |= bit;
-			c->state.is_null &= ~bit;
-			return;
-		case SA_ZERO:
-			c->state.not_null &= ~bit;
-			c->state.is_null |= bit;
-			return;
-		case SA_UNKNOWN:
-			c->state.not_null &= ~bit;
-			c->state.is_null &= ~bit;
-			return;
-	}
-	UNREACHABLE_VOID;
+	c->state.is_null &= ~bit;
+	c->state.not_null &= ~bit;
+	c->state.not_negative &= ~bit;
+	c->state.not_positive &= ~bit;
+	if (nullability == SA_ZERO) c->state.is_null |= bit;
+	if (!(nullability & SA_ZERO)) c->state.not_null |= bit;
+	if (!(nullability & SA_NEGATIVE)) c->state.not_negative |= bit;
+	if (!(nullability & SA_POSITIVE)) c->state.not_positive |= bit;
 }
 
 static bool sa_maybe_null(SAContext *c, Expr *expr)
@@ -500,7 +516,7 @@ static SASlotId sa_allocate_slot(SAContext *c, Decl *decl)
 	Type *type = decl->type;
 	if (!type || type_is_optional(type)) return -1;
 	TypeKind kind = type_flatten(type)->type_kind;
-	if (kind != TYPE_POINTER && kind != TYPE_BOOL) return -1;
+	if (kind != TYPE_POINTER && kind != TYPE_BOOL && !type_kind_is_any_integer(kind)) return -1;
 	DeclId id = declid(decl);
 	for (int i = 0; i < c->slot_count; i++)
 	{
@@ -514,6 +530,7 @@ static SASlotId sa_allocate_slot(SAContext *c, Decl *decl)
 static bool sa_state_equal(SAState a, SAState b)
 {
 	return a.is_null == b.is_null && a.not_null == b.not_null
+		&& a.not_negative == b.not_negative && a.not_positive == b.not_positive
 		&& a.maybe_null == b.maybe_null
 		&& a.excused == b.excused && a.dead == b.dead;
 }
@@ -524,6 +541,8 @@ static SAState sa_state_join(SAState a, SAState b)
 	return (SAState){
 		.is_null = a.is_null & b.is_null,
 		.not_null = a.not_null & b.not_null,
+		.not_negative = a.not_negative & b.not_negative,
+		.not_positive = a.not_positive & b.not_positive,
 		.maybe_null = a.maybe_null | b.maybe_null,
 		.excused = a.excused || b.excused
 	};
@@ -562,8 +581,14 @@ RETRY:;
 		case EXPR_UNARY:
 		case EXPR_POST_UNARY:
 			return sa_analyse_unary_expr(c, expr);
-		case EXPR_RVALUE:
 		case EXPR_RECAST:
+			if (type_flatten(expr->type)->type_kind != type_flatten(expr->inner_expr->type)->type_kind)
+			{
+				sa_analyse_expr(c, expr->inner_expr);
+				return SA_UNKNOWN;
+			}
+			FALLTHROUGH;
+		case EXPR_RVALUE:
 		case EXPR_DISCARD:
 			expr = expr->inner_expr;
 			goto RETRY;
@@ -574,8 +599,8 @@ RETRY:;
 		case EXPR_INT_TO_BOOL:
 		{
 			SAValue inner = sa_analyse_expr(c, expr->int_to_bool_expr.inner);
-			if (inner == SA_UNKNOWN || !expr->int_to_bool_expr.negate) return inner;
-			return sa_negate(inner);
+			SAValue value = inner == SA_ZERO ? SA_ZERO : (inner & SA_ZERO ? SA_UNKNOWN : SA_POSITIVE);
+			return expr->int_to_bool_expr.negate ? sa_negate(value) : value;
 		}
 		case EXPR_ACCESS_RESOLVED:
 		case EXPR_BITACCESS:
@@ -650,6 +675,9 @@ static SAValue sa_analyse_const_expr(SAContext *c UNUSED, Expr *expr)
 			return SA_POSITIVE;
 		case CONST_BOOL:
 			return BOOLTOVAL(expr->const_expr.b);
+		case CONST_INTEGER:
+			if (int_is_zero(expr->const_expr.ixx)) return SA_ZERO;
+			return int_is_neg(expr->const_expr.ixx) ? SA_NEGATIVE : SA_POSITIVE;
 		default:
 			return SA_UNKNOWN;
 	}
@@ -704,7 +732,8 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 			SAValue lhs = sa_analyse_expr(c, left);
 			SAValue rhs = sa_analyse_expr(c, right);
 			SAValue value = SA_UNKNOWN;
-			if (type_flatten(left->type)->type_kind == TYPE_BOOL)
+			Type *flat = type_flatten(left->type);
+			if (flat->type_kind == TYPE_BOOL)
 			{
 				bool l = lhs == SA_POSITIVE;
 				bool r = rhs == SA_POSITIVE;
@@ -740,6 +769,14 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 					default:
 						break;
 				}
+			}
+			else if (type_is_integer(flat) && op >= BINARYOP_GT && op <= BINARYOP_EQ)
+			{
+				value = sa_compare_signs(op, lhs, rhs);
+			}
+			else if (type_is_integer(flat) && (op < BINARYOP_AND || op > BINARYOP_ASSIGN))
+			{
+				value = sa_arithmetic_signs(op > BINARYOP_ASSIGN ? binaryop_assign_base_op(op) : op, lhs, rhs);
 			}
 			else if ((op == BINARYOP_EQ || op == BINARYOP_NE) && (lhs == SA_ZERO || rhs == SA_ZERO)
 				&& lhs != SA_UNKNOWN && rhs != SA_UNKNOWN)
@@ -816,6 +853,16 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 static SAValue sa_analyse_ident_expr(SAContext *c, Expr *expr)
 {
 	SASlotId slot = sa_find_tracked_slot(c, expr->ident_expr);
+	Type *flat = type_flatten(expr->type);
+	if (type_is_integer(flat))
+	{
+		SAValue value = type_is_integer_unsigned(flat) ? SA_ZERO | SA_POSITIVE : SA_UNKNOWN;
+		if (slot < 0) return value;
+		if (BIT_SET(c->state.not_negative, slot)) value &= ~SA_NEGATIVE;
+		if (BIT_SET(c->state.not_null, slot)) value &= ~SA_ZERO;
+		if (BIT_SET(c->state.not_positive, slot)) value &= ~SA_POSITIVE;
+		return value;
+	}
 	if (slot < 0) return SA_UNKNOWN;
 	if (BIT_SET(c->state.is_null, slot)) return SA_ZERO;
 	if (BIT_SET(c->state.not_null, slot)) return SA_POSITIVE;
@@ -922,7 +969,11 @@ RETRY:;
 
 INLINE Expr *sa_flatten_expr(Expr *expr)
 {
-	while (expr->expr_kind == EXPR_RVALUE || expr->expr_kind == EXPR_RECAST) expr = expr->inner_expr;
+	while (expr->expr_kind == EXPR_RVALUE || (expr->expr_kind == EXPR_RECAST
+		&& type_flatten(expr->type)->type_kind == type_flatten(expr->inner_expr->type)->type_kind))
+	{
+		expr = expr->inner_expr;
+	}
 	return expr;
 }
 
@@ -979,7 +1030,7 @@ INLINE SAValue sa_negate(SAValue value)
 	{
 		case SA_ZERO: return SA_POSITIVE;
 		case SA_POSITIVE: return SA_ZERO;
-		case SA_UNKNOWN: return SA_UNKNOWN;
+		default: return SA_UNKNOWN;
 	}
 	UNREACHABLE
 }
@@ -1029,9 +1080,8 @@ RETRY:;
 		case EXPR_INT_TO_BOOL:
 		{
 			Expr *inner = expr->int_to_bool_expr.inner;
-			if (type_flatten(inner->type)->type_kind != TYPE_POINTER) return;
 			bool non_null = truth != expr->int_to_bool_expr.negate;
-			sa_narrow_nullable(c, inner, BOOLTOVAL(non_null));
+			sa_narrow_nullable(c, inner, non_null ? SA_NEGATIVE | SA_POSITIVE : SA_ZERO);
 			return;
 		}
 		case EXPR_UNARY:
@@ -1058,11 +1108,23 @@ RETRY:;
 					sa_narrow(c, left, false);
 					sa_narrow(c, right, false);
 					return;
+				case BINARYOP_LT:
+				case BINARYOP_LE:
+				case BINARYOP_GT:
+				case BINARYOP_GE:
+					if (type_is_integer(type_flatten(left->type))) sa_narrow_compare(c, expr->binary_expr.operator, truth, left, right);
+					return;
 				case BINARYOP_EQ:
 				case BINARYOP_NE:
 				{
+					Type *flat = type_flatten(left->type);
+					if (type_is_integer(flat))
+					{
+						sa_narrow_compare(c, expr->binary_expr.operator, truth, left, right);
+						return;
+					}
 					bool is_eq = (expr->binary_expr.operator == BINARYOP_EQ) == truth;
-					if (type_flatten(left->type)->type_kind == TYPE_BOOL)
+					if (flat->type_kind == TYPE_BOOL)
 					{
 						Expr *other = left;
 						Expr *known_expr = sa_flatten_expr(right);
@@ -1105,12 +1167,147 @@ static void sa_narrow_nullable(SAContext *c, Expr *expr, SAValue nullability)
 	SASlotId slot = sa_find_tracked_slot(c, expr->ident_expr);
 	if (slot < 0) return;
 	SAValue current = sa_analyse_ident_expr(c, expr);
-	// Just continue if same
-	if (current == nullability) return;
-	// Path is dead if nullability is known to differ
-	if (current != SA_UNKNOWN)
+	SAValue narrowed = current & nullability;
+	c->state.maybe_null &= ~(1ULL << slot);
+	if (narrowed == current) return;
+	// Path is dead if there are no valid states.
+	if (!narrowed)
 	{
 		c->state.dead = true;
+		return;
 	}
-	sa_set_slot_nullability(c, slot, nullability);
+	sa_set_slot_nullability(c, slot, narrowed);
+}
+
+static bool sa_sign_compare_possible(BinaryOp op, bool truth, int left, int right)
+{
+	bool same_nonzero = left == right && left != SA_ZERO;
+	switch (op)
+	{
+		case BINARYOP_LT: return truth ? left < right || same_nonzero : left >= right;
+		case BINARYOP_LE: return truth ? left <= right : left > right || same_nonzero;
+		case BINARYOP_GT: return truth ? left > right || same_nonzero : left <= right;
+		case BINARYOP_GE: return truth ? left >= right : left < right || same_nonzero;
+		case BINARYOP_EQ: return truth ? left == right : left != right || same_nonzero;
+		case BINARYOP_NE: return truth ? left != right || same_nonzero : left == right;
+		default: UNREACHABLE
+	}
+}
+
+static void sa_filter_signs(BinaryOp op, bool truth, SAValue *left, SAValue *right)
+{
+	int left_ok = 0;
+	int right_ok = 0;
+	for (int l = SA_NEGATIVE; l <= SA_POSITIVE; l <<= 1)
+	{
+		if (!(*left & l)) continue;
+		for (int r = SA_NEGATIVE; r <= SA_POSITIVE; r <<= 1)
+		{
+			if (!(*right & r) || !sa_sign_compare_possible(op, truth, l, r)) continue;
+			left_ok |= l;
+			right_ok |= r;
+		}
+	}
+	*left = (SAValue)left_ok;
+	*right = (SAValue)right_ok;
+}
+
+static SAValue sa_compare_signs(BinaryOp op, SAValue left, SAValue right)
+{
+	SAValue l = left;
+	SAValue r = right;
+	sa_filter_signs(op, true, &l, &r);
+	if (!l) return SA_ZERO;
+	sa_filter_signs(op, false, &left, &right);
+	if (!left) return SA_POSITIVE;
+	return SA_UNKNOWN;
+}
+
+static void sa_narrow_compare(SAContext *c, BinaryOp op, bool truth, Expr *left, Expr *right)
+{
+	SAValue l = sa_analyse_expr(c, left);
+	SAValue r = sa_analyse_expr(c, right);
+	sa_filter_signs(op, truth, &l, &r);
+	sa_narrow_nullable(c, left, l);
+	sa_narrow_nullable(c, right, r);
+}
+
+static bool sa_only_params(SAContext *c, Expr *expr, bool *has_param)
+{
+RETRY:;
+	expr = sa_flatten_expr(expr);
+	switch (expr->expr_kind)
+	{
+		case EXPR_CONST:
+			return true;
+		case EXPR_IDENTIFIER:
+			if (!sa_maybe_null(c, expr)) return false;
+			*has_param = true;
+			return true;
+		case EXPR_INT_TO_BOOL:
+			expr = expr->int_to_bool_expr.inner;
+			goto RETRY;
+		case EXPR_UNARY:
+			if (expr->unary_expr.operator != UNARYOP_NOT) return false;
+			expr = expr->unary_expr.expr;
+			goto RETRY;
+		case EXPR_BINARY:
+			switch (expr->binary_expr.operator)
+			{
+				case BINARYOP_AND:
+				case BINARYOP_OR:
+				case BINARYOP_LT:
+				case BINARYOP_LE:
+				case BINARYOP_GT:
+				case BINARYOP_GE:
+				case BINARYOP_EQ:
+				case BINARYOP_NE:
+					return sa_only_params(c, exprptr(expr->binary_expr.left), has_param)
+						&& sa_only_params(c, exprptr(expr->binary_expr.right), has_param);
+				default:
+					return false;
+			}
+		default:
+			return false;
+	}
+}
+
+static SAValue sa_arithmetic_signs(BinaryOp op, SAValue left, SAValue right)
+{
+	switch (op)
+	{
+		case BINARYOP_MULT:
+			if (left == SA_ZERO || right == SA_ZERO) return SA_ZERO;
+			return SA_UNKNOWN;
+		case BINARYOP_ADD:
+		case BINARYOP_BIT_XOR:
+			if (left == SA_ZERO) return right;
+			if (right == SA_ZERO) return left;
+			return SA_UNKNOWN;
+		case BINARYOP_SUB:
+			if (right == SA_ZERO) return left;
+			return SA_UNKNOWN;
+		case BINARYOP_DIV:
+		case BINARYOP_MOD:
+			if (left == SA_ZERO) return SA_ZERO;
+			return SA_UNKNOWN;
+		case BINARYOP_SHL:
+		case BINARYOP_SHR:
+			if (left == SA_ZERO) return SA_ZERO;
+			if (right == SA_ZERO) return left;
+			return SA_UNKNOWN;
+		case BINARYOP_BIT_AND:
+			if (left == SA_ZERO || right == SA_ZERO) return SA_ZERO;
+			if (left == SA_NEGATIVE && right == SA_NEGATIVE) return SA_NEGATIVE;
+			if (!(left & SA_NEGATIVE) || !(right & SA_NEGATIVE)) return SA_ZERO | SA_POSITIVE;
+			return SA_UNKNOWN;
+		case BINARYOP_BIT_OR:
+			if (left == SA_ZERO) return right;
+			if (right == SA_ZERO) return left;
+			if (left == SA_NEGATIVE || right == SA_NEGATIVE) return SA_NEGATIVE;
+			if (!(left & SA_NEGATIVE) && !(right & SA_NEGATIVE)) return SA_ZERO | SA_POSITIVE;
+			return SA_UNKNOWN;
+		default:
+			return SA_UNKNOWN;
+	}
 }

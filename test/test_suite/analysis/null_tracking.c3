@@ -2081,3 +2081,66 @@ fn void ok_loop_pass_budget_bails() @export
 	int* p = null;
 	*p = 1;
 }
+
+<*
+ @param [in] x
+ @require n > 0
+*>
+fn int np_unrelated_require(int* x, int n) @export => *x; // #error: may dereference a null pointer
+
+<*
+ @param [in] x
+ @ensure return > 0
+*>
+fn int np_unrelated_ensure(int* x) @export => *x; // #error: may dereference a null pointer
+
+<*
+ @param [in] x
+ @require x != null
+ @require n > 0
+*>
+fn int ok_np_required_with_other(int* x, int n) @export => *x;
+
+<* @param [in] x *>
+fn int ok_np_while_return_excuses(int* x, int y) @export
+{
+	while (y > 5) return 0;
+	return *x;
+}
+
+<* @param [in] x *>
+fn int np_do_while_false_no_excuse(int* x) @export
+{
+	do { np_flag(); } while (false);
+	return *x; // #error: may dereference a null pointer
+}
+
+fn bool np_valid(int* p) => p != null;
+
+<*
+ @param [in] x
+ @require np_valid(x)
+*>
+fn int ok_np_require_call_excuses(int* x) @export => *x;
+
+<*
+ @param p
+ @param q
+ @require p == q
+*>
+fn void ok_np_require_equal_pointers(int* p, int* q) @export
+{
+	assert(p == q);
+}
+
+<*
+ @param [in] p
+ @param q
+ @require p != q
+*>
+fn int ok_np_require_pointer_ne(int* p, int* q) @export => *p;
+
+<* @require n > 0 && *p > 0 *> // #error: may dereference a null pointer
+fn void np_require_split_deref(int* p, int n) @export
+{
+}
