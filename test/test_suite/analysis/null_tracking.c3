@@ -1824,3 +1824,260 @@ fn void np_arg_then_deref(int* p) @export
 {
 	np_takes_ref_int(p, *p); // #error: value may be null
 }
+
+// Loops
+
+extern fn int* loop_get();
+
+fn void loop_null_in_body() @export
+{
+	int* p = null;
+	while (np_flag())
+	{
+		*p = 1; // #error: would dereference a null pointer
+	}
+}
+
+fn void loop_null_after() @export
+{
+	int* p = null;
+	while (np_flag()) np_global++;
+	*p = 1; // #error: would dereference a null pointer
+}
+
+fn void ok_loop_set_in_body() @export
+{
+	int* p = null;
+	while (np_flag()) p = &np_global;
+	if (p) *p = 1;
+}
+
+fn void ok_loop_null_on_later_iteration() @export
+{
+	int* p = &np_global;
+	while (np_flag())
+	{
+		*p = 1;
+		p = null;
+	}
+}
+
+fn void ok_loop_assigned_before_use() @export
+{
+	int* p = null;
+	while (np_flag())
+	{
+		p = &np_global;
+		*p = 1;
+	}
+}
+
+fn void loop_null_after_break() @export
+{
+	int* p = null;
+	while (true)
+	{
+		if (np_flag()) break;
+	}
+	*p = 1; // #error: would dereference a null pointer
+}
+
+fn void ok_loop_break_sets() @export
+{
+	int* p = null;
+	for (;;)
+	{
+		if (np_flag())
+		{
+			p = &np_global;
+			break;
+		}
+	}
+	*p = 1;
+}
+
+fn void ok_loop_infinite_without_break() @export
+{
+	int* p = null;
+	while (true)
+	{
+		if (np_flag()) return;
+	}
+	*p = 1;
+}
+
+fn void loop_do_while_body() @export
+{
+	int* p = null;
+	do
+	{
+		*p = 1; // #error: would dereference a null pointer
+	} while (np_flag());
+}
+
+fn void ok_loop_do_while_sets() @export
+{
+	int* p = null;
+	do
+	{
+		p = &np_global;
+	} while (np_flag());
+	*p = 1;
+}
+
+fn void loop_nested() @export
+{
+	int* p = null;
+	while (np_flag())
+	{
+		while (np_flag())
+		{
+			*p = 1; // #error: would dereference a null pointer
+		}
+	}
+}
+
+fn void ok_loop_labelled_break() @export
+{
+	int* p = null;
+	while OUTER: (true)
+	{
+		while (np_flag())
+		{
+			p = &np_global;
+			break OUTER;
+		}
+	}
+	*p = 1;
+}
+
+fn void ok_loop_continue() @export
+{
+	int* p = null;
+	while (true)
+	{
+		if (np_flag()) continue;
+		p = &np_global;
+		break;
+	}
+	*p = 1;
+}
+
+fn void ok_loop_cond_narrows(int* p) @export
+{
+	while (p)
+	{
+		*p = 1;
+		p = loop_get();
+	}
+}
+
+fn void loop_cond_false_after(int* p) @export
+{
+	while (p) p = loop_get();
+	foo(p); // #error: parameter must be non-null
+}
+
+fn void loop_always_false_assert() @export
+{
+	while (np_flag())
+	{
+		bool b = false;
+		assert(b); // #error: always false
+	}
+}
+
+<* @param [inout] x *>
+fn void np_loop_guarded(int* x) @export
+{
+	for (int i = 0; i < 3; i++) *x = i;
+}
+
+<* @param [inout] x *>
+fn void np_loop_infinite(int* x) @export
+{
+	while (true)
+	{
+		*x = 1; // #error: may dereference a null pointer
+		if (np_flag()) return;
+	}
+}
+
+<* @param [inout] x *>
+fn void np_loop_do_while(int* x) @export
+{
+	do
+	{
+		*x = 1; // #error: may dereference a null pointer
+	} while (np_flag());
+}
+
+<* @param [inout] x *>
+fn void np_loop_deref_after(int* x) @export
+{
+	while (np_flag()) np_global++;
+	*x = 1; // #error: may dereference a null pointer
+}
+
+<* @param [inout] x *>
+fn void ok_np_loop_return_excuses(int* x) @export
+{
+	while (np_flag())
+	{
+		if (np_flag()) return;
+	}
+	*x = 1;
+}
+
+<* @param [in] x *>
+fn void np_loop_copy(int* x) @export
+{
+	int* y = &np_global;
+	while (true)
+	{
+		np_global = *y; // #error: may dereference a null pointer
+		y = x;
+		if (np_flag()) return;
+	}
+}
+
+<* @param [in] x *>
+fn void ok_np_null_clears_mark(int* x) @export
+{
+	int* y = x;
+	y = null;
+	if (np_flag()) y = &np_global;
+	*y = 1;
+}
+
+<* @param [in] x *>
+fn void ok_np_null_clears_mark_in_loop(int* x) @export
+{
+	for (;;)
+	{
+		int* y = null;
+		if (np_flag()) y = &np_global;
+		*y = 1;
+		y = x;
+		if (np_flag()) return;
+	}
+}
+
+fn void ok_loop_pass_budget_bails() @export
+{
+	int* a0 = &np_global; int* a1 = &np_global; int* a2 = &np_global; int* a3 = &np_global;
+	int* a4 = &np_global; int* a5 = &np_global; int* a6 = &np_global;
+	int* b0; int* b1; int* b2; int* b3; int* b4; int* b5; int* b6;
+	while (np_flag())
+	{
+		a0 = a1; a1 = a2; a2 = a3; a3 = a4; a4 = a5; a5 = a6; a6 = null;
+		b0 = &np_global; b1 = &np_global; b2 = &np_global; b3 = &np_global;
+		b4 = &np_global; b5 = &np_global; b6 = &np_global;
+		while (np_flag())
+		{
+			b0 = b1; b1 = b2; b2 = b3; b3 = b4; b4 = b5; b5 = b6; b6 = null;
+		}
+	}
+	int* p = null;
+	*p = 1;
+}

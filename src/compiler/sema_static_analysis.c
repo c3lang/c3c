@@ -5,6 +5,8 @@
 #include "sema_internal.h"
 
 #define MAX_SLOTS 64
+#define MAX_LOOP_PASSES 8
+#define MAX_FUNCTION_LOOP_PASSES 64
 #define BIT_SET(_x, _bit) (((_x) >> (_bit)) & 1)
 #define BOOLTOVAL(_x) ((_x) ? SA_POSITIVE : SA_ZERO)
 
@@ -20,14 +22,25 @@ typedef struct
 	bool dead;
 } SAState;
 
+typedef struct SALoop_
+{
+	Ast *stmt;
+	SAState breaks;
+	SAState continues;
+	struct SALoop_ *outer;
+} SALoop;
+
 typedef struct
 {
 	bool bail;
-	DeclId slots[MAX_SLOTS];
-	int slot_count;
-	SAState state;
-	FlagSlot untracked; // Taken address, so no tracking.
 	bool guarded;
+	bool in_proble_pass;
+	int slot_count;
+	int loop_passes;
+	FlagSlot untracked; // Taken address, so no tracking.
+	DeclId slots[MAX_SLOTS];
+	SAState state;
+	SALoop *loop;
 } SAContext;
 
 typedef enum
@@ -51,6 +64,7 @@ static void sa_analyse_switch(SAContext *c, Ast *stmt);
 static void sa_analyse_nextcase(SAContext *c, Ast *stmt);
 static void sa_analyse_break_continue(SAContext *c, Ast *stmt);
 static SAValue sa_analyse_declare(SAContext *c, Decl *decl);
+static void sa_analyse_loop_cond(SAContext *c, Expr *cond, SAState *exit);
 
 static SAValue sa_analyse_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_const_expr(SAContext *c, Expr *expr);
@@ -61,6 +75,7 @@ static SAValue sa_analyse_expr_list(SAContext *c, Expr **exprs);
 static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_address_base(SAContext *c, Expr *expr);
+static SAState sa_analyse_loop_pass(SAContext *c, Ast *stmt, SAState head, SAState *exit);
 
 static bool sa_expr_is_null_const(Expr *expr);
 
@@ -74,6 +89,7 @@ INLINE SAValue sa_negate(SAValue value);
 INLINE Expr *sa_flatten_expr(Expr *expr);
 
 static SAState sa_state_join(SAState a, SAState b);
+static bool sa_state_equal(SAState a, SAState b);
 static SASlotId sa_allocate_slot(SAContext *c, Decl *decl);
 static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullability);
 static SASlotId sa_find_slot(SAContext *c, Decl *decl);
@@ -110,6 +126,9 @@ static void sa_analyse_function(SAContext *c, Decl *func)
 	c->untracked = 0;
 	c->slot_count = 0; // No slots in use
 	c->guarded = false;
+	c->in_proble_pass = false;
+	c->loop = NULL;
+	c->loop_passes = 0;
 
 	FOREACH(Decl *, param, func->func_decl.signature.params)
 	{
@@ -283,7 +302,7 @@ static void sa_analyse_assert(SAContext *c, Ast *stmt)
 	if (sa_expr_is_simple(expr)) sa_narrow(c, expr, true);
 	if (value == SA_ZERO) c->state.dead = true;
 	if (value == SA_UNKNOWN) c->state.excused = true;
-	if (was_dead || !c->state.dead || expr_is_const(expr)) return;
+	if (was_dead || c->in_proble_pass || !c->state.dead || expr_is_const(expr)) return;
 	print_error_at(expr->loc, "This assertion is always false.");
 }
 
@@ -314,10 +333,74 @@ static void sa_analyse_if(SAContext *c, Ast *stmt)
 	if (value == SA_UNKNOWN && one_arm_exits) c->state.excused = true;
 }
 
+static SAState sa_analyse_loop_pass(SAContext *c, Ast *stmt, SAState head, SAState *exit)
+{
+	Expr *cond = exprptrzero(stmt->for_stmt.cond);
+	bool skip_first = stmt->for_stmt.flow.skip_first;
+	bool guarded = c->guarded;
+	c->state = head;
+	c->loop->breaks = (SAState) { .dead = true };
+	c->loop->continues = (SAState) { .dead = true };
+	*exit = (SAState) { .dead = true };
+	if (!skip_first) sa_analyse_loop_cond(c, cond, exit);
+	sa_analyse_stmt(c, astptrzero(stmt->for_stmt.body));
+	c->state = sa_state_join(c->state, c->loop->continues);
+	if (stmt->for_stmt.incr) sa_analyse_expr(c, exprptr(stmt->for_stmt.incr));
+	if (skip_first) sa_analyse_loop_cond(c, cond, exit);
+	c->guarded = guarded;
+	*exit = sa_state_join(*exit, c->loop->breaks);
+	return c->state;
+}
+
+static void sa_analyse_loop_cond(SAContext *c, Expr *cond, SAState *exit)
+{
+	if (!cond) return;
+	SAValue value = sa_analyse_expr(c, cond);
+	bool is_simple = sa_expr_is_simple(cond);
+	SAState taken = c->state;
+	if (is_simple) sa_narrow(c, cond, false);
+	if (value == SA_POSITIVE) c->state.dead = true;
+	*exit = sa_state_join(*exit, c->state);
+	c->state = taken;
+	if (is_simple) sa_narrow(c, cond, true);
+	if (value == SA_ZERO) c->state.dead = true;
+	if (value == SA_UNKNOWN) c->guarded = true;
+}
+
+
 static void sa_analyse_for(SAContext *c, Ast *stmt)
 {
-	c->bail = true;
+	if (stmt->for_stmt.init) sa_analyse_expr(c, exprptr(stmt->for_stmt.init));
+	SALoop loop = { .stmt = stmt, .outer = c->loop };
+	c->loop = &loop;
+	bool in_probe_pass = c->in_proble_pass;
+	SAState entry = c->state;
+	SAState head = entry;
+	SAState exit;
+	// Don't report in loops
+	c->in_proble_pass = true;
+	for (int i = 0; i < MAX_LOOP_PASSES; i++)
+	{
+		if (++c->loop_passes > MAX_FUNCTION_LOOP_PASSES)
+		{
+			c->bail = true;
+			break;
+		}
+		SAState next = sa_state_join(entry, sa_analyse_loop_pass(c, stmt, head, &exit));
+		next.excused = entry.excused;
+		// Fail or fixed point
+		if (c->bail || sa_state_equal(next, head)) break;
+		head = next;
+		// Fail since we reached the last
+		if (i == MAX_LOOP_PASSES - 1) c->bail = true;
+	}
+	c->in_proble_pass = in_probe_pass;
+	SAState back = sa_analyse_loop_pass(c, stmt, head, &exit);
+	c->loop = loop.outer;
+	c->state = exit;
+	if (back.excused) c->state.excused = true;
 }
+
 static void sa_analyse_switch(SAContext *c, Ast *stmt)
 {
 	c->bail = true;
@@ -328,7 +411,23 @@ static void sa_analyse_nextcase(SAContext *c, Ast *stmt)
 }
 static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
 {
-	c->bail = true;
+	SALoop *loop = c->loop;
+	while (loop && astid(loop->stmt) != stmt->contbreak_stmt.ast) loop = loop->outer;
+	if (!loop)
+	{
+		c->bail = true;
+		return;
+	}
+	sa_analyse_stmt_chain(c, stmt->contbreak_stmt.defers);
+	if (stmt->ast_kind == AST_BREAK_STMT)
+	{
+		loop->breaks = sa_state_join(loop->breaks, c->state);
+	}
+	else
+	{
+		loop->continues = sa_state_join(loop->continues, c->state);
+	}
+	c->state.dead = true;
 }
 
 static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value, bool maybe_null)
@@ -344,8 +443,7 @@ static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullabi
 {
 	ASSERT(slot >= 0 && slot < MAX_SLOTS);
 	FlagSlot bit = 1ULL << slot;
-	// If it's not null, then it's no longer maybe null.
-	if (nullability != SA_ZERO) c->state.maybe_null &= ~bit;
+	c->state.maybe_null &= ~bit;
 	switch (nullability)
 	{
 		case SA_POSITIVE:
@@ -374,7 +472,7 @@ static bool sa_maybe_null(SAContext *c, Expr *expr)
 
 INLINE bool sa_report_maybe_null(SAContext *c, Expr *expr)
 {
-	return !c->bail && !c->state.dead && !c->guarded && !c->state.excused && sa_maybe_null(c, expr);
+	return !c->bail && !c->state.dead && !c->in_proble_pass && !c->guarded && !c->state.excused && sa_maybe_null(c, expr);
 }
 
 static SASlotId sa_find_slot(SAContext *c, Decl *decl)
@@ -413,6 +511,12 @@ static SASlotId sa_allocate_slot(SAContext *c, Decl *decl)
 	return c->slot_count++;
 }
 
+static bool sa_state_equal(SAState a, SAState b)
+{
+	return a.is_null == b.is_null && a.not_null == b.not_null
+		&& a.maybe_null == b.maybe_null
+		&& a.excused == b.excused && a.dead == b.dead;
+}
 static SAState sa_state_join(SAState a, SAState b)
 {
 	if (a.dead) return b;
@@ -690,7 +794,7 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 	FOREACH_IDX(j, Expr *, arg, expr->call_expr.arguments)
 	{
 		if (j >= param_count || j >= MAX_PARAMS || !params[j] || !params[j]->var.not_null) continue;
-		if (c->state.dead) continue;
+		if (c->state.dead || c->in_proble_pass) continue;
 		if (values[j] == SA_ZERO)
 		{
 			print_error_at(arg->loc, params[j]->var.self_addr
@@ -763,7 +867,7 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 		case UNARYOP_DEREF:
 			if (sa_analyse_expr(c, inner) == SA_ZERO && !c->bail && !c->state.dead)
 			{
-				print_error_at(expr->loc, "This would dereference a null pointer.");
+				if (!c->in_proble_pass) print_error_at(expr->loc, "This would dereference a null pointer.");
 				return SA_UNKNOWN;
 			}
 			if (sa_report_maybe_null(c, inner))
@@ -784,7 +888,7 @@ static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr)
 		Expr *pointer = parent->unary_expr.expr;
 		if (sa_analyse_expr(c, pointer) == SA_ZERO && !c->bail && !c->state.dead)
 		{
-			print_error_at(expr->loc, "This access would dereference a null pointer.");
+			if (!c->in_proble_pass) print_error_at(expr->loc, "This access would dereference a null pointer.");
 			return SA_UNKNOWN;
 		}
 		if (sa_report_maybe_null(c, pointer))
