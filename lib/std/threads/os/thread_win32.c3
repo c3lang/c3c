@@ -311,6 +311,8 @@ fn bool timedwait(NativeConditionVariable* cond, NativeMutex* mtx, uint timeout)
 }
 
 <*
+ @param [&inout] mtx : "The mutex to wait on"
+
  @require mtx.initialized : "Mutex was not initialized"
 *>
 fn void NativeConditionVariable.wait(&cond, NativeMutex* mtx) @inline
@@ -320,6 +322,8 @@ fn void NativeConditionVariable.wait(&cond, NativeMutex* mtx) @inline
 }
 
 <*
+ @param [&inout] mtx : "The mutex to wait on"
+
  @require mtx.initialized : "Mutex was not initialized"
   @return? thread::WAIT_TIMEOUT
 *>
@@ -330,6 +334,8 @@ fn void? NativeConditionVariable.wait_timeout(&cond, NativeMutex* mtx, ulong ms)
 }
 
 <*
+ @param [&inout] mtx : "The mutex to wait on"
+
  @require mtx.initialized : "Mutex was not initialized"
   @return? thread::WAIT_TIMEOUT
 *>
@@ -342,6 +348,8 @@ fn void? NativeConditionVariable.wait_timeout_duration(&cond, NativeMutex* mtx, 
 }
 
 <*
+ @param [&inout] mtx : "The mutex to wait on"
+
  @require mtx.initialized : "Mutex was not initialized"
  @return? thread::WAIT_TIMEOUT
 *>

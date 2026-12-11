@@ -345,6 +345,7 @@ fn void _reset_prev_state()
 }
 
 <*
+ @param [&inout] win
  @require !win.internal.is_collected : "Releasing already collected window"
 *>
 fn void _window_release(GfxWindow* win)

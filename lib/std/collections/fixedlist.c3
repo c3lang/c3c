@@ -90,6 +90,7 @@ fn void FixedList.remove_unordered_at(&self, sz index)
 	self.entries[index] = self.entries[new_size];
 }
 <*
+ @param [&in] other_list
  @require other_list.size + self.size <= MAX_SIZE
 *>
 fn void FixedList.add_all(&self, FixedList* other_list)
@@ -104,6 +105,8 @@ fn void FixedList.add_all(&self, FixedList* other_list)
 <*
  Add as many elements as possible to the new array,
  returning the number of elements that didn't fit.
+
+ @param [&in] other_list
 *>
 fn sz FixedList.add_all_to_limit(&self, FixedList* other_list)
 {

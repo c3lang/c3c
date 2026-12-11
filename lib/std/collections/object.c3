@@ -226,6 +226,7 @@ macro Object.to_value(&self, $Type, strict = true)
 }
 
 <*
+ @param [&inout] self
  @require self.is_keyable()
 *>
 fn void object_init_map_if_needed(Object* self) @private
@@ -238,6 +239,7 @@ fn void object_init_map_if_needed(Object* self) @private
 }
 
 <*
+ @param [&inout] self
  @require self.is_indexable()
 *>
 fn void object_init_array_if_needed(Object* self) @private
@@ -250,6 +252,7 @@ fn void object_init_array_if_needed(Object* self) @private
 }
 
 <*
+ @param [&inout] self
  @require self.is_keyable()
 *>
 fn void object_set_object(Object* self, String key, Object* new_object) @private

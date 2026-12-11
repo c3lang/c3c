@@ -162,8 +162,8 @@ macro sz char32_to_utf8_unsafe(Char32 c, char** output)
 macro bool is_cont(char c) => c & 0xC0 == 0x80;
 
 <*
- @param [in] ptr : `pointer to the first character to parse`
- @param [inout] size : `Set to max characters to read, set to characters read`
+ @param [&in] ptr : `pointer to the first character to parse`
+ @param [&inout] size : `Set to max characters to read, set to characters read`
  @return `the parsed 32 bit codepoint`
 *>
 fn Char32? utf8_to_char32(char* ptr, sz* size)

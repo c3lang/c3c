@@ -534,9 +534,28 @@ static uint32_t utf8_to_codepoint(const char *data_ptr, int *inc)
 
 	while ((0xC0 & *(data++)) == 0x80) ++bytes;
 	data = data_ptr - 1;
+	unsigned char lead = (unsigned char)data[0];
 
-	switch (bytes) {
-		case 1: return (uint32_t)(data[0] & 0x7FU);
+	if (lead < 0x80)
+	{
+		*inc = 1;
+		return lead;
+	}
+	if (lead >= 0xF0)
+	{
+		if (lead >= 0xF8 || bytes != 4) return 0;
+		goto OK;
+	}
+	if (lead < 0xE0)
+	{
+		if (lead < 0xC0 || bytes != 2) return 0;
+		goto OK;
+	}
+	if (bytes != 3) return 0;
+OK:;
+
+	switch (bytes)
+	{
 		case 2:
 			result = ((data[0] & 0x1FU) << 6U) | (data[1] & 0x3FU);
 			break;
@@ -546,8 +565,11 @@ static uint32_t utf8_to_codepoint(const char *data_ptr, int *inc)
 		case 4:
 			result = ((data[0] & 0x07U) << 18U) | ((data[1] & 0x3FU) << 12U) | ((data[2] & 0x3FU) << 6U) | (data[3] & 0x3FU);
 			break;
-		default: return 0;   // U+10FFFF is the highest codepoint in UTF-8, consisting of a maximum of 4 bytes.
+		default:
+			return 0;   // U+10FFFF is the highest codepoint in UTF-8, consisting of a maximum of 4 bytes.
 	}
+	static const uint32_t min_value[5] = { 0, 0, 0x80, 0x800, 0x10000 };
+	if (result < min_value[bytes] || result > 0x10FFFF || (result >= 0xD800 && result <= 0xDFFF)) return 0;
 
 	*inc = bytes;
 	return result;
@@ -593,7 +615,7 @@ bool sema_expr_analyse_str_wide(SemaContext *context, Expr *expr, BuiltinFunctio
 	while (data < end)
 	{
 		char c = *(data++);
-		if ((0xC0 & c) != 0xC0)
+		if (!(c & 0x80))
 		{
 			// ASCII
 			Expr *value = expr_new_const_int(expr->loc, type, (c & 0x7F));

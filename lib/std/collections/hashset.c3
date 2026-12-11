@@ -478,6 +478,7 @@ fn void hashset_add_entry(HashSet* set, uint hash, Value value, int bucket_index
 }
 
 <*
+ @param [&inout] self
  @require new_capacity > 0 : "Expected positive capacity"
 *>
 fn void hashset_resize(HashSet* self, int new_capacity) @private
@@ -573,6 +574,9 @@ fn void hashset_create_entry(HashSet* set, uint hash, Value value, int bucket_in
 
 <*
  Removes the entry for the specified value if present
+
+ @param [&inout] set : "The set to modify"
+
  @return "true if found and removed, false otherwise"
 *>
 fn bool hashset_remove_entry_for_value(HashSet* set, Value value) @private

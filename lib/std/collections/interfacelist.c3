@@ -473,6 +473,7 @@ fn void interfacelist_append(InterfaceList* self, Type element) @local
 }
 
 <*
+ @param [&inout] self
  @require index <= self.size && index >= 0 : "Index out of range"
 *>
 fn void interfacelist_insert_at(InterfaceList* self, sz index, Type value) @local

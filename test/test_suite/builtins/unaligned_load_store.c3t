@@ -18,7 +18,8 @@ fn void test()
 
 fn void main()
 {
-  Foo* foo;
+  Foo g;
+  Foo* foo = &g;
   float[<4>] a @align(1) @noinit;
   float[<4>] b @align(1) @noinit;
 
@@ -43,23 +44,39 @@ entry:
   %value = alloca [100 x i32], align 16
   store i32 123, ptr %b, align 4
   call void @llvm.memset.p0.i64(ptr align 16 %g, i8 0, i64 400, i1 false)
+  %ne = icmp ne ptr %b, null
+  call void @llvm.assume(i1 %ne)
   store volatile i32 342, ptr %b, align 4
+  %ne1 = icmp ne ptr %b, null
+  call void @llvm.assume(i1 %ne1)
   %0 = load volatile i32, ptr %b, align 2
   store i32 %0, ptr %z, align 4
+  %ne2 = icmp ne ptr %g, null
+  call void @llvm.assume(i1 %ne2)
   %1 = load volatile [100 x i32], ptr %g, align 4
   store [100 x i32] %1, ptr %gg, align 16
   call void @llvm.memcpy.p0.p0.i64(ptr align 16 %value, ptr align 16 %gg, i64 400, i1 false)
+  %ne3 = icmp ne ptr %g, null
+  call void @llvm.assume(i1 %ne3)
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %g, ptr align 16 %value, i64 400, i1 true)
   ret void
 }
 
 define weak void @std.test.main() #0 {
 entry:
+  %g = alloca %Foo, align 4
   %foo = alloca ptr, align 8
   %a = alloca <4 x float>, align 1
   %b = alloca <4 x float>, align 1
   %value = alloca <4 x float>, align 16
-  store ptr null, ptr %foo, align 8
+  store float
+  %ptradd = getelementptr inbounds i8, ptr %g, i64 4
+  store float
+  %ptradd1 = getelementptr inbounds i8, ptr %g, i64 8
+  store float
+  %ptradd2 = getelementptr inbounds i8, ptr %g, i64 12
+  store float
+  store ptr %g, ptr %foo, align 8
   %0 = load ptr, ptr %foo, align 8
   %1 = load <4 x float>, ptr %0, align 4
   store <4 x float> %1, ptr %a, align 1
@@ -73,11 +90,15 @@ entry:
   %7 = load <4 x float>, ptr %a, align 1
   store <4 x float> %7, ptr %6, align 1
   %8 = load ptr, ptr %foo, align 8
+  %ne = icmp ne ptr %8, null
+  call void @llvm.assume(i1 %ne)
   %9 = load <4 x float>, ptr %8, align 1
   store <4 x float> %9, ptr %b, align 1
   %10 = load ptr, ptr %foo, align 8
   %11 = load <4 x float>, ptr %b, align 1
   store <4 x float> %11, ptr %value, align 16
+  %ne3 = icmp ne ptr %10, null
+  call void @llvm.assume(i1 %ne3)
   %12 = load <4 x float>, ptr %value, align 16
   store <4 x float> %12, ptr %10, align 1
   ret void

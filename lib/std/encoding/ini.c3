@@ -218,7 +218,7 @@ fn Object*? tparse(String string, char delimiter = '=', bool trim_values = true,
  Expects obj to be a map of section-name -> Object map of key -> string Object,
  as produced by parse().  Section order is not guaranteed.
  @param [&inout] allocator     : "The allocator to use for allocating the resulting string"
- @param obj                    : "An Object map of section-name → Object map of key → String Object"
+ @param [&in] obj              : "An Object map of section-name → Object map of key → String Object"
  @param delimiter              : "Key/value separator: '=' or ':' (default: '=')"
  @param pad_delimiter          : "Surround delimiter with spaces when encoding: 'k = v' vs 'k=v' (default: true)"
 
@@ -238,7 +238,7 @@ fn String encode(Allocator allocator, Object* obj, char delimiter = '=', bool pa
  Expects obj to be a map of section-name -> Object map of key -> string Object,
  as produced by parse().  Section order is not guaranteed.
  @param stream                 : "The stream to write to"
- @param obj                    : "An Object map of section-name → Object map of key → String Object"
+ @param [&in] obj              : "An Object map of section-name → Object map of key → String Object"
  @param delimiter              : "Key/value separator: '=' or ':' (default: '=')"
  @param pad_delimiter          : "Surround delimiter with spaces when encoding: 'k = v' vs 'k=v' (default: true)"
 
@@ -285,7 +285,7 @@ fn long? save(OutStream stream, Object* obj, char delimiter = '=', bool pad_deli
 
  This function returns a temporary string.
 
- @param obj                    : "An Object map of section-name → Object map of key → String Object"
+ @param [&in] obj              : "An Object map of section-name → Object map of key → String Object"
  @param delimiter              : "Key/value separator: '=' or ':' (default: '=')"
  @param pad_delimiter          : "Surround delimiter with spaces when encoding: 'k = v' vs 'k=v' (default: true)"
 
