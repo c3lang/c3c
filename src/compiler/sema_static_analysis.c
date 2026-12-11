@@ -29,6 +29,14 @@ typedef struct
 	bool dead;
 } SAState;
 
+typedef enum
+{
+	SA_NEGATIVE = 1,
+	SA_ZERO = 2,
+	SA_POSITIVE = 4,
+	SA_UNKNOWN = 7,
+} SAValue;
+
 typedef struct SALoop_
 {
 	Ast *stmt;
@@ -37,6 +45,15 @@ typedef struct SALoop_
 	bool cond_unknown;
 	struct SALoop_ *outer;
 } SALoop;
+
+typedef struct SABlock_
+{
+	BlockExit **exit;
+	SourceLocId loc;
+	SAState state;
+	SAValue value;
+	struct SABlock_ *outer;
+} SABlock;
 
 typedef struct
 {
@@ -52,15 +69,9 @@ typedef struct
 	DeclId globals[MAX_ESCAPES];
 	SAState state;
 	SALoop *loop;
+	SABlock *block;
 } SAContext;
 
-typedef enum
-{
-	SA_NEGATIVE = 1,
-	SA_ZERO = 2,
-	SA_POSITIVE = 4,
-	SA_UNKNOWN = 7,
-} SAValue;
 
 static void sa_analyse_functions(Decl **functions);
 static void sa_analyse_function(SAContext *c, Decl *func);
@@ -92,11 +103,12 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_subscript_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_address_base(SAContext *c, Expr *expr);
+static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr);
 static SAState sa_analyse_loop_pass(SAContext *c, Ast *stmt, SAState head, SAState *exit);
 static void sa_analyse_index(SAContext *c, Expr *expr);
 
 static bool sa_expr_is_null_const(Expr *expr);
-
+static void sa_error_at(SAContext *c, SourceLocId loc, const char *message);
 static void sa_narrow(SAContext *c, Expr *expr, bool truth);
 static void sa_narrow_nullable(SAContext *c, Expr *expr, SAValue nullability);
 static void sa_narrow_compare(SAContext *c, BinaryOp op, bool truth, Expr *left, Expr *right);
@@ -155,6 +167,7 @@ static void sa_analyse_function(SAContext *c, Decl *func)
 	c->loop_passes = 0;
 	c->global_count = 0;
 	c->reported = 0;
+	c->block = NULL;
 
 	FOREACH(Decl *, param, func->func_decl.signature.params)
 	{
@@ -273,8 +286,8 @@ static void sa_analyse_expr_stmt(SAContext *c, Expr *expr)
 static SAValue sa_analyse_declare(SAContext *c, Decl *decl)
 {
 	if (!decl || decl->decl_kind != DECL_VAR) return SA_UNKNOWN;
-	// Only handle locals, excluding tlocal and static.
-	if (decl->var.kind != VARDECL_LOCAL || decl->var.is_static || decl->var.is_threadlocal) return SA_UNKNOWN;
+	// Only handle locals and params excluding tlocal and static.
+	if ((decl->var.kind != VARDECL_LOCAL && decl->var.kind != VARDECL_PARAM) || decl->var.is_static || decl->var.is_threadlocal) return SA_UNKNOWN;
 	Expr *init = decl->var.init_expr;
 	if (init && IS_OPTIONAL(init))
 	{
@@ -316,7 +329,7 @@ static void sa_analyse_return(SAContext *c, Ast *stmt)
 	if (expr) sa_analyse_expr(c, expr);
 	if (expr && !c->bail && !c->state.dead && !c->in_proble_pass && sa_is_stack_address(c, expr))
 	{
-		print_error_at(expr->loc, "A pointer to a local variable will be invalid once the function returns. "
+		sa_error_at(c, expr->loc, "A pointer to a local variable will be invalid once the function returns. "
 								  "Allocate the data on the heap or temp memory to return a pointer.");
 	}
 	sa_analyse_stmt_chain(c, stmt->return_stmt.cleanup);
@@ -326,7 +339,35 @@ static void sa_analyse_return(SAContext *c, Ast *stmt)
 
 static void sa_analyse_block_exit(SAContext *c, Ast *stmt)
 {
-	c->bail = true;
+	SABlock *block = c->block;
+	while (block && block->exit != stmt->return_stmt.block_exit_ref) block = block->outer;
+	Expr *expr = stmt->return_stmt.expr;
+	if (!block || (expr && type_is_optional(expr->type)))
+	{
+		c->bail = true;
+		return;
+	}
+	SAValue value = expr ? sa_analyse_expr(c, expr) : SA_UNKNOWN;
+	sa_analyse_stmt_chain(c, stmt->return_stmt.cleanup);
+	if (!c->state.dead)
+	{
+		block->value |= value;
+		block->state = sa_state_join(block->state, c->state);
+	}
+	c->state.dead = true;
+}
+
+static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
+{
+	FOREACH(Decl *, arg, expr->macro_block.arguments) sa_analyse_declare(c, arg);
+	SABlock block = { .exit = expr->macro_block.block_exit, .loc = expr->loc, .state.dead = true, .outer = c->block }; // NOLINT
+	c->block = &block;
+	sa_analyse_stmt_chain(c, expr->macro_block.first_stmt);
+	c->block = block.outer;
+	if (!c->state.dead) block.value = SA_UNKNOWN;
+	c->state = sa_state_join(block.state, c->state);
+	if (expr->macro_block.is_noreturn) c->state.dead = true;
+	return block.value ? block.value : SA_UNKNOWN;
 }
 
 static void sa_analyse_assert(SAContext *c, Expr *expr, bool is_ensure, SourceLocId loc)
@@ -346,14 +387,14 @@ static void sa_analyse_assert(SAContext *c, Expr *expr, bool is_ensure, SourceLo
 	if (value == SA_UNKNOWN && !is_ensure && !was_dead && !c->in_proble_pass && !c->guarded
 		&& !c->state.excused && sa_only_params(c, expr, &has_param) && has_param)
 	{
-		print_error_at(loc, "This assertion may fail, check the value first or add an '@require'.");
+		sa_error_at(c, loc, "This assertion may fail, check the value first or add an '@require'.");
 	}
 	if (sa_expr_is_simple(expr)) sa_narrow(c, expr, true);
 	if (value == SA_ZERO) c->state.dead = true;
 	if (value == SA_UNKNOWN && (!is_ensure || !sa_expr_is_simple(expr)
 		|| (sa_only_params(c, expr, &has_param) && has_param))) c->state.excused = true;
 	if (was_dead || c->in_proble_pass || !c->state.dead || (!is_ensure && expr_is_const(expr))) return;
-	print_error_at(loc, "This assertion is always false.");
+	sa_error_at(c, loc, "This assertion is always false.");
 }
 
 static void sa_analyse_if(SAContext *c, Ast *stmt)
@@ -684,6 +725,8 @@ RETRY:;
 			if (type_is_signed(from) && !type_is_signed(to)) return SA_UNKNOWN;
 			return value;
 		}
+		case EXPR_MACRO_BLOCK:
+			return sa_analyse_macro_block(c, expr);
 		case EXPR_ADDR_CONVERSION:
 		case EXPR_ASM:
 		case EXPR_BENCHMARK_HOOK:
@@ -702,7 +745,6 @@ RETRY:;
 		case EXPR_INT_TO_PTR:
 		case EXPR_LAMBDA:
 		case EXPR_LAST_FAULT:
-		case EXPR_MACRO_BLOCK:
 		case EXPR_MACRO_BODY_EXPANSION:
 		case EXPR_MAKE_SLICE:
 		case EXPR_MEMBER_GET:
@@ -905,14 +947,14 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 		if (c->state.dead || c->in_proble_pass) continue;
 		if (values[j] == SA_ZERO)
 		{
-			print_error_at(arg->loc, params[j]->var.self_addr
+			sa_error_at(c, arg->loc, params[j]->var.self_addr
 				? "This method may not be called on a value known to be null."
 				: "This value is null, but the parameter must be non-null.");
 			sema_note_prev_at(params[j]->loc, "The definition is here.");
 			continue;
 		}
 		if (!maybe_null[j]) continue;
-		print_error_at(arg->loc, params[j]->var.self_addr
+		sa_error_at(c, arg->loc, params[j]->var.self_addr
 			? "This method may be called on a null value, check it first or mark the parameter non-null with '&'."
 			: "This value may be null, but the parameter must be non-null; check it first or mark it non-null with '&'.");
 		sema_note_prev_at(params[j]->loc, "The definition is here.");
@@ -988,12 +1030,12 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 			bool invalid = sa_is_invalid_pointer(c, inner);
 			if ((sa_analyse_expr(c, inner) == SA_ZERO || invalid) && !c->bail && !c->state.dead)
 			{
-				if (!c->in_proble_pass) print_error_at(expr->loc, "This would dereference a null pointer.");
+				if (!c->in_proble_pass) sa_error_at(c, expr->loc, "This would dereference a null pointer.");
 				return SA_UNKNOWN;
 			}
 			if (sa_report_maybe_null(c, inner))
 			{
-				print_error_at(expr->loc, "This may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
+				sa_error_at(c, expr->loc, "This may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
 			}
 			sa_narrow_nullable(c, inner, SA_POSITIVE);
 			return SA_UNKNOWN;
@@ -1011,12 +1053,12 @@ static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr)
 		bool invalid = sa_is_invalid_pointer(c, pointer);
 		if ((sa_analyse_expr(c, pointer) == SA_ZERO || invalid) && !c->bail && !c->state.dead)
 		{
-			if (!c->in_proble_pass) print_error_at(expr->loc, "This access would dereference a null pointer.");
+			if (!c->in_proble_pass) sa_error_at(c, expr->loc, "This access would dereference a null pointer.");
 			return SA_UNKNOWN;
 		}
 		if (sa_report_maybe_null(c, pointer))
 		{
-			print_error_at(expr->loc, "This access may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
+			sa_error_at(c, expr->loc, "This access may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
 		}
 		sa_narrow_nullable(c, pointer, SA_POSITIVE);
 		return SA_UNKNOWN;
@@ -1035,13 +1077,13 @@ static SAValue sa_analyse_subscript_expr(SAContext *c, Expr *expr)
 	{
 		if ((value == SA_ZERO || invalid) && !c->state.dead)
 		{
-			if (!c->in_proble_pass) print_error_at(expr->loc, "This would dereference a null pointer.");
+			if (!c->in_proble_pass) sa_error_at(c, expr->loc, "This would dereference a null pointer.");
 		}
 		else
 		{
 			if (sa_report_maybe_null(c, base))
 			{
-				print_error_at(expr->loc, "This may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
+				sa_error_at(c, expr->loc, "This may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
 			}
 			sa_narrow_nullable(c, base, SA_POSITIVE);
 		}
@@ -1059,7 +1101,7 @@ static void sa_analyse_index(SAContext *c, Expr *expr)
 		case TYPE_ARRAY:
 		case TYPE_SLICE:
 		case VECTORS:
-			print_error_at(index->loc, "This index is always negative, which is only allowed for pointers.");
+			sa_error_at(c, index->loc, "This index is always negative, which is only allowed for pointers.");
 			return;
 		default:
 			return;
@@ -1538,6 +1580,12 @@ static void sa_check_escapes(SAContext *c)
 	for (int i = 0; i < c->global_count; i++)
 	{
 		if (!BIT_SET(escaped, i)) continue;
-		print_error_at(c->state.escape_stores[i], "The address of a local variable is stored here and is still held when the function returns.");
+		sa_error_at(c, c->state.escape_stores[i], "The address of a local variable is stored here and is still held when the function returns.");
 	}
+}
+
+static void sa_error_at(SAContext *c, SourceLocId loc, const char *message)
+{
+	print_error_at(loc, message);
+	for (SABlock *block = c->block; block; block = block->outer) sema_note_prev_at(block->loc, "Inlined from here.");
 }

@@ -62,6 +62,7 @@ fn LinkedList* LinkedList.tinit(&self)
 fn bool LinkedList.is_initialized(&self) @inline => self.allocator != null;
 
 <*
+ @param [&in] self
  @require self.is_initialized()
 *>
 macro void linked_list_free_node(LinkedList* self, Node* node) @private
