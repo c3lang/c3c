@@ -1242,7 +1242,16 @@ void compiler_docgen(BuildTarget *target)
 {
 	bool json_only = compiler.build.docgen_json_out;
 	bool append = compiler.build.docgen_append;
-	const char *out_name = json_only ? "stdout" : "docs.html";
+	const char *out_name = "stdout";
+	if (!json_only)
+	{
+		out_name = target->docgen_out ? target->docgen_out : "docs.html";
+		if (file_is_dir(out_name)) out_name = file_append_path(out_name, "docs.html");
+	}
+	else if (target->docgen_out)
+	{
+		error_exit("'-o' cannot be used with '--json'.");
+	}
 
 	const char *data_start_marker = "/*DATA_START*/";
 	const char *data_end_marker = "/*DATA_END*/";

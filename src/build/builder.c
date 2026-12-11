@@ -815,6 +815,8 @@ BUILD:
 	target->docgen = options->command == COMMAND_DOCGEN;
 	target->docgen_json_out = options->docgen_json_out;
 	target->docgen_append = options->docgen_append;
+	// Project targets ignore '-o', docgen keeps it for its own output.
+	target->docgen_out = options->output_name;
 	target->silent = options->verbosity_level < 0;
 	switch (options->sanitize_mode)
 	{
@@ -974,6 +976,24 @@ BUILD:
 	}
 }
 
+/**
+ * Docgen documents a project target, unless it is given files or directories.
+ * A project target takes precedence over a file or directory with the same name, use './<name>' for the latter.
+ */
+void docgen_select_target(BuildOptions *options)
+{
+	if (vec_size(options->files) > 0 && project_has_target(options->files[0]))
+	{
+		if (vec_size(options->files) > 1)
+		{
+			error_exit("'%s' is a project target, docgen cannot combine a target with files or directories.", options->files[0]);
+		}
+		options->target_select = options->files[0];
+		options->files = NULL;
+	}
+	options->is_project = vec_size(options->files) == 0;
+}
+
 void init_default_build_target(BuildTarget *target, BuildOptions *options)
 {
 	*target = default_build_target;
@@ -1005,8 +1025,8 @@ void init_build_target(BuildTarget *target, BuildOptions *options)
 	BuildTarget *selected = project_select_target(filename, project, options->target_select, options->command);
 	if (selected->env_expand_error) error_exit("%s", selected->env_expand_error);
 	*target = *selected;
-	// The dependencies are built by separate invocations, which must not build them again, and 'clean' leaves them alone.
-	bool build_dependencies = !options->no_deps && options->command != COMMAND_CLEAN;
+	// The dependencies are built by separate invocations, which must not build them again, and 'clean' and 'docgen' leave them alone.
+	bool build_dependencies = !options->no_deps && options->command != COMMAND_CLEAN && options->command != COMMAND_DOCGEN;
 	target->depends_on = build_dependencies ? project_dependency_order(filename, project, selected) : NULL;
 
 	if (project_path) target->project_dir = str_dup(project_path);

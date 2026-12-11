@@ -109,6 +109,8 @@ void compiler_init(BuildOptions *build_options)
 	char buffer[1024];
 	const char *project_path = getcwd(buffer, 1024);
 	compiler.base_dir = project_path ? str_dup(project_path) : ".";
+	// Whether docgen uses the project depends on the directory given by --path.
+	if (build_options->command == COMMAND_DOCGEN) docgen_select_target(build_options);
 	if (!build_options->is_project)
 	{
 		FOREACH(const char *, dir, build_options->unchecked_directories)

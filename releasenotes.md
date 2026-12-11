@@ -7,6 +7,8 @@
 - Extend static analysis to handle loops and subscripts.
 - Static analysis does simple integer tracking.
 - Static analysis adds simple escape analysis.
+- `c3c docgen <target>` documents a project target, like `c3c build <target>`. A target takes precedence over a path with the same name. Docgen no longer builds `depends-on` targets.
+- `c3c docgen -o <file|dir>` sets the output file, or writes `docs.html` in an existing directory. #3720
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721

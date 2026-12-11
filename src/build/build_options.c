@@ -76,7 +76,7 @@ static void usage(bool full)
 	print_cmd("fetch-info <library>", "Prints info about a given library.");
 	print_cmd("project <subcommand> ...", "Manipulate or view project files.");
 	print_cmd("fetch-sdk <windows|macos|android> ...", "Fetches the SDK required for cross-compiling.");
-	print_cmd("docgen [<path1> <path2> ...]", "Generate documentation for the project, or specific files and directories.");
+	print_cmd("docgen [<target> | <path1> <path2> ...]", "Generate documentation for a project target, or specific files and directories.");
 	PRINTF("");
 	full ? PRINTF("Options:") : PRINTF("Common options:");
 	print_opt("-h -hh --help", "Print the help, -h for the normal options, -hh for the full help.");
@@ -140,7 +140,7 @@ static void usage(bool full)
 		print_opt("--keep-obj", "Do not delete object files after linking.");
 		print_opt("--no-headers", "Do not generate C headers when building a library.");
 		print_opt("--no-compress", "Output a source library as an uncompressed directory instead of a compressed .c3l file.");
-		print_opt("--target <target>", "Compile for a particular architecture + OS target.");
+		print_opt("--target <os-arch>", "Compile for a particular OS + architecture target.");
 		print_opt("--threads <number>", "Set the number of threads to use for compilation.");
 		print_opt("--safe=<yes|no>", "Turn safety (contracts, runtime bounds checking, null pointer checks etc) on or off.");
 		print_opt("--panic-msg=<yes|no>", "Turn panic message output on or off.");
@@ -363,14 +363,17 @@ static void fetch_sdk_usage_dispatch(const char *target)
 
 static void docgen_usage(void)
 {
-	PRINTF("Usage: %s docgen [<options>] [<path1> <path2> ...]", args[0]);
+	PRINTF("Usage: %s docgen [<options>] [<target> | <path1> <path2> ...]", args[0]);
 	PRINTF("");
-	PRINTF("Generates documentation for the current project, or specific files and directories.");
+	PRINTF("Generates documentation for a target in the current project (default target if none is given),");
+	PRINTF("or specific files and directories. A target takes precedence over a path with the same name,");
+	PRINTF("use './<name>' for the path.");
 	PRINTF("");
 	PRINTF("Options:");
 	print_opt("--json", "Output JSON to stdout.");
-	print_opt("--append", "Append to existing 'docs.html'.");
-	print_opt("--target <target>", "Generate documentation for a specific target.");
+	print_opt("--append", "Append to the existing output file.");
+	print_opt("-o <file|dir>", "Write to <file>, or to 'docs.html' in <dir>. (default: docs.html)");
+	print_opt("--target <os-arch>", "Generate documentation for a particular OS + architecture target.");
 	print_opt("--emit-stdlib=<yes|no>", "Document the standard library. (default: yes)");
 	PRINTF("");
 	PRINTF("Other normal build options apply.");
@@ -2215,7 +2218,6 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 	}
 	switch (build_options.command)
 	{
-		case COMMAND_DOCGEN:
 		case COMMAND_BUILD:
 		case COMMAND_RUN:
 		case COMMAND_CLEAN_RUN:
@@ -2225,6 +2227,7 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		case COMMAND_TEST:
 			build_options.is_project = true;
 			break;
+		case COMMAND_DOCGEN: // Decided by docgen_select_target.
 		case COMMAND_MISSING:
 		case COMMAND_COMPILE:
 		case COMMAND_COMPILE_ONLY:
