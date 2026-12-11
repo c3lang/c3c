@@ -2,12 +2,12 @@
 // #safe: yes
 module test;
 
+int yy = -1;
 fn void main()
 {
 	int[2] x = { 1, 2 };
 	int[] z = x[0..-1];
 	int y = 1;
-	int yy = -1;
 	int[] w = x[y..yy];
 }
 
@@ -18,26 +18,26 @@ entry:
   %x = alloca [2 x i32], align 4
   %z = alloca %"int[]", align 8
   %y = alloca i32, align 4
-  %yy = alloca i32, align 4
   %w = alloca %"int[]", align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x, ptr align 4 @.__const, i64 8, i1 false)
   store ptr %x, ptr %z, align 8
   %ptradd = getelementptr inbounds i8, ptr %z, i64 8
   store i64 0, ptr %ptradd, align 8
   store i32 1, ptr %y, align 4
-  store i32 -1, ptr %yy, align 4
   %0 = load i32, ptr %y, align 4
   %sext = sext i32 %0 to i64
   %1 = icmp ugt i64 %sext, 2
   br i1 %1, label %panic, label %checkok
+
 checkok:                                          ; preds = %entry
-  %2 = load i32, ptr %yy, align 4
+  %2 = load i32, ptr @test.yy, align 4
   %sext1 = sext i32 %2 to i64
   %3 = add i64 %sext1, 1
   %4 = icmp sgt i64 %sext, %3
   %5 = icmp sge i64 %sext1, 2
   %6 = or i1 %4, %5
   br i1 %6, label %panic2, label %checkok3
+
 checkok3:                                         ; preds = %checkok
   %7 = add i64 %sext1, 1
   %size = sub i64 %7, %sext
@@ -46,9 +46,11 @@ checkok3:                                         ; preds = %checkok
   %ptradd4 = getelementptr inbounds i8, ptr %w, i64 8
   store i64 %size, ptr %ptradd4, align 8
   ret void
+
 panic:                                            ; preds = %entry
   call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.1, i32 9, i64 3, i64 %sext, i64 undef, i64 2) #3
   unreachable
+
 panic2:                                           ; preds = %checkok
   call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.1, i32 9, i64 48, i64 %sext, i64 %sext1, i64 2) #3
   unreachable

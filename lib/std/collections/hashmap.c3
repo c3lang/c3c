@@ -443,6 +443,8 @@ fn sz? HashMap.to_format(&self, Formatter* f) @dynamic
 }
 
 <*
+ @param [&in] map
+ @param [inout] new_table
  @require new_table.len < int::max : "Too many entries"
 *>
 fn void hashmap_transfer(HashMap* map, Entry*[] new_table) @private

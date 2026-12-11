@@ -256,6 +256,7 @@ fn void LinkedList.insert_at(&self, sz index, Type element)
 	}
 }
 <*
+ @param [&inout] l
  @require succ != null
 *>
 fn void linked_list_link_before(LinkedList* l, Node *succ, Type value) @private

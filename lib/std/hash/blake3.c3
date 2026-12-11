@@ -241,6 +241,7 @@ fn void Blake3.init(&self, char[] key = {}, char explicit_flags = 0)
 
 <*
  Reset the state of the hashing context, in case it should be reused without reloading the key value.
+ @param [&inout] self
 *>
 fn void _reset(Blake3* self) @local @inline
 {
@@ -250,6 +251,8 @@ fn void _reset(Blake3* self) @local @inline
 
 <*
  Private function to merge tree results.
+
+ @param [&inout] self
 *>
 fn void _merge_cv_stack(Blake3* self, long total_len) @local @inline
 {
@@ -502,7 +505,9 @@ fn Blake3Output make_output(uint[] key, char* in_block, sz block_len, long count
  @param flags
 *>
 macro Blake3Output parent_output(char* block, uint[] key, char flags) @local
-	=> make_output(key, block, BLOCK_SIZE, 0, flags | Blake3Flags.PARENT);
+{
+	return make_output(key, block, BLOCK_SIZE, 0, flags | Blake3Flags.PARENT);
+}
 
 <*
  Compress then store the chaining value of the output structure.

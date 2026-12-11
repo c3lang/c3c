@@ -104,8 +104,10 @@ static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_subscript_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_address_base(SAContext *c, Expr *expr);
 static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr);
+static SAValue sa_analyse_slice_expr(SAContext *c, Expr *expr);
 static SAState sa_analyse_loop_pass(SAContext *c, Ast *stmt, SAState head, SAState *exit);
 static void sa_analyse_index(SAContext *c, Expr *expr);
+static void sa_check_negative_index(SAContext *c, Expr *index, SAValue value, bool is_len);
 
 static bool sa_expr_is_null_const(Expr *expr);
 static void sa_error_at(SAContext *c, SourceLocId loc, const char *message);
@@ -123,6 +125,7 @@ INLINE bool sa_expr_is_simple(Expr *expr);
 INLINE bool sa_report_maybe_null(SAContext *c, Expr *expr);
 INLINE SAValue sa_negate(SAValue value);
 INLINE Expr *sa_flatten_expr(Expr *expr);
+static bool sa_ext_keeps_sign(Expr *expr, SAValue value);
 
 static SAState sa_state_join(SAState a, SAState b);
 static bool sa_state_equal(SAState a, SAState b);
@@ -367,7 +370,8 @@ static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
 	if (!c->state.dead) block.value = SA_UNKNOWN;
 	c->state = sa_state_join(block.state, c->state);
 	if (expr->macro_block.is_noreturn) c->state.dead = true;
-	return block.value ? block.value : SA_UNKNOWN;
+	if (type_is_integer(type_flatten(expr->type))) return block.value ? block.value : SA_UNKNOWN;
+	return block.value == SA_ZERO || block.value == SA_POSITIVE ? block.value : SA_UNKNOWN;
 }
 
 static void sa_analyse_assert(SAContext *c, Expr *expr, bool is_ensure, SourceLocId loc)
@@ -609,7 +613,7 @@ static SASlotId sa_allocate_slot(SAContext *c, Decl *decl)
 	Type *type = decl->type;
 	if (!type || type_is_optional(type)) return -1;
 	TypeKind kind = type_flatten(type)->type_kind;
-	if (kind != TYPE_POINTER && kind != TYPE_BOOL && !type_kind_is_any_integer(kind)) return -1;
+	if (kind != TYPE_POINTER && kind != TYPE_BOOL && kind != TYPE_SLICE && !type_kind_is_any_integer(kind)) return -1;
 	DeclId id = declid(decl);
 	for (int i = 0; i < c->slot_count; i++)
 	{
@@ -717,16 +721,21 @@ RETRY:;
 			return SA_UNKNOWN;
 		case EXPR_EXT_TRUNC:
 		{
-			Expr *inner = expr->ext_trunc_expr.inner;
-			SAValue value = sa_analyse_expr(c, inner);
-			Type *to = type_flatten(expr->type);
-			Type *from = type_flatten(inner->type);
-			if (!type_is_integer(to) || !type_is_integer(from) || type_size(to) <= type_size(from)) return SA_UNKNOWN;
-			if (type_is_signed(from) && !type_is_signed(to)) return SA_UNKNOWN;
-			return value;
+			SAValue value = sa_analyse_expr(c, expr->ext_trunc_expr.inner);
+			return sa_ext_keeps_sign(expr, value) ? value : SA_UNKNOWN;
 		}
 		case EXPR_MACRO_BLOCK:
 			return sa_analyse_macro_block(c, expr);
+		case EXPR_SLICE_LEN:
+			return sa_analyse_expr(c, expr->inner_expr) & (SA_ZERO | SA_POSITIVE);
+		case EXPR_PTR_ACCESS:
+		{
+			SAValue len = sa_analyse_expr(c, expr->inner_expr);
+			if (type_flatten(expr->inner_expr->type)->type_kind != TYPE_SLICE || (len & SA_ZERO)) return SA_UNKNOWN;
+			return SA_POSITIVE;
+		}
+		case EXPR_SLICE:
+			return sa_analyse_slice_expr(c, expr);
 		case EXPR_ADDR_CONVERSION:
 		case EXPR_ASM:
 		case EXPR_BENCHMARK_HOOK:
@@ -752,15 +761,12 @@ RETRY:;
 		case EXPR_NAMED_ARGUMENT:
 		case EXPR_NAMED_EVAL_ARGUMENT:
 		case EXPR_OPTIONAL:
-		case EXPR_PTR_ACCESS:
 		case EXPR_PTR_TO_INT:
 		case EXPR_RETHROW:
 		case EXPR_RETVAL:
 		case EXPR_SCALAR_TO_VECTOR:
-		case EXPR_SLICE:
 		case EXPR_SLICE_ASSIGN:
 		case EXPR_SLICE_COPY:
-		case EXPR_SLICE_LEN:
 		case EXPR_SLICE_TO_VEC_ARRAY:
 		case EXPR_SWIZZLE:
 		case EXPR_TERNARY:
@@ -1006,9 +1012,24 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 			return SA_UNKNOWN;
 		case UNARYOP_INC:
 		case UNARYOP_DEC:
-			sa_analyse_expr(c, inner);
-			sa_assign_slot(c, inner, SA_UNKNOWN, false, false, false);
-			return SA_UNKNOWN;
+		{
+			SAValue old = sa_analyse_expr(c, inner);
+			SAValue value = SA_UNKNOWN;
+			if (expr->unary_expr.no_wrap && type_is_integer(type_flatten(inner->type)))
+			{
+				// foreach sets nowrap so we know more about the inc
+				if (expr->unary_expr.operator == UNARYOP_INC)
+				{
+					value = (old & SA_NEGATIVE ? SA_NEGATIVE | SA_ZERO : 0) | (old & (SA_ZERO | SA_POSITIVE) ? SA_POSITIVE : 0);
+				}
+				else
+				{
+					value = (old & SA_POSITIVE ? SA_ZERO | SA_POSITIVE : 0) | (old & (SA_ZERO | SA_NEGATIVE) ? SA_NEGATIVE : 0);
+				}
+			}
+			sa_assign_slot(c, inner, value, false, false, false);
+			return expr->expr_kind == EXPR_POST_UNARY ? old : value;
+		}
 		case UNARYOP_ADDR:
 			if (inner->expr_kind == EXPR_ACCESS_RESOLVED) return sa_analyse_address_base(c, inner);
 			if (inner->expr_kind == EXPR_UNARY && inner->unary_expr.operator == UNARYOP_DEREF)
@@ -1092,20 +1113,87 @@ static SAValue sa_analyse_subscript_expr(SAContext *c, Expr *expr)
 	return SA_UNKNOWN;
 }
 
+static SAValue sa_analyse_slice_expr(SAContext *c, Expr *expr)
+{
+	Expr *base = exprptr(expr->slice_expr.expr);
+	bool invalid = sa_is_invalid_pointer(c, base);
+	SAValue base_value = sa_analyse_expr(c, base);
+	Range *range = &expr->slice_expr.range;
+	Expr *start_expr = range->range_type == RANGE_CONST_RANGE ? NULL : exprptr(range->start);
+	SAValue start = start_expr ? sa_analyse_expr(c, start_expr) : SA_UNKNOWN;
+	Expr *end_expr = range->range_type == RANGE_DYNAMIC ? exprptrzero(range->end) : NULL;
+	SAValue end = end_expr ? sa_analyse_expr(c, end_expr) : SA_UNKNOWN;
+	if (c->bail || c->state.dead || c->in_proble_pass) return SA_UNKNOWN;
+	bool is_pointer = type_flatten(base->type)->type_kind == TYPE_POINTER;
+	if (is_pointer && (base_value == SA_ZERO || invalid))
+	{
+		bool empty;
+		switch (range->range_type)
+		{
+			case RANGE_CONST_RANGE:
+				empty = range->len_index == 0;
+				break;
+			case RANGE_CONST_LEN:
+				empty = range->const_end == 0;
+				break;
+			case RANGE_DYNAMIC:
+				empty = range->is_len && end == SA_ZERO;
+				break;
+			default:
+				empty = false;
+				break;
+		}
+		if (!empty) sa_error_at(c, expr->loc, "This would slice a null pointer with a length that may be non-zero.");
+	}
+	if (!start_expr) return SA_UNKNOWN;
+	if ((start & SA_NEGATIVE) && !is_pointer) sa_check_negative_index(c, start_expr, start, false);
+	if (range->end_from_end)
+	{
+		if (end == SA_NEGATIVE || (end == SA_ZERO && !range->is_len))
+		{
+			sa_error_at(c, end_expr->loc, "This end index is always out of bounds.");
+		}
+		return SA_UNKNOWN;
+	}
+	if (range->is_len)
+	{
+		if (end_expr && (end & SA_NEGATIVE)) sa_check_negative_index(c, end_expr, end, true);
+		return SA_UNKNOWN;
+	}
+	if (end == SA_NEGATIVE && start == SA_POSITIVE && !range->start_from_end)
+	{
+		sa_error_at(c, end_expr->loc, "This end index is always out of bounds.");
+	}
+	return SA_UNKNOWN;
+}
+
 static void sa_analyse_index(SAContext *c, Expr *expr)
 {
 	Expr *index = exprptr(expr->subscript_expr.index.expr);
-	if (sa_analyse_expr(c, index) != SA_NEGATIVE || c->bail || c->state.dead || c->in_proble_pass) return;
+	SAValue value = sa_analyse_expr(c, index);
+	if (!(value & SA_NEGATIVE) || c->bail || c->state.dead || c->in_proble_pass) return;
 	switch (type_flatten(exprptr(expr->subscript_expr.expr)->type)->type_kind)
 	{
 		case TYPE_ARRAY:
 		case TYPE_SLICE:
 		case VECTORS:
-			sa_error_at(c, index->loc, "This index is always negative, which is only allowed for pointers.");
+			sa_check_negative_index(c, index, value, false);
 			return;
 		default:
 			return;
 	}
+}
+
+static void sa_check_negative_index(SAContext *c, Expr *index, SAValue value, bool is_len)
+{
+	bool has_param = false;
+	if (value == SA_NEGATIVE)
+	{
+		sa_error_at(c, index->loc, is_len ? "This length is always negative." : "This index is always negative, which is only allowed for pointers.");
+		return;
+	}
+	if (c->guarded || c->state.excused || !sa_only_params(c, index, &has_param) || !has_param) return;
+	sa_error_at(c, index->loc, is_len ? "This length may be negative, check it first or add an '@require'." : "This index may be negative, check it first or add an '@require'.");
 }
 
 static SAValue sa_analyse_address_base(SAContext *c, Expr *expr)
@@ -1148,12 +1236,38 @@ static SAValue sa_analyse_address_base(SAContext *c, Expr *expr)
 
 INLINE Expr *sa_flatten_expr(Expr *expr)
 {
-	while (expr->expr_kind == EXPR_RVALUE || (expr->expr_kind == EXPR_RECAST
-		&& type_flatten(expr->type)->type_kind == type_flatten(expr->inner_expr->type)->type_kind))
+	RETRY:;
+	switch (expr->expr_kind)
 	{
-		expr = expr->inner_expr;
+		case EXPR_RVALUE:
+		case EXPR_SLICE_LEN:
+			expr = expr->inner_expr;
+			goto RETRY;
+		case EXPR_RECAST:
+			if (type_flatten(expr->type)->type_kind != type_flatten(expr->inner_expr->type)->type_kind) return expr;
+			expr = expr->inner_expr;
+			goto RETRY;
+		case EXPR_EXT_TRUNC:
+		{
+			Expr *inner = expr->ext_trunc_expr.inner;
+			if (!sa_ext_keeps_sign(expr, inner->expr_kind == EXPR_SLICE_LEN ? SA_ZERO | SA_POSITIVE : SA_UNKNOWN)) return expr;
+			expr = inner;
+			goto RETRY;
+		}
+		default:
+			return expr;
 	}
-	return expr;
+}
+
+
+static bool sa_ext_keeps_sign(Expr *expr, SAValue value)
+{
+	Type *to = type_flatten(expr->type);
+	Type *from = type_flatten(expr->ext_trunc_expr.inner->type);
+	if (!type_is_integer(to) || !type_is_integer(from) || type_size(to) < type_size(from)) return false;
+	if (type_is_signed(from) == type_is_signed(to)) return true;
+	if (type_is_signed(from)) return !(value & SA_NEGATIVE);
+	return type_size(to) > type_size(from);
 }
 
 static bool sa_expr_is_null_const(Expr *expr)
@@ -1173,7 +1287,11 @@ RETRY:;
 			return true;
 		case EXPR_RVALUE:
 		case EXPR_RECAST:
+		case EXPR_SLICE_LEN:
 			expr = expr->inner_expr;
+			goto RETRY;
+		case EXPR_EXT_TRUNC:
+			expr = expr->ext_trunc_expr.inner;
 			goto RETRY;
 		case EXPR_INT_TO_BOOL:
 			expr = expr->int_to_bool_expr.inner;
