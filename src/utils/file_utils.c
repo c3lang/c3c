@@ -807,7 +807,10 @@ void file_add_wildcard_files(const char ***files, const char *path, bool recursi
 	intptr_t file_handle;
 	const char *search = str_printf(path_ends_with_slash ? "%s*.*" : "%s\\*.*", path);
 	DEBUG_LOG("Search %s", search);
-	if ((file_handle = _wfindfirst(win_utf8to16(search), &file_data)) == -1L) return;
+	if ((file_handle = _wfindfirst(win_utf8to16(search), &file_data)) == -1L)
+	{
+		error_exit("Can't open the directory '%s'. Please check the paths. %s", path, strerror(errno));
+	}
 	do
 	{
 		char *name = win_utf16to8(file_data.name);

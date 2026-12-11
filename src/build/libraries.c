@@ -185,14 +185,44 @@ static Library *add_library(JSONObject *json, const char *dir, const char **libs
 	return library;
 }
 
+static void append_quoted_list(const char **names, const char *last_separator)
+{
+	int count = vec_size(names);
+	for (int i = 0; i < count; i++)
+	{
+		if (i > 0) scratch_buffer_append(i == count - 1 ? last_separator : ", ");
+		scratch_buffer_printf("'%s'", names[i]);
+	}
+}
+
+static void error_missing_libraries(BuildTarget *build_target, const char **missing)
+{
+	const char **paths = build_target->libdirs;
+	if (!vec_size(paths)) vec_add(paths, ".");
+	scratch_buffer_clear();
+	scratch_buffer_append(vec_size(missing) == 1 ? "The library " : "The libraries ");
+	append_quoted_list(missing, " and ");
+	scratch_buffer_append(" could not be found ");
+	scratch_buffer_append(vec_size(paths) == 1 ? "in the library path " : "in any of the library paths ");
+	append_quoted_list(paths, " or ");
+	scratch_buffer_append(". You can add more library paths using '--libdir'.");
+	error_exit("%s", scratch_buffer_to_string());
+}
+
 static Library *find_library(Library **libs, size_t lib_count, const char *name)
 {
 	for (size_t i = 0; i < lib_count; i++)
 	{
 		if (str_eq(libs[i]->provides, name)) return libs[i];
 	}
-	error_exit("Required library '%s' could not be found. You can add additional library search paths using '--libdir' in case you forgot one.", name);
-	UNREACHABLE
+	return NULL;
+}
+
+static Library *find_dependency(Library *library, Library **libs, size_t lib_count, const char *name)
+{
+	Library *dependency = find_library(libs, lib_count, name);
+	if (!dependency) error_exit("The library '%s' depends on '%s', which must be added to the dependencies as well.", library->provides, name);
+	return dependency;
 }
 
 static void add_library_dependency(BuildTarget *build_target, Library *library, Library **library_list, size_t lib_count)
@@ -214,12 +244,12 @@ static void add_library_dependency(BuildTarget *build_target, Library *library, 
 	library->target_used = target_found;
 	FOREACH(const char *, dependency, library->dependencies)
 	{
-		add_library_dependency(build_target, find_library(library_list, lib_count, dependency), library_list, lib_count);
+		add_library_dependency(build_target, find_dependency(library, library_list, lib_count, dependency), library_list, lib_count);
 	}
 	FOREACH(const char *, dependency, target_found->dependencies)
 	{
 		add_library_dependency(build_target,
-							   find_library(library_list, lib_count, dependency),
+							   find_dependency(library, library_list, lib_count, dependency),
 							   library_list,
 							   lib_count);
 	}
@@ -566,6 +596,12 @@ void resolve_libraries(BuildTarget *build_target)
 		libraries[lib_count++] = library;
 	}
 	
+	const char **missing = NULL;
+	FOREACH(const char *, lib_name, build_target->libs)
+	{
+		if (!find_library(libraries, lib_count, lib_name)) vec_add(missing, lib_name);
+	}
+	if (missing) error_missing_libraries(build_target, missing);
 	FOREACH(const char *, lib_name, build_target->libs)
 	{
 		add_library_dependency(build_target, find_library(libraries, lib_count, lib_name), libraries, lib_count);
