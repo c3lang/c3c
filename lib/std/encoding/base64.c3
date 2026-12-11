@@ -167,7 +167,7 @@ fn String encode_into(char[] dst, char[] src, char padding = DEFAULT_PAD, Base64
  @require (decode_len(src.len, padding) ?? 0) <= dst.len : "Destination buffer too small"
  @require padding < 0xFF : "Invalid padding character"
  @return "The decoded data."
- @return? encoding::INVALID_CHARACTER, encoding::INVALID_PADDING
+ @return? encoding::INVALID_CHARACTER, encoding::INVALID_PADDING, encoding::INVALID_TRAILING_BITS
 *>
 fn char[]? decode_into(char[] dst, char[] src, char padding = DEFAULT_PAD, Base64Alphabet* alphabet = &STANDARD)
 {
@@ -221,11 +221,13 @@ fn char[]? decode_into(char[] dst, char[] src, char padding = DEFAULT_PAD, Base6
 		switch (src.len)
 		{
 			case 2:
+				if (c1 & 0xF) return encoding::INVALID_TRAILING_BITS~;
 				uint group = (uint)c0 << 18 | (uint)c1 << 12;
 				dst[0] = (char)(group >> 16);
 			case 3:
 				char c2 = alphabet.reverse[src[2]];
 				if (c2 == 0xFF) return encoding::INVALID_CHARACTER~;
+				if (c2 & 0x3) return encoding::INVALID_TRAILING_BITS~;
 				uint group = (uint)c0 << 18 | (uint)c1 << 12 | (uint)c2 << 6;
 				dst[0] = (char)(group >> 16);
 				dst[1] = (char)(group >> 8);
@@ -240,12 +242,14 @@ fn char[]? decode_into(char[] dst, char[] src, char padding = DEFAULT_PAD, Base6
 		{
 			case src[2]:
 				if (src[3] != padding) return encoding::INVALID_PADDING~;
+				if (c1 & 0xF) return encoding::INVALID_TRAILING_BITS~;
 				uint group = (uint)c0 << 18 | (uint)c1 << 12;
 				dst[0] = (char)(group >> 16);
 				dn -= 2;
 			case src[3]:
 				char c2 = alphabet.reverse[src[2]];
 				if (c2 == 0xFF) return encoding::INVALID_CHARACTER~;
+				if (c2 & 0x3) return encoding::INVALID_TRAILING_BITS~;
 				uint group = (uint)c0 << 18 | (uint)c1 << 12 | (uint)c2 << 6;
 				dst[0] = (char)(group >> 16);
 				dst[1] = (char)(group >> 8);

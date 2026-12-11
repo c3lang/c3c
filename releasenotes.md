@@ -14,6 +14,9 @@
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
 
+### Stdlib changes
+- `base64::decode` now only accepts the canonical representation of trailing bits #3694
+
 ## 0.8.7 Change list
 
 ### Changes / improvements
