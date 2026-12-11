@@ -8,6 +8,9 @@
 - Static analysis does simple integer tracking.
 - Static analysis adds simple escape analysis.
 
+### Fixes
+- Compiler runs out of mem for some input to the wide string conversion functions #3721
+
 ## 0.8.7 Change list
 
 ### Changes / improvements
