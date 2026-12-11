@@ -100,6 +100,7 @@ typedef enum
 
 typedef struct
 {
+	WarningLevel sa_bugs;
 	WarningLevel builtin;
 	WarningLevel dead_code;
 	WarningLevel deprecation;

@@ -165,7 +165,7 @@ fn void? TrackingAllocator.fprint_report(&self, OutStream out) => @pool()
 			{
 				io::fprintn(out, "======== Memory Report ========")!;
 				io::fprintn(out, "Size in bytes   Address")!;
-				foreach (i, &allocation : allocs)
+				foreach (&allocation : allocs)
 				{
 					entries++;
 					total += allocation.size;

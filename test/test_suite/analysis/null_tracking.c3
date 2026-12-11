@@ -1,4 +1,5 @@
 // #opt: --warn-deadcode=no
+// #opt: --warn-bugs=error
 module test;
 typedef Foo = int;
 fn void Foo.test(&self) {}

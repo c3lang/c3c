@@ -1704,6 +1704,18 @@ static void sa_check_escapes(SAContext *c)
 
 static void sa_error_at(SAContext *c, SourceLocId loc, const char *message)
 {
-	print_error_at(loc, message);
+	WarningLevel level = compiler.build.warnings.sa_bugs;
+	switch (level)
+	{
+		case WARNING_SILENT:
+			return;
+		case WARNING_WARN:
+			sema_warning_at(loc, message);
+			break;
+		case WARNING_ERROR:
+		default:
+			print_error_at(loc, message);
+			break;
+	}
 	for (SABlock *block = c->block; block; block = block->outer) sema_note_prev_at(block->loc, "Inlined from here.");
 }

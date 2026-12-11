@@ -1,4 +1,5 @@
 // #opt: --warn-deadcode=no
+// #opt: --warn-bugs=error
 module test @export;
 extern fn int ext();
 int g;

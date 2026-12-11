@@ -159,6 +159,7 @@ static void usage(bool full)
 		print_opt("--show-backtrace=<yes|no>", "Show detailed backtrace on segfaults.");
 		print_opt("--lsp", "Emit data about errors suitable for a LSP.");
 		print_opt("--lsp2", "Like --lsp, with the length of each error's span after its column.");
+		print_opt("--warn-bugs=<yes|no|error>", "Print warning when static analysis finds bugs.");
 		print_opt("--warn-deadcode=<yes|no|error>", "Print warning on dead-code: yes, no, error.");
 		print_opt("--warn-recursivecontracts=<yes|no|error>", "Print warning on recursive contracts: yes, no, error.");
 		print_opt("--warn-methodvisibility=<yes|no|error>", "Print warning when methods have ignored visibility attributes.");
@@ -1193,6 +1194,11 @@ static void parse_option(BuildOptions *options) // NOLINT
 			if (match_longopt("benchmark-csv-report"))
 			{
 				options->benchmark_csv_report = true;
+				return;
+			}
+			if ((argopt = match_argopt("warn-bugs"))) // NOLINT
+			{
+				options->warnings.sa_bugs = parse_opt_select(WarningLevel, argopt, warnings);
 				return;
 			}
 			if ((argopt = match_argopt("warn-deadcode"))) // NOLINT

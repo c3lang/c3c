@@ -674,6 +674,7 @@ BUILD:
 	switch (target->validation_level)
 	{
 		case VALIDATION_LENIENT:
+			update_warning_if_not_set(&target->warnings.sa_bugs, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.builtin, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.dead_code, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.unused_parameter, WARNING_SILENT);
@@ -688,6 +689,7 @@ BUILD:
 			target->validation_level = VALIDATION_STRICT;
 			FALLTHROUGH;
 		case VALIDATION_STRICT:
+			update_warning_if_not_set(&target->warnings.sa_bugs, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.unknown_feature, WARNING_WARN);
 			update_warning_if_not_set(&target->warnings.unused_parameter, WARNING_SILENT);
 			update_warning_if_not_set(&target->warnings.unused_local, WARNING_SILENT);
@@ -699,6 +701,7 @@ BUILD:
 			update_warning_if_not_set(&target->warnings.recursive_contracts, WARNING_ERROR);
 			break;
 		case VALIDATION_OBNOXIOUS:
+			update_warning_if_not_set(&target->warnings.sa_bugs, WARNING_ERROR);
 			update_warning_if_not_set(&target->warnings.unknown_feature, WARNING_ERROR);
 			update_warning_if_not_set(&target->warnings.builtin, WARNING_ERROR);
 			update_warning_if_not_set(&target->warnings.dead_code, WARNING_ERROR);
@@ -710,6 +713,7 @@ BUILD:
 			update_warning_if_not_set(&target->warnings.unused_local, WARNING_ERROR);
 			break;
 	}
+	update_warning(&target->warnings.sa_bugs, options->warnings.sa_bugs);
 	update_warning(&target->warnings.builtin, options->warnings.builtin);
 	update_warning(&target->warnings.dead_code, options->warnings.dead_code);
 	update_warning(&target->warnings.recursive_contracts, options->warnings.recursive_contracts);
