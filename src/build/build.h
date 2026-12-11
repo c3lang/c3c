@@ -480,6 +480,7 @@ typedef struct
 	bool docgen;
 	bool docgen_json_out;
 	bool docgen_append;
+	const char *docgen_out;
 	bool output_headers;
 	bool no_compress;
 	bool output_ast;

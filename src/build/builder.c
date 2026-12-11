@@ -815,6 +815,8 @@ BUILD:
 	target->docgen = options->command == COMMAND_DOCGEN;
 	target->docgen_json_out = options->docgen_json_out;
 	target->docgen_append = options->docgen_append;
+	// Project targets ignore '-o', docgen keeps it for its own output.
+	target->docgen_out = options->output_name;
 	target->silent = options->verbosity_level < 0;
 	switch (options->sanitize_mode)
 	{

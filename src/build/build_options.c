@@ -371,7 +371,8 @@ static void docgen_usage(void)
 	PRINTF("");
 	PRINTF("Options:");
 	print_opt("--json", "Output JSON to stdout.");
-	print_opt("--append", "Append to existing 'docs.html'.");
+	print_opt("--append", "Append to the existing output file.");
+	print_opt("-o <file|dir>", "Write to <file>, or to 'docs.html' in <dir>. (default: docs.html)");
 	print_opt("--target <os-arch>", "Generate documentation for a particular OS + architecture target.");
 	print_opt("--emit-stdlib=<yes|no>", "Document the standard library. (default: yes)");
 	PRINTF("");
