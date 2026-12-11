@@ -21,6 +21,7 @@ typedef struct
 	FlagSlot not_negative;
 	FlagSlot not_positive;
 	FlagSlot maybe_null;
+	FlagSlot invalid;
 	FlagSlot local;
 	FlagSlot escaped;
 	SourceLocId escape_stores[MAX_ESCAPES];
@@ -89,8 +90,10 @@ static SAValue sa_analyse_ident_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_expr_list(SAContext *c, Expr **exprs);
 static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_subscript_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_address_base(SAContext *c, Expr *expr);
 static SAState sa_analyse_loop_pass(SAContext *c, Ast *stmt, SAState head, SAState *exit);
+static void sa_analyse_index(SAContext *c, Expr *expr);
 
 static bool sa_expr_is_null_const(Expr *expr);
 
@@ -101,6 +104,7 @@ static bool sa_maybe_null(SAContext *c, Expr *expr);
 static bool sa_only_params(SAContext *c, Expr *expr, bool *has_param);
 static bool sa_is_stack_object(Expr *expr);
 static bool sa_is_stack_address(SAContext *c, Expr *expr);
+static bool sa_is_invalid_pointer(SAContext *c, Expr *expr);
 static void sa_check_escapes(SAContext *c);
 
 INLINE bool sa_expr_is_simple(Expr *expr);
@@ -279,6 +283,7 @@ static SAValue sa_analyse_declare(SAContext *c, Decl *decl)
 		return SA_UNKNOWN;
 	}
 	SAValue state;
+	bool invalid = init && sa_is_invalid_pointer(c, init);
 	if (init)
 	{
 		state = sa_analyse_expr(c, init);
@@ -295,6 +300,7 @@ static SAValue sa_analyse_declare(SAContext *c, Decl *decl)
 		sa_set_slot_nullability(c, slot, state);
 		if (maybe_null) c->state.maybe_null |= 1ULL << slot;
 		if (local) c->state.local |= 1ULL << slot;
+		if (invalid) c->state.invalid |= 1ULL << slot;
 	}
 	return state;
 }
@@ -475,7 +481,7 @@ static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
 	c->state.dead = true;
 }
 
-static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value, bool maybe_null, bool local)
+static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value, bool maybe_null, bool local, bool invalid)
 {
 	if (lhs->expr_kind != EXPR_IDENTIFIER)
 	{
@@ -504,6 +510,7 @@ static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value, bool maybe_nu
 	sa_set_slot_nullability(c, slot, value);
 	if (maybe_null) c->state.maybe_null |= 1ULL << slot;
 	if (local) c->state.local |= 1ULL << slot;
+	if (invalid) c->state.invalid |= 1ULL << slot;
 }
 
 static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullability)
@@ -512,6 +519,7 @@ static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullabi
 	FlagSlot bit = 1ULL << slot;
 	c->state.maybe_null &= ~bit;
 	c->state.local &= ~bit;
+	c->state.invalid &= ~bit;
 	c->state.is_null &= ~bit;
 	c->state.not_null &= ~bit;
 	c->state.not_negative &= ~bit;
@@ -576,6 +584,7 @@ static bool sa_state_equal(SAState a, SAState b)
 	return a.is_null == b.is_null && a.not_null == b.not_null
 		&& a.not_negative == b.not_negative && a.not_positive == b.not_positive
 		&& a.maybe_null == b.maybe_null
+		&& a.invalid ==  b.invalid
 		&& a.local == b.local && a.escaped == b.escaped
 		&& a.excused == b.excused && a.dead == b.dead;
 }
@@ -589,6 +598,7 @@ static SAState sa_state_join(SAState a, SAState b)
 	a.not_positive &= b.not_positive;
 	a.maybe_null |= b.maybe_null;
 	a.local &= b.local;
+	a.invalid &= b.invalid;
 	a.escaped &= b.escaped;
 	a.excused |= b.excused;
 	return a;
@@ -616,6 +626,13 @@ RETRY:;
 			return sa_analyse_const_expr(c, expr);
 		case EXPR_CALL:
 			return sa_analyse_call_expr(c, expr);
+		case EXPR_SUBSCRIPT:
+		case EXPR_SUBSCRIPT_ADDR:
+			return sa_analyse_subscript_expr(c, expr);
+		case EXPR_POINTER_OFFSET:
+			sa_analyse_expr(c, exprptr(expr->pointer_offset_expr.ptr));
+			sa_analyse_expr(c, exprptr(expr->pointer_offset_expr.offset));
+			return SA_UNKNOWN;
 		case EXPR_BINARY:
 			return sa_analyse_binary_expr(c, expr);
 		case EXPR_IDENTIFIER:
@@ -657,6 +674,16 @@ RETRY:;
 			sa_analyse_expr(c, expr->make_any_expr.inner);
 			sa_analyse_expr(c, expr->make_any_expr.typeid);
 			return SA_UNKNOWN;
+		case EXPR_EXT_TRUNC:
+		{
+			Expr *inner = expr->ext_trunc_expr.inner;
+			SAValue value = sa_analyse_expr(c, inner);
+			Type *to = type_flatten(expr->type);
+			Type *from = type_flatten(inner->type);
+			if (!type_is_integer(to) || !type_is_integer(from) || type_size(to) <= type_size(from)) return SA_UNKNOWN;
+			if (type_is_signed(from) && !type_is_signed(to)) return SA_UNKNOWN;
+			return value;
+		}
 		case EXPR_ADDR_CONVERSION:
 		case EXPR_ASM:
 		case EXPR_BENCHMARK_HOOK:
@@ -668,7 +695,6 @@ RETRY:;
 		case EXPR_DESIGNATED_INITIALIZER_LIST:
 		case EXPR_DESIGNATOR:
 		case EXPR_ENUM_FROM_ORD:
-		case EXPR_EXT_TRUNC:
 		case EXPR_FLOAT_TO_INT:
 		case EXPR_FORCE_UNWRAP:
 		case EXPR_INITIALIZER_LIST:
@@ -684,7 +710,6 @@ RETRY:;
 		case EXPR_NAMED_ARGUMENT:
 		case EXPR_NAMED_EVAL_ARGUMENT:
 		case EXPR_OPTIONAL:
-		case EXPR_POINTER_OFFSET:
 		case EXPR_PTR_ACCESS:
 		case EXPR_PTR_TO_INT:
 		case EXPR_RETHROW:
@@ -695,8 +720,6 @@ RETRY:;
 		case EXPR_SLICE_COPY:
 		case EXPR_SLICE_LEN:
 		case EXPR_SLICE_TO_VEC_ARRAY:
-		case EXPR_SUBSCRIPT:
-		case EXPR_SUBSCRIPT_ADDR:
 		case EXPR_SWIZZLE:
 		case EXPR_TERNARY:
 		case EXPR_TEST_HOOK:
@@ -739,11 +762,12 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 	{
 		case BINARYOP_ASSIGN:
 		{
+			bool invalid = sa_is_invalid_pointer(c, right);
 			SAValue value = sa_analyse_expr(c, right);
 			bool maybe_null = sa_maybe_null(c, right);
 			bool local = sa_is_stack_address(c, right);
 			sa_analyse_expr(c, left);
-			sa_assign_slot(c, left, value, maybe_null, local);
+			sa_assign_slot(c, left, value, maybe_null, local, invalid);
 			return value;
 		}
 		case BINARYOP_AND:
@@ -830,7 +854,7 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 			{
 				value = BOOLTOVAL((lhs == rhs) == (op == BINARYOP_EQ));
 			}
-			if (op > BINARYOP_ASSIGN) sa_assign_slot(c, left, value, false, false);
+			if (op > BINARYOP_ASSIGN) sa_assign_slot(c, left, value, false, false, false);
 			return value;
 		}
 	}
@@ -941,7 +965,7 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 		case UNARYOP_INC:
 		case UNARYOP_DEC:
 			sa_analyse_expr(c, inner);
-			sa_assign_slot(c, inner, SA_UNKNOWN, false, false);
+			sa_assign_slot(c, inner, SA_UNKNOWN, false, false, false);
 			return SA_UNKNOWN;
 		case UNARYOP_ADDR:
 			if (inner->expr_kind == EXPR_ACCESS_RESOLVED) return sa_analyse_address_base(c, inner);
@@ -960,7 +984,9 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 			sa_analyse_expr(c, inner);
 			return SA_POSITIVE;
 		case UNARYOP_DEREF:
-			if (sa_analyse_expr(c, inner) == SA_ZERO && !c->bail && !c->state.dead)
+		{
+			bool invalid = sa_is_invalid_pointer(c, inner);
+			if ((sa_analyse_expr(c, inner) == SA_ZERO || invalid) && !c->bail && !c->state.dead)
 			{
 				if (!c->in_proble_pass) print_error_at(expr->loc, "This would dereference a null pointer.");
 				return SA_UNKNOWN;
@@ -971,6 +997,7 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 			}
 			sa_narrow_nullable(c, inner, SA_POSITIVE);
 			return SA_UNKNOWN;
+		}
 	}
 	UNREACHABLE
 }
@@ -981,7 +1008,8 @@ static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr)
 	if (parent->expr_kind == EXPR_UNARY && parent->unary_expr.operator == UNARYOP_DEREF)
 	{
 		Expr *pointer = parent->unary_expr.expr;
-		if (sa_analyse_expr(c, pointer) == SA_ZERO && !c->bail && !c->state.dead)
+		bool invalid = sa_is_invalid_pointer(c, pointer);
+		if ((sa_analyse_expr(c, pointer) == SA_ZERO || invalid) && !c->bail && !c->state.dead)
 		{
 			if (!c->in_proble_pass) print_error_at(expr->loc, "This access would dereference a null pointer.");
 			return SA_UNKNOWN;
@@ -997,22 +1025,83 @@ static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr)
 	return SA_UNKNOWN;
 }
 
+static SAValue sa_analyse_subscript_expr(SAContext *c, Expr *expr)
+{
+	if (expr->expr_kind == EXPR_SUBSCRIPT_ADDR) return sa_analyse_address_base(c, expr);
+	Expr *base = exprptr(expr->subscript_expr.expr);
+	bool invalid = sa_is_invalid_pointer(c, base);
+	SAValue value = sa_analyse_expr(c, base);
+	if (!c->bail && type_flatten(base->type)->type_kind == TYPE_POINTER)
+	{
+		if ((value == SA_ZERO || invalid) && !c->state.dead)
+		{
+			if (!c->in_proble_pass) print_error_at(expr->loc, "This would dereference a null pointer.");
+		}
+		else
+		{
+			if (sa_report_maybe_null(c, base))
+			{
+				print_error_at(expr->loc, "This may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
+			}
+			sa_narrow_nullable(c, base, SA_POSITIVE);
+		}
+	}
+	sa_analyse_index(c, expr);
+	return SA_UNKNOWN;
+}
+
+static void sa_analyse_index(SAContext *c, Expr *expr)
+{
+	Expr *index = exprptr(expr->subscript_expr.index.expr);
+	if (sa_analyse_expr(c, index) != SA_NEGATIVE || c->bail || c->state.dead || c->in_proble_pass) return;
+	switch (type_flatten(exprptr(expr->subscript_expr.expr)->type)->type_kind)
+	{
+		case TYPE_ARRAY:
+		case TYPE_SLICE:
+		case VECTORS:
+			print_error_at(index->loc, "This index is always negative, which is only allowed for pointers.");
+			return;
+		default:
+			return;
+	}
+}
+
 static SAValue sa_analyse_address_base(SAContext *c, Expr *expr)
 {
-RETRY:;
-	if (expr->expr_kind == EXPR_ACCESS_RESOLVED)
+	RETRY:;
+	switch (expr->expr_kind)
 	{
-		Expr *parent = expr->access_resolved_expr.parent;
-		if (parent->expr_kind == EXPR_UNARY && parent->unary_expr.operator == UNARYOP_DEREF)
+		case EXPR_ACCESS_RESOLVED:
+			expr = expr->access_resolved_expr.parent;
+			goto RETRY;
+		case EXPR_SUBSCRIPT:
+		case EXPR_SUBSCRIPT_ADDR:
 		{
-			sa_analyse_expr(c, parent->unary_expr.expr);
-			return SA_UNKNOWN;
+			Expr *base = exprptr(expr->subscript_expr.expr);
+			SAValue value = SA_UNKNOWN;
+			TypeKind kind = type_flatten(base->type)->type_kind;
+			if (kind == TYPE_POINTER || kind == TYPE_SLICE)
+			{
+				sa_analyse_expr(c, base);
+			}
+			else
+			{
+				value = sa_analyse_address_base(c, base);
+			}
+			sa_analyse_index(c, expr);
+			return value;
 		}
-		expr = parent;
-		goto RETRY;
+		case EXPR_UNARY:
+			if (expr->unary_expr.operator == UNARYOP_DEREF)
+			{
+				sa_analyse_expr(c, expr->unary_expr.expr);
+				return SA_UNKNOWN;
+			}
+			FALLTHROUGH;
+		default:
+			sa_analyse_expr(c, expr);
+			return SA_POSITIVE;
 	}
-	sa_analyse_expr(c, expr);
-	return SA_POSITIVE;
 }
 
 INLINE Expr *sa_flatten_expr(Expr *expr)
@@ -1362,7 +1451,17 @@ static SAValue sa_arithmetic_signs(BinaryOp op, SAValue left, SAValue right)
 
 static bool sa_is_stack_object(Expr *expr)
 {
-	while (expr->expr_kind == EXPR_ACCESS_RESOLVED) expr = expr->access_resolved_expr.parent;
+	while (true)
+	{
+		if (expr->expr_kind == EXPR_ACCESS_RESOLVED)
+		{
+			expr = expr->access_resolved_expr.parent;
+			continue;
+		}
+		if (expr->expr_kind != EXPR_SUBSCRIPT && expr->expr_kind != EXPR_SUBSCRIPT_ADDR) break;
+		expr = exprptr(expr->subscript_expr.expr);
+		if (type_flatten(expr->type)->type_kind != TYPE_ARRAY) return false;
+	}
 	if (expr->expr_kind != EXPR_IDENTIFIER) return false;
 	Decl *decl = expr->ident_expr;
 	if (decl->decl_kind != DECL_VAR) return false;
@@ -1378,9 +1477,57 @@ static bool sa_is_stack_address(SAContext *c, Expr *expr)
 		SASlotId slot = sa_find_tracked_slot(c, expr->ident_expr);
 		return slot >= 0 && BIT_SET(c->state.local, slot);
 	}
+	if (expr->expr_kind == EXPR_SUBSCRIPT_ADDR) return sa_is_stack_object(expr);
 	if (expr->expr_kind != EXPR_UNARY) return false;
 	if (expr->unary_expr.operator == UNARYOP_TADDR) return true;
 	return expr->unary_expr.operator == UNARYOP_ADDR && sa_is_stack_object(expr->unary_expr.expr);
+}
+
+static bool sa_is_invalid_pointer(SAContext *c, Expr *expr)
+{
+	expr = sa_flatten_expr(expr);
+	switch (expr->expr_kind)
+	{
+		case EXPR_IDENTIFIER:
+		{
+			if (type_flatten(expr->type)->type_kind != TYPE_POINTER) return false;
+			SASlotId slot = sa_find_tracked_slot(c, expr->ident_expr);
+			return slot >= 0 && BIT_SET(c->state.is_null | c->state.invalid, slot);
+		}
+		case EXPR_POINTER_OFFSET:
+			return sa_is_invalid_pointer(c, exprptr(expr->pointer_offset_expr.ptr));
+		case EXPR_UNARY:
+			if (expr->unary_expr.operator != UNARYOP_ADDR) return false;
+			expr = expr->unary_expr.expr;
+			break;
+		case EXPR_SUBSCRIPT_ADDR:
+			break;
+		default:
+			return false;
+	}
+	while (true)
+	{
+		switch (expr->expr_kind)
+		{
+			case EXPR_ACCESS_RESOLVED:
+				expr = expr->access_resolved_expr.parent;
+				continue;
+			case EXPR_SUBSCRIPT:
+			case EXPR_SUBSCRIPT_ADDR:
+			{
+				Expr *base = exprptr(expr->subscript_expr.expr);
+				TypeKind kind = type_flatten(base->type)->type_kind;
+				if (kind == TYPE_POINTER) return sa_is_invalid_pointer(c, base);
+				if (kind == TYPE_SLICE) return false;
+				expr = base;
+				continue;
+			}
+			case EXPR_UNARY:
+				return expr->unary_expr.operator == UNARYOP_DEREF && sa_is_invalid_pointer(c, expr->unary_expr.expr);
+			default:
+				return false;
+		}
+	}
 }
 
 static void sa_check_escapes(SAContext *c)

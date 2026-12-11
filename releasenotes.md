@@ -4,7 +4,7 @@
 
 ### Changes / improvements
 - Static analysis will flag "maybe null" pointers.
-- Extend static analysis to handle loops.
+- Extend static analysis to handle loops and subscripts.
 - Static analysis does simple integer tracking.
 - Static analysis adds simple escape analysis.
 
