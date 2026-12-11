@@ -1,7 +1,7 @@
 // #target: macos-x64
 
 <*
- @param [inout] foo : `test`
+ @param [&inout] foo : `test`
  @require baz > 100 : `whatever`
  @ensure *foo > 231
 *>
@@ -11,7 +11,7 @@ fn void test(int *foo, int baz)
 }
 
 <*
- @param [inout] foo : `test`
+ @param [&inout] foo : `test`
  @require baz > 100 : `whatever`
  @ensure return < 200
 *>

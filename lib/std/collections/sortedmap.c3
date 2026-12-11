@@ -494,6 +494,8 @@ fn SortedMap SortedMap.tclone(&self)
 
 <*
  Insert all entries from other into self, overwriting on key collision.
+
+ @param [&in] other
 *>
 fn void SortedMap.merge(&self, SortedMap* other)
 {

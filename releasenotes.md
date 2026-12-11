@@ -1,5 +1,16 @@
 # C3C Release Notes
 
+## 0.8.8 Change list
+
+### Changes / improvements
+- Static analysis will flag "maybe null" pointers.
+- Extend static analysis to handle loops and subscripts.
+- Static analysis does simple integer tracking.
+- Static analysis adds simple escape analysis.
+
+### Fixes
+- Compiler runs out of mem for some input to the wide string conversion functions #3721
+
 ## 0.8.7 Change list
 
 ### Changes / improvements

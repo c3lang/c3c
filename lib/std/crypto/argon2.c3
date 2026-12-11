@@ -127,7 +127,14 @@ macro uint @le(val) @local => env::BIG_ENDIAN ??? bswap(val) : val;
 <* Force a value to be little-endian where required and return it as a char view. *>
 macro @le_c(val) @local => @as_char_view(env::BIG_ENDIAN ??? *&&bswap(val) : val);
 
-<* The internal round function of Argon2's BLAKE2-like compression function.  *>
+<*
+ The internal round function of Argon2's BLAKE2-like compression function.
+
+ @param [&inout] a
+ @param [&inout] b
+ @param [&inout] c
+ @param [&inout] d
+*>
 fn void _g(ulong* a, ulong *b, ulong* c, ulong* d) @local
 {
 	*a += *b + 2ul * (uint)*a * (uint)*b;

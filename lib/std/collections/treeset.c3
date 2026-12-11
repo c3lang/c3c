@@ -316,6 +316,8 @@ macro Node* tree_alloc_node(TreeSet* self, TreeValue value) @private
 }
 
 <*
+
+ @param [&in] self : "The tree to search"
  @return? NOT_FOUND
 *>
 fn Node*? tree_find(TreeSet* self, TreeValue value) @private

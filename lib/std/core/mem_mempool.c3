@@ -199,6 +199,7 @@ fn void FixedBlockPool.dealloc(&self, void* ptr)
 }
 
 <*
+ @param [&inout] self
  @param ptr : "The pointer to validate"
  @return "true if ptr could have come from `alloc`"
  @require self.initialized : "The block pool must be initialized"
@@ -221,6 +222,7 @@ fn bool fixedblockpool_check_ptr(FixedBlockPool* self, void *ptr) @local
 <*
  Grow the pool by allocating and linking in one more page of `self.grow_capacity` blocks.
 
+ @param [&inout] self
  @require self.grow_capacity > 0 : "How many blocks will it store"
 *>
 fn void fixedblockpool_new_node(FixedBlockPool* self) @local

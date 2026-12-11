@@ -275,6 +275,7 @@ fn void linked_list_link_before(LinkedList* l, Node *succ, Type value) @private
 }
 
 <*
+ @param [&inout] l : "The list to unlink the first from"
  @require l._first != null
 *>
 fn void linked_list_unlink_first(LinkedList* l) @private
@@ -371,6 +372,7 @@ fn bool LinkedList.remove_last_match(&self, Type t)  @if(ELEMENT_IS_EQUATABLE)
 	return false;
 }
 <*
+ @param [&inout] self : "The list to unlink the last from"
  @require self._last != null
 *>
 fn void linked_list_unlink_last(LinkedList* self) @inline @private

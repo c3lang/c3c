@@ -143,7 +143,10 @@ fn Type rotl_rows(Type w) <Type> @private @inline
 	$endif
 }
 
-<* Bitsliced S-box. *>
+<*
+ Bitsliced S-box.
+ @param [&inout] q
+*>
 fn void bitsliced_sbox(Type[8]* q) <Type> @private @inline
 {
 	Type x0, x1, x2, x3, x4, x5, x6, x7;
@@ -201,7 +204,10 @@ fn void bitsliced_sbox(Type[8]* q) <Type> @private @inline
 	(*q)[3] = s4; (*q)[2] = s5; (*q)[1] = s6; (*q)[0] = s7;
 }
 
-<* Bitsliced inverse S-box. *>
+<*
+ Bitsliced inverse S-box.
+ @param [&inout] q
+*>
 fn void bitsliced_inv_sbox(Type[8]* q) <Type> @private @inline
 {
 	Type q0, q1, q2, q3, q4, q5, q6, q7;
@@ -265,7 +271,10 @@ fn void bitsliced_shift_rows(Type[8]* q) <Type> @private @inline
 	}
 }
 
-<* Bitsliced MixColumns. *>
+<*
+ Bitsliced MixColumns.
+ @param [&inout] q
+*>
 fn void bitsliced_mix_columns(Type[8]* q) <Type> @private @inline
 {
 	Type[8] s;

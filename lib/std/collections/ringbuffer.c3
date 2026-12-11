@@ -220,6 +220,8 @@ fn sz? RingBuffer.to_format(&self, Formatter* formatter) @dynamic
  More optimized version of 'pop', when we know that the size is not 0.
  Not for public use.
 
+ @param [&inout] self
+
  @require self.len() > 0 : "Should be bigger than zero"
 *>
 fn Type _pop(RingBuffer* self) @local

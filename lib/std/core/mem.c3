@@ -742,6 +742,8 @@ fn PoolState temp_push()
 
 <*
  Pop the current temp allocator. A pop must always be balanced with a push.
+
+ @param [&inout] old_state
 *>
 fn void temp_pop(PoolState old_state)
 {

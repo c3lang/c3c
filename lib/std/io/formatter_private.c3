@@ -137,8 +137,8 @@ fn FloatType? float_from_any(any arg) @private
 <*
  Read a simple integer value, typically for formatting.
 
- @param [inout] len_ptr : "the length remaining."
- @param [in] buf : "the buf to read from."
+ @param [&inout] len_ptr : "the length remaining."
+ @param [&in] buf : "the buf to read from."
  @param maxlen : "the maximum len that can be read."
  @return "The result of the atoi."
 *>
