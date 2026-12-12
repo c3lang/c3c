@@ -1,0 +1,17 @@
+module std::thread::os @feat(DARWIN);
+
+typedef Sem_t = CInt;
+
+const CUInt SEM_VALUE_MAX = 32767u;
+const Sem_t* SEM_FAILED = (Sem_t*)(uptr)-1;
+
+extern fn Sem_t* sem_open(ZString name, CInt oflag, ...);
+extern fn CInt sem_init(Sem_t* sem, CInt pshared, CUInt value) @deprecated("sem_init is deprecated on Darwin");
+extern fn CInt sem_unlink(ZString name);
+extern fn CInt sem_close(Sem_t* sem);
+extern fn CInt sem_destroy(Sem_t* sem) @deprecated("sem_destroy is deprecated on Darwin");
+extern fn CInt sem_getvalue(Sem_t* /*restrict*/ sem, CInt* /*restrict*/ sval) @deprecated("sem_getvalue is deprecated on Darwin");
+extern fn CInt sem_post(Sem_t* sem);
+extern fn CInt sem_wait(Sem_t* sem);
+extern fn CInt sem_trywait(Sem_t* sem);
+// sem_timedwait is not implemented on Darwin
