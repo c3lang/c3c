@@ -7,9 +7,16 @@
 
 #include "lib.h"
 
+#if defined(__EMSCRIPTEN__)
+// Emscripten's mmap allocates and zeroes the whole length up front, so
+// reserve with aligned_alloc and zero each block on commit instead.
+#define VMEM_EMSCRIPTEN 1
+#else
+#define VMEM_EMSCRIPTEN 0
 #if PLATFORM_POSIX
 #include <sys/mman.h>
 #include <errno.h>
+#endif
 #endif
 
 #if PLATFORM_WINDOWS
@@ -43,6 +50,22 @@ static inline void mmap_init(Vmem *vmem, size_t size)
 	if (!ptr)
 	{
 		FATAL_ERROR("Failed to map virtual memory block");
+	}
+	vmem->real_ptr = vmem->ptr = ptr;
+#elif VMEM_EMSCRIPTEN
+	void *ptr = NULL;
+	if (size < COMMIT_PAGE_SIZE) size = COMMIT_PAGE_SIZE;
+	size_t min_size = size / 512;
+	if (min_size < COMMIT_PAGE_SIZE) min_size = COMMIT_PAGE_SIZE;
+	while (size >= min_size)
+	{
+		ptr = aligned_alloc(4096, size);
+		if (ptr) break;
+		size /= 2;
+	}
+	if (!ptr)
+	{
+		FATAL_ERROR("Failed to allocate a memory block.");
 	}
 	vmem->real_ptr = vmem->ptr = ptr;
 #elif PLATFORM_POSIX
@@ -92,7 +115,11 @@ static inline void* mmap_allocate(Vmem *vmem, size_t to_allocate)
 	{
 		size_t to_commit = blocks_to_allocate * COMMIT_PAGE_SIZE;
 		char *start_ptr = ((char*)vmem->ptr) + vmem->committed;
-#if PLATFORM_POSIX
+#if VMEM_EMSCRIPTEN
+		// Committing past the reservation would write outside the allocation.
+		bool success = vmem->committed + to_commit <= vmem->size;
+		if (success) memset(start_ptr, 0, to_commit);
+#elif PLATFORM_POSIX
 		bool success = mprotect(start_ptr, to_commit, PROT_READ | PROT_WRITE) == 0;
 	#ifdef MADV_POPULATE_WRITE
 		if (success) madvise(start_ptr, to_commit, MADV_POPULATE_WRITE);
@@ -163,6 +190,8 @@ void vmem_free(Vmem *vmem)
 	if (!vmem->real_ptr) return;
 #if PLATFORM_WINDOWS
 	VirtualFree(vmem->real_ptr, 0, MEM_RELEASE);
+#elif VMEM_EMSCRIPTEN
+	free(vmem->real_ptr);
 #elif PLATFORM_POSIX
 	munmap(vmem->real_ptr, vmem->size + EXTRA_ALLOCATION);
 #endif
