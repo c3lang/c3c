@@ -173,6 +173,7 @@ macro char[]? read_fully(Allocator allocator, stream)
 	}
 	ByteWriter writer;
 	writer.init(allocator);
+	defer catch (void)writer.destroy();
 	copy_to(stream, &writer)!;
 	return writer.array_view();
 }
@@ -653,6 +654,7 @@ macro char[]? read_tiny_bytearray(stream, Allocator allocator)
 	int len = stream.read_byte()!;
 	if (!len) return {};
 	char[] data = alloc::alloc_array(allocator, char, len);
+	defer catch alloc::free(allocator, data);
 	io::read_all(stream, data)!;
 	return data;
 }
@@ -675,6 +677,7 @@ macro char[]? read_short_bytearray(stream, Allocator allocator)
 	int len = io::read_be_ushort(stream)!;
 	if (!len) return {};
 	char[] data = alloc::alloc_array(allocator, char, len);
+	defer catch alloc::free(allocator, data);
 	io::read_all(stream, data)!;
 	return data;
 }
