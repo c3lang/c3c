@@ -1745,7 +1745,6 @@ static void parse_option(BuildOptions *options) // NOLINT
 			{
 				if (at_end() || next_is_opt()) error_exit("error: --stdlib needs a directory.");
 				options->std_lib_dir = unchecked_dir(options, next_arg());
-				options->emit_stdlib = EMIT_STDLIB_ON;
 				return;
 			}
 			if (match_longopt("panicfn"))
