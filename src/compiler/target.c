@@ -2434,10 +2434,14 @@ void target_setup(BuildTarget *build_target)
 	compiler.platform.align_max_tls = os_arch_max_alignment_of_tls(compiler.platform.os,
 																 compiler.platform.arch,
 																 compiler.platform.environment_type);
+	// Test and benchmark runners are executables too (Android rejects non-PIE ones).
+	bool is_executable = compiler.build.type == TARGET_TYPE_EXECUTABLE
+	                     || compiler.build.type == TARGET_TYPE_TEST
+	                     || compiler.build.type == TARGET_TYPE_BENCHMARK;
 	compiler.platform.reloc_model = arch_os_reloc_default(compiler.platform.arch,
 														  compiler.platform.os,
 														  compiler.platform.environment_type,
-														  compiler.build.type != TARGET_TYPE_EXECUTABLE);
+														  !is_executable);
 	compiler.platform.pic_required = arch_os_pic_default_forced(compiler.platform.arch, compiler.platform.os);
 	compiler.platform.dylib_suffix = os_dynamic_library_suffix(compiler.platform.os);
 	// Override PIC, but only if the platform does not require PIC
