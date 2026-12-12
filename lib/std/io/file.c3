@@ -251,7 +251,7 @@ fn char[]? load_buffer(String filename, char[] buffer)
 
 <*
  Loads a file into memory
- @return? io::OUT_OF_SPACE, io::read_buffer_to_end!
+ @return? io::OUT_OF_SPACE, io::read_buffer_to_end!, alloc::malloc_try!
 *>
 fn char[]? load(Allocator allocator, String filename)
 {

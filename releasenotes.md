@@ -10,6 +10,7 @@
 - `c3c docgen <target>` documents a project target, like `c3c build <target>`. A target takes precedence over a path with the same name. Docgen no longer builds `depends-on` targets.
 - `c3c docgen -o <file|dir>` sets the output file, or writes `docs.html` in an existing directory. #3720
 - A missing library path is now an error on Windows as well, and the error for missing libraries lists them all, together with the paths searched. #3723
+- Returning `foo()` which has `@return?` parameters now require the caller to also implementing its returns. #1410
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721

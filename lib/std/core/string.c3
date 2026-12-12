@@ -904,6 +904,7 @@ fn String ZString.tcopy(self)
  @param [&inout] allocator
  @return "The UTF-16 string as a slice, allocated using the given allocator"
  @return? INVALID_UTF8 : "If the string contained an invalid UTF-8 sequence"
+ @return? alloc::alloc_array_try! : "If allocation failed"
 *>
 fn Char16[]? String.to_utf16(self, Allocator allocator)
 {
@@ -940,6 +941,7 @@ fn WString? String.to_temp_wstring(self) => self.to_wstring(tmem);
  @param [&inout] allocator
  @return "The UTF-32 string as a slice, allocated using the given allocator"
  @return? INVALID_UTF8 : "If the string contained an invalid UTF-8 sequence"
+ @return? alloc::alloc_array_try! : "If allocating memory failed"
 *>
 fn Char32[]? String.to_utf32(self, Allocator allocator)
 {
@@ -1175,6 +1177,7 @@ fn String? from_utf32_bytes(Allocator allocator, char[] utf32, bool swap_endiane
  @param [in] utf16
  @return "The UTF-8 string, allocated using the given allocator"
  @return? INVALID_UTF16 : "If the string contained an invalid UTF-16 sequence"
+ @return? alloc::malloc_try! : "If allocating memory failed"
 *>
 fn String? from_utf16(Allocator allocator, Char16[] utf16)
 {
@@ -1194,6 +1197,7 @@ fn String? from_utf16(Allocator allocator, Char16[] utf16)
  @param swap_endianess : "Set to true if the bytes are in the non-native endianness"
  @return "The UTF-8 string, allocated using the given allocator"
  @return? INVALID_UTF16 : "If the string contained an invalid UTF-16 sequence"
+ @return? alloc::malloc_try! : "If allocating memory failed"
 *>
 fn String? from_utf16_bytes(Allocator allocator, char[] utf16, bool swap_endianess)
 {
@@ -1225,6 +1229,7 @@ fn String? from_utf16_bytes(Allocator allocator, char[] utf16, bool swap_endiane
  @param [&in] wstring
  @return "The UTF-8 string, allocated using the given allocator"
  @return? INVALID_UTF16 : "If the string contained an invalid UTF-16 sequence"
+ @return? alloc::malloc_try! : "If allocating memory failed"
 *>
 fn String? from_wstring(Allocator allocator, WString wstring)
 {

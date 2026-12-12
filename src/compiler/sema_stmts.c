@@ -24,7 +24,6 @@ static inline bool sema_analyse_nextcase_stmt(SemaContext *context, Ast *stateme
 static inline bool sema_analyse_return_stmt(SemaContext *context, Ast *statement);
 static inline bool sema_analyse_switch_stmt(SemaContext *context, Ast *statement);
 
-static inline bool sema_check_return_matches_opt_returns(SemaContext *context, Expr *ret_expr);
 static inline bool sema_defer_has_try_or_catch(AstId defer_top, AstId defer_bottom, bool *has_catch_ref);
 static inline bool sema_analyse_block_exit_stmt(SemaContext *context, Ast *statement);
 static inline bool sema_analyse_defer_stmt_body(SemaContext *context, Ast *statement);
@@ -525,29 +524,63 @@ static inline void sema_inline_return_defers(SemaContext *context, Ast *stmt, As
  * Check that an optional returned actually matches the "returns!" declared
  * by the contract.
  */
-static inline bool sema_check_return_matches_opt_returns(SemaContext *context, Expr *ret_expr)
+bool sema_check_return_matches_opt_returns(SemaContext *context, Expr *ret_expr)
 {
 	if (!IS_OPTIONAL(ret_expr) || !context->call_env.opt_returns) return true;
 
-	// TODO if this is a call, then we should check against
-	// the "return!" in that call.
-	// But for now we
-	if (ret_expr->expr_kind != EXPR_OPTIONAL) return true;
-	Expr *inner = ret_expr->inner_expr;
-	if (!sema_cast_const(inner)) return true;
-
-	// Here we have a const optional return.
-	ASSERT(ret_expr->inner_expr->const_expr.const_kind == CONST_FAULT);
-	Decl *fault = ret_expr->inner_expr->const_expr.enum_val;
-
-	// Check that we find it.
-	FOREACH(Decl *, opt, context->call_env.opt_returns)
+	Decl *callee = NULL;
+	switch (ret_expr->expr_kind)
 	{
-		assert(opt->decl_kind == DECL_FAULT);
-		if (opt == fault) return true;
+		case EXPR_OPTIONAL:
+		{
+			Expr *inner = ret_expr->inner_expr;
+			if (!sema_cast_const(inner)) return true;
+
+			// Here we have a const optional return.
+			ASSERT(ret_expr->inner_expr->const_expr.const_kind == CONST_FAULT);
+			Decl *fault = ret_expr->inner_expr->const_expr.enum_val;
+
+			// Check that we find it.
+			FOREACH(Decl *, opt, context->call_env.opt_returns)
+			{
+				assert(opt->decl_kind == DECL_FAULT);
+				if (opt == fault) return true;
+			}
+			// No match
+			RETURN_SEMA_ERROR(ret_expr, "This value does not match declared optional returns, it needs to be declared with the other optional returns.");
+		}
+		case EXPR_CALL:
+			if (!ret_expr->call_expr.is_func_ref) return true;
+			callee = declptr(ret_expr->call_expr.func_ref);
+			break;
+		case EXPR_MACRO_BLOCK:
+			callee = ret_expr->macro_block.macro;
+			break;
+		default:
+			return true;
 	}
-	// No match
-	RETURN_SEMA_ERROR(ret_expr, "This value does not match declared optional returns, it needs to be declared with the other optional returns.");
+	if (!callee->docs) return true;
+	Decl *contracts = declptr(callee->docs);
+	if (!contracts->contracts_decl.opt_returns || contracts->resolve_status != RESOLVE_DONE) return true;
+	bool success = true;
+	scratch_buffer_clear();
+	FOREACH (Decl *, d, contracts->contracts_decl.opt_returns_resolved)
+	{
+		FOREACH(Decl *, opt, context->call_env.opt_returns)
+		{
+			assert(opt->decl_kind == DECL_FAULT);
+			if (opt == d) goto NEXT;
+		}
+		// No match
+		scratch_buffer_printf("'%s', ", d->name);
+		success = false;
+		NEXT:;
+	}
+	if (!success)
+	{
+		RETURN_SEMA_ERROR(ret_expr, "'%s' may return %swhich does not match the declared optional returns.", callee->name, scratch_buffer_to_string());
+	}
+	return true;
 }
 
 static bool sema_analyse_macro_constant_ensures(SemaContext *context, Expr *ret_expr)

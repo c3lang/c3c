@@ -157,6 +157,7 @@ fn Regex? compile(Allocator allocator, String pattern, CompileFlags cflags = {})
  @return? NO_MATCH    : "No match found"
  @return? UNINITIALIZED_REGEX : "Uninitialized or freed regex instance"
  @return? mem::OUT_OF_MEMORY : "Allocation failure during execution"
+ @return? mem::INVALID_ALLOC_SIZE : "Allocation failure due to too large allocation size"
  @return "A slice of matches."
 *>
 fn Match[]? Regex.exec(&self, Allocator allocator, String str, sz max_captures = 0, ExecFlags eflags = {})
@@ -415,7 +416,7 @@ fn String tescape(String pattern) @inline => escape(tmem, pattern);
  @param max        : "Maximum number of parts (0 means unlimited)."
  @param skip_empty : "If true, empty string parts are omitted."
  @param eflags     : "Execute flags."
- @return? Regex.find_all!
+ @return? Regex.find_all!, mem::INVALID_ALLOC_SIZE
  @return "An array of split string parts."
 *>
 fn String[]? Regex.split(&self, Allocator allocator, String str, sz max = 0, bool skip_empty = false, ExecFlags eflags = {})

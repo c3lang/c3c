@@ -11125,6 +11125,8 @@ static inline bool sema_expr_analyse_rethrow(SemaContext *context, Expr *expr, T
 		RETURN_SEMA_ERROR(expr, "No optional to rethrow before '!' in the expression, please remove '!'.");
 	}
 
+	if (!sema_check_return_matches_opt_returns(context, inner)) return false;
+
 	if (context->active_scope.flags & SCOPE_MACRO)
 	{
 		if (!(context->active_scope.flags & SCOPE_COMPARISON))
