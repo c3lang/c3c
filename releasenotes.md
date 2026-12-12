@@ -16,6 +16,7 @@
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
 - `--stdlib` no longer forces `--emit-stdlib=yes`.
+- Improve `@str_*` macros. #3287
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694

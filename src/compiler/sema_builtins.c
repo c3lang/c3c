@@ -452,17 +452,17 @@ bool sema_expr_analyse_str_conv(SemaContext *context, Expr *expr, BuiltinFunctio
 			break;
 		case BUILTIN_STR_SNAKECASE:
 		{
-			size_t index = 0;
+			ArrayIndex index = 0;
 			for (ArrayIndex i = 0; i < len; i++)
 			{
 				char c = string[i];
 				if (isupper(c))
 				{
-					if (i > 0 && ((islower(string[i - 1]) || isdigit(string[i - 1])) || (i < len - 1 && islower(string[i + 1]))))
+					if (i > 0 && string[i - 1] != '_' && ((islower(string[i - 1]) || isdigit(string[i - 1])) || (i < len - 1 && islower(string[i + 1]))))
 					{
 						new_string[index++] = '_';
 					}
-					new_string[index++] = tolower(c);
+					new_string[index++] = (char)tolower(c);
 					continue;
 				}
 				new_string[index++] = c;
@@ -473,7 +473,7 @@ bool sema_expr_analyse_str_conv(SemaContext *context, Expr *expr, BuiltinFunctio
 		case BUILTIN_STR_PASCALCASE:
 		{
 			bool capitalize = true;
-			size_t j = 0;
+			ArrayIndex j = 0;
 			for (ArrayIndex i = 0; i < len; i++)
 			{
 				char c = string[i];
@@ -489,11 +489,15 @@ bool sema_expr_analyse_str_conv(SemaContext *context, Expr *expr, BuiltinFunctio
 				}
 				if (capitalize)
 				{
-					new_string[j++] = toupper(c);
+					new_string[j++] = (char)toupper(c);
 					capitalize = false;
 					continue;
 				}
-				new_string[j++] = tolower(c);
+				if (isupper(c) && isupper(string[i - 1]) && (i == len - 1 || !islower(string[i + 1])))
+				{
+					c = (char)tolower(c);
+				}
+				new_string[j++] = c;
 			}
 			len = j;
 			break;
