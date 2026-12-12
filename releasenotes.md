@@ -11,9 +11,11 @@
 - `c3c docgen -o <file|dir>` sets the output file, or writes `docs.html` in an existing directory. #3720
 - A missing library path is now an error on Windows as well, and the error for missing libraries lists them all, together with the paths searched. #3723
 - Returning `foo()` which has `@return?` parameters now require the caller to also implementing its returns. #1410
+- Lower memory use for c3c.wasm (Emscripten builds).
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
+- `--stdlib` no longer forces `--emit-stdlib=yes`.
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694
