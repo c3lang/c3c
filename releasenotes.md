@@ -17,6 +17,7 @@
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
 - `--stdlib` no longer forces `--emit-stdlib=yes`.
 - Improve `@str_*` macros. #3287
+- Fix possible memory leaks on error paths in `io::read_fully`, `io::read_tiny_bytearray`, `io::read_short_bytearray`, `String.to_utf16`, `String.to_utf32`
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694

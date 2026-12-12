@@ -910,6 +910,7 @@ fn Char16[]? String.to_utf16(self, Allocator allocator)
 {
 	sz len16 = conv::utf16len_for_utf8(self);
 	Char16* data = alloc::alloc_array_try(allocator, Char16, len16 + 1)!;
+	defer catch alloc::free(allocator, data);
 	conv::utf8to16_unsafe(self, data)!;
 	data[len16] = 0;
 	return data[:len16];
@@ -947,6 +948,7 @@ fn Char32[]? String.to_utf32(self, Allocator allocator)
 {
 	sz codepoints = conv::utf8_codepoints(self);
 	Char32* data = alloc::alloc_array_try(allocator, Char32, codepoints + 1)!;
+	defer catch alloc::free(allocator, data);
 	conv::utf8to32_unsafe(self, data)!;
 	data[codepoints] = 0;
 	return data[:codepoints];
