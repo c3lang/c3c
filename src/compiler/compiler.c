@@ -2216,6 +2216,7 @@ void compile(void)
 
 	setup_int_define("COMPILER_OPT_LEVEL", (uint64_t)compiler.build.optlevel, type_int);
 	setup_int_define("OS_TYPE", (uint64_t)compiler.platform.os, type_int);
+	setup_int_define("ANDROID_API", compiler.platform.os == OS_TYPE_ANDROID ? (uint64_t)compiler.build.android.api_version : 0, type_int);
 	setup_int_define("COMPILER_SIZE_OPT_LEVEL", (uint64_t)compiler.build.optsize, type_int);
 #if LLVM_AVAILABLE
 	setup_int_define("LLVM_VERSION", llvm_version_major, type_int);

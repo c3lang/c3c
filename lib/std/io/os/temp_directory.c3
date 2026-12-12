@@ -115,7 +115,8 @@ fn Path? native_temp_directory(Allocator allocator) @feat(!WIN32)
 		String tmpdir = env::tget_var(env) ?? "";
 		if (tmpdir) return path::new(allocator, tmpdir);
 	}
-	return path::new(allocator, "/tmp");
+	// Android has no /tmp; Bionic falls back to /data/local/tmp.
+	return path::new(allocator, env::ANDROID ??? "/data/local/tmp" : "/tmp");
 }
 
 fn Path? native_temp_directory(Allocator allocator) @feat(WIN32) => @pool()
