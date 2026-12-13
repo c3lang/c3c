@@ -15,7 +15,8 @@
 - `$$VECTOR_SIZE` gives the bit width of the target's SIMD vector registers, or 0 if there are none. #830
 - `simd128` can be enabled for WASM using `--cpu-flags +simd128`.
 - `$$POINTER_SIZE` gives the bit width of pointers on the target. #830
-
+- Improve error message when a suspected positional argument is used without name after vaarg. #2602
+  
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
 - `--stdlib` no longer forces `--emit-stdlib=yes`.

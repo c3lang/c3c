@@ -2512,7 +2512,14 @@ SPLAT_NORMAL:;
 					expr_insert_addr(arg);
 					FALLTHROUGH;
 				case VARIADIC_TYPED:
-					if (!sema_analyse_expr_rhs(context, variadic_type, arg, true, no_match_ref, false)) return false;
+					if (!sema_analyse_expr_rhs(context, variadic_type, arg, true, no_match_ref, false))
+					{
+						if (!no_match_ref && vaarg_index + 1 < func_param_count)
+						{
+							SEMA_NOTE(arg, "Keep in mind that parameters after vaargs must be named, e.g. '%s: ...'.", params[vaarg_index + 1]->name);
+						}
+						return false;
+					}
 					*optional |= IS_OPTIONAL(arg);
 					break;
 				case VARIADIC_NONE:
