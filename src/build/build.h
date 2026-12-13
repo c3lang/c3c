@@ -713,7 +713,10 @@ extern LinuxLibc default_libc;
 void fetch_winsdk(BuildOptions *options);
 void fetch_macsdk(BuildOptions *options);
 void fetch_sdk(BuildOptions *options);
+// Bionic implements ELF TLS from this API level (Android 10); below it, use emutls.
+#define ANDROID_API_ELF_TLS 29
 char *fetch_android_ndk(BuildOptions *options);
+const char *android_ndk_prebuilt_dir(const char *ndk_path);
 BuildOptions parse_arguments(int argc, const char *argv[]);
 ArchOsTarget arch_os_target_from_string(const char *target);
 bool command_accepts_files(CompilerCommand command);

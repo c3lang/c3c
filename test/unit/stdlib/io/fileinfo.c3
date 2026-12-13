@@ -3,7 +3,8 @@ import std::io, std::math;
 
 fn void test_native_is_file() @feat(LINUX, DARWIN, ANDROID)
 {
-	assert(os::native_is_file("/etc/passwd"));
+	// Not every Android image has /etc/passwd.
+	assert(os::native_is_file(env::ANDROID ??? "/system/bin/sh" : "/etc/passwd"));
 	assert(!os::native_is_file("/dev/loop0"));
 	assert(!os::native_is_file("/dev/null"));
 }

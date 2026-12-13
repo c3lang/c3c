@@ -580,6 +580,10 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 #endif
 			use_system_linker = false;
 			break;
+		case LINKER_TYPE_CUSTOM:
+			// platform_linker runs it with the target's link arguments, cross or not.
+			use_system_linker = true;
+			break;
 		default:
 #if !LLVM_AVAILABLE
 #if PLATFORM_WINDOWS
@@ -598,7 +602,9 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 		}
 	if (use_system_linker || compiler.build.linker_type == LINKER_TYPE_CC)
 	{
-		compiler.stats.linker = str_printf("system, using %s", cc ? cc : find_c_compiler());
+		compiler.stats.linker = compiler.build.linker_type == LINKER_TYPE_CUSTOM
+			? str_printf("custom, using %s", compiler.build.custom_linker_path)
+			: str_printf("system, using %s", cc ? cc : find_c_compiler());
 		platform_linker(output_exe, obj_files, output_file_count);
 		compiler.stats.link_time = bench_mark();
 		return true;
@@ -2216,6 +2222,7 @@ void compile(void)
 
 	setup_int_define("COMPILER_OPT_LEVEL", (uint64_t)compiler.build.optlevel, type_int);
 	setup_int_define("OS_TYPE", (uint64_t)compiler.platform.os, type_int);
+	setup_int_define("ANDROID_API", compiler.platform.os == OS_TYPE_ANDROID ? (uint64_t)compiler.build.android.api_version : 0, type_int);
 	setup_int_define("COMPILER_SIZE_OPT_LEVEL", (uint64_t)compiler.build.optsize, type_int);
 #if LLVM_AVAILABLE
 	setup_int_define("LLVM_VERSION", llvm_version_major, type_int);

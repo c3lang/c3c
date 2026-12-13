@@ -843,6 +843,12 @@ BUILD:
 		error_exit("Unable to detect the default target, please set an explicit --target value.");
 	}
 
+	if ((target->arch_os_target == ANDROID_AARCH64 || target->arch_os_target == ANDROID_X86_64)
+		&& target->android.api_version <= 0)
+	{
+		target->android.api_version = 30; // 30 = Android 11
+	}
+
 	target->emit_only = options->emit_only;
 	const char *target_name = arch_os_target[target->arch_os_target];
 	OVERRIDE_IF_SET(run_dir);

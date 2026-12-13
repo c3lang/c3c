@@ -1113,12 +1113,20 @@ static X86CpuSet x64_cpu_default(void)
 	return X86CPU_BASELINE;
 }
 
+// Cross builds link with the NDK; native builds on Android (Termux) only with --android-ndk.
+bool android_uses_ndk(void)
+{
+	if (compiler.platform.os != OS_TYPE_ANDROID) return false;
+	return compiler.build.android.ndk_path || compiler.build.arch_os_target != default_target;
+}
+
 static inline void target_setup_x64_abi(BuildTarget *target)
 {
 	compiler.platform.abi = ABI_X64;
 	X86CpuSet cpu_set;
 	compiler.platform.x64.is_win64 = compiler.platform.os == OS_TYPE_WIN32;
 	bool is_native = target->arch_os_target == default_target;
+	bool android_abi_default = false;
 	if (!is_native && target->feature.x86_cpu_set == X86CPU_NATIVE) target->feature.x86_cpu_set = X86CPU_DEFAULT;
 	if (target->feature.x86_cpu_set != X86CPU_DEFAULT)
 	{
@@ -1126,7 +1134,9 @@ static inline void target_setup_x64_abi(BuildTarget *target)
 	}
 	else
 	{
-		cpu_set = is_native ? x64_cpu_default() : X86CPU_AVX1;
+		// Android x86_64 baseline, as clang sets it: x86-64-v2 without SAHF.
+		android_abi_default = !is_native && compiler.platform.os == OS_TYPE_ANDROID;
+		cpu_set = is_native ? x64_cpu_default() : (android_abi_default ? X86CPU_SSE4 : X86CPU_AVX1);
 		if (cpu_set > X86CPU_AVX1) cpu_set = X86CPU_AVX1;
 		INFO_LOG("Set default CPU as %s\n", x86_cpu_set[cpu_set]);
 	}
@@ -1134,6 +1144,7 @@ static inline void target_setup_x64_abi(BuildTarget *target)
 	compiler.platform.cpu = x86_cpu_from_set(cpu_set);
 	CpuFeatures cpu_features;
 	x86features_from_cpu(&cpu_features, cpu_set);
+	if (android_abi_default) cpu_features_remove_feature(&cpu_features, X86_FEAT_SAHF);
 	x64features_limit_from_capability(&cpu_features, target->feature.x86_vector_capability);
 	if (target->feature.soft_float == SOFT_FLOAT_YES) compiler.platform.x64.soft_float = true;
 	if (target->feature.pass_win64_simd_as_arrays == WIN64_SIMD_ARRAY) compiler.platform.x64.win64_simd_as_array = true;
@@ -2308,8 +2319,10 @@ void target_setup(BuildTarget *build_target)
 	// ARM Cygwin
 	// NVPTX
 	compiler.platform.tls_supported = os_target_use_thread_local(compiler.platform.os);
-	// Compiling natively to Android in Termux requires emulated TLS
-	compiler.platform.emulated_tls = compiler.platform.os == OS_TYPE_ANDROID && !compiler.build.android.ndk_path;
+	// Without the NDK (Termux) the crt objects that align TLS for Bionic are missing.
+	// Bionic implements ELF TLS from API 29; below that use emutls, as clang does.
+	compiler.platform.emulated_tls = compiler.platform.os == OS_TYPE_ANDROID
+		&& (!android_uses_ndk() || compiler.build.android.api_version < ANDROID_API_ELF_TLS);
 	compiler.platform.big_endian = arch_big_endian(compiler.platform.arch);
 	compiler.platform.width_pointer = arch_pointer_bit_width(compiler.platform.os, compiler.platform.arch);
 	compiler.platform.width_register = arch_int_register_bit_width(compiler.platform.os, compiler.platform.arch);
@@ -2421,10 +2434,14 @@ void target_setup(BuildTarget *build_target)
 	compiler.platform.align_max_tls = os_arch_max_alignment_of_tls(compiler.platform.os,
 																 compiler.platform.arch,
 																 compiler.platform.environment_type);
+	// Test and benchmark runners are executables too (Android rejects non-PIE ones).
+	bool is_executable = compiler.build.type == TARGET_TYPE_EXECUTABLE
+	                     || compiler.build.type == TARGET_TYPE_TEST
+	                     || compiler.build.type == TARGET_TYPE_BENCHMARK;
 	compiler.platform.reloc_model = arch_os_reloc_default(compiler.platform.arch,
 														  compiler.platform.os,
 														  compiler.platform.environment_type,
-														  compiler.build.type != TARGET_TYPE_EXECUTABLE);
+														  !is_executable);
 	compiler.platform.pic_required = arch_os_pic_default_forced(compiler.platform.arch, compiler.platform.os);
 	compiler.platform.dylib_suffix = os_dynamic_library_suffix(compiler.platform.os);
 	// Override PIC, but only if the platform does not require PIC

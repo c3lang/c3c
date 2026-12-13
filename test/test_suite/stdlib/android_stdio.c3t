@@ -1,0 +1,14 @@
+// #target: android-aarch64
+// #opt: --android-api
+// #opt: 23
+module test;
+import libc;
+
+fn void main()
+{
+	libc::fputs("x", libc::stdout());
+}
+
+/* #expect: test.ll
+
+@stdout = external global ptr

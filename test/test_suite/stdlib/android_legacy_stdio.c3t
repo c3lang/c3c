@@ -1,0 +1,14 @@
+// #target: android-aarch64
+// #opt: --android-api
+// #opt: 22
+module test;
+import libc;
+
+fn void main()
+{
+	libc::fputs("x", libc::stdout());
+}
+
+/* #expect: test.ll
+
+@__sF = external global [3 x [152 x i8]]

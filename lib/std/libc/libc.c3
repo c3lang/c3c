@@ -213,9 +213,13 @@ extern CFile __stderr @cname("stderr");
 extern fn usz malloc_usable_size(void* ptr);
 macro usz malloc_size(void* ptr) => malloc_usable_size(ptr);
 extern fn void* aligned_alloc(usz align, usz size);
-macro CFile stdin() => __stdin;
-macro CFile stdout() => __stdout;
-macro CFile stderr() => __stderr;
+macro CFile stdin() => ANDROID_LEGACY_STDIO ??? (CFile)&__sF[0] : __stdin;
+macro CFile stdout() => ANDROID_LEGACY_STDIO ??? (CFile)&__sF[1] : __stdout;
+macro CFile stderr() => ANDROID_LEGACY_STDIO ??? (CFile)&__sF[2] : __stderr;
+// Before API 23, Bionic exports the standard streams only as the __sF array of FILE
+// (152 bytes on LP64, bits/struct_file.h).
+const bool ANDROID_LEGACY_STDIO @private = env::ANDROID && env::ANDROID_API < 23;
+extern char[152][3] __sF @cname("__sF") @feat(ANDROID);
 
 // WebAssembly doesn't natively support setjmp/longjmp.
 // Emscripten emulates them using JS exceptions, but this requires running
@@ -1134,6 +1138,7 @@ constset Errno : inline CInt @feat(!WIN32 & !DARWIN & !BSD & !EMSCRIPTEN)
 	ERANGE                   = 34, // Math result not representable
 	EDEADLK                  = 35, // Resource deadlock would occur Linux (others?)
 	ENAMETOOLONG             = 36, // File name too long Linux (others?)
+	ENOSYS                   = 38, // Function not implemented
 	ENOTEMPTY                = 39, // Directory not empty
 	ELOOP                    = 40, // Too many symbolic links encountered
 	EWOULDBLOCK              = EAGAIN, // Operation would block

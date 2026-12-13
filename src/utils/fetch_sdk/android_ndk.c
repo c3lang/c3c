@@ -3,6 +3,40 @@
 #include "../../compiler/compiler_internal.h"
 #include "../json.h"
 
+#ifdef __linux__
+	#define ANDROID_HOST_TAG "linux-x86_64"
+#elif __APPLE__
+	#define ANDROID_HOST_TAG "darwin-x86_64"
+#elif _WIN32
+	#define ANDROID_HOST_TAG "windows-x86_64"
+#else
+	#define ANDROID_HOST_TAG "unknown"
+#endif
+
+// The sysroot and compiler-rt builtins are the same in every host's NDK, so an NDK for another
+// host (e.g. an aarch64 one used in Termux) works too.
+const char *android_ndk_prebuilt_dir(const char *ndk_path)
+{
+	const char *base = file_append_path(ndk_path, "toolchains/llvm/prebuilt");
+	const char *host = file_append_path(base, ANDROID_HOST_TAG);
+	if (file_is_dir(host)) return host;
+	DIR *d = opendir(base);
+	if (d)
+	{
+		struct dirent *entry;
+		while ((entry = readdir(d)) != NULL)
+		{
+			if (entry->d_name[0] == '.') continue;
+			const char *path = file_append_path(base, entry->d_name);
+			if (!file_is_dir(path)) continue;
+			closedir(d);
+			return path;
+		}
+		closedir(d);
+	}
+	error_exit("No toolchains/llvm/prebuilt/<host> directory in the Android NDK at '%s'.", ndk_path);
+}
+
 static bool check_license(bool accept_all)
 {
 	if (accept_all) return true;
@@ -24,6 +58,12 @@ static void extract_ndk_zip(const char *zip_path, const char *out_root)
 	{
 		err = zip_dir_iterator_next(&iter, &zfile);
 		if (err) error_exit("Zip iteration error: %s", err);
+		// Linking only needs the sysroot (crt objects, library stubs, headers) and the
+		// compiler-rt builtins (emutls below API 29), not the toolchain.
+		if (!strstr(zfile.name, "/toolchains/llvm/prebuilt/")) continue;
+		bool is_builtins = strstr(zfile.name, "/lib/clang/") && strstr(zfile.name, "/libclang_rt.builtins-")
+		                   && str_has_suffix(zfile.name, "-android.a");
+		if (!is_builtins && !strstr(zfile.name, "/sysroot/")) continue;
 		zip_file_write(f, &zfile, out_root, true);
 	}
 	fclose(f);

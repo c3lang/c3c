@@ -159,6 +159,8 @@ const bool WASI = $feat(WASI);
 const bool WASM = $feat(WASM);
 const bool EMSCRIPTEN = $feat(EMSCRIPTEN);
 const bool ANDROID = $feat(ANDROID);
+<* The Android API level being targeted (`--android-api`), 0 when not targeting Android. *>
+const int ANDROID_API = $$ANDROID_API;
 const bool FREESTANDING_PE32 = $feat(FREESTANDING_PE32);
 const bool FREESTANDING_MACHO = $feat(FREESTANDING_MACHO);
 const bool FREESTANDING_ELF = $feat(FREESTANDING_ELF);

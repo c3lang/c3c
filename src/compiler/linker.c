@@ -727,86 +727,132 @@ static void linker_setup_linux(const char ***args_ref, Linker linker_type, bool 
 	add_plain_arg("-L/lib/");
 }
 
+static const char *android_prebuilt_dir;
+
+static const char *android_sysroot_lib_path(const char *api_dir_file)
+{
+	scratch_buffer_clear();
+	scratch_buffer_append(android_prebuilt_dir);
+	scratch_buffer_append("/sysroot/usr/lib/");
+	scratch_buffer_append(compiler.platform.target_triple);
+	if (api_dir_file)
+	{
+		scratch_buffer_append_char('/');
+		scratch_buffer_append_signed_int(compiler.build.android.api_version);
+		if (api_dir_file[0])
+		{
+			scratch_buffer_append_char('/');
+			scratch_buffer_append(api_dir_file);
+		}
+	}
+	return scratch_buffer_copy();
+}
+
+static void android_find_ndk(void)
+{
+	if (compiler.build.android.ndk_path) return;
+	const char *ndk_path = getenv("ANDROID_NDK");
+	if (!ndk_path)
+	{
+		BuildOptions options = {
+			.verbosity_level = (compiler.build.silent || compiler.build.quiet) ? -1 : 0,
+			.fetch_accept_license = false,
+		};
+		ndk_path = fetch_android_ndk(&options);
+	}
+	if (!ndk_path) error_exit("Can't find Android NDK, please set --android-ndk.");
+	compiler.build.android.ndk_path = str_dup(ndk_path);
+}
+
+static void android_setup_ndk(void)
+{
+	android_find_ndk();
+	android_prebuilt_dir = android_ndk_prebuilt_dir(compiler.build.android.ndk_path);
+}
+
+// The emutls runtime (__emutls_get_address) lives in the NDK's compiler-rt builtins.
+static const char *android_find_builtins(void)
+{
+	const char *clang_dir = file_append_path(android_prebuilt_dir, "lib/clang");
+	const char *name = str_printf("libclang_rt.builtins-%s-android.a",
+	                              compiler.platform.arch == ARCH_TYPE_AARCH64 ? "aarch64" : "x86_64");
+	if (file_is_dir(clang_dir))
+	{
+		const char **files = NULL;
+		const char *suffixes[] = { ".a" };
+		file_add_wildcard_files(&files, clang_dir, true, suffixes, 1);
+		FOREACH(const char *, file, files)
+		{
+			char *filename;
+			if (file_namesplit(file, &filename, NULL) && str_eq(filename, name)) return file;
+		}
+	}
+	error_exit("'%s' was not found under '%s'. It is needed for thread locals below Android API %d. "
+	           "Use a complete NDK with --android-ndk, or delete the cached NDK so it is fetched again.",
+	           name, clang_dir, ANDROID_API_ELF_TLS);
+}
+
 static void linker_setup_android(const char ***args_ref, Linker linker_type, bool is_dylib)
 {
-	if (!compiler.build.android.ndk_path)
+	if (!android_uses_ndk())
 	{
 		linker_setup_linux(args_ref, linker_type, is_dylib);
 		return;
 	}
-#ifdef __linux__
-	#define ANDROID_HOST_TAG "linux-x86_64"
-#elif __APPLE__
-	#define ANDROID_HOST_TAG "darwin-x86_64"
-#elif _WIN32
-	#define ANDROID_HOST_TAG "windows-x86_64"
-#else
+#if !defined(__linux__) && !defined(__APPLE__) && !defined(_WIN32)
 	error_exit("Unsupported OS for Android host");
-	#define ANDROID_HOST_TAG "error"
 #endif
+	android_setup_ndk();
 
-	if (is_no_pie(compiler.platform.reloc_model)) add_plain_arg("-no-pie");
-	if (is_pie(compiler.platform.reloc_model)) add_plain_arg("-pie");
-	add_plain_arg("-dynamic-linker"); add_plain_arg("/system/bin/linker64");
+	// Mirrors the NDK clang driver: shared libraries use the _so crt objects and are
+	// loaded into an existing process, so they get neither -pie nor a dynamic linker.
+	if (!is_dylib)
+	{
+		if (is_no_pie(compiler.platform.reloc_model)) add_plain_arg("-no-pie");
+		if (is_pie(compiler.platform.reloc_model)) add_plain_arg("-pie");
+		add_plain_arg("-dynamic-linker"); add_plain_arg("/system/bin/linker64");
+	}
+	add_plain_arg("-z"); add_plain_arg("max-page-size=16384");
+	add_plain_arg("-z"); add_plain_arg("relro");
 
-	if (linker_type == LINKER_CC) add_plain_arg("-nostartfiles");
+	if (linker_type == LINKER_CC)
+	{
+		add_plain_arg("-nostartfiles");
+	}
+	else
+	{
+		// The clang driver adds these itself when it is the linker.
+		add_plain_arg("--eh-frame-hdr");
+		if (compiler.platform.arch == ARCH_TYPE_AARCH64) add_plain_arg("--fix-cortex-a53-843419");
+		// Crash unwinders before API 29 mishandle rosegment (NDK issue 1196).
+		if (compiler.build.android.api_version < 29) add_plain_arg("--no-rosegment");
+		// Packed relocations: SHT_RELR from API 30, Android's RELR tags 28-29, APS2 from 23.
+		// Only lld has these; GNU ld can be a custom linker.
+		const char *custom = compiler.build.linker_type == LINKER_TYPE_CUSTOM ? compiler.build.custom_linker_path : NULL;
+		if (!custom || strstr(custom, "lld"))
+		{
+			int api = compiler.build.android.api_version;
+			if (api >= 28) add_plain_arg("--pack-dyn-relocs=android+relr");
+			else if (api >= 23) add_plain_arg("--pack-dyn-relocs=android");
+			if (api >= 28 && api < 30) add_plain_arg("--use-android-relr-tags");
+		}
+	}
 
-	scratch_buffer_clear();
-	scratch_buffer_append("-L");
-	scratch_buffer_append(compiler.build.android.ndk_path);
-	scratch_buffer_append("/toolchains/llvm/prebuilt/");
-	scratch_buffer_append(ANDROID_HOST_TAG);
-	scratch_buffer_append("/sysroot/usr/lib/");
-	scratch_buffer_append(compiler.platform.target_triple);
-	scratch_buffer_append_char('/');
-	scratch_buffer_append_signed_int(compiler.build.android.api_version);
-	add_plain_arg(scratch_buffer_copy());
+	add_plain_arg(str_cat("-L", android_sysroot_lib_path("")));
+	add_plain_arg(str_cat("-L", android_sysroot_lib_path(NULL)));
+	add_plain_arg(android_sysroot_lib_path(is_dylib ? "crtbegin_so.o" : "crtbegin_dynamic.o"));
+}
 
-	scratch_buffer_clear();
-	scratch_buffer_append("-L");
-	scratch_buffer_append(compiler.build.android.ndk_path);
-	scratch_buffer_append("/toolchains/llvm/prebuilt/");
-	scratch_buffer_append(ANDROID_HOST_TAG);
-	scratch_buffer_append("/sysroot/usr/lib/");
-	scratch_buffer_append(compiler.platform.target_triple);
-	add_plain_arg(scratch_buffer_copy());
-
-	scratch_buffer_clear();
-	scratch_buffer_append(compiler.build.android.ndk_path);
-	scratch_buffer_append("/toolchains/llvm/prebuilt/");
-	scratch_buffer_append(ANDROID_HOST_TAG);
-	scratch_buffer_append("/sysroot/usr/lib/");
-	scratch_buffer_append(compiler.platform.target_triple);
-	scratch_buffer_append_char('/');
-	scratch_buffer_append_signed_int(compiler.build.android.api_version);
-	scratch_buffer_append("/crtbegin_dynamic.o");
-	add_plain_arg(scratch_buffer_copy());
-
-	scratch_buffer_clear();
-	scratch_buffer_append(compiler.build.android.ndk_path);
-	scratch_buffer_append("/toolchains/llvm/prebuilt/");
-	scratch_buffer_append(ANDROID_HOST_TAG);
-	scratch_buffer_append("/sysroot/usr/lib/");
-	scratch_buffer_append(compiler.platform.target_triple);
-	scratch_buffer_append_char('/');
-	scratch_buffer_append_signed_int(compiler.build.android.api_version);
-	scratch_buffer_append("/crt_pad_segment.o");
-	add_plain_arg(scratch_buffer_copy());
-
-	scratch_buffer_clear();
-	scratch_buffer_append(compiler.build.android.ndk_path);
-	scratch_buffer_append("/toolchains/llvm/prebuilt/");
-	scratch_buffer_append(ANDROID_HOST_TAG);
-	scratch_buffer_append("/sysroot/usr/lib/");
-	scratch_buffer_append(compiler.platform.target_triple);
-	scratch_buffer_append_char('/');
-	scratch_buffer_append_signed_int(compiler.build.android.api_version);
-	scratch_buffer_append("/crtend_android.o");
-	add_plain_arg(scratch_buffer_copy());
-
+// Libraries and crtend go after every object and user library, as the clang driver orders
+// them: crtend ends .eh_frame.
+static void linker_finish_android(const char ***args_ref, bool is_dylib)
+{
+	if (!android_uses_ndk()) return;
+	if (compiler.platform.emulated_tls) add_plain_arg(android_find_builtins());
 	add_plain_arg("-ldl");
 	if (compiler.linking.link_math) add_plain_arg("-lm");
 	add_plain_arg("-lc");
+	add_plain_arg(android_sysroot_lib_path(is_dylib ? "crtend_so.o" : "crtend_android.o"));
 }
 
 static void linker_setup_bsd(const char ***args_ref, Linker linker_type, bool is_dylib)
@@ -1080,6 +1126,7 @@ static bool linker_setup(const char ***args_ref, const char **files_to_link, int
 		add_linked_libs(args_ref, target->linked_libs, use_win);
 	}
 	add_linked_libs(args_ref, linking->links, use_win);
+	linker_finish_android(args_ref, is_dylib);
 
 	// Link sanitizer runtime libraries
 	if (compiler.platform.os == OS_TYPE_MACOSX)

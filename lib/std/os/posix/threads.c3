@@ -99,7 +99,7 @@ extern fn CInt sem_wait(Sem_t* sem);
 extern fn CInt sem_post(Sem_t* sem);
 extern fn CInt sem_destroy(Sem_t* sem);
 
-module std::thread::os @feat(POSIX) @feat(!LINUX) @feat(!NETBSD);
+module std::thread::os @feat(POSIX) @feat(!LINUX) @feat(!NETBSD) @feat(!ANDROID);
 typedef Pthread_attr_t = ulong[8];
 typedef Pthread_cond_t = ulong[6];
 typedef Pthread_condattr_t = ulong[8];
@@ -110,7 +110,20 @@ typedef Pthread_once_t = ulong[2];
 typedef Pthread_rwlock_t = ulong[25];
 typedef Pthread_rwlockattr_t = ulong[3];
 
-union Sem_t @feat(ANDROID)
+module std::thread::os @feat(ANDROID);
+
+// Bionic LP64 sizes, bits/pthread_types.h.
+typedef Pthread_attr_t = ulong[7]; // 56
+typedef Pthread_cond_t = CInt[12]; // 48
+typedef Pthread_condattr_t = long;
+typedef Pthread_key_t = CInt;
+typedef Pthread_mutex_t = CInt[10]; // 40
+typedef Pthread_mutexattr_t = long;
+typedef Pthread_once_t = CInt;
+typedef Pthread_rwlock_t = CInt[14]; // 56
+typedef Pthread_rwlockattr_t = long;
+
+union Sem_t
 {
 	CUInt[4] __private;
 }
