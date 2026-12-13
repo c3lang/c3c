@@ -1564,7 +1564,7 @@ bool c_codegen(void *context, const char **out_name)
 
 	if (c_backend_cc)
 	{
-		*out_name = cc_compiler(c_backend_cc, c->c_filename, c->object_filename, c_backend_cflags, NULL, NULL);
+		*out_name = cc_compiler(c_backend_cc, c->c_filename, c->object_filename, c_backend_cflags, NULL, NULL, NULL);
 		return *out_name != NULL;
 	}
 	return true;

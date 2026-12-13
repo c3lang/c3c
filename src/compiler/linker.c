@@ -8,10 +8,10 @@
 #include <glob.h>
 #endif
 
-const char *quote_arg = "\"";
-const char *concat_arg = ":";
-const char *concat_quote_arg = "+";
-const char *concat_file_arg = "/";
+static const char *quote_arg = "\"";
+static const char *concat_arg = ":";
+static const char *concat_quote_arg = "+";
+static const char *concat_file_arg = "/";
 #define add_quote_arg(arg_) do { vec_add(*args_ref, quote_arg); vec_add(*args_ref, (arg_)); } while(0)
 #define add_plain_arg(arg_) vec_add(*args_ref, (arg_))
 #define add_concat_file_arg(arg_, arg2_) do { vec_add(*args_ref, concat_file_arg); vec_add(*args_ref, (arg_)); vec_add(*args_ref, (arg2_)); } while(0)
@@ -77,7 +77,7 @@ static const char *win_subsystem_name(WinSubsystem subsystem)
 	}
 }
 
-static void linker_setup_windows(const char ***args_ref, Linker linker_type, const char *output_file)
+static void linker_setup_windows(const char ***args_ref, Linker linker_type UNUSED, const char *output_file)
 {
 	add_concat_arg("/SUBSYSTEM:", win_subsystem_name(compiler.build.win.subsystem));
 	if (link_libc()) linking_add_link(&compiler.linking, "dbghelp");
@@ -529,10 +529,7 @@ static const char *find_linux_crt(void)
 				INFO_LOG("Found crt at %s (arch_linux)", arch_linux_path);
 				return arch_linux_path;
 			}
-			else
-			{
-				INFO_LOG("Skipping %s because it is probably glibc while targeting musl", arch_linux_crt1_path);
-			}
+			INFO_LOG("Skipping %s because it is probably glibc while targeting musl", arch_linux_crt1_path);
 		}
 		if (file_exists(arch_linux_64_crt1_path))
 		{
@@ -602,12 +599,15 @@ static const char *find_linux_ld(void)
 		case LINUX_LIBC_GNU:
 			switch (compiler.platform.arch)
 			{
-				case ARCH_TYPE_ARM: return "/lib/ld-linux.so.3";
-				case ARCH_TYPE_AARCH64: return "/lib/ld-linux-aarch64.so.1";
-				case ARCH_TYPE_MIPS: return "/lib/ld-linux-mipsn8.so.1";
-				case ARCH_TYPE_MIPSEL: return "/lib/ld-linux-mipsn8.so.1";
-				case ARCH_TYPE_MIPS64: return "/lib/ld-linux-mipsn8.so.1";
-				case ARCH_TYPE_MIPS64EL: return "/lib/ld-linux-mipsn8.so.1";
+				case ARCH_TYPE_ARM:
+					return "/lib/ld-linux.so.3";
+				case ARCH_TYPE_AARCH64:
+					return "/lib/ld-linux-aarch64.so.1";
+				case ARCH_TYPE_MIPS:
+				case ARCH_TYPE_MIPSEL:
+				case ARCH_TYPE_MIPS64:
+				case ARCH_TYPE_MIPS64EL:
+					return "/lib/ld-linux-mipsn8.so.1";
 				case ARCH_TYPE_RISCV32:
 				{
 					int flen = compiler.platform.riscv.flen;
@@ -622,10 +622,14 @@ static const char *find_linux_ld(void)
 					if (flen == 4) return "/lib/ld-linux-riscv64-lp64f.so.1";
 					return "/lib/ld-linux-riscv64-lp64.so.1";
 				}
-				case ARCH_TYPE_SPARCV9: return "/lib/ld-linux.so.2";
-				case ARCH_TYPE_X86: return "/lib64/ld-linux.so.2";
-				case ARCH_TYPE_X86_64: return "/lib64/ld-linux-x86-64.so.2";
-				default: return "/lib/ld-linux-unknown.so.2"; // another placeholder until we have all of them
+				case ARCH_TYPE_SPARCV9:
+					return "/lib/ld-linux.so.2";
+				case ARCH_TYPE_X86:
+					return "/lib64/ld-linux.so.2";
+				case ARCH_TYPE_X86_64:
+					return "/lib64/ld-linux-x86-64.so.2";
+				default:
+					return "/lib/ld-linux-unknown.so.2"; // another placeholder until we have all of them
 			}
 			FALLTHROUGH;
 		default:
@@ -882,10 +886,7 @@ static void linker_setup_bsd(const char ***args_ref, Linker linker_type, bool is
 		{
 			error_exit("Cross-compiling to a BSD target requires a BSD sysroot. Please specify it using --bsd-sysroot.");
 		}
-		else
-		{
-			error_exit("Failed to find BSD C runtime at link time in the specified --bsd-sysroot: %s", compiler.build.bsd_sysroot);
-		}
+		error_exit("Failed to find BSD C runtime at link time in the specified --bsd-sysroot: %s", compiler.build.bsd_sysroot);
 	}
 	if (strip_unused() && compiler.build.type == TARGET_TYPE_EXECUTABLE) add_plain_arg("--gc-sections");
 	bool is_openbsd = compiler.platform.os == OS_TYPE_OPENBSD;
@@ -993,8 +994,7 @@ static void add_linked_libs(const char ***args_ref, const char **libs, bool is_w
 	}
 }
 
-static void linker_setup_emscripten(const char ***args_ref, Linker linker_type, 
-                                    const char **files_to_link, int file_count)
+static void linker_setup_emscripten(const char ***args_ref, Linker linker_type)
 {
 	if (linker_type == LINKER_CC)
 	{
@@ -1082,7 +1082,7 @@ static bool linker_setup(const char ***args_ref, const char **files_to_link, int
 			break;
 		case OS_TYPE_WASI:
 		case OS_TYPE_EMSCRIPTEN:
-			linker_setup_emscripten(args_ref, linker_type, files_to_link, file_count);
+			linker_setup_emscripten(args_ref, linker_type);
 			break;
 		case OS_TYPE_FREEBSD:
 		case OS_TYPE_OPENBSD:
@@ -1184,7 +1184,7 @@ static void append_fpie_pic_options(RelocModel reloc, const char ***args_ref)
 	}
 }
 
-Linker linker_find_linker_type(void)
+static Linker linker_find_linker_type(void)
 {
 	if (arch_is_wasm(compiler.platform.arch)) return LINKER_WASM;
 	switch (compiler.platform.os)
@@ -1419,7 +1419,7 @@ void platform_linker(const char *output_file, const char **files, int file_count
 	linker_setup(&parts, files, file_count, output_file, linker_type, &compiler.linking);
 	const char *output = assemble_linker_command(parts, PLATFORM_WINDOWS);
 	if (compiler.build.print_linking) puts(output);
-	if (system(output) != 0)
+	if (system(output) != 0) // NOLINT
 	{
 		error_exit("Failed to link executable '%s' using command '%s'.\n", output_file, output);
 	}
@@ -1431,7 +1431,7 @@ void platform_linker(const char *output_file, const char **files, int file_count
 		scratch_buffer_append_in_quote(output_file);
 		scratch_buffer_append("\"");
 		if (compiler.build.print_linking) puts(scratch_buffer_to_string());
-		if (system(scratch_buffer_to_string()) != 0)
+		if (system(scratch_buffer_to_string()) != 0) // NOLINT
 		{
 			OUTN("Failed to create .dSYM files, debugging will be impacted.");
 		}
@@ -1439,7 +1439,7 @@ void platform_linker(const char *output_file, const char **files, int file_count
 	OUTF("Program linked to executable '%s'.\n", output_file);
 }
 
-const char *cc_compiler(const char *cc, const char *file, const char *out_name, const char *flags, const char **include_dirs, const char *output_subdir)
+const char *cc_compiler(const char *cc, const char *file, const char *out_name, const char *flags, const char **include_dirs, const char *output_subdir, char *cfile_out)
 {
 	lock_acquire();
 
@@ -1449,13 +1449,16 @@ const char *cc_compiler(const char *cc, const char *file, const char *out_name, 
 		if (!dir) dir = compiler.build.build_dir;
 		if (output_subdir) dir = dir ? file_append_path(dir, output_subdir) : output_subdir;
 		if (dir) dir_make(dir);
-		char *filename = NULL;
-		bool split_worked = file_namesplit(file, &filename, NULL);
-		if (!split_worked)
+		char *filename = cfile_out;
+		if (!cfile_out)
 		{
-			lock_release();
-			eprintf("Cannot compile '%s'\n", file);
-			return NULL;
+			bool split_worked = file_namesplit(file, &filename, NULL);
+			if (!split_worked)
+			{
+				lock_release();
+				eprintf("Cannot compile '%s'\n", file);
+				return NULL;
+			}
 		}
 		size_t len = strlen(filename);
 		// Remove .cpp or .c
@@ -1470,8 +1473,8 @@ const char *cc_compiler(const char *cc, const char *file, const char *out_name, 
 			filename[len] = 0;
 		}
 		out_name = dir
-		           ? str_printf("%s/%s%s", dir, filename, get_object_extension())
-		           : str_printf("%s%s", filename, get_object_extension());
+			? str_printf("%s/%s%s", dir, filename, get_object_extension())
+			: str_printf("%s%s", filename, get_object_extension());
 	}
 	bool is_cl_exe = cc_is_msvc(cc);
 
@@ -1541,7 +1544,7 @@ const char *cc_compiler(const char *cc, const char *file, const char *out_name, 
 		puts(cmd);
 	}
 	DEBUG_LOG("Compiling c sources using '%s'", cmd);
-	if (system(cmd) != 0)
+	if (system(cmd) != 0) // NOLINT
 	{
 		fprintf(stderr, "Failed to compile c sources using command '%s'.\n", cmd);
 		out_name = NULL;
@@ -1571,7 +1574,7 @@ bool dynamic_lib_linker(const char *output_file, const char **files, int file_co
 		const char *command = assemble_linker_command(args, PLATFORM_WINDOWS);
 		if (compiler.build.print_linking) puts(command);
 		DEBUG_LOG("Linker arguments: %s to %d", command, compiler.platform.object_format);
-		if (system(command) != 0)
+		if (system(command) != 0) // NOLINT
 		{
 			error_exit("Failed to create a dynamic library using command '%s'.", command);
 		}
