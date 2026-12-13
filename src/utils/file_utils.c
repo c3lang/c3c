@@ -620,6 +620,21 @@ bool file_executable_in_path(const char *name)
 {
 	if (!name || !name[0]) return false;
 
+#if PLATFORM_WINDOWS
+	// Like the shell, resolve a name without extension through PATHEXT.
+	char *filename;
+	if (file_namesplit(name, &filename, NULL) && !strchr(filename, '.'))
+	{
+		const char *pathext = getenv("PATHEXT");
+		StringSlice exts = slice_from_string(pathext && pathext[0] ? pathext : ".COM;.EXE;.BAT;.CMD");
+		while (exts.len)
+		{
+			StringSlice ext = slice_next_token(&exts, ';');
+			if (ext.len && file_executable_in_path(str_cat_len(name, strlen(name), ext.ptr, ext.len))) return true;
+		}
+	}
+#endif
+
 	if (strchr(name, '/')
 #if PLATFORM_WINDOWS
 		|| strchr(name, '\\')
