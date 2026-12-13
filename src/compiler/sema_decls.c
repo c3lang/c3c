@@ -2983,7 +2983,28 @@ static inline Decl *sema_find_interface_for_method(SemaContext *context, Canonic
 	return first_match;
 }
 
-
+static bool sema_check_method_module_visibility(SemaContext *context, Decl *decl, Type *parent_type)
+{
+	Visibility v = decl->unit->default_visibility;
+	if (v != VISIBLE_PUBLIC && decl->visibility == v)
+	{
+		Visibility parent_visibility = type_is_user_defined(parent_type) ? parent_type->decl->visibility : VISIBLE_PUBLIC;
+		if (v > parent_visibility)
+		{
+			switch (compiler.build.warnings.method_visibility)
+			{
+				case WARNING_WARN:
+					SEMA_WARN(decl, method_visibility, "The module visibility is ignored for methods, '%s' will have the visibility of its type.", decl->name);
+					break;
+				case WARNING_ERROR:
+					RETURN_SEMA_ERROR(decl, "Methods cannot have a visibility lower than its type, which the module visibility implies here.");
+				default:
+					break;
+			}
+		}
+	}
+	return true;
+}
 /**
  * Check that an interface matches the implementing method.
  *
@@ -3077,13 +3098,13 @@ static inline bool sema_analyse_method(SemaContext *context, Decl *decl)
 	TypeInfo *parent_type = decl_find_method_target(decl);
 
 	ASSERT(parent_type->resolve_status == RESOLVE_DONE);
-	Type *par_type = parent_type->type->canonical;
+	Type *parent_canonical = parent_type->type->canonical;
 
 	// Resolve declaration of parent as needed.
-	if (!sema_resolve_type_decl(context, par_type)) return false;
+	if (!sema_resolve_type_decl(context, parent_canonical)) return false;
 	const char *kw = decl->name;
 	const char *errname = NULL;
-	switch (par_type->canonical->type_kind)
+	switch (parent_canonical->canonical->type_kind)
 	{
 		case TYPE_ENUM:
 			if (kw == kw_ordinal || kw == kw_description)
@@ -3096,9 +3117,9 @@ static inline bool sema_analyse_method(SemaContext *context, Decl *decl)
 		case TYPE_UNION:
 		case TYPE_BITSTRUCT:
 		{
-			Decl *d = sema_decl_stack_find_decl_member(context, par_type->canonical->decl, kw, FIELDS_ONLY);
+			Decl *d = sema_decl_stack_find_decl_member(context, parent_canonical->canonical->decl, kw, FIELDS_ONLY);
 			if (!decl_ok(d)) return false;
-			if (d) RETURN_SEMA_ERROR(decl, "%s already has a field with the same name.", type_quoted_error_string(par_type));
+			if (d) RETURN_SEMA_ERROR(decl, "%s already has a field with the same name.", type_quoted_error_string(parent_canonical));
 			break;
 		}
 		case TYPE_ANYFAULT:
@@ -3162,6 +3183,9 @@ static inline bool sema_analyse_method(SemaContext *context, Decl *decl)
 		case TYPE_WILDCARD:
 			UNREACHABLE
 	}
+
+	if (!sema_check_method_module_visibility(context, decl, parent_canonical)) return false;
+
 	Decl **params = decl->func_decl.signature.params;
 	bool is_dynamic = decl->func_decl.attr_dynamic;
 
@@ -3172,21 +3196,21 @@ static inline bool sema_analyse_method(SemaContext *context, Decl *decl)
 		ASSERT(decl->func_decl.signature.vararg_index == 0);
 		RETURN_SEMA_ERROR(decl, "The first parameter of a method must always be a regular argument, it cannot be a vaarg.");
 	}
-	if (!sema_is_valid_method_param(context, params[0], par_type, is_dynamic)) return false;
+	if (!sema_is_valid_method_param(context, params[0], parent_canonical, is_dynamic)) return false;
 
 	// Make dynamic checks.
 	if (is_dynamic)
 	{
-		if (par_type->type_kind == TYPE_INTERFACE)
+		if (parent_canonical->type_kind == TYPE_INTERFACE)
 		{
 			RETURN_SEMA_ERROR(decl, "Interfaces may not implement '@dynamic' methods, only regular methods.");
 		}
-		if (par_type == type_any)
+		if (parent_canonical == type_any)
 		{
 			RETURN_SEMA_ERROR(decl, "'any' may not implement '@dynamic' methods, only regular methods.");
 		}
 		// Retrieve the implemented method.
-		Decl *implemented_method = sema_find_interface_for_method(context, par_type, decl);
+		Decl *implemented_method = sema_find_interface_for_method(context, parent_canonical, decl);
 		if (!decl_ok(implemented_method)) return false;
 
 		// If it's implementing a method, check it.
@@ -3201,7 +3225,7 @@ static inline bool sema_analyse_method(SemaContext *context, Decl *decl)
 	{
 		// We must resolve it here to avoid recursion.
 		decl->resolve_status = RESOLVE_DONE;
-		if (!sema_analyse_operator_method(context, par_type, decl)) return false;
+		if (!sema_analyse_operator_method(context, parent_canonical, decl)) return false;
 	}
 
 	return true;
@@ -4851,6 +4875,8 @@ static bool sema_analyse_macro_method(SemaContext *context, Decl *decl)
 	TypeInfo *parent_type_info = decl_find_method_target(decl);
 	ASSERT(parent_type_info->resolve_status == RESOLVE_DONE);
 	Type *parent_type = parent_type_info->type->canonical;
+
+	if (!sema_check_method_module_visibility(context, decl,parent_type)) return false;
 
 	// Check the first argument.
 	Decl *first_param = decl->func_decl.signature.params[0];
