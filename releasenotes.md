@@ -14,6 +14,7 @@
 - Lower memory use for c3c.wasm (Emscripten builds).
 - `$$VECTOR_SIZE` gives the bit width of the target's SIMD vector registers, or 0 if there are none. #830
 - `simd128` can be enabled for WASM using `--cpu-flags +simd128`.
+- `$$POINTER_SIZE` gives the bit width of pointers on the target. #830
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
