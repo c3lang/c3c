@@ -22,6 +22,7 @@
 - `--stdlib` no longer forces `--emit-stdlib=yes`.
 - Improve `@str_*` macros. #3287
 - Fix possible memory leaks on error paths in `io::read_fully`, `io::read_tiny_bytearray`, `io::read_short_bytearray`, `String.to_utf16`, `String.to_utf32`
+- C sources with the same file name in different directories no longer overwrite each other's object files. #1592
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694

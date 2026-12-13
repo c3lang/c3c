@@ -210,6 +210,7 @@ typedef struct CompileData_
 	const char *cflags;
 	const char **cinclude_dirs;
 	const char *output_subdir;
+	char *c_file_out;
 	bool (*compile)(void *compile_data);
 	double time;
 } CompileData;
@@ -237,7 +238,7 @@ static bool thread_compile_task_llvm(void *compile_data)
 static bool thread_compile_c_source(void *compile_data)
 {
 	CompileData *data = compile_data;
-	data->object_name = cc_compiler(data->cc, data->c_file, NULL, data->cflags, data->cinclude_dirs, data->output_subdir);
+	data->object_name = cc_compiler(data->cc, data->c_file, NULL, data->cflags, data->cinclude_dirs, data->output_subdir, data->c_file_out);
 	return data->object_name != NULL;
 }
 
@@ -620,6 +621,38 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 	return true;
 }
 
+static char *compiler_add_unique_c_file(const char ***table_ref, const char *c_src)
+{
+	char *filename;
+	bool split_worked = file_namesplit(c_src, &filename, NULL);
+	if (!split_worked) return str_dup(c_src);
+	char *end = strchr(filename, '.');
+	int index = 1;
+	const char **table = *table_ref;
+	const char *test = filename;
+	if (end) end[0] = 0;
+	while (true)
+	{
+		FOREACH (const char *, file, table)
+		{
+			if (STRCASECMP(file, test) == 0) goto NEXT;
+		}
+		vec_add(*table_ref, str_dup(test));
+		if (test == filename)
+		{
+			scratch_buffer_clear();
+			scratch_buffer_append(test);
+		}
+		if (end) scratch_buffer_printf(".%s", end + 1);
+		return scratch_buffer_copy();
+NEXT:;
+		scratch_buffer_clear();
+		scratch_buffer_append(filename);
+		scratch_buffer_printf("_%d", index++);
+		test = scratch_buffer_to_string();
+	}
+}
+
 static void compiler_compile(void)
 {
 	if (compiler.build.lsp_output)
@@ -830,6 +863,7 @@ static void compiler_compile(void)
 		data_idx++;
 	}
 
+	const char **filenames = NULL;
 	FOREACH(LibraryTarget *, lib, compiler.build.ccompiling_libraries)
 	{
 		const char *lib_cc = lib->cc ? lib->cc : default_cc;
@@ -845,6 +879,7 @@ static void compiler_compile(void)
 				.cflags        = lib->cflags,
 				.cinclude_dirs = lib->cinclude_dirs,
 				.output_subdir = lib->parent->provides,
+				.c_file_out    = compiler_add_unique_c_file(&filenames, lib_src),
 			};
 			vec_add(tasks, compile_data_task(&compile_data[data_idx], &thread_compile_c_source));
 			data_idx++;
@@ -859,6 +894,7 @@ static void compiler_compile(void)
 			.cflags        = compiler.build.cflags,
 			.cinclude_dirs = compiler.build.cinclude_dirs,
 			.output_subdir = "tmp_c_compile",
+			.c_file_out    = compiler_add_unique_c_file(&filenames, c_src),
 		};
 		vec_add(tasks, compile_data_task(&compile_data[data_idx], &thread_compile_c_source));
 		data_idx++;
