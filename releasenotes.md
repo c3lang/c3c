@@ -12,6 +12,8 @@
 - A missing library path is now an error on Windows as well, and the error for missing libraries lists them all, together with the paths searched. #3723
 - Returning `foo()` which has `@return?` parameters now require the caller to also implementing its returns. #1410
 - Lower memory use for c3c.wasm (Emscripten builds).
+- `$$VECTOR_SIZE` gives the bit width of the target's SIMD vector registers, or 0 if there are none. #830
+- `simd128` can be enabled for WASM using `--cpu-flags +simd128`.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721

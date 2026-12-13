@@ -43,7 +43,8 @@ static const char *wasm_feature_name[] = {
 	[WASM_FEAT_NONTRAPPING_FPTORINT] = "nontrapping-fptoint",
 	[WASM_FEAT_REFERENCE_TYPES] = "reference-types",
 	[WASM_FEAT_SIGN_EXT] = "sign-ext",
-	[WASM_FEAT_ATOMICS] = "atomics"
+	[WASM_FEAT_ATOMICS] = "atomics",
+	[WASM_FEAT_SIMD128] = "simd128"
 };
 
 static const char *arm_feature_name[] = {
@@ -385,6 +386,7 @@ static inline void target_setup_aarch64_abi(void)
 	cpu_features_add_feature_single(&features, AARCH64_FEAT_NEON);
 	update_cpu_features(compiler.build.cpu_flags, &features, aarch64_feature_name, AARCH64_FEATURE_LAST);
 	cpu_features_set_to_features(features, cpu_feature_zero, NULL, aarch64_feature_name, AARCH64_FEATURE_LAST);
+	compiler.platform.width_vector = cpu_features_contains(&features, AARCH64_FEAT_NEON) ? 128 : 0;
 }
 
 static inline void target_setup_arm_abi(void)
@@ -410,6 +412,7 @@ static inline void target_setup_arm_abi(void)
 
 	update_cpu_features(compiler.build.cpu_flags, &features, arm_feature_name, ARM_FEAT_LAST);
 	cpu_features_set_to_features(features, cpu_feature_zero, NULL, arm_feature_name, ARM_FEAT_LAST);
+	compiler.platform.width_vector = cpu_features_contains(&features, ARM_FEAT_NEON) ? 128 : 0;
 	if (compiler.platform.object_format == OBJ_FORMAT_MACHO)
 	{
 		if (compiler.platform.environment_type == ENV_TYPE_EABI
@@ -1179,6 +1182,7 @@ static inline void target_setup_x64_abi(BuildTarget *target)
 		compiler.platform.x64.native_vector_size_avx = 16;
 		compiler.platform.x64.align_simd_default = 128;
 	}
+	compiler.platform.width_vector = cpu_features_contains(&cpu_features, X86_FEAT_SOFT_FLOAT) ? 0 : compiler.platform.x64.align_simd_default;
 }
 
 const char *arch_to_linker_arch(ArchType arch)
@@ -2094,6 +2098,7 @@ static void target_setup_wasm_abi(BuildTarget *target)
 	if (compiler.platform.os == OS_TYPE_EMSCRIPTEN) cpu_features_add_feature_single(&features, WASM_FEAT_ATOMICS);
 	update_cpu_features(target->cpu_flags, &features, wasm_feature_name, WASM_FEATURE_LAST);
 	cpu_features_set_to_features(features, cpu_feature_zero, NULL, wasm_feature_name, WASM_FEATURE_LAST);
+	compiler.platform.width_vector = cpu_features_contains(&features, WASM_FEAT_SIMD128) ? 128 : 0;
 }
 
 static void target_setup_riscv_abi(BuildTarget *target)
@@ -2188,6 +2193,7 @@ static void target_setup_riscv_abi(BuildTarget *target)
 #endif
 	update_cpu_features(target->cpu_flags, &features, riscv_feature_name, RISCV_FEATURE_LAST);
 	cpu_features_set_to_features(features, cpu_feature_zero, NULL, riscv_feature_name, RISCV_FEATURE_LAST);
+	compiler.platform.width_vector = cpu_features_contains(&features, RISCV_FEAT_V) ? 128 : 0;
 }
 
 static void update_cpu_features(const char *features, CpuFeatures *cpu_features, const char **feature_names, int feature_count)
@@ -2405,6 +2411,7 @@ void target_setup(BuildTarget *build_target)
 			compiler.platform.ppc64.is_elfv2 = compiler.platform.arch == ARCH_TYPE_PPC64LE;
 			/* todo enable if elfv1-qpx */
 			compiler.platform.ppc64.has_qpx = false;
+			compiler.platform.width_vector = compiler.platform.arch == ARCH_TYPE_PPC64LE ? 128 : 0;
 			break;
 		case ARCH_TYPE_RISCV64:
 		case ARCH_TYPE_RISCV32:

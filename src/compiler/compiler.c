@@ -2215,6 +2215,7 @@ void compile(void)
 	setup_int_define("C_LONG_SIZE", compiler.platform.width_c_long, type_int);
 	setup_int_define("C_LONG_LONG_SIZE", compiler.platform.width_c_long_long, type_int);
 	setup_int_define("REGISTER_SIZE", compiler.platform.width_register, type_int);
+	setup_int_define("VECTOR_SIZE", compiler.platform.width_vector, type_int);
 	setup_int_define("MAX_VECTOR_SIZE", compiler.build.max_vector_size, type_int);
 	setup_bool_define("C_CHAR_IS_SIGNED", compiler.platform.signed_c_char);
 	setup_int_define("ARCH_TYPE", (uint64_t)compiler.platform.arch, type_int);

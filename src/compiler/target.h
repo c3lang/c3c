@@ -161,6 +161,7 @@ typedef struct
 	int align_large_array;
 	int width_pointer;
 	int width_register;
+	int width_vector;
 	int width_c_short;
 	int width_c_int;
 	int width_c_long;
