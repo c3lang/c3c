@@ -2473,6 +2473,7 @@ const char *find_c_compiler(void)
 		cc = strdup(cc_env);
 		return cc;
 	}
+	if (compiler.platform.os == OS_TYPE_EMSCRIPTEN) return cc = "emcc";
 #if PLATFORM_WINDOWS
 	WindowsSDK *sdk = windows_get_sdk();
 
@@ -2482,7 +2483,6 @@ const char *find_c_compiler(void)
 	}
 	return cc = "cl.exe";
 #else
-	if (compiler.platform.os == OS_TYPE_EMSCRIPTEN) return cc = "emcc";
 	return cc = "cc";
 #endif
 }
