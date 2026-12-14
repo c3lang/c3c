@@ -310,12 +310,10 @@ run_testproject() {
     else
         run_c3c run -vv $ARGS
     fi
-    run_c3c clean
 
     if [[ "$OS_MODE" == "windows" ]]; then
         echo "Running Test Project (hello_world_win32)..."
         run_c3c -vv --emit-llvm run hello_world_win32 $ARGS
-        run_c3c clean
         run_c3c -vv build hello_world_win32_lib $ARGS
     fi
 }
