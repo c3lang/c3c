@@ -11,7 +11,10 @@ enum NativeSystemDir
 	TEMPLATES,
 	PUBLIC_SHARE,
 	SAVED_GAMES,
-	SCREENSHOTS
+	SCREENSHOTS,
+	CACHE,
+	CONFIG,
+	DATA,
 }
 
 module std::io::os @feat(LIBC);
@@ -65,6 +68,9 @@ fn Path? native_user_directory(Allocator allocator, NativeSystemDir dir) => @poo
 				case PICTURES: return path::new(allocator, posix::xdg_user_dir_lookup(tmem, "PICTURES"));
 				case PUBLIC_SHARE: return path::new(allocator, posix::xdg_user_dir_lookup(tmem, "PUBLICSHARE"));
 				case TEMPLATES: return path::new(allocator, posix::xdg_user_dir_lookup(tmem, "TEMPLATES"));
+				case CACHE: return path::new(allocator, posix::xdg_cache_dir(tmem));
+				case CONFIG: return path::new(allocator, posix::xdg_config_dir(tmem));
+				case DATA: return path::new(allocator, posix::xdg_data_dir(tmem));
 				case SAVED_GAMES:
 				case SCREENSHOTS: nextcase;
 				default: return io::PATH_COULD_NOT_BE_FOUND~;
@@ -82,6 +88,9 @@ fn Path? native_user_directory(Allocator allocator, NativeSystemDir dir) => @poo
 				case VIDEOS: return path::new(allocator, darwin::find_first_directory_temp(MOVIES, USER));
 				case PICTURES: return path::new(allocator, darwin::find_first_directory_temp(PICTURES, USER));
 				case PUBLIC_SHARE: return path::new(allocator, darwin::find_first_directory_temp(SHARED_PUBLIC, USER));
+				case CACHE: return path::new(allocator, darwin::find_first_directory_temp(CACHES, USER));
+				case CONFIG:
+				case DATA: return path::new(allocator, darwin::find_first_directory_temp(APPLICATION_SUPPORT, USER));
 				case SAVED_GAMES:
 				case SCREENSHOTS:
 				case TEMPLATES: nextcase;
@@ -99,6 +108,9 @@ fn Path? native_user_directory(Allocator allocator, NativeSystemDir dir) => @poo
 				case SAVED_GAMES: return path::new(allocator, win32_get_known_folder_temp(&win32::FOLDERID_SAVED_GAMES));
 				case SCREENSHOTS: return path::new(allocator, win32_get_known_folder_temp(&win32::FOLDERID_SCREENSHOTS));
 				case TEMPLATES: return path::new(allocator, win32_get_known_folder_temp(&win32::FOLDERID_TEMPLATES));
+				case CACHE: return path::new(allocator, win32_get_known_folder_temp(&win32::FOLDERID_LOCAL_APP_DATA));
+				case CONFIG:
+				case DATA: return path::new(allocator, win32_get_known_folder_temp(&win32::FOLDERID_ROAMING_APP_DATA));
 				case PUBLIC_SHARE: nextcase;
 				default: return io::PATH_COULD_NOT_BE_FOUND~;
 			}

@@ -68,6 +68,9 @@ fn Path? downloads_directory(Allocator allocator) => os::native_user_directory(a
 fn Path? pictures_directory(Allocator allocator) => os::native_user_directory(allocator, PICTURES);
 fn Path? templates_directory(Allocator allocator) => os::native_user_directory(allocator, TEMPLATES);
 fn Path? public_share_directory(Allocator allocator) => os::native_user_directory(allocator, PUBLIC_SHARE);
+fn Path? cache_directory(Allocator allocator) => os::native_user_directory(allocator, CACHE);
+fn Path? config_directory(Allocator allocator) => os::native_user_directory(allocator, CONFIG);
+fn Path? data_directory(Allocator allocator) => os::native_user_directory(allocator, DATA);
 
 fn void? delete(PathCommon path) => os::native_remove(path) @inline;
 

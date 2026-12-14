@@ -29,6 +29,7 @@
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694
+- Added `path::cache_directory`, `path::config_directory` and `path::data_directory`.
 
 ## 0.8.7 Change list
 

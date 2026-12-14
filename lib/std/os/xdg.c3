@@ -5,6 +5,8 @@ fn String? xdg_cache_dir(Allocator allocator) => _xdg_base_dir(allocator, "XDG_C
 
 fn String? xdg_data_dir(Allocator allocator) => _xdg_base_dir(allocator, "XDG_DATA_HOME", ".local/share");
 
+fn String? xdg_config_dir(Allocator allocator) => _xdg_base_dir(allocator, "XDG_CONFIG_HOME", ".config");
+
 fn String? xdg_user_dir_lookup(Allocator allocator, String type) => @pool()
 {
 	String home = env::tget_var("HOME")!;
