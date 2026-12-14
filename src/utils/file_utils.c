@@ -87,7 +87,9 @@ static int file_stat_mode(const char *path, int *mode)
 {
 #if PLATFORM_WINDOWS
 	struct _stat64 info;
-	int err = _wstat64(win_utf8to16(path), &info);
+	uint16_t *wide = win_utf8to16(path);
+	int err = _wstat64(wide, &info);
+	free(wide);
 #else
 	struct stat info;
 	int err = stat(path, &info);
@@ -1057,7 +1059,9 @@ char *realpath(const char *path, char *const resolved_path)
 	char *result = NULL == resolved_path ? ccalloc(PATH_MAX + 1, 1) : resolved_path;
 	if (NULL == result) return NULL;
 	wchar_t wide[PATH_MAX];
-	DWORD len = GetFullPathNameW(win_utf8to16(path), PATH_MAX, wide, NULL);
+	uint16_t *input = win_utf8to16(path);
+	DWORD len = GetFullPathNameW(input, PATH_MAX, wide, NULL);
+	free(input);
 	if (!len || len >= PATH_MAX || !WideCharToMultiByte(CP_UTF8, 0, wide, -1, result, PATH_MAX, NULL, NULL))
 	{
 		if (NULL == resolved_path) free(result);

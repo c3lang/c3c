@@ -9,6 +9,8 @@
 #include "compiler/compiler_internal.h"
 #include "benchmark.h"
 #include "utils/json.h"
+#include "build/watch.h"
+#include "compiler/subprocess.h"
 
 #define TEST_ASSERT(condition_, string_) while (!(condition_)) { FATAL_ERROR(string_); }
 #define TEST_ASSERTF(condition_, format_, ...) while (!(condition_)) { FATAL_ERROR(format_, __VA_ARGS__); }
@@ -194,6 +196,78 @@ static void test_json(void)
 	TEST_ASSERT(strcmp(array->elements[0]->str, "hello\nworld\t.") == 0, "Mismatching string");
 }
 
+static void test_watch(void)
+{
+	printf("Begin watch testing.\n");
+	const char *root = dir_make_temp_dir();
+	TEST_ASSERT(root, "Could not create watch test directory.");
+	const char *source_dir = file_append_path(root, "src");
+	const char *output_dir = file_append_path(root, "build");
+	TEST_ASSERT(dir_make(source_dir), "Could not create source directory.");
+	TEST_ASSERT(dir_make(output_dir), "Could not create output directory.");
+	const char *source = file_append_path(source_dir, "main.c3");
+	TEST_ASSERT(file_write_all(source, "first", 5), "Could not write watch source.");
+	BuildOptions options = { .build_dir = "build" };
+	vec_add(options.files, ".");
+	WatchSnapshot initial = watch_snapshot(&options, root);
+	TEST_ASSERT(initial.files == 1, "Expected one watched file.");
+	TEST_ASSERT(file_write_all(source, "other", 5), "Could not update watch source.");
+	WatchSnapshot changed = watch_snapshot(&options, root);
+	TEST_ASSERT(initial.hash != changed.hash, "Missed equal-size source edit.");
+	const char *added = file_append_path(source_dir, "added.c3");
+	TEST_ASSERT(file_write_all(added, "new", 3), "Could not add watch source.");
+	WatchSnapshot addition = watch_snapshot(&options, root);
+	TEST_ASSERT(addition.files == 2 && addition.hash != changed.hash, "Missed new source.");
+	const char *renamed = file_append_path(source_dir, "renamed.c3");
+	TEST_ASSERT(file_replace(added, renamed), "Could not rename watch source.");
+	WatchSnapshot rename = watch_snapshot(&options, root);
+	TEST_ASSERT(rename.files == addition.files && rename.hash != addition.hash, "Missed renamed source.");
+	TEST_ASSERT(file_delete_file(renamed), "Could not delete watch source.");
+	WatchSnapshot deletion = watch_snapshot(&options, root);
+	TEST_ASSERT(deletion.hash == changed.hash, "Missed deleted source.");
+	const char *generated = file_append_path(output_dir, "generated.c3");
+	TEST_ASSERT(file_write_all(generated, "output", 6), "Could not write generated source.");
+	TEST_ASSERT(watch_snapshot(&options, root).hash == deletion.hash, "Generated output triggered a change.");
+	options.files = NULL;
+	vec_add(options.files, "src/main.c3");
+	TEST_ASSERT(file_delete_file(source), "Could not remove explicit source.");
+	WatchSnapshot missing = watch_snapshot(&options, root);
+	TEST_ASSERT(file_write_all(source, "other", 5), "Could not restore explicit source.");
+	TEST_ASSERT(watch_snapshot(&options, root).hash != missing.hash, "Missed restored explicit source.");
+	options.is_project = true;
+	const char *config = file_append_path(root, PROJECT_JSON5);
+	const char *text = "{\"sources\": [\"src/**\"], \"targets\": {\"app\": {\"type\": \"executable\"}}}";
+	TEST_ASSERT(file_write_all(config, text, strlen(text)), "Could not write project configuration.");
+	options.files = NULL;
+	WatchSnapshot project = watch_snapshot(&options, root);
+	TEST_ASSERT(file_write_all(source, "first", 5), "Could not edit project source.");
+	TEST_ASSERT(watch_snapshot(&options, root).hash != project.hash, "Missed configured project source.");
+	TEST_ASSERT(file_write_all(config, "{", 1), "Could not write invalid configuration.");
+	WatchSnapshot invalid = watch_snapshot(&options, root);
+	TEST_ASSERT(file_write_all(config, text, strlen(text)), "Could not restore configuration.");
+	TEST_ASSERT(watch_snapshot(&options, root).hash != invalid.hash, "Missed configuration recovery.");
+	size_t memory, strings, after_memory, after_strings;
+	int allocations, string_allocations;
+	arena_stats(&memory, &allocations, &strings, &string_allocations);
+	for (int i = 0; i < 100; i++) watch_snapshot(&options, root);
+	arena_stats(&after_memory, &allocations, &after_strings, &string_allocations);
+	TEST_ASSERT(memory == after_memory && strings == after_strings, "Watch scans allocated compiler arena memory.");
+	const char *argv[] = { "c3c", "compile-run", "--watch", "main.c3", "--", "--watch", "with spaces" };
+	vec_add(options.watch_arg_indices, 2);
+	const char **args = watch_arguments(&options, sizeof(argv) / sizeof(argv[0]), argv);
+	TEST_ASSERT(vec_size(args) == 5, "Incorrect watch argument count.");
+	TEST_ASSERT(str_eq(args[3], "--watch") && str_eq(args[4], "with spaces"), "Changed program arguments.");
+	const char **process_args = NULL;
+	vec_add(process_args, "--version");
+	TEST_ASSERT(run_subprocess(compiler_exe_name, process_args) == 0, "Ordinary subprocess failed.");
+	volatile sig_atomic_t stopped = 0;
+	TEST_ASSERT(run_subprocess_interruptible("__c3c_missing_subprocess_test__", NULL, &stopped) != 0,
+	            "Missing subprocess unexpectedly succeeded.");
+	TEST_ASSERT(!stopped, "Spawn failure marked watch mode as interrupted.");
+	TEST_ASSERT(run_subprocess(compiler_exe_name, process_args) == 0, "Spawn failure damaged ordinary subprocess handling.");
+	printf("-- Watch - Ok.\n");
+}
+
 void compiler_tests(void)
 {
 	symtab_init(0x100000);
@@ -203,5 +277,6 @@ void compiler_tests(void)
 	run_arena_allocator_tests();
 
 	test_json();
+	test_watch();
 	exit_compiler(COMPILER_SUCCESS_EXIT);
 }

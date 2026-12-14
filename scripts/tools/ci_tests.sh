@@ -484,6 +484,259 @@ run_http_server_tests() {
     kill_server
 }
 
+run_watch_tests() {
+    "$C3C_BIN" utest
+    mkdir -p "$MY_WORK_DIR"
+    cd "$MY_WORK_DIR"
+    local WATCH_PID="" WATCH_NOISE_PID="" WATCH_RUNS=0 WATCH_LOG="$MY_WORK_DIR/watch.log"
+    local WATCH_BACKEND=()
+    if [[ "$C3_BACKEND" != "llvm" ]]; then WATCH_BACKEND=("--backend=$C3_BACKEND"); fi
+
+    watch_cleanup() {
+        local i
+        if [ -n "$WATCH_NOISE_PID" ]; then
+            kill "$WATCH_NOISE_PID" 2>/dev/null || true
+            wait "$WATCH_NOISE_PID" 2>/dev/null || true
+            WATCH_NOISE_PID=""
+        fi
+        if [ -n "$WATCH_PID" ]; then
+            kill "$WATCH_PID" 2>/dev/null || true
+            for ((i = 0; i < 50; i++)); do
+                kill -0 "$WATCH_PID" 2>/dev/null || break
+                sleep 0.1
+            done
+            kill -KILL "$WATCH_PID" 2>/dev/null || true
+            wait "$WATCH_PID" 2>/dev/null || true
+            WATCH_PID=""
+        fi
+    }
+    trap watch_cleanup EXIT
+
+    watch_start() {
+        WATCH_RUNS=0
+        "$C3C_BIN" "${WATCH_BACKEND[@]}" -v "$@" --watch > "$WATCH_LOG" 2>&1 &
+        WATCH_PID=$!
+    }
+
+    watch_finished() {
+        local expected=$1 count i
+        for ((i = 0; i < 1800; i++)); do
+            count=$(grep -c '^Watching for changes\.$' "$WATCH_LOG" || true)
+            if [ "$count" -gt "$WATCH_RUNS" ]; then
+                WATCH_RUNS=$((WATCH_RUNS + 1))
+                if [ "$(grep '^Watch: build finished (' "$WATCH_LOG" | sed -n "${WATCH_RUNS}p")" = "Watch: build finished ($expected)." ]; then
+                    return
+                fi
+                break
+            fi
+            kill -0 "$WATCH_PID" 2>/dev/null || break
+            sleep 0.1
+        done
+        cat "$WATCH_LOG"
+        echo "::error::Watch build $((WATCH_RUNS + 1)) did not finish with status $expected."
+        return 1
+    }
+
+    watch_quiet() {
+        sleep 0.7
+        local count
+        count=$(grep -c '^Watching for changes\.$' "$WATCH_LOG" || true)
+        if [ "$count" -ne "$WATCH_RUNS" ] || ! kill -0 "$WATCH_PID" 2>/dev/null; then
+            cat "$WATCH_LOG"
+            echo "::error::Unexpected watch rebuild or exit."
+            return 1
+        fi
+    }
+
+    watch_output() {
+        local text=$1 i
+        for ((i = 0; i < 1800; i++)); do
+            if grep -q "^${text}$" "$WATCH_LOG"; then return; fi
+            if grep -q '^Watch: build finished ([^0]' "$WATCH_LOG"; then break; fi
+            kill -0 "$WATCH_PID" 2>/dev/null || break
+            sleep 0.1
+        done
+        cat "$WATCH_LOG"
+        echo "::error::Watcher did not produce '$text'."
+        return 1
+    }
+
+    local command source
+    printf 'module watch_main;\nfn int main() { return 0; }\n' > main.c3
+    printf 'module watch_tests;\nfn void example() @test { assert(true); }\n' > test.c3
+    for command in compile compile-only compile-run compile-test compile-benchmark; do
+        source=main.c3
+        if [[ "$command" == "compile-test" || "$command" == "compile-benchmark" ]]; then source=test.c3; fi
+        watch_start "$command" "$source" --suppress-run
+        watch_finished 0
+        printf '\n' >> "$source"
+        watch_finished 0
+        watch_quiet
+        watch_cleanup
+    done
+
+    watch_start compile-only main.c3
+    watch_finished 0
+    (
+        trap - EXIT
+        for ((j = 0; j < 2000; j++)); do
+            touch noise.tmp
+            rm noise.tmp
+            sleep 0.01
+        done
+    ) &
+    WATCH_NOISE_PID=$!
+    printf '\n' >> main.c3
+    watch_finished 0
+    if ! kill -0 "$WATCH_NOISE_PID" 2>/dev/null; then
+        echo "::error::Unrelated events prevented the watcher from rebuilding."
+        return 1
+    fi
+    watch_cleanup
+
+    mkdir -p 'src with spaces'
+    cp main.c3 'src with spaces/main.c3'
+    watch_start compile-only 'src with spaces' --build-dir 'src with spaces/build'
+    watch_finished 0
+    printf 'invalid source\n' > replacement.tmp
+    mv replacement.tmp 'src with spaces/main.c3'
+    watch_finished 1
+    cp main.c3 replacement.tmp
+    mv replacement.tmp 'src with spaces/main.c3'
+    watch_finished 0
+    watch_quiet
+    cp main.c3 replacement.tmp
+    mv replacement.tmp 'src with spaces/main.c3'
+    watch_quiet
+    mkdir -p 'src with spaces/new/nested'
+    printf 'module extra;\n' > replacement.tmp
+    mv replacement.tmp 'src with spaces/new/nested/extra.c3'
+    watch_finished 0
+    mv 'src with spaces/new/nested/extra.c3' 'src with spaces/new/nested/renamed.c3'
+    watch_finished 0
+    rm 'src with spaces/new/nested/renamed.c3'
+    watch_finished 0
+    mkdir -p 'src with spaces/build'
+    printf 'module generated;\n' > 'src with spaces/build/generated.c3'
+    watch_quiet
+    {
+        printf 'module watch_main;\n'
+        sleep 0.01
+        printf 'fn int main() { return 0; }\n\n'
+    } > 'src with spaces/main.c3'
+    watch_finished 0
+    watch_quiet
+    watch_cleanup
+
+    watch_start compile-only missing.c3
+    watch_finished 1
+    cp main.c3 replacement.tmp
+    mv replacement.tmp missing.c3
+    watch_finished 0
+    rm missing.c3
+    watch_finished 1
+    watch_cleanup
+
+    if [[ "$OS_MODE" != "windows" ]]; then
+        mkdir -p links targets
+        cp main.c3 targets/first.c3
+        cp main.c3 targets/second.c3
+        ln -s ../targets/first.c3 links/main.c3
+        watch_start compile-only links/main.c3
+        watch_finished 0
+        printf '\n' >> targets/first.c3
+        watch_finished 0
+        printf '\n\n' >> targets/second.c3
+        ln -s ../targets/second.c3 links/replacement
+        mv -f links/replacement links/main.c3
+        watch_finished 0
+        printf '\n' >> targets/second.c3
+        watch_finished 0
+        watch_quiet
+        watch_cleanup
+    fi
+
+    mkdir -p project/src project/extra external
+    cp main.c3 project/src/main.c3
+    printf 'module external;\n' > external/extra.c3
+    printf 'module extra;\n' > project/extra/extra.c3
+    printf '{"sources":["src/**","extra/**","../external/**"],"targets":{"app":{"type":"executable"}}}\n' > project/project.json
+    watch_start build --path project/src
+    watch_finished 0
+    printf '\n' >> external/extra.c3
+    watch_quiet
+    printf '\n' >> project/extra/extra.c3
+    watch_finished 0
+    cp project/project.json config.tmp
+    printf '{' > replacement.tmp
+    mv replacement.tmp project/project.json
+    watch_finished 1
+    mv config.tmp project/project.json
+    watch_finished 0
+    watch_quiet
+    watch_cleanup
+
+    cat > running.c3 <<'EOF'
+module watch_running;
+import std::io;
+import std::io::file;
+import std::thread;
+fn int main()
+{
+    io::printn("WATCH_FIRST");
+    io::stdout().flush()!!;
+    while (!file::exists("release")) thread::sleep_ms(10)!!;
+    return 0;
+}
+EOF
+    watch_start compile-run running.c3
+    watch_output WATCH_FIRST
+    sed 's/WATCH_FIRST/WATCH_SECOND/' running.c3 > replacement.tmp
+    mv replacement.tmp running.c3
+    touch release
+    watch_finished 0
+    watch_output WATCH_SECOND
+    watch_finished 0
+    watch_quiet
+    watch_cleanup
+    if [[ "$OS_MODE" != "windows" ]]; then
+        rm release
+        sed 's/import std::io;/import std::io; import std::os::posix;/' running.c3 |
+            sed 's/io::printn("WATCH_SECOND");/io::printfn("WATCH_PID:%d", posix::getpid());/' > replacement.tmp
+        mv replacement.tmp running.c3
+        watch_start compile-run running.c3
+        watch_output 'WATCH_PID:[0-9][0-9]*'
+        local child_pid status=0
+        child_pid=$(sed -n 's/^WATCH_PID://p' "$WATCH_LOG" | head -n 1)
+        kill -TERM "$WATCH_PID"
+        for ((i = 0; i < 100; i++)); do
+            kill -0 "$WATCH_PID" 2>/dev/null || break
+            sleep 0.1
+        done
+        if kill -0 "$WATCH_PID" 2>/dev/null; then
+            echo "::error::Watcher did not stop after SIGTERM."
+            return 1
+        fi
+        wait "$WATCH_PID" || status=$?
+        WATCH_PID=""
+        if [ "$status" -ne 143 ]; then
+            echo "::error::Unexpected watcher shutdown status: $status."
+            return 1
+        fi
+        for ((i = 0; i < 100; i++)); do
+            kill -0 "$child_pid" 2>/dev/null || break
+            sleep 0.1
+        done
+        if kill -0 "$child_pid" 2>/dev/null; then
+            kill -KILL "$child_pid" 2>/dev/null || true
+            echo "::error::Watcher left its executed program running."
+            return 1
+        fi
+    fi
+    trap - EXIT
+    echo "Watch integration tests passed."
+}
+
 run_unit_tests() {
     local MY_WORK_DIR="$WORK_DIR/unit"
     mkdir -p "$MY_WORK_DIR"
@@ -569,6 +822,7 @@ run_parallel sourcelib run_sourcelib_tests
 run_parallel wasm run_wasm_compile
 run_parallel bsd_cross run_bsd_cross_compile
 run_parallel http run_http_server_tests
+run_parallel watch run_watch_tests
 
 # Wait for background tasks
 exit_code=0

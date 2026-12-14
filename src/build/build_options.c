@@ -80,6 +80,12 @@ static void usage(bool full)
 	PRINTF("");
 	full ? PRINTF("Options:") : PRINTF("Common options:");
 	print_opt("-h -hh --help", "Print the help, -h for the normal options, -hh for the full help.");
+	print_opt("--watch", "Automatically rebuild on source changes. Stop with Ctrl-C.");
+	if (full)
+	{
+		print_opt("", "Watches the project directory or explicit inputs, not external dependencies.");
+		print_opt("", "Use --build-dir/--output-dir to exclude custom output directories.");
+	}
 	print_opt("-V --version", "Print version information.");
 	print_opt("-q --quiet", "Silence unnecessary output.");
 	print_opt("-v -vv -vvv", "Verbose output, -v for default, -vv and -vvv gives more information.");
@@ -1102,6 +1108,12 @@ static void parse_option(BuildOptions *options) // NOLINT
 			}
 			break;
 		case '-':
+			if (match_longopt("watch"))
+			{
+				options->watch = true;
+				vec_add(options->watch_arg_indices, arg_index);
+				return;
+			}
 			if ((argopt = match_argopt("validation"))) // NOLINT
 			{
 				options->validation_level = parse_opt_select(ValidationLevel, argopt, validation_levels);
@@ -2094,6 +2106,7 @@ static void parse_option(BuildOptions *options) // NOLINT
 static bool is_target_specific_option(const char *arg)
 {
 	return str_eq(arg, "-o") || str_eq(arg, "--path") || str_eq(arg, "--sources") || str_eq(arg, "--build-env")
+	       || str_eq(arg, "--watch")
 	       || str_eq(arg, "--run-dir") || str_eq(arg, "--run-once") || str_eq(arg, "--suppress-run")
 	       || str_start_with(arg, "--test-") || str_start_with(arg, "--benchmark-");
 }
@@ -2257,6 +2270,51 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 	if (build_options.command == COMMAND_MISSING)
 	{
 		FAIL_WITH_ERR("Missing a compiler command such as 'compile' or 'build'.");
+	}
+	if (build_options.watch)
+	{
+		switch (build_options.command)
+		{
+			case COMMAND_BUILD:
+			case COMMAND_RUN:
+			case COMMAND_CLEAN_RUN:
+			case COMMAND_DIST:
+			case COMMAND_BENCHMARK:
+			case COMMAND_TEST:
+			case COMMAND_COMPILE:
+			case COMMAND_COMPILE_ONLY:
+			case COMMAND_COMPILE_RUN:
+			case COMMAND_COMPILE_BENCHMARK:
+			case COMMAND_COMPILE_TEST:
+			case COMMAND_STATIC_LIB:
+			case COMMAND_DYNAMIC_LIB:
+			case COMMAND_SOURCE_LIB:
+				break;
+			default:
+				FAIL_WITH_ERR("--watch requires a build, compile, run, test or library command.");
+		}
+	}
+	if (build_options.arch_os_target_override == ANDROID_AARCH64 ||
+	    build_options.arch_os_target_override == ANDROID_X86_64)
+	{
+		if (!build_options.android.ndk_path)
+		{
+			const char *ndk_path = getenv("ANDROID_NDK");
+			if (!ndk_path)
+			{
+				BuildOptions options = build_options; // Copy
+				ndk_path = fetch_android_ndk(&options);
+				if (!ndk_path)
+				{
+					error_exit("Can't find Android NDK, please set --android-ndk.");
+				}
+			}
+			build_options.android.ndk_path = strdup(ndk_path);
+		}
+		if (build_options.android.api_version <= 0)
+		{
+			build_options.android.api_version = 30; // 30 = Android 11
+		}
 	}
 	debug_log = build_options.verbosity_level > 2;
 	return build_options;

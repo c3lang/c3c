@@ -1,4 +1,5 @@
 #include "build/build.h"
+#include "build/watch.h"
 #include "compiler/compiler.h"
 #include "compiler_tests/tests.h"
 #include "utils/lib.h"
@@ -82,6 +83,12 @@ int main_real(int argc, const char *argv[])
 
 	// Parse arguments.
 	BuildOptions build_options = parse_arguments(argc, argv);
+	if (build_options.watch)
+	{
+		int status = watch_build(&build_options, argc, argv);
+		cleanup();
+		return status;
+	}
 
 	// Init the compiler
 	compiler_init(&build_options);

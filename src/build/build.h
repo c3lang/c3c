@@ -245,6 +245,8 @@ typedef struct BuildOptions_
 	const char **vendor_libraries_to_fetch;
 	const char **libraries_to_fetch;
 	const char **files;
+	bool watch;
+	int *watch_arg_indices;
 	const char *test_filter;
 	const char **args;
 	const char **dependency_args;
