@@ -561,6 +561,24 @@ run_watch_tests() {
         return 1
     }
 
+    watch_process_status() {
+        local pid
+        for pid in "$@"; do
+            if [ -r "/proc/$pid/status" ]; then
+                grep -E '^(Name|State|Pid|PPid|NSpgid):' "/proc/$pid/status" || true
+            else
+                ps -p "$pid" -o pid,ppid,pgid,stat,comm || true
+            fi
+        done
+    }
+
+    watch_process_running() {
+        kill -0 "$1" 2>/dev/null || return 1
+        # A container's PID 1 may leave terminated grandchildren unreaped.
+        if [ -r "/proc/$1/status" ] && grep -q '^State:[[:space:]]*Z' "/proc/$1/status"; then return 1; fi
+        return 0
+    }
+
     local command source
     printf 'module watch_main;\nfn int main() { return 0; }\n' > main.c3
     printf 'module watch_tests;\nfn void example() @test { assert(true); }\n' > test.c3
@@ -708,12 +726,20 @@ EOF
         watch_output 'WATCH_PID:[0-9][0-9]*'
         local child_pid status=0
         child_pid=$(sed -n 's/^WATCH_PID://p' "$WATCH_LOG" | head -n 1)
+        echo "Watch shutdown: watcher=$WATCH_PID program=$child_pid"
+        watch_process_status "$WATCH_PID" "$child_pid"
+        if ! watch_process_running "$child_pid"; then
+            echo "::error::Shutdown test program exited before interruption."
+            return 1
+        fi
         kill -TERM "$WATCH_PID"
         for ((i = 0; i < 100; i++)); do
             kill -0 "$WATCH_PID" 2>/dev/null || break
             sleep 0.1
         done
         if kill -0 "$WATCH_PID" 2>/dev/null; then
+            watch_process_status "$WATCH_PID" "$child_pid"
+            cat "$WATCH_LOG"
             echo "::error::Watcher did not stop after SIGTERM."
             return 1
         fi
@@ -724,14 +750,17 @@ EOF
             return 1
         fi
         for ((i = 0; i < 100; i++)); do
-            kill -0 "$child_pid" 2>/dev/null || break
+            watch_process_running "$child_pid" || break
             sleep 0.1
         done
-        if kill -0 "$child_pid" 2>/dev/null; then
+        if watch_process_running "$child_pid"; then
+            watch_process_status "$child_pid"
+            cat "$WATCH_LOG"
             kill -KILL "$child_pid" 2>/dev/null || true
             echo "::error::Watcher left its executed program running."
             return 1
         fi
+        if kill -0 "$child_pid" 2>/dev/null; then watch_process_status "$child_pid"; fi
     fi
     trap - EXIT
     echo "Watch integration tests passed."

@@ -1,3 +1,4 @@
+#include <sys/stat.h>
 #include "watch.h"
 #include "watch_events.h"
 #include "utils/lib.h"
@@ -5,12 +6,15 @@
 #include <errno.h>
 #if PLATFORM_WINDOWS
 #define WIN32_LEAN_AND_MEAN
+#define TokenType WindowsTokenType
+#define MAX_PRIORITY WindowsMAX_PRIORITY
 #include <windows.h>
+#undef TokenType
+#undef MAX_PRIORITY
 #include <fcntl.h>
 #include <io.h>
 #else
 #include <dirent.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #endif
 

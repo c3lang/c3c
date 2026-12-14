@@ -2,6 +2,7 @@
 #define _WIN32_WINNT 0x0600
 #endif
 
+#include <sys/stat.h>
 #include "watch_events.h"
 #include "utils/lib.h"
 #include <errno.h>
@@ -12,7 +13,6 @@ static SRWLOCK watch_interrupt_lock = SRWLOCK_INIT;
 static HANDLE watch_interrupt_queue;
 #else
 #include <fcntl.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #include <time.h>
 #if defined(__linux__)
