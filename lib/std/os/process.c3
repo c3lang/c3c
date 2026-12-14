@@ -15,6 +15,7 @@ excuse
 	FAILED_TO_START_PROCESS,
 	COMMAND_LINE_TOO_LONG,
 	FAILED_TO_INITIALIZE_ACTIONS,
+	FAILED_TO_SET_WORKING_DIRECTORY,
 	PROCESS_JOIN_FAILED,
 	PROCESS_TERMINATION_FAILED,
 	READ_FAILED
@@ -68,9 +69,9 @@ const ProcessStdio INHERIT = { .action = INHERIT };
 const ProcessStdio DEFAULT = { .action = DEFAULT };
 macro ProcessStdio bind(RawFd fd) => { .action = BIND, .fd = fd };
 
-fn String? run_capture_stdout(char[] buffer, String[] command_line, SpawnOptions options = {}, String[] environment = {})
+fn String? run_capture_stdout(char[] buffer, String[] command_line, SpawnOptions options = {}, String[] environment = {}, String working_directory = "")
 {
-	Process process = process::spawn(command_line, options, environment)!;
+	Process process = process::spawn(command_line, options, environment, working_directory: working_directory)!;
 	defer (void)process.destroy();
 	process.join()!;
 	sz len = process.read_stdout(buffer.ptr, buffer.len)!;
@@ -79,9 +80,10 @@ fn String? run_capture_stdout(char[] buffer, String[] command_line, SpawnOptions
 }
 
 fn int? run(String[] command_line, SpawnOptions options = {}, String[] environment = {},
-            ProcessStdio in = DEFAULT, ProcessStdio out = DEFAULT, ProcessStdio err = DEFAULT)
+            ProcessStdio in = DEFAULT, ProcessStdio out = DEFAULT, ProcessStdio err = DEFAULT,
+            String working_directory = "")
 {
-	Process process = process::spawn(command_line, options, environment, in, out, err)!;
+	Process process = process::spawn(command_line, options, environment, in, out, err, working_directory)!;
 	defer (void)process.destroy();
 	return process.join()!;
 }
@@ -89,9 +91,12 @@ fn int? run(String[] command_line, SpawnOptions options = {}, String[] environme
 
 <*
  @require !environment || !(options & INHERIT_ENV)
+ @param working_directory : "Working directory for the child process (empty uses the parent's); "
+                            "fails with FAILED_TO_SET_WORKING_DIRECTORY if unsupported"
 *>
 fn Process? spawn(String[] command_line, SpawnOptions options = {}, String[] environment = {},
-                  ProcessStdio in = DEFAULT, ProcessStdio out = DEFAULT, ProcessStdio err = DEFAULT) @feat(WIN32, POSIX)
+                  ProcessStdio in = DEFAULT, ProcessStdio out = DEFAULT, ProcessStdio err = DEFAULT,
+                  String working_directory = "") @feat(WIN32, POSIX)
 {
 	update_default(&in, &out, &err, !!(options & INHERIT_STDIO));
 
@@ -217,6 +222,7 @@ $if env::WIN32:
 			env.append("\0");
 			used_environment = env.str_view().to_wstring(smem)!;
 		}
+		WString used_working_directory = working_directory ? working_directory.to_wstring(smem)! : null;
 	
 		if (!win32::createProcessW(
 			null,
@@ -226,7 +232,7 @@ $if env::WIN32:
 			1,                      // handles are inherited
 			flags,                  // creation flags
 			used_environment,       // environment
-			null,                   // use parent dir
+			used_working_directory, // null uses parent dir
 			&start_info,            // startup info ptr
 			&process_info)) return FAILED_TO_START_PROCESS~;
 	};
@@ -255,6 +261,14 @@ $else
 	Posix_spawn_file_actions_t actions;
 	if (posix::spawn_file_actions_init(&actions)) return FAILED_TO_INITIALIZE_ACTIONS~;
 	defer posix::spawn_file_actions_destroy(&actions);
+
+	if (working_directory)
+	{
+		@stack_mem(512; Allocator smem)
+		{
+			if (posix_addchdir(&actions, working_directory.zstr_copy(smem))) return FAILED_TO_SET_WORKING_DIRECTORY~;
+		};
+	}
 
 	// We should set FD_CLOEXEC to prevent leaking pipe handles between concurrent spawns
 	const int F_SETFD = 2;
@@ -626,4 +640,11 @@ macro update_default(ProcessStdio* in, ProcessStdio* out, ProcessStdio* err, boo
 	if (in.action == DEFAULT) in.action = action;
 	if (out.action == DEFAULT) out.action = action;
 	if (err.action == DEFAULT) err.action = action;
+}
+
+fn CInt posix_addchdir(Posix_spawn_file_actions_t* actions, ZString cwd) @local @feat(POSIX)
+{
+	if (&posix::spawn_file_actions_addchdir != null) return posix::spawn_file_actions_addchdir(actions, cwd);
+	if (&posix::spawn_file_actions_addchdir_np != null) return posix::spawn_file_actions_addchdir_np(actions, cwd);
+	return -1;
 }

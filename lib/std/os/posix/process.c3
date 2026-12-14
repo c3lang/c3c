@@ -18,6 +18,8 @@ extern fn CInt posix_spawn_file_actions_init(Posix_spawn_file_actions_t *file_ac
 extern fn CInt posix_spawn_file_actions_destroy(Posix_spawn_file_actions_t *file_actions);
 extern fn CInt posix_spawn_file_actions_addclose(Posix_spawn_file_actions_t *file_actions, CInt fd);
 extern fn CInt posix_spawn_file_actions_adddup2(Posix_spawn_file_actions_t *file_actions, CInt fd, CInt newfd);
+extern fn CInt posix_spawn_file_actions_addchdir(Posix_spawn_file_actions_t *file_actions, ZString path) @weaklink;
+extern fn CInt posix_spawn_file_actions_addchdir_np(Posix_spawn_file_actions_t *file_actions, ZString path) @weaklink;
 
 extern fn CInt get_nprocs();
 extern fn CInt get_nprocs_conf();
@@ -26,6 +28,8 @@ alias spawn_file_actions_init = posix_spawn_file_actions_init;
 alias spawn_file_actions_destroy = posix_spawn_file_actions_destroy;
 alias spawn_file_actions_addclose = posix_spawn_file_actions_addclose;
 alias spawn_file_actions_adddup2 = posix_spawn_file_actions_adddup2;
+alias spawn_file_actions_addchdir = posix_spawn_file_actions_addchdir;
+alias spawn_file_actions_addchdir_np = posix_spawn_file_actions_addchdir_np;
 
 extern fn CInt posix_spawnp(Pid_t* pid, char* file, Posix_spawn_file_actions_t* file_actions,
 	Posix_spawnattr_t* attrp, ZString* argv, ZString* envp);

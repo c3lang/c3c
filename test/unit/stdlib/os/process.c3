@@ -5,6 +5,8 @@ $featdef RUN_PROCESS_TESTS;
 
 import std::os, std::io, std::net::os, std::time::clock, libc;
 
+const String[] PWD_CMD @local = env::WIN32 ? { "cmd.exe", "/c", "cd" } : { "pwd" };
+
 fn void test_inherit_stdio_stdout()
 {
     // Test that with inherit_stdio, we can't capture stdout
@@ -306,6 +308,27 @@ fn void test_spawn_command_line_at_limit() @test @feat(WIN32)
 	Process process = process::spawn({ "cmd.exe", "/c", "rem", arg.str_view() })!!;
 	defer process.destroy();
 	process.join()!!;
+}
+
+fn void test_working_directory() @test @feat(!ANDROID)
+{
+	Path cwd = path::tcwd()!!;
+	String dir = (String)(cwd.parent() ?? cwd);
+	char[512] buffer;
+	String out = process::run_capture_stdout(&buffer, PWD_CMD, INHERIT_ENV, working_directory: dir)!!;
+	assert(out.trim().compare_to_ignore_case(dir) == 0, "Expected '%s', got '%s'", dir, out.trim());
+	test::eq(process::run(PWD_CMD, INHERIT_ENV, working_directory: dir)!!, 0);
+}
+
+fn void test_working_directory_missing() @test
+{
+	String missing = (String)path::tcwd()!!.tappend("does_not_exist_c3_process_test")!!;
+	if (catch err = process::spawn(PWD_CMD, INHERIT_ENV, working_directory: missing))
+	{
+		assert(err == FAILED_TO_SET_WORKING_DIRECTORY || err == FAILED_TO_START_PROCESS, "Unexpected %s", err);
+		return;
+	}
+	assert(false, "Expected failure for missing working directory");
 }
 
 fn void test_spawn_command_line_too_long_after_quoting() @test @feat(WIN32)
