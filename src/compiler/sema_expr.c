@@ -2600,18 +2600,10 @@ SPLAT_NORMAL:;
 				}
 				RETURN_SEMA_FUNC_ERROR(callee->definition, call, "This call expected a parameter, did you forget it?");
 			}
-			if (variadic != VARIADIC_NONE && i > vaarg_index)
+			if (variadic != VARIADIC_NONE && i > vaarg_index && last)
 			{
-				if (last && num_args > implicit_args)
-				{
-					print_error_after(sourcelocptr(last->loc), "Expected '%s: ...' after this argument.", param->name);
-					RETURN_NOTE_FUNC_DEFINITION;
-				}
-				if (num_args != implicit_args)
-				{
-					RETURN_SEMA_FUNC_ERROR(callee->definition, call,
-						"Parameters after a variadic parameter must be named, e.g. '%s: ...'.", param->name);
-				}
+				print_error_after(sourcelocptr(last->loc), "Expected '%s: ...' after this argument.", param->name);
+				RETURN_NOTE_FUNC_DEFINITION;
 			}
 			if (num_args == implicit_args)
 			{
