@@ -254,6 +254,7 @@ static void view_target(BuildParseContext context, JSONObject *target, bool verb
 	TARGET_VIEW_BOOL("Include standard library", "use-stdlib");
 	TARGET_VIEW_SETTING("Windows CRT linking", "wincrt", wincrt_linking);
 	TARGET_VIEW_STRING("Windows SDK path", "win-sdk");
+	TARGET_VIEW_SETTING("Apple CPU", "apple-cpu", apple_cpu_set);
 	TARGET_VIEW_SETTING("x64 CPU level", "x86cpu", x86_cpu_set);
 	TARGET_VIEW_SETTING("Max vector use type", "x86vec", x86_vector_capability);
 	TARGET_VIEW_BOOL("Return structs on the stack", "x86-stack-struct-return");
@@ -757,6 +758,7 @@ void view_project(BuildOptions *build_options)
 	VIEW_BOOL("Include standard library", "use-stdlib");
 	VIEW_SETTING("Windows CRT linking", "wincrt", wincrt_linking);
 	VIEW_STRING("Windows SDK path", "win-sdk");
+	VIEW_SETTING("Apple CPU", "apple-cpu", apple_cpu_set);
 	VIEW_SETTING("x64 CPU level", "x86cpu", x86_cpu_set);
 	VIEW_SETTING("Max vector use type", "x86vec", x86_vector_capability);
 	VIEW_BOOL("Return structs on the stack", "x86-stack-struct-return");

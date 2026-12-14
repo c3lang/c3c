@@ -77,7 +77,48 @@ static const char *aarch64_feature_name[] = {
 	[AARCH64_FEAT_LSE] = "lse",
 	[AARCH64_FEAT_RDM] = "rdm",
 	[AARCH64_FEAT_FP_ARMV8] = "fp-armv8",
-	[AARCH64_FEAT_NEON] = "neon"
+	[AARCH64_FEAT_NEON] = "neon",
+	[AARCH64_FEAT_AES] = "aes",
+	[AARCH64_FEAT_ALTNZCV] = "altnzcv",
+	[AARCH64_FEAT_BF16] = "bf16",
+	[AARCH64_FEAT_BTI] = "bti",
+	[AARCH64_FEAT_CCDP] = "ccdp",
+	[AARCH64_FEAT_CCIDX] = "ccidx",
+	[AARCH64_FEAT_CCPP] = "ccpp",
+	[AARCH64_FEAT_COMPLXNUM] = "complxnum",
+	[AARCH64_FEAT_DIT] = "dit",
+	[AARCH64_FEAT_DOTPROD] = "dotprod",
+	[AARCH64_FEAT_FLAGM] = "flagm",
+	[AARCH64_FEAT_FP16FML] = "fp16fml",
+	[AARCH64_FEAT_FPAC] = "fpac",
+	[AARCH64_FEAT_FPTOINT] = "fptoint",
+	[AARCH64_FEAT_FULLFP16] = "fullfp16",
+	[AARCH64_FEAT_I8MM] = "i8mm",
+	[AARCH64_FEAT_JSCONV] = "jsconv",
+	[AARCH64_FEAT_PAUTH] = "pauth",
+	[AARCH64_FEAT_PERFMON] = "perfmon",
+	[AARCH64_FEAT_PREDRES] = "predres",
+	[AARCH64_FEAT_RAS] = "ras",
+	[AARCH64_FEAT_RCPC] = "rcpc",
+	[AARCH64_FEAT_SB] = "sb",
+	[AARCH64_FEAT_SHA2] = "sha2",
+	[AARCH64_FEAT_SHA3] = "sha3",
+	[AARCH64_FEAT_SME] = "sme",
+	[AARCH64_FEAT_SME2] = "sme2",
+	[AARCH64_FEAT_SME_F64F64] = "sme-f64f64",
+	[AARCH64_FEAT_SME_I16I64] = "sme-i16i64",
+	[AARCH64_FEAT_SPE_EEF] = "spe-eef",
+	[AARCH64_FEAT_SPECRESTRICT] = "specrestrict",
+	[AARCH64_FEAT_SSBS] = "ssbs",
+	[AARCH64_FEAT_WFXT] = "wfxt",
+	[AARCH64_FEAT_V8A] = "v8a",
+	[AARCH64_FEAT_V8_1A] = "v8.1a",
+	[AARCH64_FEAT_V8_2A] = "v8.2a",
+	[AARCH64_FEAT_V8_3A] = "v8.3a",
+	[AARCH64_FEAT_V8_4A] = "v8.4a",
+	[AARCH64_FEAT_V8_5A] = "v8.5a",
+	[AARCH64_FEAT_V8_6A] = "v8.6a",
+	[AARCH64_FEAT_V8_7A] = "v8.7a"
 };
 
 static const char *riscv_feature_name[] = {
@@ -377,15 +418,103 @@ static inline void target_setup_aarch64_abi(void)
 	compiler.platform.aarch64.is_darwin_pcs = os_is_apple(compiler.platform.os);
 	compiler.platform.aarch64.is_aapcs = !compiler.platform.aarch64.is_darwin_pcs && compiler.platform.os != OS_TYPE_WIN32;
 	compiler.platform.abi = ABI_AARCH64;
-	// TODO improve Aarch64 functionality support.
 	CpuFeatures features = cpu_feature_zero;
-	cpu_features_add_feature_single(&features, AARCH64_FEAT_CRC);
-	cpu_features_add_feature_single(&features, AARCH64_FEAT_LSE);
-	cpu_features_add_feature_single(&features, AARCH64_FEAT_RDM);
-	cpu_features_add_feature_single(&features, AARCH64_FEAT_FP_ARMV8);
-	cpu_features_add_feature_single(&features, AARCH64_FEAT_NEON);
+	CpuFeatures cpu_defaults = cpu_feature_zero;
+	if (compiler.platform.os == OS_TYPE_MACOSX)
+	{
+		static const char *apple_cpu_name[4] = { "apple-m1", "apple-m2", "apple-m3", "apple-m4" };
+		AppleCpuSet apple_cpu = compiler.build.feature.apple_cpu_set;
+		if (apple_cpu == APPLE_CPU_NATIVE && compiler.build.arch_os_target != default_target) apple_cpu = APPLE_CPU_DEFAULT;
+		if (apple_cpu == APPLE_CPU_DEFAULT) apple_cpu = APPLE_CPU_M1;
+		if (apple_cpu == APPLE_CPU_NATIVE)
+		{
+#if LLVM_AVAILABLE
+			compiler.platform.cpu = LLVMGetHostCPUName();
+			apple_cpu = APPLE_CPU_M4;
+			for (AppleCpuSet i = APPLE_CPU_M1; i < APPLE_CPU_M4; i++)
+			{
+				if (str_eq(compiler.platform.cpu, apple_cpu_name[i])) apple_cpu = i;
+			}
+#else
+			apple_cpu = APPLE_CPU_M1;
+			compiler.platform.cpu = apple_cpu_name[apple_cpu];
+#endif
+		}
+		else
+		{
+			compiler.platform.cpu = apple_cpu_name[apple_cpu];
+		}
+		switch (apple_cpu)
+		{
+			case APPLE_CPU_NATIVE:
+			case APPLE_CPU_DEFAULT:
+				UNREACHABLE_VOID
+			case APPLE_CPU_M4:
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME2);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME_F64F64);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME_I16I64);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SPE_EEF);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_WFXT);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_7A);
+				FALLTHROUGH;
+			case APPLE_CPU_M3:
+			case APPLE_CPU_M2:
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_BF16);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_BTI);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_FPAC);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_I8MM);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_5A);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_6A);
+				FALLTHROUGH;
+			case APPLE_CPU_M1:
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_AES);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_ALTNZCV);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_CCDP);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_CCIDX);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_CCPP);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_COMPLXNUM);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_CRC);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_DIT);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_DOTPROD);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_FLAGM);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_FP_ARMV8);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_FP16FML);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_FPTOINT);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_FULLFP16);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_JSCONV);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_LSE);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_NEON);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_PAUTH);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_PERFMON);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_PREDRES);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_RAS);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_RCPC);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_RDM);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SB);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SHA2);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SHA3);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SPECRESTRICT);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_SSBS);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8A);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_1A);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_2A);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_3A);
+				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_4A);
+				break;
+		}
+		cpu_defaults = features;
+	}
+	else
+	{
+		cpu_features_add_feature_single(&features, AARCH64_FEAT_CRC);
+		cpu_features_add_feature_single(&features, AARCH64_FEAT_LSE);
+		cpu_features_add_feature_single(&features, AARCH64_FEAT_RDM);
+		cpu_features_add_feature_single(&features, AARCH64_FEAT_FP_ARMV8);
+		cpu_features_add_feature_single(&features, AARCH64_FEAT_NEON);
+	}
 	update_cpu_features(compiler.build.cpu_flags, &features, aarch64_feature_name, AARCH64_FEATURE_LAST);
-	cpu_features_set_to_features(features, cpu_feature_zero, NULL, aarch64_feature_name, AARCH64_FEATURE_LAST);
+	cpu_features_set_to_features(features, cpu_defaults, NULL, aarch64_feature_name, AARCH64_FEATURE_LAST);
 	compiler.platform.width_vector = cpu_features_contains(&features, AARCH64_FEAT_NEON) ? 128 : 0;
 }
 

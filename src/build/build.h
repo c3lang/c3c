@@ -357,6 +357,7 @@ typedef struct BuildOptions_
 	RelocModel reloc_model;
 	X86VectorCapability x86_vector_capability;
 	X86CpuSet x86_cpu_set;
+	AppleCpuSet apple_cpu_set;
 	RiscvCpuSet riscv_cpu_set;
 	Win64Simd win_64_simd;
 	WinDebug win_debug;
@@ -580,6 +581,7 @@ typedef struct
 		SafetyLevel safe_mode;
 		PanicLevel panic_level;
 		X86CpuSet x86_cpu_set;
+		AppleCpuSet apple_cpu_set;
 	} feature;
 	struct
 	{
@@ -627,6 +629,14 @@ static const char *x86_cpu_set[8] = {
 	[X86CPU_AVX2_V2] = "avx2-v2",
 	[X86CPU_AVX512] = "avx512",
 	[X86CPU_NATIVE] = "native"
+};
+
+static const char *apple_cpu_set[5] = {
+	[APPLE_CPU_M1] = "M1",
+	[APPLE_CPU_M2] = "M2",
+	[APPLE_CPU_M3] = "M3",
+	[APPLE_CPU_M4] = "M4",
+	[APPLE_CPU_NATIVE] = "native"
 };
 
 static const char *riscv_cpu_set[5] = {
@@ -679,6 +689,7 @@ static BuildTarget default_build_target = {
 		.feature.riscv_abi = RISCV_ABI_DEFAULT,
 		.feature.x86_vector_capability = X86VECTOR_DEFAULT,
 		.feature.x86_cpu_set = X86CPU_DEFAULT,
+		.feature.apple_cpu_set = APPLE_CPU_DEFAULT,
 		.feature.riscv_cpu_set = RISCV_CPU_DEFAULT,
 		.feature.win_debug = WIN_DEBUG_DEFAULT,
 		.feature.safe_mode = SAFETY_NOT_SET,

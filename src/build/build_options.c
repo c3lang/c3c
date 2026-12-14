@@ -215,6 +215,7 @@ static void usage(bool full)
 		print_opt("--cpu-flags <string>", "Add/remove cpu flags from the default, e.g. '+a,-b'.");
 		print_opt("--x86cpu=<option>", "Set general level of x64 cpu: baseline, ssse3, sse4, avx1, avx2-v1, avx2-v2 (Skylake/Zen1+), avx512 (Icelake/Zen4+), native.");
 		print_opt("--x86vec=<option>", "Set max type of vector use: none, mmx, sse, avx, avx512, default.");
+		print_opt("--apple-cpu=<option>", "Set Apple Macintosh CPU: M1, M2, M3, M4, native");
 		print_opt("--riscv-abi=<option>", "Set type of RISC-V ABI: int-only, float, double.");
 		print_opt("--riscv-cpu=<option>", "Set the general level of RISC-V cpu: rvi (default 32-bit) , rvimac, rvimafc, rvgc (default 64-bit), rvgcv.");
 		print_opt("--memory-env=<option>", "Set the memory environment: normal, small, tiny, none.");
@@ -1442,6 +1443,11 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->win_debug = parse_opt_select(WinDebug, argopt, win_debug_type);
 				return;
 			}
+			if ((argopt = match_argopt("apple-cpu"))) // NOLINT
+			{
+				options->apple_cpu_set = parse_opt_select(AppleCpuSet, argopt, apple_cpu_set);
+				return;
+			}
 			if ((argopt = match_argopt("x86cpu"))) // NOLINT
 			{
 				options->x86_cpu_set = parse_opt_select(X86CpuSet, argopt, x86_cpu_set);
@@ -2118,6 +2124,7 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.win_debug = WIN_DEBUG_DEFAULT,
 		.fp_math = FP_DEFAULT,
 		.x86_cpu_set = X86CPU_DEFAULT,
+		.apple_cpu_set = APPLE_CPU_DEFAULT,
 		.riscv_cpu_set = RISCV_CPU_DEFAULT,
 		.riscv_abi = RISCV_ABI_DEFAULT,
 		.memory_environment = MEMORY_ENV_NOT_SET,
