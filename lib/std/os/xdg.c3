@@ -1,6 +1,10 @@
 module std::os::posix @feat(POSIX);
 import std::io, std::os::env;
 
+fn String? xdg_cache_dir(Allocator allocator) => _xdg_base_dir(allocator, "XDG_CACHE_HOME", ".cache");
+
+fn String? xdg_data_dir(Allocator allocator) => _xdg_base_dir(allocator, "XDG_DATA_HOME", ".local/share");
+
 fn String? xdg_user_dir_lookup(Allocator allocator, String type) => @pool()
 {
 	String home = env::tget_var("HOME")!;
@@ -15,39 +19,56 @@ fn String? xdg_user_dir_lookup(Allocator allocator, String type) => @pool()
 	}
 	File f = file::open(config_file, "r")!;
 	defer (void)f.close();
-	while (try line = io::treadline(&f))
+	return _parse_xdg_config(allocator, &f, home, type);
+}
+
+
+
+// --- helpers
+
+fn String? _xdg_base_dir(Allocator allocator, String env_var, String fallback) @private
+{
+	if (try String dir = env::tget_var(env_var) && dir.len && dir[0] == '/')
+	{
+		return dir.copy(allocator);
+	}
+	String home = env::tget_var("HOME")!;
+	return string::format(allocator, "%s/%s", home, fallback);
+}
+
+fn String? _parse_xdg_config(Allocator allocator, InStream file, String home, String type) @private
+{
+	String match;
+	bool found;
+	while (try line = io::treadline(file))
 	{
 		line = line.trim();
 		if (!line.starts_with("XDG_")) continue;
 		line = line[4..];
 		if (!line.starts_with(type)) continue;
-		line = line[type.len ..];
+		line = line[type.len..];
 		if (!line.starts_with("_DIR")) continue;
-		line = line[4..];
-		line = line.trim();
+		line = line[4..].trim();
 		if (!line.starts_with("=")) continue;
 		line = line[1..].trim();
-		if (!line.starts_with("\"")) continue;
-		line = line[1..];
-		bool relative = false;
-		if (line.starts_with("$HOME/"))
-		{
-			relative = true;
-			line = line[6..];
-		}
-		else
-		{
-			if (!line.starts_with("/")) continue;
-			if (line.len < 2) continue;
-			line = line[1..];
-		}
-		if (line.len < 1 || line[^1] != '"') continue;
-		line = line[:^1];
-		if (relative)
-		{
-			return string::format(allocator, "%s/%s", home, line);
-		}
-		return line.copy(allocator);
+		if (line.len < 2 || line[0] != '"' || line[^1] != '"') continue;
+		line = line[1..^2];
+		if (!line.starts_with("$HOME/") && !line.starts_with("/")) continue;
+		match = line;
+		found = true;
 	}
-	return io::PATH_COULD_NOT_BE_FOUND~;
+	if (!found) return io::PATH_COULD_NOT_BE_FOUND~;
+	DString str = dstring::temp_with_capacity(home.len + match.len);
+	if (match.starts_with("$HOME/"))
+	{
+		str.append_string(home);
+		match = match[5..];
+	}
+	sz len = match.len;
+	for (sz i = 0; i < len; i++)
+	{
+		if (match[i] == '\\' && i + 1 < len) i++;
+		str.append_char(match[i]);
+	}
+	return str.copy_str(allocator);
 }
