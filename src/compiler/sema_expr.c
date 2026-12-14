@@ -2607,8 +2607,11 @@ SPLAT_NORMAL:;
 					print_error_after(sourcelocptr(last->loc), "Expected '%s: ...' after this argument.", param->name);
 					RETURN_NOTE_FUNC_DEFINITION;
 				}
-				RETURN_SEMA_FUNC_ERROR(callee->definition, call,
-						   "Parameters after a variadic parameter must be named, e.g. '%s: ...'.", param->name);
+				if (num_args != implicit_args)
+				{
+					RETURN_SEMA_FUNC_ERROR(callee->definition, call,
+						"Parameters after a variadic parameter must be named, e.g. '%s: ...'.", param->name);
+				}
 			}
 			if (num_args == implicit_args)
 			{
