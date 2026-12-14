@@ -18,7 +18,8 @@
 - Improve error message when a suspected positional argument is used without name after vaarg. #2602
 - Improve warning when a method is defined in a module with more hidden visibility than the defined type. #2965
 - `abort` now always prints a message, even on -Oz #3442.
-
+- Remove `c3c clean`, `c3c clean-run`, `c3c dist`, since they didn't do anything. May be reintroduced later for incremental compilation.
+ 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
 - `--stdlib` no longer forces `--emit-stdlib=yes`.

@@ -1069,11 +1069,6 @@ static void clean_obj_files(void)
 	file_delete_all_files_in_dir_with_suffix(compiler.build.object_file_dir, ".obj");
 	file_delete_all_files_in_dir_with_suffix(compiler.build.object_file_dir, ".o");
 }
-void compile_clean(BuildOptions *options)
-{
-	init_build_target(&compiler.build, options);
-	clean_obj_files();
-}
 
 // Build the 'depends-on' targets in order, each by a separate invocation of the compiler.
 static void build_dependency_targets(BuildOptions *options)
@@ -1111,10 +1106,6 @@ void compile_file_list(BuildOptions *options)
 		execute_scripts();
 		OUTN("Completed.");
 		return;
-	}
-	if (options->command == COMMAND_CLEAN_RUN)
-	{
-		clean_obj_files();
 	}
 	compile();
 }

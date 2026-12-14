@@ -1128,11 +1128,11 @@ BuildTarget *project_select_target(const char *filename, Project *project, const
 					if (compiler_command == COMMAND_RUN) continue; // Not compatible
 					return target;
 				case TARGET_TYPE_PREPARE:
-					if (compiler_command == COMMAND_BUILD || compiler_command == COMMAND_DIST) break;
+					if (compiler_command == COMMAND_BUILD) break;
 					if (compiler_command == COMMAND_RUN) break; // Can be used but isn't the default
 					continue; // Only compatible with build and dist
 				case TARGET_TYPE_SOURCE_LIB:
-					if (compiler_command == COMMAND_BUILD || compiler_command == COMMAND_DIST) return target;
+					if (compiler_command == COMMAND_BUILD) return target;
 					continue; // Only compatible with build and dist
 				case TARGET_TYPE_EXECUTABLE:
 					return target;

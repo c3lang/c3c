@@ -652,23 +652,6 @@ static void parse_command(BuildOptions *options)
 		options->command = COMMAND_COMPILE_RUN;
 		return;
 	}
-	if (arg_match("clean-run"))
-	{
-		options->command = COMMAND_CLEAN_RUN;
-		parse_optional_target(options);
-		return;
-	}
-	if (arg_match("clean"))
-	{
-		options->command = COMMAND_CLEAN;
-		return;
-	}
-	if (arg_match("dist"))
-	{
-		options->command = COMMAND_DIST;
-		parse_optional_target(options);
-		return;
-	}
 	if (arg_match("project"))
 	{
 		options->command = COMMAND_PROJECT;
@@ -2225,9 +2208,6 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 	{
 		case COMMAND_BUILD:
 		case COMMAND_RUN:
-		case COMMAND_CLEAN_RUN:
-		case COMMAND_CLEAN:
-		case COMMAND_DIST:
 		case COMMAND_BENCHMARK:
 		case COMMAND_TEST:
 			build_options.is_project = true;

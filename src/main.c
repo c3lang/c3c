@@ -120,9 +120,6 @@ int main_real(int argc, const char *argv[])
 				compile_target(&build_options);
 			}
 			break;
-		case COMMAND_CLEAN:
-			compile_clean(&build_options);
-			break;
 		case COMMAND_VENDOR_FETCH:
 			vendor_fetch(&build_options);
 			break;
@@ -135,10 +132,8 @@ int main_real(int argc, const char *argv[])
 		case COMMAND_FETCH_LIST:
 			fetch_list(&build_options);
 			break;
-		case COMMAND_CLEAN_RUN:
 		case COMMAND_BUILD:
 		case COMMAND_RUN:
-		case COMMAND_DIST:
 		case COMMAND_BENCHMARK:
 		case COMMAND_TEST:
 			compile_file_list(&build_options);

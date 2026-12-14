@@ -127,9 +127,6 @@ bool command_accepts_files(CompilerCommand command)
 		case COMMAND_INIT_LIB:
 		case COMMAND_BUILD:
 		case COMMAND_RUN:
-		case COMMAND_CLEAN_RUN:
-		case COMMAND_CLEAN:
-		case COMMAND_DIST:
 		case COMMAND_PRINT_SYNTAX:
 		case COMMAND_BENCHMARK:
 		case COMMAND_TEST:
@@ -148,7 +145,6 @@ bool command_passes_args(CompilerCommand command)
 {
 	switch (command)
 	{
-		case COMMAND_CLEAN_RUN:
 		case COMMAND_COMPILE_RUN:
 		case COMMAND_RUN:
 		case COMMAND_BENCHMARK:
@@ -167,8 +163,6 @@ bool command_passes_args(CompilerCommand command)
 		case COMMAND_INIT:
 		case COMMAND_INIT_LIB:
 		case COMMAND_BUILD:
-		case COMMAND_CLEAN:
-		case COMMAND_DIST:
 		case COMMAND_PRINT_SYNTAX:
 		case COMMAND_VENDOR_FETCH:
 		case COMMAND_FETCH:
@@ -461,7 +455,6 @@ TEST:
 			if (options->test_show_output) vec_add(target->args, "--test-show-output");
 			break;
 		case COMMAND_RUN:
-		case COMMAND_CLEAN_RUN:
 			switch (target->type)
 			{
 				case TARGET_TYPE_EXECUTABLE:
@@ -500,7 +493,6 @@ TEST:
 			target->type = TARGET_TYPE_SOURCE_LIB;
 			break;
 		case COMMAND_BUILD:
-		case COMMAND_DIST:
 BUILD:
 			if (target->type == TARGET_TYPE_BENCHMARK)
 			{
@@ -517,7 +509,6 @@ BUILD:
 		case COMMAND_COMPILE:
 		case COMMAND_INIT:
 		case COMMAND_INIT_LIB:
-		case COMMAND_CLEAN:
 		case COMMAND_VENDOR_FETCH:
 		case COMMAND_UNIT_TEST:
 		case COMMAND_PRINT_SYNTAX:
@@ -1036,7 +1027,7 @@ void init_build_target(BuildTarget *target, BuildOptions *options)
 	if (selected->env_expand_error) error_exit("%s", selected->env_expand_error);
 	*target = *selected;
 	// The dependencies are built by separate invocations, which must not build them again, and 'clean' and 'docgen' leave them alone.
-	bool build_dependencies = !options->no_deps && options->command != COMMAND_CLEAN && options->command != COMMAND_DOCGEN;
+	bool build_dependencies = !options->no_deps && options->command != COMMAND_DOCGEN;
 	target->depends_on = build_dependencies ? project_dependency_order(filename, project, selected) : NULL;
 
 	if (project_path) target->project_dir = str_dup(project_path);
