@@ -17,7 +17,8 @@
 - `$$POINTER_SIZE` gives the bit width of pointers on the target. #830
 - Improve error message when a suspected positional argument is used without name after vaarg. #2602
 - Improve warning when a method is defined in a module with more hidden visibility than the defined type. #2965
- 
+- `abort` now always prints a message, even on -Oz #3442.
+
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
 - `--stdlib` no longer forces `--emit-stdlib=yes`.

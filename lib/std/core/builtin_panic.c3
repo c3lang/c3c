@@ -2,7 +2,7 @@
 // Use of this source code is governed by the MIT license
 // a copy of which can be found in the LICENSE_STDLIB file.
 module std::core::builtin;
-import std::os::backtrace, std::io;
+import std::os::backtrace, std::io, libc;
 
 <*
  Assert (always) that a condition is true. Otherwise call abort.
@@ -133,7 +133,22 @@ fn void panic_print_short(String message, String file, String function, int line
 
 macro void abort(String string = "Unrecoverable error reached", ...) @format(0) @builtin @noreturn
 {
-	panicf(string, $$FILE, $$FUNC, $$LINE, ...$vaarg);
+	$switch:
+		$case $feat(PRINT_PANIC):
+			panicf(string, $$FILE, $$FUNC, $$LINE, ...$vaarg);
+		$case $vaarg.len > 0:
+			$if $defined(libc::printf, libc::stderr(), libc::fflush):
+				CFile err = libc::stderr();
+				libc::fprintf(err, "ABORT - Unrecoverable error reached.\n");
+				libc::fflush(err);
+			$endif
+		$default:
+			$if $defined(libc::printf, libc::stderr(), libc::fflush):
+				CFile err = libc::stderr();
+				libc::fprintf(err, "%.*s\n", (int)string.len, string.ptr);
+				libc::fflush(err);
+			$endif
+	$endswitch
 	$$trap();
 }
 
