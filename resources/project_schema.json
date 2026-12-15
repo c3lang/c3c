@@ -354,6 +354,12 @@
       ],
       "default": "host"
     },
+    "apple-cpu": {
+      "type": "string",
+      "description": "Set Apple Macintosh CPU.",
+      "enum": ["M1", "M2", "M3", "M4", "native"],
+      "default": "M1"
+    },
     "x86cpu": {
       "type": "string",
       "description": "Set general level of x64 cpu.",
