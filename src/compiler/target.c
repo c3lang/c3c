@@ -485,9 +485,6 @@ static inline void target_setup_aarch64_abi(void)
 		// M4 dropped SSBS.
 		if (apple_cpu != APPLE_CPU_M4) cpu_features_add_feature_single(&features, AARCH64_FEAT_SSBS);
 		cpu_defaults = features;
-		// Emits -perfmon,-specrestrict: LLVM's apple-m* enable them, the hardware lacks them.
-		cpu_features_add_feature_single(&cpu_defaults, AARCH64_FEAT_PERFMON);
-		cpu_features_add_feature_single(&cpu_defaults, AARCH64_FEAT_SPECRESTRICT);
 	}
 	else
 	{
