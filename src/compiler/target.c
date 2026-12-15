@@ -111,14 +111,6 @@ static const char *aarch64_feature_name[] = {
 	[AARCH64_FEAT_SPECRESTRICT] = "specrestrict",
 	[AARCH64_FEAT_SSBS] = "ssbs",
 	[AARCH64_FEAT_WFXT] = "wfxt",
-	[AARCH64_FEAT_V8A] = "v8a",
-	[AARCH64_FEAT_V8_1A] = "v8.1a",
-	[AARCH64_FEAT_V8_2A] = "v8.2a",
-	[AARCH64_FEAT_V8_3A] = "v8.3a",
-	[AARCH64_FEAT_V8_4A] = "v8.4a",
-	[AARCH64_FEAT_V8_5A] = "v8.5a",
-	[AARCH64_FEAT_V8_6A] = "v8.6a",
-	[AARCH64_FEAT_V8_7A] = "v8.7a"
 };
 
 static const char *riscv_feature_name[] = {
@@ -454,9 +446,7 @@ static inline void target_setup_aarch64_abi(void)
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME2);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME_F64F64);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME_I16I64);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SPE_EEF);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_WFXT);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_7A);
 				FALLTHROUGH;
 			case APPLE_CPU_M3:
 			case APPLE_CPU_M2:
@@ -464,14 +454,11 @@ static inline void target_setup_aarch64_abi(void)
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_BTI);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_FPAC);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_I8MM);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_5A);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_6A);
 				FALLTHROUGH;
 			case APPLE_CPU_M1:
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_AES);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_ALTNZCV);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_CCDP);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_CCIDX);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_CCPP);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_COMPLXNUM);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_CRC);
@@ -486,7 +473,6 @@ static inline void target_setup_aarch64_abi(void)
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_LSE);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_NEON);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_PAUTH);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_PERFMON);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_PREDRES);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_RAS);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_RCPC);
@@ -494,16 +480,14 @@ static inline void target_setup_aarch64_abi(void)
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_SB);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_SHA2);
 				cpu_features_add_feature_single(&features, AARCH64_FEAT_SHA3);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SPECRESTRICT);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SSBS);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8A);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_1A);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_2A);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_3A);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_V8_4A);
 				break;
 		}
+		// M4 dropped SSBS.
+		if (apple_cpu != APPLE_CPU_M4) cpu_features_add_feature_single(&features, AARCH64_FEAT_SSBS);
 		cpu_defaults = features;
+		// Emits -perfmon,-specrestrict: LLVM's apple-m* enable them, the hardware lacks them.
+		cpu_features_add_feature_single(&cpu_defaults, AARCH64_FEAT_PERFMON);
+		cpu_features_add_feature_single(&cpu_defaults, AARCH64_FEAT_SPECRESTRICT);
 	}
 	else
 	{
