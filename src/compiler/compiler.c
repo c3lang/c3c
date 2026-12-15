@@ -556,9 +556,15 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 			error_exit("\"emscripten\" target requires Emscripten to be installed on your system; \"%s\" was not found.", cc);
 		}
 	}
+#if __APPLE__
+	bool is_ios_with_sdk = compiler.platform.os == OS_TYPE_IOS && compiler.build.ios.sysroot;
+#else
+	bool is_ios_with_sdk = false;
+#endif
 	// The C backend's C compiler builds for the target, so it links for it too.
 	bool use_system_linker = system_linker_available &&
-	                         (compiler.build.arch_os_target == default_target || is_emscripten || compiler.build.backend == BACKEND_C);
+	                         (compiler.build.arch_os_target == default_target || is_emscripten || is_ios_with_sdk
+	                          || compiler.build.backend == BACKEND_C);
 	switch (compiler.build.linker_type)
 	{
 		case LINKER_TYPE_CC:

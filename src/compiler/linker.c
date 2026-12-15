@@ -322,7 +322,7 @@ static void linker_setup_darwin(const char ***args_ref, Linker linker_type)
 		add_plain_arg("-target");
 		add_plain_arg(compiler.platform.target_triple);
 		add_plain_arg("-isysroot");
-		add_plain_arg(is_ios ? compiler.build.ios.sysroot : compiler.build.macos.sysroot);
+		add_quote_arg(is_ios ? compiler.build.ios.sysroot : compiler.build.macos.sysroot);
 		if (strip_unused() && compiler.build.type == TARGET_TYPE_EXECUTABLE) add_plain_arg("-Wl,-dead_strip");
 		return;
 	}

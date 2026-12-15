@@ -20,6 +20,8 @@
 - `abort` now always prints a message, even on -Oz #3442.
 - Remove `c3c clean`, `c3c clean-run`, `c3c dist`, since they didn't do anything. May be reintroduced later for incremental compilation.
 - Add `--apple-cpu` setting for MacOS Aarch64.
+- Building for iOS on MacOS uses `cc` as linker by default.
+- Quote `-isysroot` argument on MacOS.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
