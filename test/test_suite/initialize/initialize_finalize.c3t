@@ -60,7 +60,8 @@ entry:
   call void @puts(ptr @.str.4)
   ret void
 }
-define weak void @.__c3_atexit_test.shutdown() comdat {
+
+define internal void @.__c3_atexit_test.shutdown() {
 entry:
   %0 = call i32 @atexit(ptr @test.shutdown)
   ret void
