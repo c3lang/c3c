@@ -31,6 +31,7 @@
 - C sources with the same file name in different directories no longer overwrite each other's object files. #1592
 - XDG reading didn't properly handle escapes, and absolute paths in user-dirs.dirs used to lose their leading `/`.
 - `linker=cc` would incorrectly pick the MacOS SDK.
+- Private globals in the standard library were duplicated when linking with a C3 static library, e.g. `random::srand` could be ignored.
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694

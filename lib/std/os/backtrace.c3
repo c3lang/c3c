@@ -82,7 +82,7 @@ fn Backtrace* Backtrace.init(&self, Allocator allocator, sz offset, String funct
 	return self;
 }
 
-fn void*[] capture_current(void*[] buffer)
+fn void*[] capture_current(void*[] buffer) @noinline
 {
 	if (!buffer.len) return buffer[:0];
 	$switch:
