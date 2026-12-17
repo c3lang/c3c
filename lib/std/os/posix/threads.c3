@@ -110,40 +110,22 @@ typedef Pthread_once_t = ulong[2];
 typedef Pthread_rwlock_t = ulong[25];
 typedef Pthread_rwlockattr_t = ulong[3];
 
-module std::thread::os @feat(ANDROID & ARCH_32_BIT);
+module std::thread::os @feat(ANDROID);
 
-// Bionic ILP32 sizes, bits/pthread_types.h.
-typedef Pthread_attr_t = CInt[6]; // 24
-typedef Pthread_cond_t = CInt;
+// Sizes from Bionic's bits/pthread_types.h, 32-bit first.
+typedef Pthread_attr_t = CLong[env::ARCH_32_BIT ? 6 : 7];
+typedef Pthread_cond_t = CInt[env::ARCH_32_BIT ? 1 : 12];
 typedef Pthread_condattr_t = CLong;
 typedef Pthread_key_t = CInt;
-typedef Pthread_mutex_t = CInt;
+typedef Pthread_mutex_t = CInt[env::ARCH_32_BIT ? 1 : 10];
 typedef Pthread_mutexattr_t = CLong;
 typedef Pthread_once_t = CInt;
-typedef Pthread_rwlock_t = CInt[10]; // 40
+typedef Pthread_rwlock_t = CInt[env::ARCH_32_BIT ? 10 : 14];
 typedef Pthread_rwlockattr_t = CLong;
 
 union Sem_t
 {
-	CUInt __private;
-}
-
-module std::thread::os @feat(ANDROID & ARCH_64_BIT);
-
-// Bionic LP64 sizes, bits/pthread_types.h.
-typedef Pthread_attr_t = ulong[7]; // 56
-typedef Pthread_cond_t = CInt[12]; // 48
-typedef Pthread_condattr_t = long;
-typedef Pthread_key_t = CInt;
-typedef Pthread_mutex_t = CInt[10]; // 40
-typedef Pthread_mutexattr_t = long;
-typedef Pthread_once_t = CInt;
-typedef Pthread_rwlock_t = CInt[14]; // 56
-typedef Pthread_rwlockattr_t = long;
-
-union Sem_t
-{
-	CUInt[4] __private;
+	CUInt[env::ARCH_32_BIT ? 1 : 4] __private;
 }
 
 module std::thread::os @feat(LINUX);
