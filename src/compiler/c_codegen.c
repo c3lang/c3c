@@ -26,8 +26,8 @@ Design:
   numbering returns (c_write_mapped_lines).
 - C names are C3's, so debuggers show them. Codegen writes every variable as ___var_N and c_write_named_line gives
   the ones with a C3 name name_: a plain name could hide a C function the same function calls. A repeated name gets
-  name__2, and a name the file also declares stays ___var_N. A struct member keeps its name, with a trailing `_` for a C keyword, header macro
-  or *_t name (c_name_is_reserved). Temporaries stay ___var_N, anonymous members are __mN.
+  name__2, and a name the file also declares stays ___var_N. A struct member is name_ too, as its
+  name may be a C keyword or a header macro. Temporaries stay ___var_N, anonymous members are __mN.
 - Under --test the generated C is checked with the C compiler's -fsyntax-only (/Zs for cl, each file compiled for
   tcc), as LLVM verifies its IR. A file list longer than cmd.exe takes goes in a response file.
 - The C is for --target: C3 picks the stdlib's platform code and every layout for it. Any --cc builds it, a cross
@@ -35,7 +35,7 @@ Design:
   the C compiler also links. Explicit CPU options (--x86cpu, --cpu-flags on x86, --riscv-cpu, --riscv-abi, --apple-cpu)
   become -march / -mabi / -mcpu, or /arch for cl.exe; without them the C compiler keeps its own default target.
 - The C compiler checks C3's layout at compile time (__C3_ASSERT_LAYOUT): the basic types in __c3_runtime.h, and every
-  struct whose layout comes from attributes (@packed, @align, flexible arrays) in its file.
+  struct and union in its file.
 - A packed struct is laid out under #pragma pack(1), with C3's gaps as padding fields and designated initializers.
   Members whose C type has an alignment attribute (int128, @simd, @align structs) are bytes, as #pragma pack can't
   lower that alignment on Windows. Their constants are written as bytes; one holding an address is built with stores
