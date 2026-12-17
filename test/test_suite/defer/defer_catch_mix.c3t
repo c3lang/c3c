@@ -270,7 +270,7 @@ cache_hit:                                        ; preds = %if.exit
   %11 = icmp eq ptr %fn_phi, null
   br i1 %11, label %missing_function, label %match
 missing_function:                                 ; preds = %10
-  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.4, i32 128, ptr @.panic_str.5) #5
+  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.4, i32 128, ptr @.panic_str.5) #6
   unreachable
 match:                                            ; preds = %10
   %12 = load ptr, ptr %allocator3, align 8
@@ -285,7 +285,7 @@ after_check:                                      ; preds = %match
   br label %noerr_block
 panic_block:                                      ; preds = %assign_optional
   %15 = load i64, ptr %error_var, align 8
-  call void @std.core.runtime.panics.unwrap.fault(ptr @.panic_str, ptr @.panic_str.4, i32 435, i64 %15) #5
+  call void @std.core.runtime.panics.unwrap.fault(ptr @.panic_str, ptr @.panic_str.4, i32 435, i64 %15) #6
   unreachable
 noerr_block:                                      ; preds = %after_check
   store ptr %14, ptr %buffer, align 8
@@ -322,4 +322,4 @@ entry:
   ret i32 0
 }
 
-attributes #0 = { nounwind ssp uwtable(sync) "no-trapping-math"="true" "stack-protector-buffer-size"="8" }
+attributes #0 = { nounwind ssp uwtable(sync) "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-m1" }

@@ -1755,9 +1755,7 @@ LLVMValueRef llvm_get_panic_function(GenContext *c, PanicFunction id, Type **typ
 	func = LLVMAddFunction(c->module, name, type);
 	llvm_attribute_add(c, func, attribute_id.noinline, -1);
 	llvm_attribute_add(c, func, attribute_id.noreturn, -1);
-	llvm_attribute_add(c, func, attribute_id.nounwind, -1);
-	llvm_attribute_add_int(c, func, attribute_id.uwtable, UWTABLE, -1);
-	if (c->debug.enable_stacktrace) llvm_attribute_add_string(c, func, "frame-pointer", "all", -1);
+	llvm_add_common_function_attributes(c, func);
 
 	panic_variant_add(id, types, value_count);
 	return func;

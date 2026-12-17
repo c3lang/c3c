@@ -63,6 +63,37 @@ static void llvm_set_module_string_attribute(GenContext *c, LLVMModuleFlagBehavi
 
 uint16_t llvm_generation = 0;
 
+static void llvm_add_common_attribute(GenContext *c, unsigned attribute, uint64_t val)
+{
+	vec_add(c->function_attributes, LLVMCreateEnumAttribute(c->context, attribute, val));
+}
+
+static void llvm_add_common_string_attribute(GenContext *c, const char *attribute, const char *value)
+{
+	vec_add(c->function_attributes, LLVMCreateStringAttribute(c->context, attribute, (unsigned)strlen(attribute), value, (unsigned)strlen(value)));
+}
+
+static void llvm_setup_common_function_attributes(GenContext *c)
+{
+	const char *cpu = compiler.platform.cpu;
+	const char *features = compiler.platform.features;
+	if (cpu && cpu[0]) llvm_add_common_string_attribute(c, "target-cpu", cpu);
+	if (features && features[0]) llvm_add_common_string_attribute(c, "target-features", features);
+	if (c->debug.enable_stacktrace) llvm_add_common_string_attribute(c, "frame-pointer", "all");
+	llvm_add_common_string_attribute(c, "no-trapping-math", "true");
+	if (compiler.build.arch_os_target == OPENBSD_X64) llvm_add_common_string_attribute(c, "no-jump-tables", "true");
+	if (compiler.build.feature.implicit_float == IMPLICIT_FLOAT_OFF) llvm_add_common_attribute(c, attribute_id.noimplicitfloat, 0);
+	llvm_add_common_attribute(c, attribute_id.nounwind, 0);
+	llvm_add_common_attribute(c, attribute_id.uwtable, UWTABLE);
+	if (compiler.build.optsize == SIZE_OPTIMIZATION_SMALL || compiler.build.optsize == SIZE_OPTIMIZATION_TINY) llvm_add_common_attribute(c, attribute_id.optsize, 0);
+	if (compiler.build.optsize == SIZE_OPTIMIZATION_TINY) llvm_add_common_attribute(c, attribute_id.minsize, 0);
+}
+
+void llvm_add_common_function_attributes(GenContext *c, LLVMValueRef function)
+{
+	LLVMAddAttributesToFunction(function, c->function_attributes, vec_size(c->function_attributes));
+}
+
 void gencontext_begin_module(GenContext *c)
 {
 	ASSERT(!c->module && "Expected no module");
@@ -180,6 +211,7 @@ void gencontext_begin_module(GenContext *c)
 		}
 		c->debug.emit_expr_loc = !is_win;
 	}
+	llvm_setup_common_function_attributes(c);
 	c->global_builder = LLVMCreateBuilderInContext(c->context);
 	c->builder = c->global_builder;
 }

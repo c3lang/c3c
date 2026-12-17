@@ -361,6 +361,14 @@ void LLVMDeleteBasicBlockAndDebugRecords(LLVMBasicBlockRef block)
 	basic_block->eraseFromParent();
 }
 
+void LLVMAddAttributesToFunction(LLVMValueRef function, LLVMAttributeRef *attributes, int count)
+{
+	auto func = llvm::unwrap<llvm::Function>(function);
+	llvm::AttrBuilder builder(func->getContext());
+	for (int i = 0; i < count; i++) builder.addAttribute(llvm::unwrap(attributes[i]));
+	func->addFnAttrs(builder);
+}
+
 void LLVMSetNoSanitizeAddress(LLVMValueRef Global)
 {
 	auto global = llvm::unwrap<llvm::GlobalValue>(Global);

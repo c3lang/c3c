@@ -5676,6 +5676,7 @@ static LLVMValueRef llvm_emit_dynamic_search(GenContext *c, LLVMValueRef type_id
 		LLVMTypeRef types[2] = { c->ptr_type, c->selector_type };
 		type = c->dyn_find_function_type = LLVMFunctionType(c->ptr_type, types, 2, false);
 		func = c->dyn_find_function = LLVMAddFunction(c->module, ".dyn_search", c->dyn_find_function_type);
+		llvm_add_common_function_attributes(c, func);
 
 		LLVMSetUnnamedAddress(func, LLVMGlobalUnnamedAddr);
 		LLVMSetLinkage(func, LLVMWeakAnyLinkage);

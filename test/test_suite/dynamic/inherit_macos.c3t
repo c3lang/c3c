@@ -68,7 +68,7 @@ entry:
   %.cachedtype6 = alloca ptr, align 8
   store ptr null, ptr %.cachedtype6, align 8
   store ptr null, ptr %.cachedtype, align 8
-  %0 = call ptr @std.core.mem.malloc(i64 8) #2
+  %0 = call ptr @std.core.mem.malloc(i64 8) #3
   store ptr %0, ptr %z, align 8
   %ptradd = getelementptr inbounds i8, ptr %z, i64 8
   store i64 ptrtoint (ptr @"$ct.inherit.Test" to i64), ptr %ptradd, align 8
@@ -91,7 +91,7 @@ cache_hit:                                        ; preds = %entry
   %8 = icmp eq ptr %fn_phi, null
   br i1 %8, label %missing_function, label %match
 missing_function:                                 ; preds = %7
-  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.1, i32 34, ptr @.panic_str.2) #3
+  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.1, i32 34, ptr @.panic_str.2) #4
   unreachable
 match:                                            ; preds = %7
   %9 = load ptr, ptr %z, align 8
@@ -121,7 +121,7 @@ cache_hit8:                                       ; preds = %match
   %19 = icmp eq ptr %fn_phi9, null
   br i1 %19, label %missing_function10, label %match11
 missing_function10:                               ; preds = %18
-  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.1, i32 36, ptr @.panic_str.2) #3
+  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.1, i32 36, ptr @.panic_str.2) #4
   unreachable
 match11:                                          ; preds = %18
   %20 = load ptr, ptr %w, align 8
@@ -133,7 +133,7 @@ entry:
   call void @inherit.main()
   ret i32 0
 }
-define weak ptr @.dyn_search(ptr %0, i128 %1) unnamed_addr {
+define weak ptr @.dyn_search(ptr %0, i128 %1) unnamed_addr #1 {
 entry:
   br label %get_dtable
 get_dtable:                                       ; preds = %next_parent, %entry

@@ -26,4 +26,4 @@ entry:
   unreachable
 }
 
-attributes #0 = { naked nounwind uwtable "no-stack-arg-probe" "no-trapping-math"="true" }
+attributes #0 = { naked nounwind uwtable "no-stack-arg-probe" "no-trapping-math"="true" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }

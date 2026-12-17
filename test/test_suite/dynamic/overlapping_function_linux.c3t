@@ -129,7 +129,7 @@ entry:
   call void @overlap.main()
   ret i32 0
 }
-define weak ptr @.dyn_search(ptr %0, i128 %1) unnamed_addr comdat {
+define weak ptr @.dyn_search(ptr %0, i128 %1) unnamed_addr #0 comdat {
 entry:
   br label %get_dtable
 get_dtable:                                       ; preds = %next_parent, %entry
@@ -163,7 +163,7 @@ no_match:                                         ; preds = %compare
   br label %check
 }
 
-define internal void @.c3_dynamic_register() align 8 {
+define internal void @.c3_dynamic_register() #0 align 8 {
 entry:
   %next_val = load ptr, ptr getelementptr inbounds
   %0 = icmp eq ptr %next_val, inttoptr (i64 -1 to ptr)

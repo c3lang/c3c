@@ -80,4 +80,4 @@ cond.phi:                                         ; preds = %cond.rhs, %cond.lhs
   ret i8 %4
 }
 
-attributes #0 = { nounwind ssp uwtable "no-trapping-math"="true" "stack-protector-buffer-size"="8" }
+attributes #0 = { nounwind ssp uwtable "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }

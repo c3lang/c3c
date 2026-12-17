@@ -61,7 +61,7 @@ entry:
   ret void
 }
 
-define internal void @.__c3_atexit_test.shutdown() {
+define internal void @.__c3_atexit_test.shutdown() #0 {
 entry:
   %0 = call i32 @atexit(ptr @test.shutdown)
   ret void

@@ -486,6 +486,7 @@ void llvm_emit_function_body(GenContext *c, Decl *decl)
 		scratch_buffer_append(".__c3_atexit_");
 		scratch_buffer_set_extern_decl_name(decl, false);
 		LLVMValueRef func = LLVMAddFunction(c->module, scratch_buffer_to_string(), c->xtor_func_type);
+		llvm_add_common_function_attributes(c, func);
 		llvm_set_internal_linkage(func);
 		LLVMBuilderRef builder = llvm_create_function_entry(c, func, NULL);
 		LLVMValueRef args[1] = { decl->backend_ref };
@@ -685,6 +686,7 @@ void llvm_emit_dynamic_functions(GenContext *c, Decl **funcs)
 	}
 
 	LLVMValueRef initializer = LLVMAddFunction(c->module, ".c3_dynamic_register", c->xtor_func_type);
+	llvm_add_common_function_attributes(c, initializer);
 	LLVMSetLinkage(initializer, LLVMInternalLinkage);
 	LLVMSetAlignment(initializer, 8);
 	LLVMValueRef vals_fn[3] = { llvm_const_int(c, type_int, 1), initializer, llvm_get_zero(c, type_voidptr) };
