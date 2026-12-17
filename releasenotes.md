@@ -37,6 +37,7 @@
 - atexit wrappers had weak linkage.
 - Delete trailing debug info.
 - Fix issue for loops, where if the loop was unreachable, code lowering would crash.
+- C backend: struct members could clash with C header macros.
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694
