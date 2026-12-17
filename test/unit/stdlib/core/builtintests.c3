@@ -408,6 +408,7 @@ fn void test_swap_random_index()
 
 
 module std::core::builtins;
+import libc;
 
 fn void test_hash_vector_internal() <Type>
 {
@@ -506,4 +507,15 @@ fn void test_builtin_sysclock() @test @feat(!WASM)
 	ulong t2 = $$sysclock();
 	assert(t1 != 0 || t2 != 0);
 	assert(t2 >= t1);
+}
+
+// The raw Linux system call returns -errno and leaves errno alone.
+fn void test_builtin_syscall() @test @feat(LINUX, ANDROID)
+{
+	Errno old = libc::errno();
+	defer libc::errno_set(old);
+	libc::errno_set((Errno)77);
+	assert((sz)@syscall(99999) == -(sz)Errno.ENOSYS);
+	assert(libc::errno() == (Errno)77);
+	assert((sz)@syscall(libc::SYS_GETTID) > 0);
 }
