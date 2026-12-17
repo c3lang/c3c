@@ -146,6 +146,7 @@ static void usage(bool full)
 	print_opt("--stdlib <dir>", "Use this directory as the C3 standard library path.");
 	print_opt("--no-entry", "Do not generate (or require) a main function.");
 	print_opt("--cflags <flag>", "Add flags passed to the compiler when using the C backend.");
+	print_opt("--backend=<option>", "Set the compiler backend: llvm (default), c.");
 	print_opt("--path <dir>", "Use this as the base directory for the current command.");
 	print_opt("--template <template>", "Select template for 'init': \"exe\", \"static-lib\", \"dynamic-lib\" or a path.");
 	print_opt("--symtab <value>", "Sets the preferred symtab size.");
