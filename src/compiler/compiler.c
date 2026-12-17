@@ -539,11 +539,20 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 {
 	bool system_linker_available = link_libc() && compiler.platform.os != OS_TYPE_WIN32;
 	bool is_emscripten = compiler.platform.os == OS_TYPE_EMSCRIPTEN;
+#if __APPLE__
+	bool is_ios_with_sdk = compiler.platform.os == OS_TYPE_IOS && compiler.build.ios.sysroot;
+#else
+	bool is_ios_with_sdk = false;
+#endif
+	// The C backend's C compiler builds for the target, so it links for it too.
+	bool links_with_cc = compiler.build.arch_os_target == default_target || is_emscripten || is_ios_with_sdk
+	                     || compiler.build.backend == BACKEND_C;
 	const char *cc = NULL;
 	const char *no_system_linker = !link_libc()
 		? "the C compiler is only used as linker when linking libc (--link-libc=yes)"
 		: "the C compiler isn't used as linker for Windows targets";
-	if (system_linker_available)
+	// Otherwise the built-in linker is used and there may be no C compiler for the target.
+	if (system_linker_available && (links_with_cc || compiler.build.linker_type == LINKER_TYPE_CC))
 	{
 		cc = find_c_compiler();
 		if (!file_executable_in_path(cc))
@@ -556,15 +565,7 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 			error_exit("\"emscripten\" target requires Emscripten to be installed on your system; \"%s\" was not found.", cc);
 		}
 	}
-#if __APPLE__
-	bool is_ios_with_sdk = compiler.platform.os == OS_TYPE_IOS && compiler.build.ios.sysroot;
-#else
-	bool is_ios_with_sdk = false;
-#endif
-	// The C backend's C compiler builds for the target, so it links for it too.
-	bool use_system_linker = system_linker_available &&
-	                         (compiler.build.arch_os_target == default_target || is_emscripten || is_ios_with_sdk
-	                          || compiler.build.backend == BACKEND_C);
+	bool use_system_linker = system_linker_available && links_with_cc;
 	switch (compiler.build.linker_type)
 	{
 		case LINKER_TYPE_CC:
@@ -2508,6 +2509,8 @@ const char *find_c_compiler(void)
 		cc = strdup(cc_env);
 		return cc;
 	}
+	// Cross-compiling to Android: use the NDK's clang, as `cc` builds for the host. In Termux `cc` is already right.
+	if (compiler.platform.os == OS_TYPE_ANDROID && compiler.build.arch_os_target != default_target) return cc = android_ndk_clang();
 	if (compiler.platform.os == OS_TYPE_EMSCRIPTEN) return cc = "emcc";
 #if PLATFORM_WINDOWS
 	WindowsSDK *sdk = windows_get_sdk();

@@ -1226,13 +1226,6 @@ static X86CpuSet x64_cpu_default(void)
 	return X86CPU_BASELINE;
 }
 
-// Cross builds link with the NDK; native builds on Android (Termux) only with --android-ndk.
-bool android_uses_ndk(void)
-{
-	if (compiler.platform.os != OS_TYPE_ANDROID) return false;
-	return compiler.build.android.ndk_path || compiler.build.arch_os_target != default_target;
-}
-
 static inline void target_setup_x64_abi(BuildTarget *target)
 {
 	compiler.platform.abi = ABI_X64;
@@ -2424,6 +2417,11 @@ void target_setup(BuildTarget *build_target)
 	compiler.platform.os = os_from_llvm_string(slice_next_token(&target_triple_string, '-'));
 	compiler.platform.environment_type = environment_type_from_llvm_string(target_triple_string);
 	if (compiler.platform.environment_type == ENV_TYPE_ANDROID) compiler.platform.os = OS_TYPE_ANDROID;
+	if (compiler.platform.os == OS_TYPE_ANDROID)
+	{
+		// The API level is part of the triple, as in clang.
+		compiler.platform.target_triple = str_printf("%s%d", compiler.platform.target_triple, compiler.build.android.api_version);
+	}
 
 	if (build_target->debug_info == DEBUG_INFO_NOT_SET)
 	{
