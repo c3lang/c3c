@@ -17,50 +17,59 @@ Vecs g_vecs @export("g_vecs");
 
 #pragma pack(push, 1)
 struct lay__Natural__ {
-	uint8_t a;
-	uint8_t b;
-	uint16_t c;
-	uint32_t d;
+	uint8_t a_;
+	uint8_t b_;
+	uint16_t c_;
+	uint32_t d_;
 };
 #pragma pack(pop)
 __C3_ASSERT_LAYOUT(sizeof(lay__Natural) == 8, lay__Natural_size);
 __C3_ASSERT_LAYOUT(__C3_ALIGNOF(lay__Natural) == 1, lay__Natural_align);
-__C3_ASSERT_LAYOUT(offsetof(lay__Natural, a) == 0, lay__Natural_a);
-__C3_ASSERT_LAYOUT(offsetof(lay__Natural, b) == 1, lay__Natural_b);
-__C3_ASSERT_LAYOUT(offsetof(lay__Natural, c) == 2, lay__Natural_c);
-__C3_ASSERT_LAYOUT(offsetof(lay__Natural, d) == 4, lay__Natural_d);
+__C3_ASSERT_LAYOUT(offsetof(lay__Natural, a_) == 0, lay__Natural_a_);
+__C3_ASSERT_LAYOUT(offsetof(lay__Natural, b_) == 1, lay__Natural_b_);
+__C3_ASSERT_LAYOUT(offsetof(lay__Natural, c_) == 2, lay__Natural_c_);
+__C3_ASSERT_LAYOUT(offsetof(lay__Natural, d_) == 4, lay__Natural_d_);
 #pragma pack(push, 1)
 struct __c3_aligned(2) lay__Unaligned__ {
-	uint8_t a;
+	uint8_t a_;
 	uint8_t __pad1[1];
-	uint32_t b;
-	uint8_t c;
+	uint32_t b_;
+	uint8_t c_;
 };
 #pragma pack(pop)
 __C3_ASSERT_LAYOUT(sizeof(lay__Unaligned) == 8, lay__Unaligned_size);
 __C3_ASSERT_LAYOUT(__C3_ALIGNOF(lay__Unaligned) == 2, lay__Unaligned_align);
-__C3_ASSERT_LAYOUT(offsetof(lay__Unaligned, a) == 0, lay__Unaligned_a);
-__C3_ASSERT_LAYOUT(offsetof(lay__Unaligned, b) == 2, lay__Unaligned_b);
-__C3_ASSERT_LAYOUT(offsetof(lay__Unaligned, c) == 6, lay__Unaligned_c);
+__C3_ASSERT_LAYOUT(offsetof(lay__Unaligned, a_) == 0, lay__Unaligned_a_);
+__C3_ASSERT_LAYOUT(offsetof(lay__Unaligned, b_) == 2, lay__Unaligned_b_);
+__C3_ASSERT_LAYOUT(offsetof(lay__Unaligned, c_) == 6, lay__Unaligned_c_);
 struct __c3_aligned(16) lay__Wide__ {
-	int32_t a;
+	int32_t a_;
 };
 __C3_ASSERT_LAYOUT(sizeof(lay__Wide) == 16, lay__Wide_size);
 __C3_ASSERT_LAYOUT(__C3_ALIGNOF(lay__Wide) == 16, lay__Wide_align);
-__C3_ASSERT_LAYOUT(offsetof(lay__Wide, a) == 0, lay__Wide_a);
+__C3_ASSERT_LAYOUT(offsetof(lay__Wide, a_) == 0, lay__Wide_a_);
 struct lay__Plain__ {
-	uint8_t a;
-	int32_t b;
+	uint8_t a_;
+	int32_t b_;
 };
+__C3_ASSERT_LAYOUT(sizeof(lay__Plain) == 8, lay__Plain_size);
+__C3_ASSERT_LAYOUT(__C3_ALIGNOF(lay__Plain) == 4, lay__Plain_align);
+__C3_ASSERT_LAYOUT(offsetof(lay__Plain, a_) == 0, lay__Plain_a_);
+__C3_ASSERT_LAYOUT(offsetof(lay__Plain, b_) == 4, lay__Plain_b_);
 struct __c3_array_int32_t_4__ { int32_t ptr[4]; };
 struct __c3_aligned(16) __c3_simd_int32_t_4__ { int32_t ptr[4]; };
 struct lay__Vecs__ {
-	__c3_array_int32_t_4 v;
-	__c3_simd_int32_t_4 s;
-	__c3_array_int32_t_4 a;
+	__c3_array_int32_t_4 v_;
+	__c3_simd_int32_t_4 s_;
+	__c3_array_int32_t_4 a_;
 };
-lay__Natural g_natural = { .a = 1ULL, .b = 2ULL, .c = 3ULL, .d = 4ULL };
-lay__Unaligned g_unaligned = { .a = 5ULL, .b = 6ULL, .c = 7ULL };
+__C3_ASSERT_LAYOUT(sizeof(lay__Vecs) == 48, lay__Vecs_size);
+__C3_ASSERT_LAYOUT(__C3_ALIGNOF(lay__Vecs) == 16, lay__Vecs_align);
+__C3_ASSERT_LAYOUT(offsetof(lay__Vecs, v_) == 0, lay__Vecs_v_);
+__C3_ASSERT_LAYOUT(offsetof(lay__Vecs, s_) == 16, lay__Vecs_s_);
+__C3_ASSERT_LAYOUT(offsetof(lay__Vecs, a_) == 32, lay__Vecs_a_);
+lay__Natural g_natural = { .a_ = 1ULL, .b_ = 2ULL, .c_ = 3ULL, .d_ = 4ULL };
+lay__Unaligned g_unaligned = { .a_ = 5ULL, .b_ = 6ULL, .c_ = 7ULL };
 lay__Wide g_wide = {0};
 lay__Plain g_plain = { 8ULL, 9LL };
 lay__Vecs g_vecs = {0};

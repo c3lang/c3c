@@ -92,7 +92,7 @@ fn void main()
   store i64 ptrtoint (ptr @"$ct.sa$double" to i64), ptr %ptradd76, align 8
   %30 = call i64 @std.io.printfn(ptr %retparam77, ptr @.str.12, i64 2, ptr %varargslots71, i64 1)
   call void @llvm.assume(i1 true)
-  %31 = call ptr @std.core.mem.allocators.push_pool(i64 0) #5
+  %31 = call ptr @std.core.mem.allocators.push_pool(i64 0) #6
   store ptr %31, ptr %state, align 8
   call void @llvm.memset.p0.i64(ptr align 8 %map3, i8 0, i64 48, i1 false)
   %32 = call ptr @llvm.threadlocal.address.p0(ptr @std.core.mem.allocators.thread_allocator)
@@ -113,6 +113,6 @@ fn void main()
   store i64 ptrtoint (ptr @"$ct.sa$int" to i64), ptr %ptradd88, align 8
   %38 = call i64 @std.io.printfn(ptr %retparam89, ptr @.str.13, i64 2, ptr %varargslots83, i64 1)
   %39 = load ptr, ptr %state, align 8
-  call void @std.core.mem.allocators.pop_pool(ptr %39) #5
+  call void @std.core.mem.allocators.pop_pool(ptr %39) #6
   ret void
 }

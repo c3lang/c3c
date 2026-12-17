@@ -180,7 +180,7 @@ entry:
   store i64 %1, ptr %ptradd, align 8
     #dbg_declare(ptr %args, !47, !DIExpression(), !48)
     #dbg_declare(ptr %asdf, !49, !DIExpression(), !56)
-  %2 = call { i32, ptr } @attach.to_scope() #5, !dbg !57
+  %2 = call { i32, ptr } @attach.to_scope() #6, !dbg !57
   store { i32, ptr } %2, ptr %result, align 8
   %lo = load i32, ptr %result, align 8, !dbg !58
   %ptradd1 = getelementptr inbounds i8, ptr %result, i64 8, !dbg !58
@@ -211,7 +211,7 @@ entry:
   %ptradd1 = getelementptr inbounds i8, ptr %name, i64 8
   store i64 %4, ptr %ptradd1, align 8
     #dbg_declare(ptr %name, !79
-  %5 = call ptr @std.core.mem.calloc(i64 8) #5, !dbg !81
+  %5 = call ptr @std.core.mem.calloc(i64 8) #6, !dbg !81
   ret ptr %5, !dbg !81
 }
 
@@ -329,7 +329,7 @@ entry:
   %lo = load ptr, ptr %scratch, align 8, !dbg !173
   %ptradd3 = getelementptr inbounds i8, ptr %scratch, i64 8, !dbg !173
   %hi = load i64, ptr %ptradd3, align 8, !dbg !173
-  call void @arena_scratch_end(ptr %lo, i64 %hi) #5, !dbg !175
+  call void @arena_scratch_end(ptr %lo, i64 %hi) #6, !dbg !175
   ret ptr %4, !dbg !172
 }
 
@@ -444,7 +444,7 @@ cache_hit:                                        ; preds = %if.exit
   %25 = icmp eq ptr %fn_phi, null
   br i1 %25, label %missing_function, label %match
 missing_function:                                 ; preds = %24
-  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.1, i32 97, ptr @.panic_str.2) #6, !dbg !266
+  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.1, i32 97, ptr @.panic_str.2) #7, !dbg !266
   unreachable, !dbg !266
 match:                                            ; preds = %24
   %26 = load ptr, ptr %allocator14, align 8
@@ -467,7 +467,7 @@ expr_block.exit:                                  ; preds = %after_check, %if.th
   br label %noerr_block, !dbg !267
 panic_block:                                      ; preds = %assign_optional
   %32 = load i64, ptr %error_var, align 8, !dbg !240
-  call void @std.core.runtime.panics.unwrap.fault(ptr @.panic_str, ptr @.panic_str.1, i32 489, i64 %32) #6, !dbg !240
+  call void @std.core.runtime.panics.unwrap.fault(ptr @.panic_str, ptr @.panic_str.1, i32 489, i64 %32) #7, !dbg !240
   unreachable, !dbg !240
 noerr_block:                                      ; preds = %expr_block.exit
   store ptr %30, ptr %list5, align 8, !dbg !240
@@ -531,7 +531,7 @@ loop.exit32:                                      ; preds = %loop.cond
   %50 = call i32 @test.main(ptr %48, i64 %49), !dbg !299
   store i32 %50, ptr %blockret, align 4, !dbg !299
   %51 = load ptr, ptr %list, align 8, !dbg !300
-  call void @std.core.mem.free(ptr %51) #5, !dbg !302
+  call void @std.core.mem.free(ptr %51) #6, !dbg !302
   br label %expr_block.exit34, !dbg !299
 expr_block.exit34:                                ; preds = %loop.exit32
   %52 = load i32, ptr %blockret, align 4, !dbg !299
@@ -555,7 +555,7 @@ declare void @llvm.memcpy.p0.p0.i64(ptr noalias
 ; Function Attrs: nounwind ssp uwtable
 declare void @arena_scratch_end(ptr, i64) #0
 
-define weak ptr @.dyn_search(ptr %0, i128 %1) unnamed_addr {
+define weak ptr @.dyn_search(ptr %0, i128 %1) unnamed_addr #4 {
 entry:
   br label %get_dtable
 get_dtable:                                       ; preds = %next_parent, %entry
@@ -589,7 +589,7 @@ no_match:                                         ; preds = %compare
   br label %check
 }
 
-attributes #0 = { nounwind ssp uwtable "no-trapping-math"="true" "stack-protector-buffer-size"="8" }
+attributes #0 = { nounwind ssp uwtable "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }
 !llvm.dbg.cu = !{!6}
 !0 = !{i32 2, !"Dwarf Version", i32 4}
 !1 = !{i32 2, !"Debug Info Version", i32 3}

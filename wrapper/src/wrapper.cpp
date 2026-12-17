@@ -314,11 +314,7 @@ bool llvm_ar(const char *out_name, const char **args, size_t count, int ArFormat
 		}
 		new_members.push_back(std::move(*member));
 	}
-#if LLVM_VERSION_MAJOR > 17
 	return !llvm::writeArchive(std::string(out_name), std::move(new_members), llvm::SymtabWritingMode::NormalSymtab, kind, true, false, nullptr);
-#else
-	return !llvm::writeArchive(std::string(out_name), std::move(new_members), true, kind, true, false, nullptr);
-#endif
 }
 
 int llvm_version_major = LLVM_VERSION_MAJOR;
@@ -359,6 +355,14 @@ void LLVMDeleteBasicBlockAndDebugRecords(LLVMBasicBlockRef block)
 		marker->eraseFromParent();
 	}
 	basic_block->eraseFromParent();
+}
+
+void LLVMAddAttributesToFunction(LLVMValueRef function, LLVMAttributeRef *attributes, int count)
+{
+	auto func = llvm::unwrap<llvm::Function>(function);
+	llvm::AttrBuilder builder(func->getContext());
+	for (int i = 0; i < count; i++) builder.addAttribute(llvm::unwrap(attributes[i]));
+	func->addFnAttrs(builder);
 }
 
 void LLVMSetNoSanitizeAddress(LLVMValueRef Global)

@@ -135,7 +135,7 @@ call void @std.core.runtime.panics.message(ptr @.panic_str, ptr @.panic_str.12, 
 define void @assert_args(i32 %0)
   %1 = insertvalue %"any[]" undef, ptr %varargslots, 0
   %2 = insertvalue %"any[]" %1, i64 1, 1
-  call void @"std.core.runtime.panics.assert_args.sa$any$"(ptr @.panic_str, ptr @.panic_str.14, i32 26, ptr @.panic_str.15, %"any[]" %2) #4
+  call void @"std.core.runtime.panics.assert_args.sa$any$"(ptr @.panic_str, ptr @.panic_str.14, i32 26, ptr @.panic_str.15, %"any[]" %2) #5
 define void @null_method(ptr %0)
 call void @std.core.runtime.panics.null_method(ptr @.panic_str, ptr @.panic_str.16, i32 9)
 define void @ref_arg(ptr %0)
@@ -195,21 +195,21 @@ define i32 @index_ichar(ptr %0, i8 signext %1)
 call void @std.core.runtime.panics.deref.long.long(ptr @.panic_str, ptr @.panic_str.41, i32 51, ptr @.panic_str.42, i64 %2, i64 4)
 call void @std.core.runtime.panics.index.long.long(ptr @.panic_str, ptr @.panic_str.41, i32 51, i64 %sext, i64 3)
 define [2 x i64] @slice_start(ptr %0, i64 %1, i32 %2)
-  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.43, i32 52, i64 3, i64 %sext, i64 undef, i64 %4) #4
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.43, i32 52, i64 3, i64 %sext, i64 undef, i64 %4) #5
 define [2 x i64] @slice_range(ptr %0, i64 %1, i32 %2, i32 %3)
-  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.44, i32 53, i64 3, i64 %sext, i64 undef, i64 %5) #4
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.44, i32 53, i64 3, i64 %sext, i64 undef, i64 %5) #5
 panic3:                                           ; preds = %checkok
-  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.44, i32 53, i64 48, i64 %sext, i64 %sext2, i64 %5) #4
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.44, i32 53, i64 48, i64 %sext, i64 %sext2, i64 %5) #5
 define [2 x i64] @slice_len(ptr %0, i64 %1, i32 %2, i32 %3)
-  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.45, i32 54, i64 3, i64 %sext, i64 undef, i64 %5) #4
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.45, i32 54, i64 3, i64 %sext, i64 undef, i64 %5) #5
 panic3:                                           ; preds = %checkok
-  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.45, i32 54, i64 12, i64 %sext, i64 %add, i64 %5) #4
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.45, i32 54, i64 12, i64 %sext, i64 %add, i64 %5) #5
 define void @slice_copy(ptr %0, i64 %1, ptr %2, i64 %3)
-  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 3, i64 0, i64 undef, i64 %5) #4
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 3, i64 0, i64 undef, i64 %5) #5
 panic4:                                           ; preds = %checkok
-  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 3, i64 0, i64 undef, i64 %8) #4
+  call void @std.core.runtime.panics.slice.long.long.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 3, i64 0, i64 undef, i64 %8) #5
 panic7:                                           ; preds = %checkok5
-  call void @std.core.runtime.panics.slice_copy.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 %size6, i64 %size) #4
+  call void @std.core.runtime.panics.slice_copy.long.long(ptr @.panic_str, ptr @.panic_str.46, i32 55, i64 %size6, i64 %size) #5
 define i32 @enum_int(i32 %0)
 call void @std.core.runtime.panics.enum_negative.long(ptr @.panic_str, ptr @.panic_str.47, i32 56, ptr @.panic_str.48, i64 %1)
 call void @std.core.runtime.panics.enum_range.long.long(ptr @.panic_str, ptr @.panic_str.47, i32 56, ptr @.panic_str.48, i64 %2, i64 1)

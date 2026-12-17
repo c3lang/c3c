@@ -139,6 +139,7 @@ LLVMValueRef llvm_get_selector_hash(GenContext *c, const char *name)
 static LLVMValueRef llvm_emit_macho_xtor_use(GenContext *c, LLVMValueRef global, const char *name)
 {
 	LLVMValueRef initializer = LLVMAddFunction(c->module, name, c->xtor_func_type);
+	llvm_add_common_function_attributes(c, initializer);
 	LLVMSetLinkage(initializer, LLVMInternalLinkage);
 	LLVMSetAlignment(initializer, 8);
 	LLVMValueRef vals_fn[3] = { llvm_const_int(c, type_int, 1), initializer, llvm_get_zero(c, type_voidptr) };
@@ -1450,18 +1451,10 @@ void llvm_append_function_attributes(GenContext *c, Decl *decl)
 
 	LLVMValueRef function = decl->backend_ref;
 	ABIArgInfo *ret_abi_info = prototype->ret_abi_info;
+	llvm_add_common_function_attributes(c, function);
 	llvm_emit_param_attributes(c, function, ret_abi_info, true, 0, 0, NULL);
 	llvm_emit_stack_protector_attributes(c, function, decl);
 	llvm_emit_stack_probe_attributes(c, function, decl);
-	if (c->debug.enable_stacktrace)
-	{
-		llvm_attribute_add_string(c, function, "frame-pointer", "all", -1);
-	}
-	if (compiler.build.feature.implicit_float == IMPLICIT_FLOAT_OFF)
-	{
-		llvm_attribute_add(c, function, attribute_id.noimplicitfloat, -1);
-	}
-	llvm_attribute_add_string(c, function, "no-trapping-math", "true", -1);
 	int offset = prototype->ret_rewrite == RET_OPTIONAL_VALUE ? 1 : 0;
 
 	Decl **params = decl->func_decl.signature.params;
@@ -1486,10 +1479,6 @@ void llvm_append_function_attributes(GenContext *c, Decl *decl)
 	{
 		llvm_attribute_add(c, function, attribute_id.noreturn, -1);
 	}
-	if (compiler.build.arch_os_target == OPENBSD_X64)
-	{
-		llvm_attribute_add_string(c, function, "no-jump-tables", "true", -1);
-	}
 	if (decl->is_export && arch_is_wasm(compiler.platform.arch))
 	{
 		if (llvm_decl_is_same_emitted_module_part(c, decl))
@@ -1511,9 +1500,6 @@ void llvm_append_function_attributes(GenContext *c, Decl *decl)
 	{
 		llvm_set_alignment(function, decl->alignment);
 	}
-	llvm_attribute_add(c, function, attribute_id.nounwind, -1);
-	llvm_attribute_add_int(c, function, attribute_id.uwtable, UWTABLE, -1);
-
 	if (decl->func_decl.attr_naked)
 	{
 		llvm_attribute_add(c, function, attribute_id.naked, -1);
@@ -1530,15 +1516,6 @@ void llvm_append_function_attributes(GenContext *c, Decl *decl)
 	if (compiler.build.feature.sanitize_thread && !decl->func_decl.attr_nosanitize_thread)
 	{
 		llvm_attribute_add(c, function, attribute_id.sanitize_thread, -1);
-	}
-	if (compiler.build.optsize == SIZE_OPTIMIZATION_SMALL)
-	{
-		llvm_attribute_add(c, function, attribute_id.optsize, -1);
-	}
-	else if (compiler.build.optsize == SIZE_OPTIMIZATION_TINY)
-	{
-		llvm_attribute_add(c, function, attribute_id.minsize, -1);
-		llvm_attribute_add(c, function, attribute_id.optsize, -1);
 	}
 
 	LLVMSetFunctionCallConv(function, llvm_call_convention_from_call(prototype->call_abi));

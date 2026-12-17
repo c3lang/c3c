@@ -19,10 +19,11 @@
 - Improve warning when a method is defined in a module with more hidden visibility than the defined type. #2965
 - `abort` now always prints a message, even on -Oz #3442.
 - Remove `c3c clean`, `c3c clean-run`, `c3c dist`, since they didn't do anything. May be reintroduced later for incremental compilation.
-- Add `--apple-cpu` setting for MacOS Aarch64.
+- Add `--apple-cpu` setting for MacOS and iOS aarch64.
 - Building for iOS on MacOS uses `cc` as linker by default.
 - Quote `-isysroot` argument on MacOS.
 - Support for `android-arm` on the C backend.
+- For LLVM, add attributes currently on the TargetMachine on the function, like Clang.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -36,10 +37,13 @@
 - atexit wrappers had weak linkage.
 - Delete trailing debug info.
 - Fix issue for loops, where if the loop was unreachable, code lowering would crash.
+- Race in `Thread.create` on Linux and Android, a detached thread could run with the wrong function or argument.
+- C backend: struct members could clash with C header macros.
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694
 - Added `path::cache_directory`, `path::config_directory` and `path::data_directory`.
+- Complete libc bindings for POSIX semaphore interfaces, covered `LINUX`, `DARWIN`, `ANDROID`, `FREEBSD`, `OPENBSD` and `NETBSD` platforms.
 
 ## 0.8.7 Change list
 
