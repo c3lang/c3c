@@ -139,7 +139,7 @@ fn char[DIGEST_BYTES] RipeMd.final(&self)
  @param [&inout] a
  @param [&inout] c
 *>
-fn void _round(uint* a, uint b, uint* c, uint d, uint e, PermuteFn func, uint k, uint x, int s) @local @noinline
+fn void _round(uint* a, uint b, uint* c, uint d, uint e, PermuteFn func, uint k, uint x, int s) @local
 {
 	*a = *a + func(b, *c, d) + x + k;
 	$switch:
