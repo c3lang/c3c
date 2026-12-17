@@ -22,6 +22,7 @@
 - Add `--apple-cpu` setting for MacOS Aarch64.
 - Building for iOS on MacOS uses `cc` as linker by default.
 - Quote `-isysroot` argument on MacOS.
+- Support for `android-arm` on the C backend.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
