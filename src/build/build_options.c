@@ -80,12 +80,13 @@ static void usage(bool full)
 	print_opt("-V --version", "Print version information.");
 	print_opt("-q --quiet", "Silence unnecessary output.");
 	print_opt("-v -vv -vvv", "Verbose output, -v for default, -vv and -vvv gives more information.");
-	print_opt("--stats=<none|summary|full|json>", "Compiler statistics: timings and memory, 'full' adds top lists, 'json' saves everything to a file. -vv implies 'summary'.");
-	print_opt("--stats-file <path>", "Write the JSON statistics to this file. Implies --stats=json.");
-	print_opt("-E", "Lex only.");
-	print_opt("-P", "Only parse and output the AST as JSON.");
-	print_opt("-C", "Only lex, parse and check.");
-	print_opt("-", "Read code from standard in.");
+	if (full)
+	{
+		print_opt("-E", "Lex only.");
+		print_opt("-P", "Only parse and output the AST as JSON.");
+		print_opt("-C", "Only lex, parse and check.");
+		print_opt("-", "Read code from standard in.");
+	}
 	print_opt("-o <file>", "Write output to <file>.");
 	print_opt("-O0", "Safe, no optimizations, emit debug info.");
 	print_opt("-O1", "Safe, high optimization, emit debug info.");
@@ -98,15 +99,16 @@ static void usage(bool full)
 	print_opt("-D <name>", "Add feature flag <name>.");
 	print_opt("-U <name>", "Remove feature flag <name>.");
 	PRINTF("");
-	print_opt("--about", "Prints a short description of C3.");
-	print_opt("--build-env", "Prints build environment information (only valid with in combination with a command such as 'compile').");
 	print_opt("--run-dir <dir>", "Set the directory from where to run the binary (only for run and compile-run).");
 	print_opt("--libdir <dir>", "Add this directory to the c3l library search paths.");
 	print_opt("--lib <name>", "Add this c3l library to the compilation.");
-	print_opt("--sources <file1> [<file2> ...]", "Add these additional sources to the compilation.");
+	print_opt("--stats=<none|summary|full|json>", "Compiler statistics: timings and memory, 'full' adds top lists, 'json' saves everything to a file. -vv implies 'summary'.");
 	if (full)
 	{
+		print_opt("--stats-file <path>", "Write the JSON statistics to this file. Implies --stats=json.");
+		print_opt("--build-env", "Prints build environment information (only valid with in combination with a command such as 'compile').");
 		print_opt("--validation=<option>", "Strictness of code validation: lenient (default), strict, obnoxious (very strict)");
+		print_opt("--sources <file1> [<file2> ...]", "Add these additional sources to the compilation.");
 		print_opt("--stdlib <dir>", "Use this directory as the C3 standard library path.");
 		print_opt("--no-entry", "Do not generate (or require) a main function.");
 		print_opt("--cflags <flag>", "Add flags passed to the compiler when using the C backend.");
@@ -1548,12 +1550,6 @@ static void parse_option(BuildOptions *options) // NOLINT
 			{
 				options->reloc_model = parse_opt_select(RelocModel, argopt, reloc_models);
 				return;
-			}
-			if (match_longopt("about")) // NOLINT
-			{
-				PRINTF("The C3 Compiler");
-				PRINTF("C3 is low level programming language based on C.");
-				exit_compiler(COMPILER_SUCCESS_EXIT);
 			}
 			if (match_longopt("no-obj")) // NOLINT
 			{
