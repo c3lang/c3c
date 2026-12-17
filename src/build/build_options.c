@@ -71,7 +71,6 @@ static void short_usage(void)
 	print_opt("-g/-g0", "Enable/disable debug info.");
 	print_opt("-D/-U <name>", "Add/Remove feature flag <name>.");
 	PRINTF("");
-	print_opt("--about", "Prints a short description of C3.");
 	print_opt("--libdir <dir>", "Add this directory to the c3l library search paths.");
 	print_opt("--lib <name>", "Add this c3l library to the compilation.");
 	PRINTF("");
