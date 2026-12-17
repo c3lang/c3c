@@ -85,10 +85,6 @@
 #define __printflike(x, y)
 #endif
 
-#ifndef __unused
-#define __unused
-#endif
-
 #ifndef static_assert
 #define static_assert _Static_assert
 #endif
