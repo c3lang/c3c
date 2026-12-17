@@ -3,8 +3,8 @@ import libc;
 
 union Sem_t
 {
-	char[32] __size;
-	CLong    __align;
+	char[4 * CLong::size] __size;
+	CLong                 __align;
 }
 
 const CUInt SEM_VALUE_MAX = 2147483647u;

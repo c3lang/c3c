@@ -4,7 +4,7 @@ import libc;
 struct Sem_t
 {
 	CUInt   count;
-	CInt[3] __reserved;
+	CInt[3] __reserved @feat(ARCH_64_BIT);
 }
 
 const CUInt SEM_VALUE_MAX = 0x3fffffffu;

@@ -116,11 +116,6 @@ typedef Pthread_once_t = CInt;
 typedef Pthread_rwlock_t = CInt[env::ARCH_32_BIT ? 10 : 14];
 typedef Pthread_rwlockattr_t = CLong;
 
-union Sem_t
-{
-	CUInt[env::ARCH_32_BIT ? 1 : 4] __private;
-}
-
 module std::thread::os @feat(LINUX);
 
 // The pthread types are sized from the libc headers:

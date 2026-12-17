@@ -1,12 +1,14 @@
 module std::thread::os @feat(FREEBSD);
 import libc;
 
-struct Usem2 @private {
+struct Usem2 @private
+{
 	/*volatile*/ uint _count;
 	uint              _flags;
 }
 
-struct Sem @private {
+struct Sem @private
+{
 	uint  _magic;
 	Usem2 _kern;
 	uint  _padding;
