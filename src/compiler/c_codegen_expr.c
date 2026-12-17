@@ -1238,7 +1238,7 @@ static void c_emit_vec_recast(GenContext *c, int temp, const char *tname, Type *
 }
 
 // The parts of a slice expression, as llvm_emit_slice_values: the element pointer of the parent and the
-// start and end indices (size_t variables). `exclusive`: end is one past the last element.
+// start and end indices (ptrdiff_t variables, as sema makes them sz). `exclusive`: end is one past the last element.
 // `is_signed`: an index expression is signed, so the indices compare as int64_t.
 typedef struct
 {
@@ -1304,7 +1304,7 @@ static CSliceValues c_emit_slice_values(GenContext *c, Expr *expr)
 	int start_idx_var = c_create_variable(c);
 	if (range.range_type == RANGE_CONST_RANGE)
 	{
-		PRINTF("size_t ___var_%d = %lld;\n", start_idx_var, (long long)range.start_index);
+		PRINTF("ptrdiff_t ___var_%d = %lld;\n", start_idx_var, (long long)range.start_index);
 	}
 	else
 	{
@@ -1319,19 +1319,19 @@ static CSliceValues c_emit_slice_values(GenContext *c, Expr *expr)
 		}
 		if (range.start_from_end)
 		{
-			PRINTF("size_t ___var_%d = ___var_%d - ___var_%d;\n", start_idx_var, len_var, raw_start_var);
+			PRINTF("ptrdiff_t ___var_%d = ___var_%d - ___var_%d;\n", start_idx_var, len_var, raw_start_var);
 		}
 		else if (raw_start_var)
 		{
-			PRINTF("size_t ___var_%d = ___var_%d;\n", start_idx_var, raw_start_var);
+			PRINTF("ptrdiff_t ___var_%d = ___var_%d;\n", start_idx_var, raw_start_var);
 		}
 		else
 		{
-			PRINTF("size_t ___var_%d = 0;\n", start_idx_var);
+			PRINTF("ptrdiff_t ___var_%d = 0;\n", start_idx_var);
 		}
 	}
 
-	// The indices are held as size_t, the checks compare them with the signedness of their expressions.
+	// The checks compare the indices with the signedness of their expressions.
 	bool is_safe       = safe_mode_enabled();
 	bool is_dynamic    = range.range_type != RANGE_CONST_RANGE;
 	bool start_signed  = is_dynamic && range.start && type_is_signed(c_safe_type_lower(exprptr(range.start)->type));
@@ -1376,16 +1376,17 @@ static CSliceValues c_emit_slice_values(GenContext *c, Expr *expr)
 
 		if (range.end_from_end)
 		{
-			PRINTF("size_t ___var_%d = ___var_%d - ___var_%d;\n", end_idx_var, len_var, raw_end_var);
+			PRINTF("ptrdiff_t ___var_%d = ___var_%d - ___var_%d;\n", end_idx_var, len_var, raw_end_var);
 		}
 		else
 		{
-			PRINTF("size_t ___var_%d = ___var_%d;\n", end_idx_var, raw_end_var);
+			PRINTF("ptrdiff_t ___var_%d = ___var_%d;\n", end_idx_var, raw_end_var);
 		}
 
 		if (range.is_len)
 		{
-			PRINTF("___var_%d += ___var_%d;\n", end_idx_var, start_idx_var);
+			// Wraps, so the checks see an overflow.
+			PRINTF("___var_%d = (ptrdiff_t)((size_t)___var_%d + (size_t)___var_%d);\n", end_idx_var, end_idx_var, start_idx_var);
 		}
 		if (is_safe)
 		{
@@ -1421,7 +1422,7 @@ static CSliceValues c_emit_slice_values(GenContext *c, Expr *expr)
 	}
 	else
 	{
-		PRINTF("size_t ___var_%d = ___var_%d;\n", end_idx_var, len_var);
+		PRINTF("ptrdiff_t ___var_%d = ___var_%d;\n", end_idx_var, len_var);
 	}
 
 
@@ -1494,7 +1495,7 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 			CSliceValues slice = c_emit_slice_values(c, exprptr(expr->slice_assign_expr.left));
 			const char *cast   = slice.is_signed ? "int64_t" : "uint64_t";
 			int loop_i         = c_create_variable(c);
-			PRINTF("for (size_t ___var_%d = ___var_%d; (%s)___var_%d %s (%s)___var_%d; ___var_%d++) { ___var_%d[___var_%d] = ___var_%d; }\n",
+			PRINTF("for (ptrdiff_t ___var_%d = ___var_%d; (%s)___var_%d %s (%s)___var_%d; ___var_%d++) { ___var_%d[___var_%d] = ___var_%d; }\n",
 			       loop_i, slice.start_idx_var, cast, loop_i, slice.exclusive ? "<" : "<=", cast, slice.end_idx_var,
 			       loop_i, slice.base_ptr_var, loop_i, src_val.var);
 			*value = src_val;
@@ -1703,7 +1704,7 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 			int temp           = c_emit_temp_var(c, value, slice.target_type);
 			const char *tname  = c_type_name(c, slice.target_type);
 			int slice_len_var  = c_create_variable(c);
-			PRINTF("size_t ___var_%d = (___var_%d - ___var_%d)%s;\n", slice_len_var, slice.end_idx_var, slice.start_idx_var, slice.exclusive ? "" : " + 1");
+			PRINTF("size_t ___var_%d = ((size_t)___var_%d - (size_t)___var_%d)%s;\n", slice_len_var, slice.end_idx_var, slice.start_idx_var, slice.exclusive ? "" : " + 1");
 			PRINTF("%s ___var_%d = (%s){ .ptr = ___var_%d + ___var_%d, .len = ___var_%d };\n",
 			       tname, temp, tname, slice.base_ptr_var, slice.start_idx_var, slice_len_var);
 			return;

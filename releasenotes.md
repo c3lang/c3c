@@ -19,7 +19,11 @@
 - Improve warning when a method is defined in a module with more hidden visibility than the defined type. #2965
 - `abort` now always prints a message, even on -Oz #3442.
 - Remove `c3c clean`, `c3c clean-run`, `c3c dist`, since they didn't do anything. May be reintroduced later for incremental compilation.
- 
+- Add `--apple-cpu` setting for MacOS Aarch64.
+- Building for iOS on MacOS uses `cc` as linker by default.
+- Quote `-isysroot` argument on MacOS.
+- Support for `android-arm` on the C backend.
+
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
 - `--stdlib` no longer forces `--emit-stdlib=yes`.
@@ -27,6 +31,11 @@
 - Fix possible memory leaks on error paths in `io::read_fully`, `io::read_tiny_bytearray`, `io::read_short_bytearray`, `String.to_utf16`, `String.to_utf32`
 - C sources with the same file name in different directories no longer overwrite each other's object files. #1592
 - XDG reading didn't properly handle escapes, and absolute paths in user-dirs.dirs used to lose their leading `/`.
+- `linker=cc` would incorrectly pick the MacOS SDK.
+- Private globals in the standard library were duplicated when linking with a C3 static library, e.g. `random::srand` could be ignored.
+- atexit wrappers had weak linkage.
+- Delete trailing debug info.
+- Fix issue for loops, where if the loop was unreachable, code lowering would crash.
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694

@@ -163,6 +163,11 @@
             "type": "string",
             "description": "Compile for a particular architecture + OS target."
           },
+          "backend": {
+            "type": "string",
+            "description": "Compiler backend.",
+            "enum": ["llvm", "c"]
+          },
           "linker": {
             "type": "string",
             "description": "Use 'builtin' for the builtin linker, 'cc' for the system linker or a path to a custom compiler."
@@ -321,6 +326,12 @@
       "description": "The size of the symtab, which limits the amount of symbols that can be used.",
       "default": 1048576
     },
+    "backend": {
+      "type": "string",
+      "description": "Compiler backend.",
+      "enum": ["llvm", "c"],
+      "default": "llvm"
+    },
     "linker": {
       "type": "string",
       "description": "Use the system linker.",
@@ -353,6 +364,12 @@
         "host"
       ],
       "default": "host"
+    },
+    "apple-cpu": {
+      "type": "string",
+      "description": "Set Apple Macintosh CPU.",
+      "enum": ["M1", "M2", "M3", "M4", "native"],
+      "default": "M1"
     },
     "x86cpu": {
       "type": "string",

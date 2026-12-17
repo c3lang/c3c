@@ -1125,6 +1125,25 @@ static inline __c3_bf16 __c3_f64_to_bf16(double d) { __c3_bf16 r; r.bits = __c3_
 #if !defined(_WIN32)
 extern long syscall(long number, ...);
 #endif
+// $$syscall is the raw system call: Linux returns -errno and leaves errno alone, but libc's syscall() returns -1 and sets it.
+#if defined(__linux__)
+#if defined(__ANDROID__)
+extern int *__errno(void);
+#define __C3_ERRNO (*__errno())
+#else
+extern int *__errno_location(void);
+#define __C3_ERRNO (*__errno_location())
+#endif
+static inline long __c3_syscall_result(long result, int saved_errno) {
+	if (result != -1) return result;
+	result = -(long)__C3_ERRNO;
+	__C3_ERRNO = saved_errno;
+	return result;
+}
+#define __c3_syscall(type, ...) __extension__({ int errno_ = __C3_ERRNO; (type)__c3_syscall_result(syscall(__VA_ARGS__), errno_); })
+#else
+#define __c3_syscall(type, ...) ((type)syscall(__VA_ARGS__))
+#endif
 
 #if defined(__C3_MSVC) && defined(_M_ARM64)
 __int64 _ReadStatusReg(int);
@@ -1166,6 +1185,13 @@ static inline uint64_t __c3_sysclock(void) {
 	__asm__ __volatile__("rdcycle %0" : "=r"(val));
 	return val;
 #endif
+}
+#elif defined(__arm__) && defined(__linux__)
+// User mode can't rely on a counter register before ARMv8: clock_gettime(CLOCK_MONOTONIC), in nanoseconds.
+static inline uint64_t __c3_sysclock(void) {
+	struct { long s; long ns; } t = { 0, 0 };
+	syscall(263, 1, &t);
+	return (uint64_t)t.s * 1000000000u + (uint64_t)t.ns;
 }
 #else
 static inline uint64_t __c3_sysclock(void) { return 0; }

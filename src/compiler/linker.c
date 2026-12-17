@@ -322,7 +322,7 @@ static void linker_setup_darwin(const char ***args_ref, Linker linker_type)
 		add_plain_arg("-target");
 		add_plain_arg(compiler.platform.target_triple);
 		add_plain_arg("-isysroot");
-		add_plain_arg(compiler.platform.os == is_ios ? compiler.build.ios.sysroot : compiler.build.macos.sysroot);
+		add_quote_arg(is_ios ? compiler.build.ios.sysroot : compiler.build.macos.sysroot);
 		if (strip_unused() && compiler.build.type == TARGET_TYPE_EXECUTABLE) add_plain_arg("-Wl,-dead_strip");
 		return;
 	}
@@ -731,14 +731,25 @@ static void linker_setup_linux(const char ***args_ref, Linker linker_type, bool 
 	add_plain_arg("-L/lib/");
 }
 
-static const char *android_prebuilt_dir;
+static const char *android_arch_name(void)
+{
+	switch (compiler.platform.arch)
+	{
+		case ARCH_TYPE_ARM: return "arm";
+		case ARCH_TYPE_AARCH64: return "aarch64";
+		case ARCH_TYPE_X86_64: return "x86_64";
+		default: UNREACHABLE
+	}
+}
 
 static const char *android_sysroot_lib_path(const char *api_dir_file)
 {
+	const char *prebuilt_dir = android_ndk_prebuilt_dir();
 	scratch_buffer_clear();
-	scratch_buffer_append(android_prebuilt_dir);
+	scratch_buffer_append(prebuilt_dir);
 	scratch_buffer_append("/sysroot/usr/lib/");
-	scratch_buffer_append(compiler.platform.target_triple);
+	scratch_buffer_append(android_arch_name());
+	scratch_buffer_append(compiler.platform.arch == ARCH_TYPE_ARM ? "-linux-androideabi" : "-linux-android");
 	if (api_dir_file)
 	{
 		scratch_buffer_append_char('/');
@@ -752,34 +763,11 @@ static const char *android_sysroot_lib_path(const char *api_dir_file)
 	return scratch_buffer_copy();
 }
 
-static void android_find_ndk(void)
-{
-	if (compiler.build.android.ndk_path) return;
-	const char *ndk_path = getenv("ANDROID_NDK");
-	if (!ndk_path)
-	{
-		BuildOptions options = {
-			.verbosity_level = (compiler.build.silent || compiler.build.quiet) ? -1 : 0,
-			.fetch_accept_license = false,
-		};
-		ndk_path = fetch_android_ndk(&options);
-	}
-	if (!ndk_path) error_exit("Can't find Android NDK, please set --android-ndk.");
-	compiler.build.android.ndk_path = str_dup(ndk_path);
-}
-
-static void android_setup_ndk(void)
-{
-	android_find_ndk();
-	android_prebuilt_dir = android_ndk_prebuilt_dir(compiler.build.android.ndk_path);
-}
-
 // The emutls runtime (__emutls_get_address) lives in the NDK's compiler-rt builtins.
 static const char *android_find_builtins(void)
 {
-	const char *clang_dir = file_append_path(android_prebuilt_dir, "lib/clang");
-	const char *name = str_printf("libclang_rt.builtins-%s-android.a",
-	                              compiler.platform.arch == ARCH_TYPE_AARCH64 ? "aarch64" : "x86_64");
+	const char *clang_dir = file_append_path(android_ndk_prebuilt_dir(), "lib/clang");
+	const char *name = str_printf("libclang_rt.builtins-%s-android.a", android_arch_name());
 	if (file_is_dir(clang_dir))
 	{
 		const char **files = NULL;
@@ -806,17 +794,24 @@ static void linker_setup_android(const char ***args_ref, Linker linker_type, boo
 #if !defined(__linux__) && !defined(__APPLE__) && !defined(_WIN32)
 	error_exit("Unsupported OS for Android host");
 #endif
-	android_setup_ndk();
-
 	// Mirrors the NDK clang driver: shared libraries use the _so crt objects and are
 	// loaded into an existing process, so they get neither -pie nor a dynamic linker.
 	if (!is_dylib)
 	{
 		if (is_no_pie(compiler.platform.reloc_model)) add_plain_arg("-no-pie");
 		if (is_pie(compiler.platform.reloc_model)) add_plain_arg("-pie");
-		add_plain_arg("-dynamic-linker"); add_plain_arg("/system/bin/linker64");
+		const char *loader = compiler.platform.arch == ARCH_TYPE_ARM ? "/system/bin/linker" : "/system/bin/linker64";
+		if (linker_type == LINKER_CC)
+		{
+			add_concat_arg("-Wl,-dynamic-linker,", loader);
+		}
+		else
+		{
+			add_plain_arg("-dynamic-linker"); add_plain_arg(loader);
+		}
 	}
-	add_plain_arg("-z"); add_plain_arg("max-page-size=16384");
+	// 16 KB pages are 64-bit only.
+	add_plain_arg("-z"); add_plain_arg(compiler.platform.arch == ARCH_TYPE_ARM ? "max-page-size=4096" : "max-page-size=16384");
 	add_plain_arg("-z"); add_plain_arg("relro");
 
 	if (linker_type == LINKER_CC)
@@ -842,9 +837,9 @@ static void linker_setup_android(const char ***args_ref, Linker linker_type, boo
 		}
 	}
 
-	add_plain_arg(str_cat("-L", android_sysroot_lib_path("")));
-	add_plain_arg(str_cat("-L", android_sysroot_lib_path(NULL)));
-	add_plain_arg(android_sysroot_lib_path(is_dylib ? "crtbegin_so.o" : "crtbegin_dynamic.o"));
+	add_concat_quote_arg("-L", android_sysroot_lib_path(""));
+	add_concat_quote_arg("-L", android_sysroot_lib_path(NULL));
+	add_quote_arg(android_sysroot_lib_path(is_dylib ? "crtbegin_so.o" : "crtbegin_dynamic.o"));
 }
 
 // Libraries and crtend go after every object and user library, as the clang driver orders
@@ -852,11 +847,11 @@ static void linker_setup_android(const char ***args_ref, Linker linker_type, boo
 static void linker_finish_android(const char ***args_ref, bool is_dylib)
 {
 	if (!android_uses_ndk()) return;
-	if (compiler.platform.emulated_tls) add_plain_arg(android_find_builtins());
+	if (compiler.platform.emulated_tls) add_quote_arg(android_find_builtins());
 	add_plain_arg("-ldl");
 	if (compiler.linking.link_math) add_plain_arg("-lm");
 	add_plain_arg("-lc");
-	add_plain_arg(android_sysroot_lib_path(is_dylib ? "crtend_so.o" : "crtend_android.o"));
+	add_quote_arg(android_sysroot_lib_path(is_dylib ? "crtend_so.o" : "crtend_android.o"));
 }
 
 static void linker_setup_bsd(const char ***args_ref, Linker linker_type, bool is_dylib)
@@ -1408,7 +1403,7 @@ void platform_linker(const char *output_file, const char **files, int file_count
 	else
 	{
 		INFO_LOG("Using cc linker.");
-		vec_add(parts, find_c_compiler());
+		add_quote_arg(find_c_compiler());
 	}
 
 	if (file_is_dir(output_file))
@@ -1490,6 +1485,10 @@ const char *cc_compiler(const char *cc, const char *file, const char *out_name, 
 		add_plain_arg(compiler.build.ios.sysroot);
 	}
 		
+	if (compiler.platform.os == OS_TYPE_ANDROID && compiler.build.arch_os_target != default_target && cc_is_clang(cc))
+	{
+		add_plain_arg(str_printf("--target=%s", compiler.platform.target_triple));
+	}
 	if (is_cl_exe) add_plain_arg("/nologo");
 
 	FOREACH(const char *, include_dir, include_dirs)

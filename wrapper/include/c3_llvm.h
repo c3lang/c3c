@@ -85,6 +85,7 @@ void LLVMSetTargetMachineEmitFunctionSections(LLVMTargetMachineRef ref, bool emi
 void LLVMSetTargetMachineEmitDataSections(LLVMTargetMachineRef ref, bool emit_data_sections);
 void LLVMSetTargetMachineUseInitArray(LLVMTargetMachineRef ref, bool use_init_array);
 void LLVMSetTargetMachineEmulatedTLS(LLVMTargetMachineRef ref, bool emulated_tls);
+void LLVMDeleteBasicBlockAndDebugRecords(LLVMBasicBlockRef block);
 void LLVMSetNoSanitizeAddress(LLVMValueRef Global);
 unsigned LLVMGetFunctionInstructionCount(LLVMValueRef function);
 unsigned LLVMGetModuleInstructionCount(LLVMModuleRef module);

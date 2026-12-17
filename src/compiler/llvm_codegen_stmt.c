@@ -565,11 +565,19 @@ static void llvm_emit_for_cond(GenContext *c, Expr *cond, LLVMBasicBlockRef cond
 }
 void llvm_emit_for_stmt(GenContext *c, Ast *ast)
 {
+	if (llvm_basic_block_is_unused(c->current_block)) return;
+
 	DEBUG_PUSH_LEXICAL_SCOPE(c, ast->loc);
 	// First, emit all inits.
 	if (ast->for_stmt.init)
 	{
 		llvm_emit_ignored_expr(c, exprptr(ast->for_stmt.init));
+	}
+
+	if (!c->current_block || llvm_basic_block_is_unused(c->current_block))
+	{
+		DEBUG_POP_LEXICAL_SCOPE(c);
+		return;
 	}
 
 	// Skipping first cond? This is do-while semantics

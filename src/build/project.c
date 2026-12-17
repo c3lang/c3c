@@ -11,6 +11,8 @@ const char *project_default_keys[][2] = {
 		{"authors", "Authors, optionally with email."},
 		{"android-api", "Set Android API version."},
 		{"android-ndk", "Set the NDK directory location."},
+		{"apple-cpu", "Set Apple Macintosh CPU: M1, M2, M3, M4, native."},
+		{"backend", "Compiler backend: llvm, c."},
 		{"benchfn", "Override the benchmark function."},
 		{"build-dir", "Build location, where intermediate files are placed by default, relative to project file."},
 		{"c-include-dirs", "Set the include directories for C sources."},
@@ -107,6 +109,8 @@ const char* project_deprecated_target_keys[] = { "xxxxxxxxxx" };
 const char* project_target_keys[][2] = {
 		{"android-api", "Set Android API version."},
 		{"android-ndk", "Set the NDK directory location."},
+		{"apple-cpu", "Set Apple Macintosh CPU: M1, M2, M3, M4, native."},
+		{"backend", "Compiler backend: llvm, c."},
 		{"benchfn", "Override the benchmark function."},
 		{"build-dir", "Build location, where intermediate files are placed by default, relative to project file."},
 		{"c-include-dirs", "C sources include directories for the target."},
@@ -568,6 +572,10 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 	X86CpuSet x86cpu = GET_SETTING(X86CpuSet, "x86cpu", x86_cpu_set, "`baseline`, `ssse3`, `sse4`, `avx1`, `avx2-v1`, `avx2-v2`, `avx512` or `native`.");
 	if (x86cpu > X86CPU_DEFAULT) target->feature.x86_cpu_set = x86cpu;
 
+	// apple-cpu
+	AppleCpuSet apple_cpu = GET_SETTING(AppleCpuSet, "apple-cpu", apple_cpu_set, "`M1`, `M2`, `M3`, `M4` or `native`.");
+	if (apple_cpu > APPLE_CPU_DEFAULT) target->feature.apple_cpu_set = apple_cpu;
+
 	// riscv-cpu
 	RiscvCpuSet riscv_cpu = GET_SETTING(RiscvCpuSet, "riscv-cpu", riscv_cpu_set, "`rvi`, `rvimac`, `rvimafc`, `rvgc` or `rvgcv`.");
 	if (riscv_cpu > RISCV_CPU_DEFAULT) target->feature.riscv_cpu_set = riscv_cpu;
@@ -666,6 +674,10 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 
 	// strip-unused
 	target->strip_unused = (StripUnused) get_valid_bool(context, json, "strip-unused", target->strip_unused);
+
+	// backend
+	CompilerBackend backend = GET_SETTING(CompilerBackend, "backend", backends, "'llvm' or 'c'.");
+	if ((int)backend != -1) target->backend = backend;
 
 	// linker
 	const char *linker_selection = get_optional_string(context, json, "linker");

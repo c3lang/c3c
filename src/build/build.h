@@ -357,6 +357,7 @@ typedef struct BuildOptions_
 	RelocModel reloc_model;
 	X86VectorCapability x86_vector_capability;
 	X86CpuSet x86_cpu_set;
+	AppleCpuSet apple_cpu_set;
 	RiscvCpuSet riscv_cpu_set;
 	Win64Simd win_64_simd;
 	WinDebug win_debug;
@@ -580,6 +581,7 @@ typedef struct
 		SafetyLevel safe_mode;
 		PanicLevel panic_level;
 		X86CpuSet x86_cpu_set;
+		AppleCpuSet apple_cpu_set;
 	} feature;
 	struct
 	{
@@ -629,6 +631,14 @@ static const char *x86_cpu_set[8] = {
 	[X86CPU_NATIVE] = "native"
 };
 
+static const char *apple_cpu_set[5] = {
+	[APPLE_CPU_M1] = "M1",
+	[APPLE_CPU_M2] = "M2",
+	[APPLE_CPU_M3] = "M3",
+	[APPLE_CPU_M4] = "M4",
+	[APPLE_CPU_NATIVE] = "native"
+};
+
 static const char *riscv_cpu_set[5] = {
 	[RISCV_CPU_RVI] = "rvi", // NOLINT
 	[RISCV_CPU_RVIMAC] = "rvimac",
@@ -652,6 +662,7 @@ static BuildTarget default_build_target = {
 		.emit_stdlib = EMIT_STDLIB_NOT_SET,
 		.custom_libc = CUSTOM_LIBC_NOT_SET,
 		.linker_type = LINKER_TYPE_NOT_SET,
+		.backend = BACKEND_NOT_SET,
 		.validation_level = VALIDATION_NOT_SET,
 		.single_module = SINGLE_MODULE_NOT_SET,
 		.split_modules = SPLIT_MODULES_NOT_SET,
@@ -679,6 +690,7 @@ static BuildTarget default_build_target = {
 		.feature.riscv_abi = RISCV_ABI_DEFAULT,
 		.feature.x86_vector_capability = X86VECTOR_DEFAULT,
 		.feature.x86_cpu_set = X86CPU_DEFAULT,
+		.feature.apple_cpu_set = APPLE_CPU_DEFAULT,
 		.feature.riscv_cpu_set = RISCV_CPU_DEFAULT,
 		.feature.win_debug = WIN_DEBUG_DEFAULT,
 		.feature.safe_mode = SAFETY_NOT_SET,
@@ -713,7 +725,9 @@ void fetch_sdk(BuildOptions *options);
 // Bionic implements ELF TLS from this API level (Android 10); below it, use emutls.
 #define ANDROID_API_ELF_TLS 29
 char *fetch_android_ndk(BuildOptions *options);
-const char *android_ndk_prebuilt_dir(const char *ndk_path);
+bool android_uses_ndk(void);
+const char *android_ndk_prebuilt_dir(void);
+const char *android_ndk_clang(void);
 BuildOptions parse_arguments(int argc, const char *argv[]);
 ArchOsTarget arch_os_target_from_string(const char *target);
 bool command_accepts_files(CompilerCommand command);

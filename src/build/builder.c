@@ -299,6 +299,7 @@ static LinkLibc libc_from_arch_os(ArchOsTarget target)
 	{
 		case ANDROID_AARCH64:
 		case ANDROID_X86_64:
+		case ANDROID_ARM:
 		case FREEBSD_X86:
 		case FREEBSD_X64:
 		case IOS_AARCH64:
@@ -536,7 +537,8 @@ BUILD:
 			break;
 	}
 
-	target->backend = options->backend;
+	if (options->backend != BACKEND_NOT_SET) target->backend = options->backend;
+	if (target->backend == BACKEND_NOT_SET) target->backend = LLVM_AVAILABLE ? BACKEND_LLVM : BACKEND_C;
 
 	target->removed_feature_list = options->removed_feature_names;
 	// Remove feature flags
@@ -602,6 +604,7 @@ BUILD:
 	set_if_updated(target->feature.fp_math, options->fp_math);
 	set_if_updated(target->feature.x86_vector_capability, options->x86_vector_capability);
 	set_if_updated(target->feature.x86_cpu_set, options->x86_cpu_set);
+	set_if_updated(target->feature.apple_cpu_set, options->apple_cpu_set);
 	set_if_updated(target->feature.riscv_cpu_set, options->riscv_cpu_set);
 	set_if_updated(target->feature.riscv_abi, options->riscv_abi);
 	set_if_updated(target->feature.win_debug, options->win_debug);
@@ -834,7 +837,7 @@ BUILD:
 		error_exit("Unable to detect the default target, please set an explicit --target value.");
 	}
 
-	if ((target->arch_os_target == ANDROID_AARCH64 || target->arch_os_target == ANDROID_X86_64)
+	if ((target->arch_os_target == ANDROID_AARCH64 || target->arch_os_target == ANDROID_X86_64 || target->arch_os_target == ANDROID_ARM)
 		&& target->android.api_version <= 0)
 	{
 		target->android.api_version = 30; // 30 = Android 11
@@ -928,6 +931,10 @@ BUILD:
 	if (options->no_obj)
 	{
 		target->emit_object_files = false;
+	}
+	if (target->arch_os_target == ANDROID_ARM && target->backend != BACKEND_C)
+	{
+		error_exit("'android-arm' is only supported by the C backend, use '--backend=c' or set \"backend\" to \"c\" in project.json.");
 	}
 	if (target->backend == BACKEND_C)
 	{
@@ -1026,7 +1033,7 @@ void init_build_target(BuildTarget *target, BuildOptions *options)
 	BuildTarget *selected = project_select_target(filename, project, options->target_select, options->command);
 	if (selected->env_expand_error) error_exit("%s", selected->env_expand_error);
 	*target = *selected;
-	// The dependencies are built by separate invocations, which must not build them again, and 'clean' and 'docgen' leave them alone.
+	// The dependencies are built by separate invocations, which must not build them again, and 'docgen' leaves them alone.
 	bool build_dependencies = !options->no_deps && options->command != COMMAND_DOCGEN;
 	target->depends_on = build_dependencies ? project_dependency_order(filename, project, selected) : NULL;
 

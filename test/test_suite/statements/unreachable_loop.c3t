@@ -1,0 +1,77 @@
+// #target: macos-aarch64
+// #safe: no
+module test;
+faultdef BAR;
+extern fn void use(int x);
+
+macro int? fail(int x)
+{
+	return BAR~;
+}
+
+fn int? do_loop(int y) @export
+{
+	if (y > 1) { fail(1)!; } else { fail(2)!; }
+	do { use(2); } while (y > 9);
+	return 3;
+}
+
+fn int? nested_loop(int y) @export
+{
+	if (y > 1) { fail(1)!; } else { fail(2)!; }
+	while (true)
+	{
+		while (true) { use(1); if (true) break; }
+		use(2);
+	}
+}
+
+/* #expect: test.ll
+
+define i64 @test__do_loop(ptr %0, i32 %1) #0 {
+entry:
+  %error_var = alloca i64, align 8
+  %error_var1 = alloca i64, align 8
+  %gt = icmp sgt i32 %1, 1
+  br i1 %gt, label %if.then, label %if.else
+
+if.then:                                          ; preds = %entry
+  store i64 ptrtoint (ptr @test.BAR to i64), ptr %error_var, align 8
+  br label %guard_block
+
+guard_block:                                      ; preds = %if.then
+  %2 = load i64, ptr %error_var, align 8
+  ret i64 %2
+
+if.else:                                          ; preds = %entry
+  store i64 ptrtoint (ptr @test.BAR to i64), ptr %error_var1, align 8
+  br label %guard_block2
+
+guard_block2:                                     ; preds = %if.else
+  %3 = load i64, ptr %error_var1, align 8
+  ret i64 %3
+}
+
+define i64 @test__nested_loop(ptr %0, i32 %1) #0 {
+entry:
+  %error_var = alloca i64, align 8
+  %error_var1 = alloca i64, align 8
+  %gt = icmp sgt i32 %1, 1
+  br i1 %gt, label %if.then, label %if.else
+
+if.then:                                          ; preds = %entry
+  store i64 ptrtoint (ptr @test.BAR to i64), ptr %error_var, align 8
+  br label %guard_block
+
+guard_block:                                      ; preds = %if.then
+  %2 = load i64, ptr %error_var, align 8
+  ret i64 %2
+
+if.else:                                          ; preds = %entry
+  store i64 ptrtoint (ptr @test.BAR to i64), ptr %error_var1, align 8
+  br label %guard_block2
+
+guard_block2:                                     ; preds = %if.else
+  %3 = load i64, ptr %error_var1, align 8
+  ret i64 %3
+}

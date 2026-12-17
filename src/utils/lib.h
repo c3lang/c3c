@@ -819,6 +819,7 @@ typedef struct
 	size_t compressed_size;
 	uint32_t file_crc32;
 	int compression_method;
+	uint32_t unix_mode; // 0 if the archive has no Unix attributes
 } ZipFile;
 
 typedef struct
@@ -833,6 +834,8 @@ const char *zip_dir_iterator(FILE *zip, ZipDirIterator *iterator);
 const char *zip_dir_iterator_next(ZipDirIterator *iterator, ZipFile *file);
 const char *zip_file_read(FILE *zip, ZipFile *file, void **buffer_ptr);
 const char *zip_file_write(FILE *zip, ZipFile *file, const char *dir, bool overwrite);
+const char *zip_file_write_symlink(FILE *zip, ZipFile *file, const char *dir);
+bool zip_file_is_symlink(const ZipFile *file);
 
 typedef struct
 {
