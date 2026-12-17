@@ -212,7 +212,7 @@ static void usage(bool full)
 		print_opt("--cpu-flags <string>", "Add/remove cpu flags from the default, e.g. '+a,-b'.");
 		print_opt("--x86cpu=<option>", "Set general level of x64 cpu: baseline, ssse3, sse4, avx1, avx2-v1, avx2-v2 (Skylake/Zen1+), avx512 (Icelake/Zen4+), native.");
 		print_opt("--x86vec=<option>", "Set max type of vector use: none, mmx, sse, avx, avx512, default.");
-		print_opt("--apple-cpu=<option>", "Set Apple Macintosh CPU: M1, M2, M3, M4, native");
+		print_opt("--apple-cpu=<option>", "Set Apple CPU: A7, A12, A13, A14, A15, A16, A18 (iOS device), M1, M2, M3, M4, native (macOS, iOS simulator).");
 		print_opt("--riscv-abi=<option>", "Set type of RISC-V ABI: int-only, float, double.");
 		print_opt("--riscv-cpu=<option>", "Set the general level of RISC-V cpu: rvi (default 32-bit) , rvimac, rvimafc, rvgc (default 64-bit), rvgcv.");
 		print_opt("--memory-env=<option>", "Set the memory environment: normal, small, tiny, none.");

@@ -11,7 +11,7 @@ const char *project_default_keys[][2] = {
 		{"authors", "Authors, optionally with email."},
 		{"android-api", "Set Android API version."},
 		{"android-ndk", "Set the NDK directory location."},
-		{"apple-cpu", "Set Apple Macintosh CPU: M1, M2, M3, M4, native."},
+		{"apple-cpu", "Set Apple CPU: A7, A12, A13, A14, A15, A16, A18 (iOS device), M1, M2, M3, M4, native (macOS, iOS simulator)."},
 		{"backend", "Compiler backend: llvm, c."},
 		{"benchfn", "Override the benchmark function."},
 		{"build-dir", "Build location, where intermediate files are placed by default, relative to project file."},
@@ -109,7 +109,7 @@ const char* project_deprecated_target_keys[] = { "xxxxxxxxxx" };
 const char* project_target_keys[][2] = {
 		{"android-api", "Set Android API version."},
 		{"android-ndk", "Set the NDK directory location."},
-		{"apple-cpu", "Set Apple Macintosh CPU: M1, M2, M3, M4, native."},
+		{"apple-cpu", "Set Apple CPU: A7, A12, A13, A14, A15, A16, A18 (iOS device), M1, M2, M3, M4, native (macOS, iOS simulator)."},
 		{"backend", "Compiler backend: llvm, c."},
 		{"benchfn", "Override the benchmark function."},
 		{"build-dir", "Build location, where intermediate files are placed by default, relative to project file."},
@@ -573,7 +573,7 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 	if (x86cpu > X86CPU_DEFAULT) target->feature.x86_cpu_set = x86cpu;
 
 	// apple-cpu
-	AppleCpuSet apple_cpu = GET_SETTING(AppleCpuSet, "apple-cpu", apple_cpu_set, "`M1`, `M2`, `M3`, `M4` or `native`.");
+	AppleCpuSet apple_cpu = GET_SETTING(AppleCpuSet, "apple-cpu", apple_cpu_set, "`A7`, `A12`, `A13`, `A14`, `A15`, `A16`, `A18`, `M1`, `M2`, `M3`, `M4` or `native`.");
 	if (apple_cpu > APPLE_CPU_DEFAULT) target->feature.apple_cpu_set = apple_cpu;
 
 	// riscv-cpu

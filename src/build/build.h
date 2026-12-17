@@ -631,7 +631,14 @@ static const char *x86_cpu_set[8] = {
 	[X86CPU_NATIVE] = "native"
 };
 
-static const char *apple_cpu_set[5] = {
+static const char *apple_cpu_set[APPLE_CPU_NATIVE + 1] = {
+	[APPLE_CPU_A7] = "A7",
+	[APPLE_CPU_A12] = "A12",
+	[APPLE_CPU_A13] = "A13",
+	[APPLE_CPU_A14] = "A14",
+	[APPLE_CPU_A15] = "A15",
+	[APPLE_CPU_A16] = "A16",
+	[APPLE_CPU_A18] = "A18",
 	[APPLE_CPU_M1] = "M1",
 	[APPLE_CPU_M2] = "M2",
 	[APPLE_CPU_M3] = "M3",
