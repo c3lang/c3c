@@ -105,3 +105,5 @@ const SOCK_NOSIGPIPE    = 0x40000000;    // don't send sigpipe
 const SOCK_FLAGS_MASK   = 0xf0000000;    // flags mask
 
 const PLATFORM_O_NONBLOCK = 0x04;
+
+const ulong FIONREAD = 0x4004667F;

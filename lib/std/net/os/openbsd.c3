@@ -106,3 +106,5 @@ const SOCK_NONBLOCK_INHERIT         = 0x2000; // inherit O_NONBLOCK from listene
 const SOCK_DNS                      = 0x1000; // set SS_DNS
 
 const PLATFORM_O_NONBLOCK = 0x04;
+
+const ulong FIONREAD = 0x4004667F;

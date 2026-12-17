@@ -138,3 +138,5 @@ const CUShort POLLWRNORM  = win32::POLLWRNORM;
 const CUShort POLLWRBAND  = win32::POLLWRBAND;
 
 const int MSG_PEEK = 0x0002;
+extern fn CInt sendto(NativeSocket socket, void* buffer, CInt length, CInt flags, SockAddrPtr address, Socklen_t address_len);
+extern fn CInt recvfrom(NativeSocket socket, void* buffer, CInt length, CInt flags, SockAddrPtr address, Socklen_t* address_len);

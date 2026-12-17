@@ -204,3 +204,5 @@ const CInt MSG_CMSG_CLOFORK		= 0x00400000;	// make received fds close-on-fork
 
 
 const PLATFORM_O_NONBLOCK = 0x04;
+
+const ulong FIONREAD = 0x4004667F;

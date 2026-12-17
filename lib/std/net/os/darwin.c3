@@ -95,3 +95,5 @@ const CShort POLLNLINK           = 0x0800; // (un)link/rename may have happened
 const CShort POLLWRITE           = 0x1000; // file's contents may have changed
 
 const CInt MSG_PEEK = 0x0002;
+
+const ulong FIONREAD = 0x4004667F;

@@ -103,3 +103,5 @@ macro bool NativeSocket.is_non_blocking(self)
 {
 	return fcntl(self, F_GETFL, 0) & O_NONBLOCK != 0;
 }
+extern fn sz sendto(NativeSocket socket, void* buffer, usz length, CInt flags, SockAddrPtr address, Socklen_t address_len);
+extern fn sz recvfrom(NativeSocket socket, void* buffer, usz length, CInt flags, SockAddrPtr address, Socklen_t* address_len);
