@@ -306,6 +306,8 @@ static void usage(bool full)
 	print_opt("--bsd-sysroot <dir>", "Set the BSD sysroot directory.");
 	PRINTF("");
 	print_opt("--sanitize=<option>", "Enable sanitizer: address, memory, thread.");
+	PRINTF("");
+	PRINTF("Use -h to view a short list of most used commands and options.");
 }
 
 static void fetch_windows_usage(void)
