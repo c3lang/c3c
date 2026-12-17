@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Zack Puhl <github@xmit.xyz>. All rights reserved.
+// Copyright (c) 2025-2026 Zack Puhl <github@xmit.xyz>. All rights reserved.
 // Use of this source code is governed by the MIT license
 // a copy of which can be found in the LICENSE_STDLIB file.
 
@@ -7,7 +7,6 @@ const sz[4] PERMISSIBLE_SIZES_BITS = { 128, 160, 256, 320 };
 
 <* Unchanging block size. *>
 const BLOCK_SIZE = 64;
-
 
 <* RIPE-MD initial values. *>
 const uint[10] H = {
@@ -21,6 +20,15 @@ const uint[9] K = {
 	0x50a28be6, 0x5c4dd124, 0x6d703ef3, 0x7a6d76e9
 };
 
+alias PermuteFn = fn uint(uint, uint, uint);
+
+// State-based permutation functions given as a function pointer to each computation lane.
+fn uint f1(uint x, uint y, uint z) => x ^ y ^ z;
+fn uint f2(uint x, uint y, uint z) => z ^ (x & (y ^ z));
+fn uint f3(uint x, uint y, uint z) => (x | ~y) ^ z;
+fn uint f4(uint x, uint y, uint z) => y ^ (z & (x ^ y));
+fn uint f5(uint x, uint y, uint z) => x ^ (y | ~z);
+
 <*
  @require @in(DIGEST_BITS, ...PERMISSIBLE_SIZES_BITS) : "Invalid DIGEST_BITS; must be one of {128, 160, 256, 320}."
 *>
@@ -29,14 +37,12 @@ module std::hash::ripemd <DIGEST_BITS>;
 <* Ultimate digest's size in bytes. *>
 const DIGEST_BYTES = DIGEST_BITS / 8;
 
-
 struct RipeMd
 {
 	uint[10]	state;
 	uint[16]	buffer;
 	long		byte_count;
 }
-
 
 <*
  Compute the RIPE-MD hash of the given data.
@@ -126,27 +132,24 @@ fn char[DIGEST_BYTES] RipeMd.final(&self)
 	return result;
 }
 
+<*
+ The primary workhorse of the digest function. Behavior only changes slightly.
+ All 128/256 inputs will expand with 'e' as 0 - they don't use it anyway.
 
-// State-based permutation functions given as a function pointer to each computation lane.
-fn uint f1(uint x, uint y, uint z) @inline @local => x ^ y ^ z;
-fn uint f2(uint x, uint y, uint z) @inline @local => z ^ (x & (y ^ z));
-fn uint f3(uint x, uint y, uint z) @inline @local => (x | ~y) ^ z;
-fn uint f4(uint x, uint y, uint z) @inline @local => y ^ (z & (x ^ y));
-fn uint f5(uint x, uint y, uint z) @inline @local => x ^ (y | ~z);
-
-// The primary workhorse of the digest function. Behavior only changes slightly.
-//   All 128/256 inputs will expand with 'e' as 0 - they don't use it anyway.
-macro @round(#a, b, #c, d, uint e, #func, uint k, x, int s) @local
+ @param [&inout] a
+ @param [&inout] c
+*>
+fn void _round(uint* a, uint b, uint* c, uint d, uint e, PermuteFn func, uint k, uint x, int s) @local
 {
-	#a += #func(b, #c, d) + x + k;
+	*a = *a + func(b, *c, d) + x + k;
 	$switch:
 		$case DIGEST_BITS == 128 ||| DIGEST_BITS == 256:
-			#a = #a.rotl((uint)s);
+			*a = a.rotl((uint)s);
 		$case DIGEST_BITS == 160 ||| DIGEST_BITS == 320:
-			#a = #a.rotl((uint)s) + e;
-			#c = #c.rotl(10);
+			*a = a.rotl((uint)s) + e;
+			*c = c.rotl(10);
 		$default:
-			$error "Invalid digest bits";
+			$error "Invalid digest bits size";
 	$endswitch
 }
 
@@ -180,73 +183,73 @@ macro @_ripemd_transform(RipeMd* self, uint[BLOCK_SIZE / uint::size] in) @local
 			ccc = state[2];
 			ddd = state[3];
 
-			@round(aa, bb, cc, dd, 0, f1, K[0], in[0],  11);  @round(aaa, bbb, ccc, ddd, 0, f4, K[5], in[5],   8);
-			@round(dd, aa, bb, cc, 0, f1, K[0], in[1],  14);  @round(ddd, aaa, bbb, ccc, 0, f4, K[5], in[14],  9);
-			@round(cc, dd, aa, bb, 0, f1, K[0], in[2],  15);  @round(ccc, ddd, aaa, bbb, 0, f4, K[5], in[7],   9);
-			@round(bb, cc, dd, aa, 0, f1, K[0], in[3],  12);  @round(bbb, ccc, ddd, aaa, 0, f4, K[5], in[0],  11);
-			@round(aa, bb, cc, dd, 0, f1, K[0], in[4],   5);  @round(aaa, bbb, ccc, ddd, 0, f4, K[5], in[9],  13);
-			@round(dd, aa, bb, cc, 0, f1, K[0], in[5],   8);  @round(ddd, aaa, bbb, ccc, 0, f4, K[5], in[2],  15);
-			@round(cc, dd, aa, bb, 0, f1, K[0], in[6],   7);  @round(ccc, ddd, aaa, bbb, 0, f4, K[5], in[11], 15);
-			@round(bb, cc, dd, aa, 0, f1, K[0], in[7],   9);  @round(bbb, ccc, ddd, aaa, 0, f4, K[5], in[4],   5);
-			@round(aa, bb, cc, dd, 0, f1, K[0], in[8],  11);  @round(aaa, bbb, ccc, ddd, 0, f4, K[5], in[13],  7);
-			@round(dd, aa, bb, cc, 0, f1, K[0], in[9],  13);  @round(ddd, aaa, bbb, ccc, 0, f4, K[5], in[6],   7);
-			@round(cc, dd, aa, bb, 0, f1, K[0], in[10], 14);  @round(ccc, ddd, aaa, bbb, 0, f4, K[5], in[15],  8);
-			@round(bb, cc, dd, aa, 0, f1, K[0], in[11], 15);  @round(bbb, ccc, ddd, aaa, 0, f4, K[5], in[8],  11);
-			@round(aa, bb, cc, dd, 0, f1, K[0], in[12],  6);  @round(aaa, bbb, ccc, ddd, 0, f4, K[5], in[1],  14);
-			@round(dd, aa, bb, cc, 0, f1, K[0], in[13],  7);  @round(ddd, aaa, bbb, ccc, 0, f4, K[5], in[10], 14);
-			@round(cc, dd, aa, bb, 0, f1, K[0], in[14],  9);  @round(ccc, ddd, aaa, bbb, 0, f4, K[5], in[3],  12);
-			@round(bb, cc, dd, aa, 0, f1, K[0], in[15],  8);  @round(bbb, ccc, ddd, aaa, 0, f4, K[5], in[12],  6);
+			_round(&aa, bb, &cc, dd, 0, &f1, K[0], in[0],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f4, K[5], in[5],   8);
+			_round(&dd, aa, &bb, cc, 0, &f1, K[0], in[1],  14);  _round(&ddd, aaa, &bbb, ccc, 0, &f4, K[5], in[14],  9);
+			_round(&cc, dd, &aa, bb, 0, &f1, K[0], in[2],  15);  _round(&ccc, ddd, &aaa, bbb, 0, &f4, K[5], in[7],   9);
+			_round(&bb, cc, &dd, aa, 0, &f1, K[0], in[3],  12);  _round(&bbb, ccc, &ddd, aaa, 0, &f4, K[5], in[0],  11);
+			_round(&aa, bb, &cc, dd, 0, &f1, K[0], in[4],   5);  _round(&aaa, bbb, &ccc, ddd, 0, &f4, K[5], in[9],  13);
+			_round(&dd, aa, &bb, cc, 0, &f1, K[0], in[5],   8);  _round(&ddd, aaa, &bbb, ccc, 0, &f4, K[5], in[2],  15);
+			_round(&cc, dd, &aa, bb, 0, &f1, K[0], in[6],   7);  _round(&ccc, ddd, &aaa, bbb, 0, &f4, K[5], in[11], 15);
+			_round(&bb, cc, &dd, aa, 0, &f1, K[0], in[7],   9);  _round(&bbb, ccc, &ddd, aaa, 0, &f4, K[5], in[4],   5);
+			_round(&aa, bb, &cc, dd, 0, &f1, K[0], in[8],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f4, K[5], in[13],  7);
+			_round(&dd, aa, &bb, cc, 0, &f1, K[0], in[9],  13);  _round(&ddd, aaa, &bbb, ccc, 0, &f4, K[5], in[6],   7);
+			_round(&cc, dd, &aa, bb, 0, &f1, K[0], in[10], 14);  _round(&ccc, ddd, &aaa, bbb, 0, &f4, K[5], in[15],  8);
+			_round(&bb, cc, &dd, aa, 0, &f1, K[0], in[11], 15);  _round(&bbb, ccc, &ddd, aaa, 0, &f4, K[5], in[8],  11);
+			_round(&aa, bb, &cc, dd, 0, &f1, K[0], in[12],  6);  _round(&aaa, bbb, &ccc, ddd, 0, &f4, K[5], in[1],  14);
+			_round(&dd, aa, &bb, cc, 0, &f1, K[0], in[13],  7);  _round(&ddd, aaa, &bbb, ccc, 0, &f4, K[5], in[10], 14);
+			_round(&cc, dd, &aa, bb, 0, &f1, K[0], in[14],  9);  _round(&ccc, ddd, &aaa, bbb, 0, &f4, K[5], in[3],  12);
+			_round(&bb, cc, &dd, aa, 0, &f1, K[0], in[15],  8);  _round(&bbb, ccc, &ddd, aaa, 0, &f4, K[5], in[12],  6);
 
-			@round(aa, bb, cc, dd, 0, f2, K[1], in[7],   7);  @round(aaa, bbb, ccc, ddd, 0, f3, K[6], in[6],   9);
-			@round(dd, aa, bb, cc, 0, f2, K[1], in[4],   6);  @round(ddd, aaa, bbb, ccc, 0, f3, K[6], in[11], 13);
-			@round(cc, dd, aa, bb, 0, f2, K[1], in[13],  8);  @round(ccc, ddd, aaa, bbb, 0, f3, K[6], in[3],  15);
-			@round(bb, cc, dd, aa, 0, f2, K[1], in[1],  13);  @round(bbb, ccc, ddd, aaa, 0, f3, K[6], in[7],   7);
-			@round(aa, bb, cc, dd, 0, f2, K[1], in[10], 11);  @round(aaa, bbb, ccc, ddd, 0, f3, K[6], in[0],  12);
-			@round(dd, aa, bb, cc, 0, f2, K[1], in[6],   9);  @round(ddd, aaa, bbb, ccc, 0, f3, K[6], in[13],  8);
-			@round(cc, dd, aa, bb, 0, f2, K[1], in[15],  7);  @round(ccc, ddd, aaa, bbb, 0, f3, K[6], in[5],   9);
-			@round(bb, cc, dd, aa, 0, f2, K[1], in[3],  15);  @round(bbb, ccc, ddd, aaa, 0, f3, K[6], in[10], 11);
-			@round(aa, bb, cc, dd, 0, f2, K[1], in[12],  7);  @round(aaa, bbb, ccc, ddd, 0, f3, K[6], in[14],  7);
-			@round(dd, aa, bb, cc, 0, f2, K[1], in[0],  12);  @round(ddd, aaa, bbb, ccc, 0, f3, K[6], in[15],  7);
-			@round(cc, dd, aa, bb, 0, f2, K[1], in[9],  15);  @round(ccc, ddd, aaa, bbb, 0, f3, K[6], in[8],  12);
-			@round(bb, cc, dd, aa, 0, f2, K[1], in[5],   9);  @round(bbb, ccc, ddd, aaa, 0, f3, K[6], in[12],  7);
-			@round(aa, bb, cc, dd, 0, f2, K[1], in[2],  11);  @round(aaa, bbb, ccc, ddd, 0, f3, K[6], in[4],   6);
-			@round(dd, aa, bb, cc, 0, f2, K[1], in[14],  7);  @round(ddd, aaa, bbb, ccc, 0, f3, K[6], in[9],  15);
-			@round(cc, dd, aa, bb, 0, f2, K[1], in[11], 13);  @round(ccc, ddd, aaa, bbb, 0, f3, K[6], in[1],  13);
-			@round(bb, cc, dd, aa, 0, f2, K[1], in[8],  12);  @round(bbb, ccc, ddd, aaa, 0, f3, K[6], in[2],  11);
+			_round(&aa, bb, &cc, dd, 0, &f2, K[1], in[7],   7);  _round(&aaa, bbb, &ccc, ddd, 0, &f3, K[6], in[6],   9);
+			_round(&dd, aa, &bb, cc, 0, &f2, K[1], in[4],   6);  _round(&ddd, aaa, &bbb, ccc, 0, &f3, K[6], in[11], 13);
+			_round(&cc, dd, &aa, bb, 0, &f2, K[1], in[13],  8);  _round(&ccc, ddd, &aaa, bbb, 0, &f3, K[6], in[3],  15);
+			_round(&bb, cc, &dd, aa, 0, &f2, K[1], in[1],  13);  _round(&bbb, ccc, &ddd, aaa, 0, &f3, K[6], in[7],   7);
+			_round(&aa, bb, &cc, dd, 0, &f2, K[1], in[10], 11);  _round(&aaa, bbb, &ccc, ddd, 0, &f3, K[6], in[0],  12);
+			_round(&dd, aa, &bb, cc, 0, &f2, K[1], in[6],   9);  _round(&ddd, aaa, &bbb, ccc, 0, &f3, K[6], in[13],  8);
+			_round(&cc, dd, &aa, bb, 0, &f2, K[1], in[15],  7);  _round(&ccc, ddd, &aaa, bbb, 0, &f3, K[6], in[5],   9);
+			_round(&bb, cc, &dd, aa, 0, &f2, K[1], in[3],  15);  _round(&bbb, ccc, &ddd, aaa, 0, &f3, K[6], in[10], 11);
+			_round(&aa, bb, &cc, dd, 0, &f2, K[1], in[12],  7);  _round(&aaa, bbb, &ccc, ddd, 0, &f3, K[6], in[14],  7);
+			_round(&dd, aa, &bb, cc, 0, &f2, K[1], in[0],  12);  _round(&ddd, aaa, &bbb, ccc, 0, &f3, K[6], in[15],  7);
+			_round(&cc, dd, &aa, bb, 0, &f2, K[1], in[9],  15);  _round(&ccc, ddd, &aaa, bbb, 0, &f3, K[6], in[8],  12);
+			_round(&bb, cc, &dd, aa, 0, &f2, K[1], in[5],   9);  _round(&bbb, ccc, &ddd, aaa, 0, &f3, K[6], in[12],  7);
+			_round(&aa, bb, &cc, dd, 0, &f2, K[1], in[2],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f3, K[6], in[4],   6);
+			_round(&dd, aa, &bb, cc, 0, &f2, K[1], in[14],  7);  _round(&ddd, aaa, &bbb, ccc, 0, &f3, K[6], in[9],  15);
+			_round(&cc, dd, &aa, bb, 0, &f2, K[1], in[11], 13);  _round(&ccc, ddd, &aaa, bbb, 0, &f3, K[6], in[1],  13);
+			_round(&bb, cc, &dd, aa, 0, &f2, K[1], in[8],  12);  _round(&bbb, ccc, &ddd, aaa, 0, &f3, K[6], in[2],  11);
 
-			@round(aa, bb, cc, dd, 0, f3, K[2], in[3],  11);  @round(aaa, bbb, ccc, ddd, 0, f2, K[7], in[15],  9);
-			@round(dd, aa, bb, cc, 0, f3, K[2], in[10], 13);  @round(ddd, aaa, bbb, ccc, 0, f2, K[7], in[5],   7);
-			@round(cc, dd, aa, bb, 0, f3, K[2], in[14],  6);  @round(ccc, ddd, aaa, bbb, 0, f2, K[7], in[1],  15);
-			@round(bb, cc, dd, aa, 0, f3, K[2], in[4],   7);  @round(bbb, ccc, ddd, aaa, 0, f2, K[7], in[3],  11);
-			@round(aa, bb, cc, dd, 0, f3, K[2], in[9],  14);  @round(aaa, bbb, ccc, ddd, 0, f2, K[7], in[7],   8);
-			@round(dd, aa, bb, cc, 0, f3, K[2], in[15],  9);  @round(ddd, aaa, bbb, ccc, 0, f2, K[7], in[14],  6);
-			@round(cc, dd, aa, bb, 0, f3, K[2], in[8],  13);  @round(ccc, ddd, aaa, bbb, 0, f2, K[7], in[6],   6);
-			@round(bb, cc, dd, aa, 0, f3, K[2], in[1],  15);  @round(bbb, ccc, ddd, aaa, 0, f2, K[7], in[9],  14);
-			@round(aa, bb, cc, dd, 0, f3, K[2], in[2],  14);  @round(aaa, bbb, ccc, ddd, 0, f2, K[7], in[11], 12);
-			@round(dd, aa, bb, cc, 0, f3, K[2], in[7],   8);  @round(ddd, aaa, bbb, ccc, 0, f2, K[7], in[8],  13);
-			@round(cc, dd, aa, bb, 0, f3, K[2], in[0],  13);  @round(ccc, ddd, aaa, bbb, 0, f2, K[7], in[12],  5);
-			@round(bb, cc, dd, aa, 0, f3, K[2], in[6],   6);  @round(bbb, ccc, ddd, aaa, 0, f2, K[7], in[2],  14);
-			@round(aa, bb, cc, dd, 0, f3, K[2], in[13],  5);  @round(aaa, bbb, ccc, ddd, 0, f2, K[7], in[10], 13);
-			@round(dd, aa, bb, cc, 0, f3, K[2], in[11], 12);  @round(ddd, aaa, bbb, ccc, 0, f2, K[7], in[0],  13);
-			@round(cc, dd, aa, bb, 0, f3, K[2], in[5],   7);  @round(ccc, ddd, aaa, bbb, 0, f2, K[7], in[4],   7);
-			@round(bb, cc, dd, aa, 0, f3, K[2], in[12],  5);  @round(bbb, ccc, ddd, aaa, 0, f2, K[7], in[13],  5);
+			_round(&aa, bb, &cc, dd, 0, &f3, K[2], in[3],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f2, K[7], in[15],  9);
+			_round(&dd, aa, &bb, cc, 0, &f3, K[2], in[10], 13);  _round(&ddd, aaa, &bbb, ccc, 0, &f2, K[7], in[5],   7);
+			_round(&cc, dd, &aa, bb, 0, &f3, K[2], in[14],  6);  _round(&ccc, ddd, &aaa, bbb, 0, &f2, K[7], in[1],  15);
+			_round(&bb, cc, &dd, aa, 0, &f3, K[2], in[4],   7);  _round(&bbb, ccc, &ddd, aaa, 0, &f2, K[7], in[3],  11);
+			_round(&aa, bb, &cc, dd, 0, &f3, K[2], in[9],  14);  _round(&aaa, bbb, &ccc, ddd, 0, &f2, K[7], in[7],   8);
+			_round(&dd, aa, &bb, cc, 0, &f3, K[2], in[15],  9);  _round(&ddd, aaa, &bbb, ccc, 0, &f2, K[7], in[14],  6);
+			_round(&cc, dd, &aa, bb, 0, &f3, K[2], in[8],  13);  _round(&ccc, ddd, &aaa, bbb, 0, &f2, K[7], in[6],   6);
+			_round(&bb, cc, &dd, aa, 0, &f3, K[2], in[1],  15);  _round(&bbb, ccc, &ddd, aaa, 0, &f2, K[7], in[9],  14);
+			_round(&aa, bb, &cc, dd, 0, &f3, K[2], in[2],  14);  _round(&aaa, bbb, &ccc, ddd, 0, &f2, K[7], in[11], 12);
+			_round(&dd, aa, &bb, cc, 0, &f3, K[2], in[7],   8);  _round(&ddd, aaa, &bbb, ccc, 0, &f2, K[7], in[8],  13);
+			_round(&cc, dd, &aa, bb, 0, &f3, K[2], in[0],  13);  _round(&ccc, ddd, &aaa, bbb, 0, &f2, K[7], in[12],  5);
+			_round(&bb, cc, &dd, aa, 0, &f3, K[2], in[6],   6);  _round(&bbb, ccc, &ddd, aaa, 0, &f2, K[7], in[2],  14);
+			_round(&aa, bb, &cc, dd, 0, &f3, K[2], in[13],  5);  _round(&aaa, bbb, &ccc, ddd, 0, &f2, K[7], in[10], 13);
+			_round(&dd, aa, &bb, cc, 0, &f3, K[2], in[11], 12);  _round(&ddd, aaa, &bbb, ccc, 0, &f2, K[7], in[0],  13);
+			_round(&cc, dd, &aa, bb, 0, &f3, K[2], in[5],   7);  _round(&ccc, ddd, &aaa, bbb, 0, &f2, K[7], in[4],   7);
+			_round(&bb, cc, &dd, aa, 0, &f3, K[2], in[12],  5);  _round(&bbb, ccc, &ddd, aaa, 0, &f2, K[7], in[13],  5);
 
-			@round(aa, bb, cc, dd, 0, f4, K[3], in[1],  11);  @round(aaa, bbb, ccc, ddd, 0, f1, 0, in[8],  15);
-			@round(dd, aa, bb, cc, 0, f4, K[3], in[9],  12);  @round(ddd, aaa, bbb, ccc, 0, f1, 0, in[6],   5);
-			@round(cc, dd, aa, bb, 0, f4, K[3], in[11], 14);  @round(ccc, ddd, aaa, bbb, 0, f1, 0, in[4],   8);
-			@round(bb, cc, dd, aa, 0, f4, K[3], in[10], 15);  @round(bbb, ccc, ddd, aaa, 0, f1, 0, in[1],  11);
-			@round(aa, bb, cc, dd, 0, f4, K[3], in[0],  14);  @round(aaa, bbb, ccc, ddd, 0, f1, 0, in[3],  14);
-			@round(dd, aa, bb, cc, 0, f4, K[3], in[8],  15);  @round(ddd, aaa, bbb, ccc, 0, f1, 0, in[11], 14);
-			@round(cc, dd, aa, bb, 0, f4, K[3], in[12],  9);  @round(ccc, ddd, aaa, bbb, 0, f1, 0, in[15],  6);
-			@round(bb, cc, dd, aa, 0, f4, K[3], in[4],   8);  @round(bbb, ccc, ddd, aaa, 0, f1, 0, in[0],  14);
-			@round(aa, bb, cc, dd, 0, f4, K[3], in[13],  9);  @round(aaa, bbb, ccc, ddd, 0, f1, 0, in[5],   6);
-			@round(dd, aa, bb, cc, 0, f4, K[3], in[3],  14);  @round(ddd, aaa, bbb, ccc, 0, f1, 0, in[12],  9);
-			@round(cc, dd, aa, bb, 0, f4, K[3], in[7],   5);  @round(ccc, ddd, aaa, bbb, 0, f1, 0, in[2],  12);
-			@round(bb, cc, dd, aa, 0, f4, K[3], in[15],  6);  @round(bbb, ccc, ddd, aaa, 0, f1, 0, in[13],  9);
-			@round(aa, bb, cc, dd, 0, f4, K[3], in[14],  8);  @round(aaa, bbb, ccc, ddd, 0, f1, 0, in[9],  12);
-			@round(dd, aa, bb, cc, 0, f4, K[3], in[5],   6);  @round(ddd, aaa, bbb, ccc, 0, f1, 0, in[7],   5);
-			@round(cc, dd, aa, bb, 0, f4, K[3], in[6],   5);  @round(ccc, ddd, aaa, bbb, 0, f1, 0, in[10], 15);
-			@round(bb, cc, dd, aa, 0, f4, K[3], in[2],  12);  @round(bbb, ccc, ddd, aaa, 0, f1, 0, in[14],  8);
+			_round(&aa, bb, &cc, dd, 0, &f4, K[3], in[1],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f1, 0, in[8],  15);
+			_round(&dd, aa, &bb, cc, 0, &f4, K[3], in[9],  12);  _round(&ddd, aaa, &bbb, ccc, 0, &f1, 0, in[6],   5);
+			_round(&cc, dd, &aa, bb, 0, &f4, K[3], in[11], 14);  _round(&ccc, ddd, &aaa, bbb, 0, &f1, 0, in[4],   8);
+			_round(&bb, cc, &dd, aa, 0, &f4, K[3], in[10], 15);  _round(&bbb, ccc, &ddd, aaa, 0, &f1, 0, in[1],  11);
+			_round(&aa, bb, &cc, dd, 0, &f4, K[3], in[0],  14);  _round(&aaa, bbb, &ccc, ddd, 0, &f1, 0, in[3],  14);
+			_round(&dd, aa, &bb, cc, 0, &f4, K[3], in[8],  15);  _round(&ddd, aaa, &bbb, ccc, 0, &f1, 0, in[11], 14);
+			_round(&cc, dd, &aa, bb, 0, &f4, K[3], in[12],  9);  _round(&ccc, ddd, &aaa, bbb, 0, &f1, 0, in[15],  6);
+			_round(&bb, cc, &dd, aa, 0, &f4, K[3], in[4],   8);  _round(&bbb, ccc, &ddd, aaa, 0, &f1, 0, in[0],  14);
+			_round(&aa, bb, &cc, dd, 0, &f4, K[3], in[13],  9);  _round(&aaa, bbb, &ccc, ddd, 0, &f1, 0, in[5],   6);
+			_round(&dd, aa, &bb, cc, 0, &f4, K[3], in[3],  14);  _round(&ddd, aaa, &bbb, ccc, 0, &f1, 0, in[12],  9);
+			_round(&cc, dd, &aa, bb, 0, &f4, K[3], in[7],   5);  _round(&ccc, ddd, &aaa, bbb, 0, &f1, 0, in[2],  12);
+			_round(&bb, cc, &dd, aa, 0, &f4, K[3], in[15],  6);  _round(&bbb, ccc, &ddd, aaa, 0, &f1, 0, in[13],  9);
+			_round(&aa, bb, &cc, dd, 0, &f4, K[3], in[14],  8);  _round(&aaa, bbb, &ccc, ddd, 0, &f1, 0, in[9],  12);
+			_round(&dd, aa, &bb, cc, 0, &f4, K[3], in[5],   6);  _round(&ddd, aaa, &bbb, ccc, 0, &f1, 0, in[7],   5);
+			_round(&cc, dd, &aa, bb, 0, &f4, K[3], in[6],   5);  _round(&ccc, ddd, &aaa, bbb, 0, &f1, 0, in[10], 15);
+			_round(&bb, cc, &dd, aa, 0, &f4, K[3], in[2],  12);  _round(&bbb, ccc, &ddd, aaa, 0, &f1, 0, in[14],  8);
 
 			ddd += cc + state[1];
 			state[1] = state[2] + dd + aaa;
@@ -266,90 +269,90 @@ macro @_ripemd_transform(RipeMd* self, uint[BLOCK_SIZE / uint::size] in) @local
 			ddd = state[3];
 			eee = state[4];
 
-			@round(aa, bb, cc, dd, ee, f1, K[0], in[0],  11);  @round(aaa, bbb, ccc, ddd, eee, f5, K[5], in[5],   8);
-			@round(ee, aa, bb, cc, dd, f1, K[0], in[1],  14);  @round(eee, aaa, bbb, ccc, ddd, f5, K[5], in[14],  9);
-			@round(dd, ee, aa, bb, cc, f1, K[0], in[2],  15);  @round(ddd, eee, aaa, bbb, ccc, f5, K[5], in[7],   9);
-			@round(cc, dd, ee, aa, bb, f1, K[0], in[3],  12);  @round(ccc, ddd, eee, aaa, bbb, f5, K[5], in[0],  11);
-			@round(bb, cc, dd, ee, aa, f1, K[0], in[4],   5);  @round(bbb, ccc, ddd, eee, aaa, f5, K[5], in[9],  13);
-			@round(aa, bb, cc, dd, ee, f1, K[0], in[5],   8);  @round(aaa, bbb, ccc, ddd, eee, f5, K[5], in[2],  15);
-			@round(ee, aa, bb, cc, dd, f1, K[0], in[6],   7);  @round(eee, aaa, bbb, ccc, ddd, f5, K[5], in[11], 15);
-			@round(dd, ee, aa, bb, cc, f1, K[0], in[7],   9);  @round(ddd, eee, aaa, bbb, ccc, f5, K[5], in[4],   5);
-			@round(cc, dd, ee, aa, bb, f1, K[0], in[8],  11);  @round(ccc, ddd, eee, aaa, bbb, f5, K[5], in[13],  7);
-			@round(bb, cc, dd, ee, aa, f1, K[0], in[9],  13);  @round(bbb, ccc, ddd, eee, aaa, f5, K[5], in[6],   7);
-			@round(aa, bb, cc, dd, ee, f1, K[0], in[10], 14);  @round(aaa, bbb, ccc, ddd, eee, f5, K[5], in[15],  8);
-			@round(ee, aa, bb, cc, dd, f1, K[0], in[11], 15);  @round(eee, aaa, bbb, ccc, ddd, f5, K[5], in[8],  11);
-			@round(dd, ee, aa, bb, cc, f1, K[0], in[12],  6);  @round(ddd, eee, aaa, bbb, ccc, f5, K[5], in[1],  14);
-			@round(cc, dd, ee, aa, bb, f1, K[0], in[13],  7);  @round(ccc, ddd, eee, aaa, bbb, f5, K[5], in[10], 14);
-			@round(bb, cc, dd, ee, aa, f1, K[0], in[14],  9);  @round(bbb, ccc, ddd, eee, aaa, f5, K[5], in[3],  12);
-			@round(aa, bb, cc, dd, ee, f1, K[0], in[15],  8);  @round(aaa, bbb, ccc, ddd, eee, f5, K[5], in[12],  6);
+			_round(&aa, bb, &cc, dd, ee, &f1, K[0], in[0],  11);  _round(&aaa, bbb, &ccc, ddd, eee, &f5, K[5], in[5],   8);
+			_round(&ee, aa, &bb, cc, dd, &f1, K[0], in[1],  14);  _round(&eee, aaa, &bbb, ccc, ddd, &f5, K[5], in[14],  9);
+			_round(&dd, ee, &aa, bb, cc, &f1, K[0], in[2],  15);  _round(&ddd, eee, &aaa, bbb, ccc, &f5, K[5], in[7],   9);
+			_round(&cc, dd, &ee, aa, bb, &f1, K[0], in[3],  12);  _round(&ccc, ddd, &eee, aaa, bbb, &f5, K[5], in[0],  11);
+			_round(&bb, cc, &dd, ee, aa, &f1, K[0], in[4],   5);  _round(&bbb, ccc, &ddd, eee, aaa, &f5, K[5], in[9],  13);
+			_round(&aa, bb, &cc, dd, ee, &f1, K[0], in[5],   8);  _round(&aaa, bbb, &ccc, ddd, eee, &f5, K[5], in[2],  15);
+			_round(&ee, aa, &bb, cc, dd, &f1, K[0], in[6],   7);  _round(&eee, aaa, &bbb, ccc, ddd, &f5, K[5], in[11], 15);
+			_round(&dd, ee, &aa, bb, cc, &f1, K[0], in[7],   9);  _round(&ddd, eee, &aaa, bbb, ccc, &f5, K[5], in[4],   5);
+			_round(&cc, dd, &ee, aa, bb, &f1, K[0], in[8],  11);  _round(&ccc, ddd, &eee, aaa, bbb, &f5, K[5], in[13],  7);
+			_round(&bb, cc, &dd, ee, aa, &f1, K[0], in[9],  13);  _round(&bbb, ccc, &ddd, eee, aaa, &f5, K[5], in[6],   7);
+			_round(&aa, bb, &cc, dd, ee, &f1, K[0], in[10], 14);  _round(&aaa, bbb, &ccc, ddd, eee, &f5, K[5], in[15],  8);
+			_round(&ee, aa, &bb, cc, dd, &f1, K[0], in[11], 15);  _round(&eee, aaa, &bbb, ccc, ddd, &f5, K[5], in[8],  11);
+			_round(&dd, ee, &aa, bb, cc, &f1, K[0], in[12],  6);  _round(&ddd, eee, &aaa, bbb, ccc, &f5, K[5], in[1],  14);
+			_round(&cc, dd, &ee, aa, bb, &f1, K[0], in[13],  7);  _round(&ccc, ddd, &eee, aaa, bbb, &f5, K[5], in[10], 14);
+			_round(&bb, cc, &dd, ee, aa, &f1, K[0], in[14],  9);  _round(&bbb, ccc, &ddd, eee, aaa, &f5, K[5], in[3],  12);
+			_round(&aa, bb, &cc, dd, ee, &f1, K[0], in[15],  8);  _round(&aaa, bbb, &ccc, ddd, eee, &f5, K[5], in[12],  6);
 
-			@round(ee, aa, bb, cc, dd, f2, K[1], in[7],   7);  @round(eee, aaa, bbb, ccc, ddd, f4, K[6], in[6],   9);
-			@round(dd, ee, aa, bb, cc, f2, K[1], in[4],   6);  @round(ddd, eee, aaa, bbb, ccc, f4, K[6], in[11], 13);
-			@round(cc, dd, ee, aa, bb, f2, K[1], in[13],  8);  @round(ccc, ddd, eee, aaa, bbb, f4, K[6], in[3],  15);
-			@round(bb, cc, dd, ee, aa, f2, K[1], in[1],  13);  @round(bbb, ccc, ddd, eee, aaa, f4, K[6], in[7],   7);
-			@round(aa, bb, cc, dd, ee, f2, K[1], in[10], 11);  @round(aaa, bbb, ccc, ddd, eee, f4, K[6], in[0],  12);
-			@round(ee, aa, bb, cc, dd, f2, K[1], in[6],   9);  @round(eee, aaa, bbb, ccc, ddd, f4, K[6], in[13],  8);
-			@round(dd, ee, aa, bb, cc, f2, K[1], in[15],  7);  @round(ddd, eee, aaa, bbb, ccc, f4, K[6], in[5],   9);
-			@round(cc, dd, ee, aa, bb, f2, K[1], in[3],  15);  @round(ccc, ddd, eee, aaa, bbb, f4, K[6], in[10], 11);
-			@round(bb, cc, dd, ee, aa, f2, K[1], in[12],  7);  @round(bbb, ccc, ddd, eee, aaa, f4, K[6], in[14],  7);
-			@round(aa, bb, cc, dd, ee, f2, K[1], in[0],  12);  @round(aaa, bbb, ccc, ddd, eee, f4, K[6], in[15],  7);
-			@round(ee, aa, bb, cc, dd, f2, K[1], in[9],  15);  @round(eee, aaa, bbb, ccc, ddd, f4, K[6], in[8],  12);
-			@round(dd, ee, aa, bb, cc, f2, K[1], in[5],   9);  @round(ddd, eee, aaa, bbb, ccc, f4, K[6], in[12],  7);
-			@round(cc, dd, ee, aa, bb, f2, K[1], in[2],  11);  @round(ccc, ddd, eee, aaa, bbb, f4, K[6], in[4],   6);
-			@round(bb, cc, dd, ee, aa, f2, K[1], in[14],  7);  @round(bbb, ccc, ddd, eee, aaa, f4, K[6], in[9],  15);
-			@round(aa, bb, cc, dd, ee, f2, K[1], in[11], 13);  @round(aaa, bbb, ccc, ddd, eee, f4, K[6], in[1],  13);
-			@round(ee, aa, bb, cc, dd, f2, K[1], in[8],  12);  @round(eee, aaa, bbb, ccc, ddd, f4, K[6], in[2],  11);
+			_round(&ee, aa, &bb, cc, dd, &f2, K[1], in[7],   7);  _round(&eee, aaa, &bbb, ccc, ddd, &f4, K[6], in[6],   9);
+			_round(&dd, ee, &aa, bb, cc, &f2, K[1], in[4],   6);  _round(&ddd, eee, &aaa, bbb, ccc, &f4, K[6], in[11], 13);
+			_round(&cc, dd, &ee, aa, bb, &f2, K[1], in[13],  8);  _round(&ccc, ddd, &eee, aaa, bbb, &f4, K[6], in[3],  15);
+			_round(&bb, cc, &dd, ee, aa, &f2, K[1], in[1],  13);  _round(&bbb, ccc, &ddd, eee, aaa, &f4, K[6], in[7],   7);
+			_round(&aa, bb, &cc, dd, ee, &f2, K[1], in[10], 11);  _round(&aaa, bbb, &ccc, ddd, eee, &f4, K[6], in[0],  12);
+			_round(&ee, aa, &bb, cc, dd, &f2, K[1], in[6],   9);  _round(&eee, aaa, &bbb, ccc, ddd, &f4, K[6], in[13],  8);
+			_round(&dd, ee, &aa, bb, cc, &f2, K[1], in[15],  7);  _round(&ddd, eee, &aaa, bbb, ccc, &f4, K[6], in[5],   9);
+			_round(&cc, dd, &ee, aa, bb, &f2, K[1], in[3],  15);  _round(&ccc, ddd, &eee, aaa, bbb, &f4, K[6], in[10], 11);
+			_round(&bb, cc, &dd, ee, aa, &f2, K[1], in[12],  7);  _round(&bbb, ccc, &ddd, eee, aaa, &f4, K[6], in[14],  7);
+			_round(&aa, bb, &cc, dd, ee, &f2, K[1], in[0],  12);  _round(&aaa, bbb, &ccc, ddd, eee, &f4, K[6], in[15],  7);
+			_round(&ee, aa, &bb, cc, dd, &f2, K[1], in[9],  15);  _round(&eee, aaa, &bbb, ccc, ddd, &f4, K[6], in[8],  12);
+			_round(&dd, ee, &aa, bb, cc, &f2, K[1], in[5],   9);  _round(&ddd, eee, &aaa, bbb, ccc, &f4, K[6], in[12],  7);
+			_round(&cc, dd, &ee, aa, bb, &f2, K[1], in[2],  11);  _round(&ccc, ddd, &eee, aaa, bbb, &f4, K[6], in[4],   6);
+			_round(&bb, cc, &dd, ee, aa, &f2, K[1], in[14],  7);  _round(&bbb, ccc, &ddd, eee, aaa, &f4, K[6], in[9],  15);
+			_round(&aa, bb, &cc, dd, ee, &f2, K[1], in[11], 13);  _round(&aaa, bbb, &ccc, ddd, eee, &f4, K[6], in[1],  13);
+			_round(&ee, aa, &bb, cc, dd, &f2, K[1], in[8],  12);  _round(&eee, aaa, &bbb, ccc, ddd, &f4, K[6], in[2],  11);
 
-			@round(dd, ee, aa, bb, cc, f3, K[2], in[3],  11);  @round(ddd, eee, aaa, bbb, ccc, f3, K[7], in[15],  9);
-			@round(cc, dd, ee, aa, bb, f3, K[2], in[10], 13);  @round(ccc, ddd, eee, aaa, bbb, f3, K[7], in[5],   7);
-			@round(bb, cc, dd, ee, aa, f3, K[2], in[14],  6);  @round(bbb, ccc, ddd, eee, aaa, f3, K[7], in[1],  15);
-			@round(aa, bb, cc, dd, ee, f3, K[2], in[4],   7);  @round(aaa, bbb, ccc, ddd, eee, f3, K[7], in[3],  11);
-			@round(ee, aa, bb, cc, dd, f3, K[2], in[9],  14);  @round(eee, aaa, bbb, ccc, ddd, f3, K[7], in[7],   8);
-			@round(dd, ee, aa, bb, cc, f3, K[2], in[15],  9);  @round(ddd, eee, aaa, bbb, ccc, f3, K[7], in[14],  6);
-			@round(cc, dd, ee, aa, bb, f3, K[2], in[8],  13);  @round(ccc, ddd, eee, aaa, bbb, f3, K[7], in[6],   6);
-			@round(bb, cc, dd, ee, aa, f3, K[2], in[1],  15);  @round(bbb, ccc, ddd, eee, aaa, f3, K[7], in[9],  14);
-			@round(aa, bb, cc, dd, ee, f3, K[2], in[2],  14);  @round(aaa, bbb, ccc, ddd, eee, f3, K[7], in[11], 12);
-			@round(ee, aa, bb, cc, dd, f3, K[2], in[7],   8);  @round(eee, aaa, bbb, ccc, ddd, f3, K[7], in[8],  13);
-			@round(dd, ee, aa, bb, cc, f3, K[2], in[0],  13);  @round(ddd, eee, aaa, bbb, ccc, f3, K[7], in[12],  5);
-			@round(cc, dd, ee, aa, bb, f3, K[2], in[6],   6);  @round(ccc, ddd, eee, aaa, bbb, f3, K[7], in[2],  14);
-			@round(bb, cc, dd, ee, aa, f3, K[2], in[13],  5);  @round(bbb, ccc, ddd, eee, aaa, f3, K[7], in[10], 13);
-			@round(aa, bb, cc, dd, ee, f3, K[2], in[11], 12);  @round(aaa, bbb, ccc, ddd, eee, f3, K[7], in[0],  13);
-			@round(ee, aa, bb, cc, dd, f3, K[2], in[5],   7);  @round(eee, aaa, bbb, ccc, ddd, f3, K[7], in[4],   7);
-			@round(dd, ee, aa, bb, cc, f3, K[2], in[12],  5);  @round(ddd, eee, aaa, bbb, ccc, f3, K[7], in[13],  5);
+			_round(&dd, ee, &aa, bb, cc, &f3, K[2], in[3],  11);  _round(&ddd, eee, &aaa, bbb, ccc, &f3, K[7], in[15],  9);
+			_round(&cc, dd, &ee, aa, bb, &f3, K[2], in[10], 13);  _round(&ccc, ddd, &eee, aaa, bbb, &f3, K[7], in[5],   7);
+			_round(&bb, cc, &dd, ee, aa, &f3, K[2], in[14],  6);  _round(&bbb, ccc, &ddd, eee, aaa, &f3, K[7], in[1],  15);
+			_round(&aa, bb, &cc, dd, ee, &f3, K[2], in[4],   7);  _round(&aaa, bbb, &ccc, ddd, eee, &f3, K[7], in[3],  11);
+			_round(&ee, aa, &bb, cc, dd, &f3, K[2], in[9],  14);  _round(&eee, aaa, &bbb, ccc, ddd, &f3, K[7], in[7],   8);
+			_round(&dd, ee, &aa, bb, cc, &f3, K[2], in[15],  9);  _round(&ddd, eee, &aaa, bbb, ccc, &f3, K[7], in[14],  6);
+			_round(&cc, dd, &ee, aa, bb, &f3, K[2], in[8],  13);  _round(&ccc, ddd, &eee, aaa, bbb, &f3, K[7], in[6],   6);
+			_round(&bb, cc, &dd, ee, aa, &f3, K[2], in[1],  15);  _round(&bbb, ccc, &ddd, eee, aaa, &f3, K[7], in[9],  14);
+			_round(&aa, bb, &cc, dd, ee, &f3, K[2], in[2],  14);  _round(&aaa, bbb, &ccc, ddd, eee, &f3, K[7], in[11], 12);
+			_round(&ee, aa, &bb, cc, dd, &f3, K[2], in[7],   8);  _round(&eee, aaa, &bbb, ccc, ddd, &f3, K[7], in[8],  13);
+			_round(&dd, ee, &aa, bb, cc, &f3, K[2], in[0],  13);  _round(&ddd, eee, &aaa, bbb, ccc, &f3, K[7], in[12],  5);
+			_round(&cc, dd, &ee, aa, bb, &f3, K[2], in[6],   6);  _round(&ccc, ddd, &eee, aaa, bbb, &f3, K[7], in[2],  14);
+			_round(&bb, cc, &dd, ee, aa, &f3, K[2], in[13],  5);  _round(&bbb, ccc, &ddd, eee, aaa, &f3, K[7], in[10], 13);
+			_round(&aa, bb, &cc, dd, ee, &f3, K[2], in[11], 12);  _round(&aaa, bbb, &ccc, ddd, eee, &f3, K[7], in[0],  13);
+			_round(&ee, aa, &bb, cc, dd, &f3, K[2], in[5],   7);  _round(&eee, aaa, &bbb, ccc, ddd, &f3, K[7], in[4],   7);
+			_round(&dd, ee, &aa, bb, cc, &f3, K[2], in[12],  5);  _round(&ddd, eee, &aaa, bbb, ccc, &f3, K[7], in[13],  5);
 
-			@round(cc, dd, ee, aa, bb, f4, K[3], in[1],  11);  @round(ccc, ddd, eee, aaa, bbb, f2, K[8], in[8],  15);
-			@round(bb, cc, dd, ee, aa, f4, K[3], in[9],  12);  @round(bbb, ccc, ddd, eee, aaa, f2, K[8], in[6],   5);
-			@round(aa, bb, cc, dd, ee, f4, K[3], in[11], 14);  @round(aaa, bbb, ccc, ddd, eee, f2, K[8], in[4],   8);
-			@round(ee, aa, bb, cc, dd, f4, K[3], in[10], 15);  @round(eee, aaa, bbb, ccc, ddd, f2, K[8], in[1],  11);
-			@round(dd, ee, aa, bb, cc, f4, K[3], in[0],  14);  @round(ddd, eee, aaa, bbb, ccc, f2, K[8], in[3],  14);
-			@round(cc, dd, ee, aa, bb, f4, K[3], in[8],  15);  @round(ccc, ddd, eee, aaa, bbb, f2, K[8], in[11], 14);
-			@round(bb, cc, dd, ee, aa, f4, K[3], in[12],  9);  @round(bbb, ccc, ddd, eee, aaa, f2, K[8], in[15],  6);
-			@round(aa, bb, cc, dd, ee, f4, K[3], in[4],   8);  @round(aaa, bbb, ccc, ddd, eee, f2, K[8], in[0],  14);
-			@round(ee, aa, bb, cc, dd, f4, K[3], in[13],  9);  @round(eee, aaa, bbb, ccc, ddd, f2, K[8], in[5],   6);
-			@round(dd, ee, aa, bb, cc, f4, K[3], in[3],  14);  @round(ddd, eee, aaa, bbb, ccc, f2, K[8], in[12],  9);
-			@round(cc, dd, ee, aa, bb, f4, K[3], in[7],   5);  @round(ccc, ddd, eee, aaa, bbb, f2, K[8], in[2],  12);
-			@round(bb, cc, dd, ee, aa, f4, K[3], in[15],  6);  @round(bbb, ccc, ddd, eee, aaa, f2, K[8], in[13],  9);
-			@round(aa, bb, cc, dd, ee, f4, K[3], in[14],  8);  @round(aaa, bbb, ccc, ddd, eee, f2, K[8], in[9],  12);
-			@round(ee, aa, bb, cc, dd, f4, K[3], in[5],   6);  @round(eee, aaa, bbb, ccc, ddd, f2, K[8], in[7],   5);
-			@round(dd, ee, aa, bb, cc, f4, K[3], in[6],   5);  @round(ddd, eee, aaa, bbb, ccc, f2, K[8], in[10], 15);
-			@round(cc, dd, ee, aa, bb, f4, K[3], in[2],  12);  @round(ccc, ddd, eee, aaa, bbb, f2, K[8], in[14],  8);
+			_round(&cc, dd, &ee, aa, bb, &f4, K[3], in[1],  11);  _round(&ccc, ddd, &eee, aaa, bbb, &f2, K[8], in[8],  15);
+			_round(&bb, cc, &dd, ee, aa, &f4, K[3], in[9],  12);  _round(&bbb, ccc, &ddd, eee, aaa, &f2, K[8], in[6],   5);
+			_round(&aa, bb, &cc, dd, ee, &f4, K[3], in[11], 14);  _round(&aaa, bbb, &ccc, ddd, eee, &f2, K[8], in[4],   8);
+			_round(&ee, aa, &bb, cc, dd, &f4, K[3], in[10], 15);  _round(&eee, aaa, &bbb, ccc, ddd, &f2, K[8], in[1],  11);
+			_round(&dd, ee, &aa, bb, cc, &f4, K[3], in[0],  14);  _round(&ddd, eee, &aaa, bbb, ccc, &f2, K[8], in[3],  14);
+			_round(&cc, dd, &ee, aa, bb, &f4, K[3], in[8],  15);  _round(&ccc, ddd, &eee, aaa, bbb, &f2, K[8], in[11], 14);
+			_round(&bb, cc, &dd, ee, aa, &f4, K[3], in[12],  9);  _round(&bbb, ccc, &ddd, eee, aaa, &f2, K[8], in[15],  6);
+			_round(&aa, bb, &cc, dd, ee, &f4, K[3], in[4],   8);  _round(&aaa, bbb, &ccc, ddd, eee, &f2, K[8], in[0],  14);
+			_round(&ee, aa, &bb, cc, dd, &f4, K[3], in[13],  9);  _round(&eee, aaa, &bbb, ccc, ddd, &f2, K[8], in[5],   6);
+			_round(&dd, ee, &aa, bb, cc, &f4, K[3], in[3],  14);  _round(&ddd, eee, &aaa, bbb, ccc, &f2, K[8], in[12],  9);
+			_round(&cc, dd, &ee, aa, bb, &f4, K[3], in[7],   5);  _round(&ccc, ddd, &eee, aaa, bbb, &f2, K[8], in[2],  12);
+			_round(&bb, cc, &dd, ee, aa, &f4, K[3], in[15],  6);  _round(&bbb, ccc, &ddd, eee, aaa, &f2, K[8], in[13],  9);
+			_round(&aa, bb, &cc, dd, ee, &f4, K[3], in[14],  8);  _round(&aaa, bbb, &ccc, ddd, eee, &f2, K[8], in[9],  12);
+			_round(&ee, aa, &bb, cc, dd, &f4, K[3], in[5],   6);  _round(&eee, aaa, &bbb, ccc, ddd, &f2, K[8], in[7],   5);
+			_round(&dd, ee, &aa, bb, cc, &f4, K[3], in[6],   5);  _round(&ddd, eee, &aaa, bbb, ccc, &f2, K[8], in[10], 15);
+			_round(&cc, dd, &ee, aa, bb, &f4, K[3], in[2],  12);  _round(&ccc, ddd, &eee, aaa, bbb, &f2, K[8], in[14],  8);
 
-			@round(bb, cc, dd, ee, aa, f5, K[4], in[4],   9);  @round(bbb, ccc, ddd, eee, aaa, f1, 0, in[12],  8);
-			@round(aa, bb, cc, dd, ee, f5, K[4], in[0],  15);  @round(aaa, bbb, ccc, ddd, eee, f1, 0, in[15],  5);
-			@round(ee, aa, bb, cc, dd, f5, K[4], in[5],   5);  @round(eee, aaa, bbb, ccc, ddd, f1, 0, in[10], 12);
-			@round(dd, ee, aa, bb, cc, f5, K[4], in[9],  11);  @round(ddd, eee, aaa, bbb, ccc, f1, 0, in[4],   9);
-			@round(cc, dd, ee, aa, bb, f5, K[4], in[7],   6);  @round(ccc, ddd, eee, aaa, bbb, f1, 0, in[1],  12);
-			@round(bb, cc, dd, ee, aa, f5, K[4], in[12],  8);  @round(bbb, ccc, ddd, eee, aaa, f1, 0, in[5],   5);
-			@round(aa, bb, cc, dd, ee, f5, K[4], in[2],  13);  @round(aaa, bbb, ccc, ddd, eee, f1, 0, in[8],  14);
-			@round(ee, aa, bb, cc, dd, f5, K[4], in[10], 12);  @round(eee, aaa, bbb, ccc, ddd, f1, 0, in[7],   6);
-			@round(dd, ee, aa, bb, cc, f5, K[4], in[14],  5);  @round(ddd, eee, aaa, bbb, ccc, f1, 0, in[6],   8);
-			@round(cc, dd, ee, aa, bb, f5, K[4], in[1],  12);  @round(ccc, ddd, eee, aaa, bbb, f1, 0, in[2],  13);
-			@round(bb, cc, dd, ee, aa, f5, K[4], in[3],  13);  @round(bbb, ccc, ddd, eee, aaa, f1, 0, in[13],  6);
-			@round(aa, bb, cc, dd, ee, f5, K[4], in[8],  14);  @round(aaa, bbb, ccc, ddd, eee, f1, 0, in[14],  5);
-			@round(ee, aa, bb, cc, dd, f5, K[4], in[11], 11);  @round(eee, aaa, bbb, ccc, ddd, f1, 0, in[0],  15);
-			@round(dd, ee, aa, bb, cc, f5, K[4], in[6],   8);  @round(ddd, eee, aaa, bbb, ccc, f1, 0, in[3],  13);
-			@round(cc, dd, ee, aa, bb, f5, K[4], in[15],  5);  @round(ccc, ddd, eee, aaa, bbb, f1, 0, in[9],  11);
-			@round(bb, cc, dd, ee, aa, f5, K[4], in[13],  6);  @round(bbb, ccc, ddd, eee, aaa, f1, 0, in[11], 11);
+			_round(&bb, cc, &dd, ee, aa, &f5, K[4], in[4],   9);  _round(&bbb, ccc, &ddd, eee, aaa, &f1, 0, in[12],  8);
+			_round(&aa, bb, &cc, dd, ee, &f5, K[4], in[0],  15);  _round(&aaa, bbb, &ccc, ddd, eee, &f1, 0, in[15],  5);
+			_round(&ee, aa, &bb, cc, dd, &f5, K[4], in[5],   5);  _round(&eee, aaa, &bbb, ccc, ddd, &f1, 0, in[10], 12);
+			_round(&dd, ee, &aa, bb, cc, &f5, K[4], in[9],  11);  _round(&ddd, eee, &aaa, bbb, ccc, &f1, 0, in[4],   9);
+			_round(&cc, dd, &ee, aa, bb, &f5, K[4], in[7],   6);  _round(&ccc, ddd, &eee, aaa, bbb, &f1, 0, in[1],  12);
+			_round(&bb, cc, &dd, ee, aa, &f5, K[4], in[12],  8);  _round(&bbb, ccc, &ddd, eee, aaa, &f1, 0, in[5],   5);
+			_round(&aa, bb, &cc, dd, ee, &f5, K[4], in[2],  13);  _round(&aaa, bbb, &ccc, ddd, eee, &f1, 0, in[8],  14);
+			_round(&ee, aa, &bb, cc, dd, &f5, K[4], in[10], 12);  _round(&eee, aaa, &bbb, ccc, ddd, &f1, 0, in[7],   6);
+			_round(&dd, ee, &aa, bb, cc, &f5, K[4], in[14],  5);  _round(&ddd, eee, &aaa, bbb, ccc, &f1, 0, in[6],   8);
+			_round(&cc, dd, &ee, aa, bb, &f5, K[4], in[1],  12);  _round(&ccc, ddd, &eee, aaa, bbb, &f1, 0, in[2],  13);
+			_round(&bb, cc, &dd, ee, aa, &f5, K[4], in[3],  13);  _round(&bbb, ccc, &ddd, eee, aaa, &f1, 0, in[13],  6);
+			_round(&aa, bb, &cc, dd, ee, &f5, K[4], in[8],  14);  _round(&aaa, bbb, &ccc, ddd, eee, &f1, 0, in[14],  5);
+			_round(&ee, aa, &bb, cc, dd, &f5, K[4], in[11], 11);  _round(&eee, aaa, &bbb, ccc, ddd, &f1, 0, in[0],  15);
+			_round(&dd, ee, &aa, bb, cc, &f5, K[4], in[6],   8);  _round(&ddd, eee, &aaa, bbb, ccc, &f1, 0, in[3],  13);
+			_round(&cc, dd, &ee, aa, bb, &f5, K[4], in[15],  5);  _round(&ccc, ddd, &eee, aaa, bbb, &f1, 0, in[9],  11);
+			_round(&bb, cc, &dd, ee, aa, &f5, K[4], in[13],  6);  _round(&bbb, ccc, &ddd, eee, aaa, &f1, 0, in[11], 11);
 
 			ddd += cc + state[1];
 			state[1] = state[2] + dd + eee;
@@ -368,79 +371,79 @@ macro @_ripemd_transform(RipeMd* self, uint[BLOCK_SIZE / uint::size] in) @local
 			ccc = state[6];
 			ddd = state[7];
 
-			@round(aa, bb, cc, dd, 0, f1, K[0], in[0],  11);  @round(aaa, bbb, ccc, ddd, 0, f4, K[5], in[5],   8);
-			@round(dd, aa, bb, cc, 0, f1, K[0], in[1],  14);  @round(ddd, aaa, bbb, ccc, 0, f4, K[5], in[14],  9);
-			@round(cc, dd, aa, bb, 0, f1, K[0], in[2],  15);  @round(ccc, ddd, aaa, bbb, 0, f4, K[5], in[7],   9);
-			@round(bb, cc, dd, aa, 0, f1, K[0], in[3],  12);  @round(bbb, ccc, ddd, aaa, 0, f4, K[5], in[0],  11);
-			@round(aa, bb, cc, dd, 0, f1, K[0], in[4],   5);  @round(aaa, bbb, ccc, ddd, 0, f4, K[5], in[9],  13);
-			@round(dd, aa, bb, cc, 0, f1, K[0], in[5],   8);  @round(ddd, aaa, bbb, ccc, 0, f4, K[5], in[2],  15);
-			@round(cc, dd, aa, bb, 0, f1, K[0], in[6],   7);  @round(ccc, ddd, aaa, bbb, 0, f4, K[5], in[11], 15);
-			@round(bb, cc, dd, aa, 0, f1, K[0], in[7],   9);  @round(bbb, ccc, ddd, aaa, 0, f4, K[5], in[4],   5);
-			@round(aa, bb, cc, dd, 0, f1, K[0], in[8],  11);  @round(aaa, bbb, ccc, ddd, 0, f4, K[5], in[13],  7);
-			@round(dd, aa, bb, cc, 0, f1, K[0], in[9],  13);  @round(ddd, aaa, bbb, ccc, 0, f4, K[5], in[6],   7);
-			@round(cc, dd, aa, bb, 0, f1, K[0], in[10], 14);  @round(ccc, ddd, aaa, bbb, 0, f4, K[5], in[15],  8);
-			@round(bb, cc, dd, aa, 0, f1, K[0], in[11], 15);  @round(bbb, ccc, ddd, aaa, 0, f4, K[5], in[8],  11);
-			@round(aa, bb, cc, dd, 0, f1, K[0], in[12],  6);  @round(aaa, bbb, ccc, ddd, 0, f4, K[5], in[1],  14);
-			@round(dd, aa, bb, cc, 0, f1, K[0], in[13],  7);  @round(ddd, aaa, bbb, ccc, 0, f4, K[5], in[10], 14);
-			@round(cc, dd, aa, bb, 0, f1, K[0], in[14],  9);  @round(ccc, ddd, aaa, bbb, 0, f4, K[5], in[3],  12);
-			@round(bb, cc, dd, aa, 0, f1, K[0], in[15],  8);  @round(bbb, ccc, ddd, aaa, 0, f4, K[5], in[12],  6);
+			_round(&aa, bb, &cc, dd, 0, &f1, K[0], in[0],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f4, K[5], in[5],   8);
+			_round(&dd, aa, &bb, cc, 0, &f1, K[0], in[1],  14);  _round(&ddd, aaa, &bbb, ccc, 0, &f4, K[5], in[14],  9);
+			_round(&cc, dd, &aa, bb, 0, &f1, K[0], in[2],  15);  _round(&ccc, ddd, &aaa, bbb, 0, &f4, K[5], in[7],   9);
+			_round(&bb, cc, &dd, aa, 0, &f1, K[0], in[3],  12);  _round(&bbb, ccc, &ddd, aaa, 0, &f4, K[5], in[0],  11);
+			_round(&aa, bb, &cc, dd, 0, &f1, K[0], in[4],   5);  _round(&aaa, bbb, &ccc, ddd, 0, &f4, K[5], in[9],  13);
+			_round(&dd, aa, &bb, cc, 0, &f1, K[0], in[5],   8);  _round(&ddd, aaa, &bbb, ccc, 0, &f4, K[5], in[2],  15);
+			_round(&cc, dd, &aa, bb, 0, &f1, K[0], in[6],   7);  _round(&ccc, ddd, &aaa, bbb, 0, &f4, K[5], in[11], 15);
+			_round(&bb, cc, &dd, aa, 0, &f1, K[0], in[7],   9);  _round(&bbb, ccc, &ddd, aaa, 0, &f4, K[5], in[4],   5);
+			_round(&aa, bb, &cc, dd, 0, &f1, K[0], in[8],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f4, K[5], in[13],  7);
+			_round(&dd, aa, &bb, cc, 0, &f1, K[0], in[9],  13);  _round(&ddd, aaa, &bbb, ccc, 0, &f4, K[5], in[6],   7);
+			_round(&cc, dd, &aa, bb, 0, &f1, K[0], in[10], 14);  _round(&ccc, ddd, &aaa, bbb, 0, &f4, K[5], in[15],  8);
+			_round(&bb, cc, &dd, aa, 0, &f1, K[0], in[11], 15);  _round(&bbb, ccc, &ddd, aaa, 0, &f4, K[5], in[8],  11);
+			_round(&aa, bb, &cc, dd, 0, &f1, K[0], in[12],  6);  _round(&aaa, bbb, &ccc, ddd, 0, &f4, K[5], in[1],  14);
+			_round(&dd, aa, &bb, cc, 0, &f1, K[0], in[13],  7);  _round(&ddd, aaa, &bbb, ccc, 0, &f4, K[5], in[10], 14);
+			_round(&cc, dd, &aa, bb, 0, &f1, K[0], in[14],  9);  _round(&ccc, ddd, &aaa, bbb, 0, &f4, K[5], in[3],  12);
+			_round(&bb, cc, &dd, aa, 0, &f1, K[0], in[15],  8);  _round(&bbb, ccc, &ddd, aaa, 0, &f4, K[5], in[12],  6);
 
 			@swap(aa, aaa);
 
-			@round(aa, bb, cc, dd, 0, f2, K[1], in[7],   7);  @round(aaa, bbb, ccc, ddd, 0, f3, K[6], in[6],   9);
-			@round(dd, aa, bb, cc, 0, f2, K[1], in[4],   6);  @round(ddd, aaa, bbb, ccc, 0, f3, K[6], in[11], 13);
-			@round(cc, dd, aa, bb, 0, f2, K[1], in[13],  8);  @round(ccc, ddd, aaa, bbb, 0, f3, K[6], in[3],  15);
-			@round(bb, cc, dd, aa, 0, f2, K[1], in[1],  13);  @round(bbb, ccc, ddd, aaa, 0, f3, K[6], in[7],   7);
-			@round(aa, bb, cc, dd, 0, f2, K[1], in[10], 11);  @round(aaa, bbb, ccc, ddd, 0, f3, K[6], in[0],  12);
-			@round(dd, aa, bb, cc, 0, f2, K[1], in[6],   9);  @round(ddd, aaa, bbb, ccc, 0, f3, K[6], in[13],  8);
-			@round(cc, dd, aa, bb, 0, f2, K[1], in[15],  7);  @round(ccc, ddd, aaa, bbb, 0, f3, K[6], in[5],   9);
-			@round(bb, cc, dd, aa, 0, f2, K[1], in[3],  15);  @round(bbb, ccc, ddd, aaa, 0, f3, K[6], in[10], 11);
-			@round(aa, bb, cc, dd, 0, f2, K[1], in[12],  7);  @round(aaa, bbb, ccc, ddd, 0, f3, K[6], in[14],  7);
-			@round(dd, aa, bb, cc, 0, f2, K[1], in[0],  12);  @round(ddd, aaa, bbb, ccc, 0, f3, K[6], in[15],  7);
-			@round(cc, dd, aa, bb, 0, f2, K[1], in[9],  15);  @round(ccc, ddd, aaa, bbb, 0, f3, K[6], in[8],  12);
-			@round(bb, cc, dd, aa, 0, f2, K[1], in[5],   9);  @round(bbb, ccc, ddd, aaa, 0, f3, K[6], in[12],  7);
-			@round(aa, bb, cc, dd, 0, f2, K[1], in[2],  11);  @round(aaa, bbb, ccc, ddd, 0, f3, K[6], in[4],   6);
-			@round(dd, aa, bb, cc, 0, f2, K[1], in[14],  7);  @round(ddd, aaa, bbb, ccc, 0, f3, K[6], in[9],  15);
-			@round(cc, dd, aa, bb, 0, f2, K[1], in[11], 13);  @round(ccc, ddd, aaa, bbb, 0, f3, K[6], in[1],  13);
-			@round(bb, cc, dd, aa, 0, f2, K[1], in[8],  12);  @round(bbb, ccc, ddd, aaa, 0, f3, K[6], in[2],  11);
+			_round(&aa, bb, &cc, dd, 0, &f2, K[1], in[7],   7);  _round(&aaa, bbb, &ccc, ddd, 0, &f3, K[6], in[6],   9);
+			_round(&dd, aa, &bb, cc, 0, &f2, K[1], in[4],   6);  _round(&ddd, aaa, &bbb, ccc, 0, &f3, K[6], in[11], 13);
+			_round(&cc, dd, &aa, bb, 0, &f2, K[1], in[13],  8);  _round(&ccc, ddd, &aaa, bbb, 0, &f3, K[6], in[3],  15);
+			_round(&bb, cc, &dd, aa, 0, &f2, K[1], in[1],  13);  _round(&bbb, ccc, &ddd, aaa, 0, &f3, K[6], in[7],   7);
+			_round(&aa, bb, &cc, dd, 0, &f2, K[1], in[10], 11);  _round(&aaa, bbb, &ccc, ddd, 0, &f3, K[6], in[0],  12);
+			_round(&dd, aa, &bb, cc, 0, &f2, K[1], in[6],   9);  _round(&ddd, aaa, &bbb, ccc, 0, &f3, K[6], in[13],  8);
+			_round(&cc, dd, &aa, bb, 0, &f2, K[1], in[15],  7);  _round(&ccc, ddd, &aaa, bbb, 0, &f3, K[6], in[5],   9);
+			_round(&bb, cc, &dd, aa, 0, &f2, K[1], in[3],  15);  _round(&bbb, ccc, &ddd, aaa, 0, &f3, K[6], in[10], 11);
+			_round(&aa, bb, &cc, dd, 0, &f2, K[1], in[12],  7);  _round(&aaa, bbb, &ccc, ddd, 0, &f3, K[6], in[14],  7);
+			_round(&dd, aa, &bb, cc, 0, &f2, K[1], in[0],  12);  _round(&ddd, aaa, &bbb, ccc, 0, &f3, K[6], in[15],  7);
+			_round(&cc, dd, &aa, bb, 0, &f2, K[1], in[9],  15);  _round(&ccc, ddd, &aaa, bbb, 0, &f3, K[6], in[8],  12);
+			_round(&bb, cc, &dd, aa, 0, &f2, K[1], in[5],   9);  _round(&bbb, ccc, &ddd, aaa, 0, &f3, K[6], in[12],  7);
+			_round(&aa, bb, &cc, dd, 0, &f2, K[1], in[2],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f3, K[6], in[4],   6);
+			_round(&dd, aa, &bb, cc, 0, &f2, K[1], in[14],  7);  _round(&ddd, aaa, &bbb, ccc, 0, &f3, K[6], in[9],  15);
+			_round(&cc, dd, &aa, bb, 0, &f2, K[1], in[11], 13);  _round(&ccc, ddd, &aaa, bbb, 0, &f3, K[6], in[1],  13);
+			_round(&bb, cc, &dd, aa, 0, &f2, K[1], in[8],  12);  _round(&bbb, ccc, &ddd, aaa, 0, &f3, K[6], in[2],  11);
 
 			@swap(bb, bbb);
 
-			@round(aa, bb, cc, dd, 0, f3, K[2], in[3],  11);  @round(aaa, bbb, ccc, ddd, 0, f2, K[7], in[15],  9);
-			@round(dd, aa, bb, cc, 0, f3, K[2], in[10], 13);  @round(ddd, aaa, bbb, ccc, 0, f2, K[7], in[5],   7);
-			@round(cc, dd, aa, bb, 0, f3, K[2], in[14],  6);  @round(ccc, ddd, aaa, bbb, 0, f2, K[7], in[1],  15);
-			@round(bb, cc, dd, aa, 0, f3, K[2], in[4],   7);  @round(bbb, ccc, ddd, aaa, 0, f2, K[7], in[3],  11);
-			@round(aa, bb, cc, dd, 0, f3, K[2], in[9],  14);  @round(aaa, bbb, ccc, ddd, 0, f2, K[7], in[7],   8);
-			@round(dd, aa, bb, cc, 0, f3, K[2], in[15],  9);  @round(ddd, aaa, bbb, ccc, 0, f2, K[7], in[14],  6);
-			@round(cc, dd, aa, bb, 0, f3, K[2], in[8],  13);  @round(ccc, ddd, aaa, bbb, 0, f2, K[7], in[6],   6);
-			@round(bb, cc, dd, aa, 0, f3, K[2], in[1],  15);  @round(bbb, ccc, ddd, aaa, 0, f2, K[7], in[9],  14);
-			@round(aa, bb, cc, dd, 0, f3, K[2], in[2],  14);  @round(aaa, bbb, ccc, ddd, 0, f2, K[7], in[11], 12);
-			@round(dd, aa, bb, cc, 0, f3, K[2], in[7],   8);  @round(ddd, aaa, bbb, ccc, 0, f2, K[7], in[8],  13);
-			@round(cc, dd, aa, bb, 0, f3, K[2], in[0],  13);  @round(ccc, ddd, aaa, bbb, 0, f2, K[7], in[12],  5);
-			@round(bb, cc, dd, aa, 0, f3, K[2], in[6],   6);  @round(bbb, ccc, ddd, aaa, 0, f2, K[7], in[2],  14);
-			@round(aa, bb, cc, dd, 0, f3, K[2], in[13],  5);  @round(aaa, bbb, ccc, ddd, 0, f2, K[7], in[10], 13);
-			@round(dd, aa, bb, cc, 0, f3, K[2], in[11], 12);  @round(ddd, aaa, bbb, ccc, 0, f2, K[7], in[0],  13);
-			@round(cc, dd, aa, bb, 0, f3, K[2], in[5],   7);  @round(ccc, ddd, aaa, bbb, 0, f2, K[7], in[4],   7);
-			@round(bb, cc, dd, aa, 0, f3, K[2], in[12],  5);  @round(bbb, ccc, ddd, aaa, 0, f2, K[7], in[13],  5);
+			_round(&aa, bb, &cc, dd, 0, &f3, K[2], in[3],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f2, K[7], in[15],  9);
+			_round(&dd, aa, &bb, cc, 0, &f3, K[2], in[10], 13);  _round(&ddd, aaa, &bbb, ccc, 0, &f2, K[7], in[5],   7);
+			_round(&cc, dd, &aa, bb, 0, &f3, K[2], in[14],  6);  _round(&ccc, ddd, &aaa, bbb, 0, &f2, K[7], in[1],  15);
+			_round(&bb, cc, &dd, aa, 0, &f3, K[2], in[4],   7);  _round(&bbb, ccc, &ddd, aaa, 0, &f2, K[7], in[3],  11);
+			_round(&aa, bb, &cc, dd, 0, &f3, K[2], in[9],  14);  _round(&aaa, bbb, &ccc, ddd, 0, &f2, K[7], in[7],   8);
+			_round(&dd, aa, &bb, cc, 0, &f3, K[2], in[15],  9);  _round(&ddd, aaa, &bbb, ccc, 0, &f2, K[7], in[14],  6);
+			_round(&cc, dd, &aa, bb, 0, &f3, K[2], in[8],  13);  _round(&ccc, ddd, &aaa, bbb, 0, &f2, K[7], in[6],   6);
+			_round(&bb, cc, &dd, aa, 0, &f3, K[2], in[1],  15);  _round(&bbb, ccc, &ddd, aaa, 0, &f2, K[7], in[9],  14);
+			_round(&aa, bb, &cc, dd, 0, &f3, K[2], in[2],  14);  _round(&aaa, bbb, &ccc, ddd, 0, &f2, K[7], in[11], 12);
+			_round(&dd, aa, &bb, cc, 0, &f3, K[2], in[7],   8);  _round(&ddd, aaa, &bbb, ccc, 0, &f2, K[7], in[8],  13);
+			_round(&cc, dd, &aa, bb, 0, &f3, K[2], in[0],  13);  _round(&ccc, ddd, &aaa, bbb, 0, &f2, K[7], in[12],  5);
+			_round(&bb, cc, &dd, aa, 0, &f3, K[2], in[6],   6);  _round(&bbb, ccc, &ddd, aaa, 0, &f2, K[7], in[2],  14);
+			_round(&aa, bb, &cc, dd, 0, &f3, K[2], in[13],  5);  _round(&aaa, bbb, &ccc, ddd, 0, &f2, K[7], in[10], 13);
+			_round(&dd, aa, &bb, cc, 0, &f3, K[2], in[11], 12);  _round(&ddd, aaa, &bbb, ccc, 0, &f2, K[7], in[0],  13);
+			_round(&cc, dd, &aa, bb, 0, &f3, K[2], in[5],   7);  _round(&ccc, ddd, &aaa, bbb, 0, &f2, K[7], in[4],   7);
+			_round(&bb, cc, &dd, aa, 0, &f3, K[2], in[12],  5);  _round(&bbb, ccc, &ddd, aaa, 0, &f2, K[7], in[13],  5);
 
 			@swap(cc, ccc);
 
-			@round(aa, bb, cc, dd, 0, f4, K[3], in[1],  11);  @round(aaa, bbb, ccc, ddd, 0, f1, 0, in[8],  15);
-			@round(dd, aa, bb, cc, 0, f4, K[3], in[9],  12);  @round(ddd, aaa, bbb, ccc, 0, f1, 0, in[6],   5);
-			@round(cc, dd, aa, bb, 0, f4, K[3], in[11], 14);  @round(ccc, ddd, aaa, bbb, 0, f1, 0, in[4],   8);
-			@round(bb, cc, dd, aa, 0, f4, K[3], in[10], 15);  @round(bbb, ccc, ddd, aaa, 0, f1, 0, in[1],  11);
-			@round(aa, bb, cc, dd, 0, f4, K[3], in[0],  14);  @round(aaa, bbb, ccc, ddd, 0, f1, 0, in[3],  14);
-			@round(dd, aa, bb, cc, 0, f4, K[3], in[8],  15);  @round(ddd, aaa, bbb, ccc, 0, f1, 0, in[11], 14);
-			@round(cc, dd, aa, bb, 0, f4, K[3], in[12],  9);  @round(ccc, ddd, aaa, bbb, 0, f1, 0, in[15],  6);
-			@round(bb, cc, dd, aa, 0, f4, K[3], in[4],   8);  @round(bbb, ccc, ddd, aaa, 0, f1, 0, in[0],  14);
-			@round(aa, bb, cc, dd, 0, f4, K[3], in[13],  9);  @round(aaa, bbb, ccc, ddd, 0, f1, 0, in[5],   6);
-			@round(dd, aa, bb, cc, 0, f4, K[3], in[3],  14);  @round(ddd, aaa, bbb, ccc, 0, f1, 0, in[12],  9);
-			@round(cc, dd, aa, bb, 0, f4, K[3], in[7],   5);  @round(ccc, ddd, aaa, bbb, 0, f1, 0, in[2],  12);
-			@round(bb, cc, dd, aa, 0, f4, K[3], in[15],  6);  @round(bbb, ccc, ddd, aaa, 0, f1, 0, in[13],  9);
-			@round(aa, bb, cc, dd, 0, f4, K[3], in[14],  8);  @round(aaa, bbb, ccc, ddd, 0, f1, 0, in[9],  12);
-			@round(dd, aa, bb, cc, 0, f4, K[3], in[5],   6);  @round(ddd, aaa, bbb, ccc, 0, f1, 0, in[7],   5);
-			@round(cc, dd, aa, bb, 0, f4, K[3], in[6],   5);  @round(ccc, ddd, aaa, bbb, 0, f1, 0, in[10], 15);
-			@round(bb, cc, dd, aa, 0, f4, K[3], in[2],  12);  @round(bbb, ccc, ddd, aaa, 0, f1, 0, in[14],  8);
+			_round(&aa, bb, &cc, dd, 0, &f4, K[3], in[1],  11);  _round(&aaa, bbb, &ccc, ddd, 0, &f1, 0, in[8],  15);
+			_round(&dd, aa, &bb, cc, 0, &f4, K[3], in[9],  12);  _round(&ddd, aaa, &bbb, ccc, 0, &f1, 0, in[6],   5);
+			_round(&cc, dd, &aa, bb, 0, &f4, K[3], in[11], 14);  _round(&ccc, ddd, &aaa, bbb, 0, &f1, 0, in[4],   8);
+			_round(&bb, cc, &dd, aa, 0, &f4, K[3], in[10], 15);  _round(&bbb, ccc, &ddd, aaa, 0, &f1, 0, in[1],  11);
+			_round(&aa, bb, &cc, dd, 0, &f4, K[3], in[0],  14);  _round(&aaa, bbb, &ccc, ddd, 0, &f1, 0, in[3],  14);
+			_round(&dd, aa, &bb, cc, 0, &f4, K[3], in[8],  15);  _round(&ddd, aaa, &bbb, ccc, 0, &f1, 0, in[11], 14);
+			_round(&cc, dd, &aa, bb, 0, &f4, K[3], in[12],  9);  _round(&ccc, ddd, &aaa, bbb, 0, &f1, 0, in[15],  6);
+			_round(&bb, cc, &dd, aa, 0, &f4, K[3], in[4],   8);  _round(&bbb, ccc, &ddd, aaa, 0, &f1, 0, in[0],  14);
+			_round(&aa, bb, &cc, dd, 0, &f4, K[3], in[13],  9);  _round(&aaa, bbb, &ccc, ddd, 0, &f1, 0, in[5],   6);
+			_round(&dd, aa, &bb, cc, 0, &f4, K[3], in[3],  14);  _round(&ddd, aaa, &bbb, ccc, 0, &f1, 0, in[12],  9);
+			_round(&cc, dd, &aa, bb, 0, &f4, K[3], in[7],   5);  _round(&ccc, ddd, &aaa, bbb, 0, &f1, 0, in[2],  12);
+			_round(&bb, cc, &dd, aa, 0, &f4, K[3], in[15],  6);  _round(&bbb, ccc, &ddd, aaa, 0, &f1, 0, in[13],  9);
+			_round(&aa, bb, &cc, dd, 0, &f4, K[3], in[14],  8);  _round(&aaa, bbb, &ccc, ddd, 0, &f1, 0, in[9],  12);
+			_round(&dd, aa, &bb, cc, 0, &f4, K[3], in[5],   6);  _round(&ddd, aaa, &bbb, ccc, 0, &f1, 0, in[7],   5);
+			_round(&cc, dd, &aa, bb, 0, &f4, K[3], in[6],   5);  _round(&ccc, ddd, &aaa, bbb, 0, &f1, 0, in[10], 15);
+			_round(&bb, cc, &dd, aa, 0, &f4, K[3], in[2],  12);  _round(&bbb, ccc, &ddd, aaa, 0, &f1, 0, in[14],  8);
 
 			@swap(dd, ddd);
 
@@ -465,98 +468,98 @@ macro @_ripemd_transform(RipeMd* self, uint[BLOCK_SIZE / uint::size] in) @local
 			ddd = state[8];
 			eee = state[9];
 
-			@round(aa, bb, cc, dd, ee, f1, K[0], in[0],  11);  @round(aaa, bbb, ccc, ddd, eee, f5, K[5], in[5],   8);
-			@round(ee, aa, bb, cc, dd, f1, K[0], in[1],  14);  @round(eee, aaa, bbb, ccc, ddd, f5, K[5], in[14],  9);
-			@round(dd, ee, aa, bb, cc, f1, K[0], in[2],  15);  @round(ddd, eee, aaa, bbb, ccc, f5, K[5], in[7],   9);
-			@round(cc, dd, ee, aa, bb, f1, K[0], in[3],  12);  @round(ccc, ddd, eee, aaa, bbb, f5, K[5], in[0],  11);
-			@round(bb, cc, dd, ee, aa, f1, K[0], in[4],   5);  @round(bbb, ccc, ddd, eee, aaa, f5, K[5], in[9],  13);
-			@round(aa, bb, cc, dd, ee, f1, K[0], in[5],   8);  @round(aaa, bbb, ccc, ddd, eee, f5, K[5], in[2],  15);
-			@round(ee, aa, bb, cc, dd, f1, K[0], in[6],   7);  @round(eee, aaa, bbb, ccc, ddd, f5, K[5], in[11], 15);
-			@round(dd, ee, aa, bb, cc, f1, K[0], in[7],   9);  @round(ddd, eee, aaa, bbb, ccc, f5, K[5], in[4],   5);
-			@round(cc, dd, ee, aa, bb, f1, K[0], in[8],  11);  @round(ccc, ddd, eee, aaa, bbb, f5, K[5], in[13],  7);
-			@round(bb, cc, dd, ee, aa, f1, K[0], in[9],  13);  @round(bbb, ccc, ddd, eee, aaa, f5, K[5], in[6],   7);
-			@round(aa, bb, cc, dd, ee, f1, K[0], in[10], 14);  @round(aaa, bbb, ccc, ddd, eee, f5, K[5], in[15],  8);
-			@round(ee, aa, bb, cc, dd, f1, K[0], in[11], 15);  @round(eee, aaa, bbb, ccc, ddd, f5, K[5], in[8],  11);
-			@round(dd, ee, aa, bb, cc, f1, K[0], in[12],  6);  @round(ddd, eee, aaa, bbb, ccc, f5, K[5], in[1],  14);
-			@round(cc, dd, ee, aa, bb, f1, K[0], in[13],  7);  @round(ccc, ddd, eee, aaa, bbb, f5, K[5], in[10], 14);
-			@round(bb, cc, dd, ee, aa, f1, K[0], in[14],  9);  @round(bbb, ccc, ddd, eee, aaa, f5, K[5], in[3],  12);
-			@round(aa, bb, cc, dd, ee, f1, K[0], in[15],  8);  @round(aaa, bbb, ccc, ddd, eee, f5, K[5], in[12],  6);
+			_round(&aa, bb, &cc, dd, ee, &f1, K[0], in[0],  11);  _round(&aaa, bbb, &ccc, ddd, eee, &f5, K[5], in[5],   8);
+			_round(&ee, aa, &bb, cc, dd, &f1, K[0], in[1],  14);  _round(&eee, aaa, &bbb, ccc, ddd, &f5, K[5], in[14],  9);
+			_round(&dd, ee, &aa, bb, cc, &f1, K[0], in[2],  15);  _round(&ddd, eee, &aaa, bbb, ccc, &f5, K[5], in[7],   9);
+			_round(&cc, dd, &ee, aa, bb, &f1, K[0], in[3],  12);  _round(&ccc, ddd, &eee, aaa, bbb, &f5, K[5], in[0],  11);
+			_round(&bb, cc, &dd, ee, aa, &f1, K[0], in[4],   5);  _round(&bbb, ccc, &ddd, eee, aaa, &f5, K[5], in[9],  13);
+			_round(&aa, bb, &cc, dd, ee, &f1, K[0], in[5],   8);  _round(&aaa, bbb, &ccc, ddd, eee, &f5, K[5], in[2],  15);
+			_round(&ee, aa, &bb, cc, dd, &f1, K[0], in[6],   7);  _round(&eee, aaa, &bbb, ccc, ddd, &f5, K[5], in[11], 15);
+			_round(&dd, ee, &aa, bb, cc, &f1, K[0], in[7],   9);  _round(&ddd, eee, &aaa, bbb, ccc, &f5, K[5], in[4],   5);
+			_round(&cc, dd, &ee, aa, bb, &f1, K[0], in[8],  11);  _round(&ccc, ddd, &eee, aaa, bbb, &f5, K[5], in[13],  7);
+			_round(&bb, cc, &dd, ee, aa, &f1, K[0], in[9],  13);  _round(&bbb, ccc, &ddd, eee, aaa, &f5, K[5], in[6],   7);
+			_round(&aa, bb, &cc, dd, ee, &f1, K[0], in[10], 14);  _round(&aaa, bbb, &ccc, ddd, eee, &f5, K[5], in[15],  8);
+			_round(&ee, aa, &bb, cc, dd, &f1, K[0], in[11], 15);  _round(&eee, aaa, &bbb, ccc, ddd, &f5, K[5], in[8],  11);
+			_round(&dd, ee, &aa, bb, cc, &f1, K[0], in[12],  6);  _round(&ddd, eee, &aaa, bbb, ccc, &f5, K[5], in[1],  14);
+			_round(&cc, dd, &ee, aa, bb, &f1, K[0], in[13],  7);  _round(&ccc, ddd, &eee, aaa, bbb, &f5, K[5], in[10], 14);
+			_round(&bb, cc, &dd, ee, aa, &f1, K[0], in[14],  9);  _round(&bbb, ccc, &ddd, eee, aaa, &f5, K[5], in[3],  12);
+			_round(&aa, bb, &cc, dd, ee, &f1, K[0], in[15],  8);  _round(&aaa, bbb, &ccc, ddd, eee, &f5, K[5], in[12],  6);
 
 			@swap(aa, aaa);
 
-			@round(ee, aa, bb, cc, dd, f2, K[1], in[7],   7);  @round(eee, aaa, bbb, ccc, ddd, f4, K[6], in[6],   9);
-			@round(dd, ee, aa, bb, cc, f2, K[1], in[4],   6);  @round(ddd, eee, aaa, bbb, ccc, f4, K[6], in[11], 13);
-			@round(cc, dd, ee, aa, bb, f2, K[1], in[13],  8);  @round(ccc, ddd, eee, aaa, bbb, f4, K[6], in[3],  15);
-			@round(bb, cc, dd, ee, aa, f2, K[1], in[1],  13);  @round(bbb, ccc, ddd, eee, aaa, f4, K[6], in[7],   7);
-			@round(aa, bb, cc, dd, ee, f2, K[1], in[10], 11);  @round(aaa, bbb, ccc, ddd, eee, f4, K[6], in[0],  12);
-			@round(ee, aa, bb, cc, dd, f2, K[1], in[6],   9);  @round(eee, aaa, bbb, ccc, ddd, f4, K[6], in[13],  8);
-			@round(dd, ee, aa, bb, cc, f2, K[1], in[15],  7);  @round(ddd, eee, aaa, bbb, ccc, f4, K[6], in[5],   9);
-			@round(cc, dd, ee, aa, bb, f2, K[1], in[3],  15);  @round(ccc, ddd, eee, aaa, bbb, f4, K[6], in[10], 11);
-			@round(bb, cc, dd, ee, aa, f2, K[1], in[12],  7);  @round(bbb, ccc, ddd, eee, aaa, f4, K[6], in[14],  7);
-			@round(aa, bb, cc, dd, ee, f2, K[1], in[0],  12);  @round(aaa, bbb, ccc, ddd, eee, f4, K[6], in[15],  7);
-			@round(ee, aa, bb, cc, dd, f2, K[1], in[9],  15);  @round(eee, aaa, bbb, ccc, ddd, f4, K[6], in[8],  12);
-			@round(dd, ee, aa, bb, cc, f2, K[1], in[5],   9);  @round(ddd, eee, aaa, bbb, ccc, f4, K[6], in[12],  7);
-			@round(cc, dd, ee, aa, bb, f2, K[1], in[2],  11);  @round(ccc, ddd, eee, aaa, bbb, f4, K[6], in[4],   6);
-			@round(bb, cc, dd, ee, aa, f2, K[1], in[14],  7);  @round(bbb, ccc, ddd, eee, aaa, f4, K[6], in[9],  15);
-			@round(aa, bb, cc, dd, ee, f2, K[1], in[11], 13);  @round(aaa, bbb, ccc, ddd, eee, f4, K[6], in[1],  13);
-			@round(ee, aa, bb, cc, dd, f2, K[1], in[8],  12);  @round(eee, aaa, bbb, ccc, ddd, f4, K[6], in[2],  11);
+			_round(&ee, aa, &bb, cc, dd, &f2, K[1], in[7],   7);  _round(&eee, aaa, &bbb, ccc, ddd, &f4, K[6], in[6],   9);
+			_round(&dd, ee, &aa, bb, cc, &f2, K[1], in[4],   6);  _round(&ddd, eee, &aaa, bbb, ccc, &f4, K[6], in[11], 13);
+			_round(&cc, dd, &ee, aa, bb, &f2, K[1], in[13],  8);  _round(&ccc, ddd, &eee, aaa, bbb, &f4, K[6], in[3],  15);
+			_round(&bb, cc, &dd, ee, aa, &f2, K[1], in[1],  13);  _round(&bbb, ccc, &ddd, eee, aaa, &f4, K[6], in[7],   7);
+			_round(&aa, bb, &cc, dd, ee, &f2, K[1], in[10], 11);  _round(&aaa, bbb, &ccc, ddd, eee, &f4, K[6], in[0],  12);
+			_round(&ee, aa, &bb, cc, dd, &f2, K[1], in[6],   9);  _round(&eee, aaa, &bbb, ccc, ddd, &f4, K[6], in[13],  8);
+			_round(&dd, ee, &aa, bb, cc, &f2, K[1], in[15],  7);  _round(&ddd, eee, &aaa, bbb, ccc, &f4, K[6], in[5],   9);
+			_round(&cc, dd, &ee, aa, bb, &f2, K[1], in[3],  15);  _round(&ccc, ddd, &eee, aaa, bbb, &f4, K[6], in[10], 11);
+			_round(&bb, cc, &dd, ee, aa, &f2, K[1], in[12],  7);  _round(&bbb, ccc, &ddd, eee, aaa, &f4, K[6], in[14],  7);
+			_round(&aa, bb, &cc, dd, ee, &f2, K[1], in[0],  12);  _round(&aaa, bbb, &ccc, ddd, eee, &f4, K[6], in[15],  7);
+			_round(&ee, aa, &bb, cc, dd, &f2, K[1], in[9],  15);  _round(&eee, aaa, &bbb, ccc, ddd, &f4, K[6], in[8],  12);
+			_round(&dd, ee, &aa, bb, cc, &f2, K[1], in[5],   9);  _round(&ddd, eee, &aaa, bbb, ccc, &f4, K[6], in[12],  7);
+			_round(&cc, dd, &ee, aa, bb, &f2, K[1], in[2],  11);  _round(&ccc, ddd, &eee, aaa, bbb, &f4, K[6], in[4],   6);
+			_round(&bb, cc, &dd, ee, aa, &f2, K[1], in[14],  7);  _round(&bbb, ccc, &ddd, eee, aaa, &f4, K[6], in[9],  15);
+			_round(&aa, bb, &cc, dd, ee, &f2, K[1], in[11], 13);  _round(&aaa, bbb, &ccc, ddd, eee, &f4, K[6], in[1],  13);
+			_round(&ee, aa, &bb, cc, dd, &f2, K[1], in[8],  12);  _round(&eee, aaa, &bbb, ccc, ddd, &f4, K[6], in[2],  11);
 
 			@swap(bb, bbb);
 
-			@round(dd, ee, aa, bb, cc, f3, K[2], in[3],  11);  @round(ddd, eee, aaa, bbb, ccc, f3, K[7], in[15],  9);
-			@round(cc, dd, ee, aa, bb, f3, K[2], in[10], 13);  @round(ccc, ddd, eee, aaa, bbb, f3, K[7], in[5],   7);
-			@round(bb, cc, dd, ee, aa, f3, K[2], in[14],  6);  @round(bbb, ccc, ddd, eee, aaa, f3, K[7], in[1],  15);
-			@round(aa, bb, cc, dd, ee, f3, K[2], in[4],   7);  @round(aaa, bbb, ccc, ddd, eee, f3, K[7], in[3],  11);
-			@round(ee, aa, bb, cc, dd, f3, K[2], in[9],  14);  @round(eee, aaa, bbb, ccc, ddd, f3, K[7], in[7],   8);
-			@round(dd, ee, aa, bb, cc, f3, K[2], in[15],  9);  @round(ddd, eee, aaa, bbb, ccc, f3, K[7], in[14],  6);
-			@round(cc, dd, ee, aa, bb, f3, K[2], in[8],  13);  @round(ccc, ddd, eee, aaa, bbb, f3, K[7], in[6],   6);
-			@round(bb, cc, dd, ee, aa, f3, K[2], in[1],  15);  @round(bbb, ccc, ddd, eee, aaa, f3, K[7], in[9],  14);
-			@round(aa, bb, cc, dd, ee, f3, K[2], in[2],  14);  @round(aaa, bbb, ccc, ddd, eee, f3, K[7], in[11], 12);
-			@round(ee, aa, bb, cc, dd, f3, K[2], in[7],   8);  @round(eee, aaa, bbb, ccc, ddd, f3, K[7], in[8],  13);
-			@round(dd, ee, aa, bb, cc, f3, K[2], in[0],  13);  @round(ddd, eee, aaa, bbb, ccc, f3, K[7], in[12],  5);
-			@round(cc, dd, ee, aa, bb, f3, K[2], in[6],   6);  @round(ccc, ddd, eee, aaa, bbb, f3, K[7], in[2],  14);
-			@round(bb, cc, dd, ee, aa, f3, K[2], in[13],  5);  @round(bbb, ccc, ddd, eee, aaa, f3, K[7], in[10], 13);
-			@round(aa, bb, cc, dd, ee, f3, K[2], in[11], 12);  @round(aaa, bbb, ccc, ddd, eee, f3, K[7], in[0],  13);
-			@round(ee, aa, bb, cc, dd, f3, K[2], in[5],   7);  @round(eee, aaa, bbb, ccc, ddd, f3, K[7], in[4],   7);
-			@round(dd, ee, aa, bb, cc, f3, K[2], in[12],  5);  @round(ddd, eee, aaa, bbb, ccc, f3, K[7], in[13],  5);
+			_round(&dd, ee, &aa, bb, cc, &f3, K[2], in[3],  11);  _round(&ddd, eee, &aaa, bbb, ccc, &f3, K[7], in[15],  9);
+			_round(&cc, dd, &ee, aa, bb, &f3, K[2], in[10], 13);  _round(&ccc, ddd, &eee, aaa, bbb, &f3, K[7], in[5],   7);
+			_round(&bb, cc, &dd, ee, aa, &f3, K[2], in[14],  6);  _round(&bbb, ccc, &ddd, eee, aaa, &f3, K[7], in[1],  15);
+			_round(&aa, bb, &cc, dd, ee, &f3, K[2], in[4],   7);  _round(&aaa, bbb, &ccc, ddd, eee, &f3, K[7], in[3],  11);
+			_round(&ee, aa, &bb, cc, dd, &f3, K[2], in[9],  14);  _round(&eee, aaa, &bbb, ccc, ddd, &f3, K[7], in[7],   8);
+			_round(&dd, ee, &aa, bb, cc, &f3, K[2], in[15],  9);  _round(&ddd, eee, &aaa, bbb, ccc, &f3, K[7], in[14],  6);
+			_round(&cc, dd, &ee, aa, bb, &f3, K[2], in[8],  13);  _round(&ccc, ddd, &eee, aaa, bbb, &f3, K[7], in[6],   6);
+			_round(&bb, cc, &dd, ee, aa, &f3, K[2], in[1],  15);  _round(&bbb, ccc, &ddd, eee, aaa, &f3, K[7], in[9],  14);
+			_round(&aa, bb, &cc, dd, ee, &f3, K[2], in[2],  14);  _round(&aaa, bbb, &ccc, ddd, eee, &f3, K[7], in[11], 12);
+			_round(&ee, aa, &bb, cc, dd, &f3, K[2], in[7],   8);  _round(&eee, aaa, &bbb, ccc, ddd, &f3, K[7], in[8],  13);
+			_round(&dd, ee, &aa, bb, cc, &f3, K[2], in[0],  13);  _round(&ddd, eee, &aaa, bbb, ccc, &f3, K[7], in[12],  5);
+			_round(&cc, dd, &ee, aa, bb, &f3, K[2], in[6],   6);  _round(&ccc, ddd, &eee, aaa, bbb, &f3, K[7], in[2],  14);
+			_round(&bb, cc, &dd, ee, aa, &f3, K[2], in[13],  5);  _round(&bbb, ccc, &ddd, eee, aaa, &f3, K[7], in[10], 13);
+			_round(&aa, bb, &cc, dd, ee, &f3, K[2], in[11], 12);  _round(&aaa, bbb, &ccc, ddd, eee, &f3, K[7], in[0],  13);
+			_round(&ee, aa, &bb, cc, dd, &f3, K[2], in[5],   7);  _round(&eee, aaa, &bbb, ccc, ddd, &f3, K[7], in[4],   7);
+			_round(&dd, ee, &aa, bb, cc, &f3, K[2], in[12],  5);  _round(&ddd, eee, &aaa, bbb, ccc, &f3, K[7], in[13],  5);
 
 			@swap(cc, ccc);
 
-			@round(cc, dd, ee, aa, bb, f4, K[3], in[1],  11);  @round(ccc, ddd, eee, aaa, bbb, f2, K[8], in[8],  15);
-			@round(bb, cc, dd, ee, aa, f4, K[3], in[9],  12);  @round(bbb, ccc, ddd, eee, aaa, f2, K[8], in[6],   5);
-			@round(aa, bb, cc, dd, ee, f4, K[3], in[11], 14);  @round(aaa, bbb, ccc, ddd, eee, f2, K[8], in[4],   8);
-			@round(ee, aa, bb, cc, dd, f4, K[3], in[10], 15);  @round(eee, aaa, bbb, ccc, ddd, f2, K[8], in[1],  11);
-			@round(dd, ee, aa, bb, cc, f4, K[3], in[0],  14);  @round(ddd, eee, aaa, bbb, ccc, f2, K[8], in[3],  14);
-			@round(cc, dd, ee, aa, bb, f4, K[3], in[8],  15);  @round(ccc, ddd, eee, aaa, bbb, f2, K[8], in[11], 14);
-			@round(bb, cc, dd, ee, aa, f4, K[3], in[12],  9);  @round(bbb, ccc, ddd, eee, aaa, f2, K[8], in[15],  6);
-			@round(aa, bb, cc, dd, ee, f4, K[3], in[4],   8);  @round(aaa, bbb, ccc, ddd, eee, f2, K[8], in[0],  14);
-			@round(ee, aa, bb, cc, dd, f4, K[3], in[13],  9);  @round(eee, aaa, bbb, ccc, ddd, f2, K[8], in[5],   6);
-			@round(dd, ee, aa, bb, cc, f4, K[3], in[3],  14);  @round(ddd, eee, aaa, bbb, ccc, f2, K[8], in[12],  9);
-			@round(cc, dd, ee, aa, bb, f4, K[3], in[7],   5);  @round(ccc, ddd, eee, aaa, bbb, f2, K[8], in[2],  12);
-			@round(bb, cc, dd, ee, aa, f4, K[3], in[15],  6);  @round(bbb, ccc, ddd, eee, aaa, f2, K[8], in[13],  9);
-			@round(aa, bb, cc, dd, ee, f4, K[3], in[14],  8);  @round(aaa, bbb, ccc, ddd, eee, f2, K[8], in[9],  12);
-			@round(ee, aa, bb, cc, dd, f4, K[3], in[5],   6);  @round(eee, aaa, bbb, ccc, ddd, f2, K[8], in[7],   5);
-			@round(dd, ee, aa, bb, cc, f4, K[3], in[6],   5);  @round(ddd, eee, aaa, bbb, ccc, f2, K[8], in[10], 15);
-			@round(cc, dd, ee, aa, bb, f4, K[3], in[2],  12);  @round(ccc, ddd, eee, aaa, bbb, f2, K[8], in[14],  8);
+			_round(&cc, dd, &ee, aa, bb, &f4, K[3], in[1],  11);  _round(&ccc, ddd, &eee, aaa, bbb, &f2, K[8], in[8],  15);
+			_round(&bb, cc, &dd, ee, aa, &f4, K[3], in[9],  12);  _round(&bbb, ccc, &ddd, eee, aaa, &f2, K[8], in[6],   5);
+			_round(&aa, bb, &cc, dd, ee, &f4, K[3], in[11], 14);  _round(&aaa, bbb, &ccc, ddd, eee, &f2, K[8], in[4],   8);
+			_round(&ee, aa, &bb, cc, dd, &f4, K[3], in[10], 15);  _round(&eee, aaa, &bbb, ccc, ddd, &f2, K[8], in[1],  11);
+			_round(&dd, ee, &aa, bb, cc, &f4, K[3], in[0],  14);  _round(&ddd, eee, &aaa, bbb, ccc, &f2, K[8], in[3],  14);
+			_round(&cc, dd, &ee, aa, bb, &f4, K[3], in[8],  15);  _round(&ccc, ddd, &eee, aaa, bbb, &f2, K[8], in[11], 14);
+			_round(&bb, cc, &dd, ee, aa, &f4, K[3], in[12],  9);  _round(&bbb, ccc, &ddd, eee, aaa, &f2, K[8], in[15],  6);
+			_round(&aa, bb, &cc, dd, ee, &f4, K[3], in[4],   8);  _round(&aaa, bbb, &ccc, ddd, eee, &f2, K[8], in[0],  14);
+			_round(&ee, aa, &bb, cc, dd, &f4, K[3], in[13],  9);  _round(&eee, aaa, &bbb, ccc, ddd, &f2, K[8], in[5],   6);
+			_round(&dd, ee, &aa, bb, cc, &f4, K[3], in[3],  14);  _round(&ddd, eee, &aaa, bbb, ccc, &f2, K[8], in[12],  9);
+			_round(&cc, dd, &ee, aa, bb, &f4, K[3], in[7],   5);  _round(&ccc, ddd, &eee, aaa, bbb, &f2, K[8], in[2],  12);
+			_round(&bb, cc, &dd, ee, aa, &f4, K[3], in[15],  6);  _round(&bbb, ccc, &ddd, eee, aaa, &f2, K[8], in[13],  9);
+			_round(&aa, bb, &cc, dd, ee, &f4, K[3], in[14],  8);  _round(&aaa, bbb, &ccc, ddd, eee, &f2, K[8], in[9],  12);
+			_round(&ee, aa, &bb, cc, dd, &f4, K[3], in[5],   6);  _round(&eee, aaa, &bbb, ccc, ddd, &f2, K[8], in[7],   5);
+			_round(&dd, ee, &aa, bb, cc, &f4, K[3], in[6],   5);  _round(&ddd, eee, &aaa, bbb, ccc, &f2, K[8], in[10], 15);
+			_round(&cc, dd, &ee, aa, bb, &f4, K[3], in[2],  12);  _round(&ccc, ddd, &eee, aaa, bbb, &f2, K[8], in[14],  8);
 
 			@swap(dd, ddd);
 
-			@round(bb, cc, dd, ee, aa, f5, K[4], in[4],   9);  @round(bbb, ccc, ddd, eee, aaa, f1, 0, in[12],  8);
-			@round(aa, bb, cc, dd, ee, f5, K[4], in[0],  15);  @round(aaa, bbb, ccc, ddd, eee, f1, 0, in[15],  5);
-			@round(ee, aa, bb, cc, dd, f5, K[4], in[5],   5);  @round(eee, aaa, bbb, ccc, ddd, f1, 0, in[10], 12);
-			@round(dd, ee, aa, bb, cc, f5, K[4], in[9],  11);  @round(ddd, eee, aaa, bbb, ccc, f1, 0, in[4],   9);
-			@round(cc, dd, ee, aa, bb, f5, K[4], in[7],   6);  @round(ccc, ddd, eee, aaa, bbb, f1, 0, in[1],  12);
-			@round(bb, cc, dd, ee, aa, f5, K[4], in[12],  8);  @round(bbb, ccc, ddd, eee, aaa, f1, 0, in[5],   5);
-			@round(aa, bb, cc, dd, ee, f5, K[4], in[2],  13);  @round(aaa, bbb, ccc, ddd, eee, f1, 0, in[8],  14);
-			@round(ee, aa, bb, cc, dd, f5, K[4], in[10], 12);  @round(eee, aaa, bbb, ccc, ddd, f1, 0, in[7],   6);
-			@round(dd, ee, aa, bb, cc, f5, K[4], in[14],  5);  @round(ddd, eee, aaa, bbb, ccc, f1, 0, in[6],   8);
-			@round(cc, dd, ee, aa, bb, f5, K[4], in[1],  12);  @round(ccc, ddd, eee, aaa, bbb, f1, 0, in[2],  13);
-			@round(bb, cc, dd, ee, aa, f5, K[4], in[3],  13);  @round(bbb, ccc, ddd, eee, aaa, f1, 0, in[13],  6);
-			@round(aa, bb, cc, dd, ee, f5, K[4], in[8],  14);  @round(aaa, bbb, ccc, ddd, eee, f1, 0, in[14],  5);
-			@round(ee, aa, bb, cc, dd, f5, K[4], in[11], 11);  @round(eee, aaa, bbb, ccc, ddd, f1, 0, in[0],  15);
-			@round(dd, ee, aa, bb, cc, f5, K[4], in[6],   8);  @round(ddd, eee, aaa, bbb, ccc, f1, 0, in[3],  13);
-			@round(cc, dd, ee, aa, bb, f5, K[4], in[15],  5);  @round(ccc, ddd, eee, aaa, bbb, f1, 0, in[9],  11);
-			@round(bb, cc, dd, ee, aa, f5, K[4], in[13],  6);  @round(bbb, ccc, ddd, eee, aaa, f1, 0, in[11], 11);
+			_round(&bb, cc, &dd, ee, aa, &f5, K[4], in[4],   9);  _round(&bbb, ccc, &ddd, eee, aaa, &f1, 0, in[12],  8);
+			_round(&aa, bb, &cc, dd, ee, &f5, K[4], in[0],  15);  _round(&aaa, bbb, &ccc, ddd, eee, &f1, 0, in[15],  5);
+			_round(&ee, aa, &bb, cc, dd, &f5, K[4], in[5],   5);  _round(&eee, aaa, &bbb, ccc, ddd, &f1, 0, in[10], 12);
+			_round(&dd, ee, &aa, bb, cc, &f5, K[4], in[9],  11);  _round(&ddd, eee, &aaa, bbb, ccc, &f1, 0, in[4],   9);
+			_round(&cc, dd, &ee, aa, bb, &f5, K[4], in[7],   6);  _round(&ccc, ddd, &eee, aaa, bbb, &f1, 0, in[1],  12);
+			_round(&bb, cc, &dd, ee, aa, &f5, K[4], in[12],  8);  _round(&bbb, ccc, &ddd, eee, aaa, &f1, 0, in[5],   5);
+			_round(&aa, bb, &cc, dd, ee, &f5, K[4], in[2],  13);  _round(&aaa, bbb, &ccc, ddd, eee, &f1, 0, in[8],  14);
+			_round(&ee, aa, &bb, cc, dd, &f5, K[4], in[10], 12);  _round(&eee, aaa, &bbb, ccc, ddd, &f1, 0, in[7],   6);
+			_round(&dd, ee, &aa, bb, cc, &f5, K[4], in[14],  5);  _round(&ddd, eee, &aaa, bbb, ccc, &f1, 0, in[6],   8);
+			_round(&cc, dd, &ee, aa, bb, &f5, K[4], in[1],  12);  _round(&ccc, ddd, &eee, aaa, bbb, &f1, 0, in[2],  13);
+			_round(&bb, cc, &dd, ee, aa, &f5, K[4], in[3],  13);  _round(&bbb, ccc, &ddd, eee, aaa, &f1, 0, in[13],  6);
+			_round(&aa, bb, &cc, dd, ee, &f5, K[4], in[8],  14);  _round(&aaa, bbb, &ccc, ddd, eee, &f1, 0, in[14],  5);
+			_round(&ee, aa, &bb, cc, dd, &f5, K[4], in[11], 11);  _round(&eee, aaa, &bbb, ccc, ddd, &f1, 0, in[0],  15);
+			_round(&dd, ee, &aa, bb, cc, &f5, K[4], in[6],   8);  _round(&ddd, eee, &aaa, bbb, ccc, &f1, 0, in[3],  13);
+			_round(&cc, dd, &ee, aa, bb, &f5, K[4], in[15],  5);  _round(&ccc, ddd, &eee, aaa, bbb, &f1, 0, in[9],  11);
+			_round(&bb, cc, &dd, ee, aa, &f5, K[4], in[13],  6);  _round(&bbb, ccc, &ddd, eee, aaa, &f1, 0, in[11], 11);
 
 			@swap(ee, eee);
 
