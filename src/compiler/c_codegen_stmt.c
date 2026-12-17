@@ -585,7 +585,6 @@ static void c_emit_block_exit_return(GenContext *c, Ast *stmt)
 	{
 		c_emit_expr(c, &ret_val, ret_expr);
 		c_value_rvalue(c, &ret_val);
-		c->retval = ret_val;
 	}
 	c->catch = saved;
 
