@@ -42,10 +42,8 @@ static inline LoweredType *type_lowering_ex(Type *type, bool keep_typeid_fault)
 				continue;
 			case TYPE_FUNC_PTR:
 			{
-				Type *raw_func = type->pointer;
-				if (raw_func->function.prototype && raw_func->function.prototype->raw_type == raw_func) return type;
-				FunctionPrototype *proto = type_get_resolved_prototype(raw_func);
-				return type_get_func_ptr(proto->raw_type);
+				Type *raw_type = type->pointer->function.prototype->raw_type;
+				return raw_type == type->pointer ? type : type_get_func_ptr(raw_type);
 			}
 			case TYPE_INTERFACE:
 				return type_any;
@@ -122,10 +120,8 @@ static inline LoweredType *type_lowering_abi(Type *type)
 				continue;
 			case TYPE_FUNC_PTR:
 			{
-				Type *raw_func = type->pointer;
-				if (raw_func->function.prototype && raw_func->function.prototype->raw_type == raw_func) return type;
-				FunctionPrototype *proto = type_get_resolved_prototype(raw_func);
-				return type_get_func_ptr(proto->raw_type);
+				Type *raw_type = type->pointer->function.prototype->raw_type;
+				return raw_type == type->pointer ? type : type_get_func_ptr(raw_type);
 			}
 			case TYPE_INTERFACE:
 				return type_any;
