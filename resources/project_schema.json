@@ -163,6 +163,11 @@
             "type": "string",
             "description": "Compile for a particular architecture + OS target."
           },
+          "backend": {
+            "type": "string",
+            "description": "Compiler backend.",
+            "enum": ["llvm", "c"]
+          },
           "linker": {
             "type": "string",
             "description": "Use 'builtin' for the builtin linker, 'cc' for the system linker or a path to a custom compiler."
@@ -320,6 +325,12 @@
       "type": "integer",
       "description": "The size of the symtab, which limits the amount of symbols that can be used.",
       "default": 1048576
+    },
+    "backend": {
+      "type": "string",
+      "description": "Compiler backend.",
+      "enum": ["llvm", "c"],
+      "default": "llvm"
     },
     "linker": {
       "type": "string",

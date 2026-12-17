@@ -299,6 +299,7 @@ static LinkLibc libc_from_arch_os(ArchOsTarget target)
 	{
 		case ANDROID_AARCH64:
 		case ANDROID_X86_64:
+		case ANDROID_ARM:
 		case FREEBSD_X86:
 		case FREEBSD_X64:
 		case IOS_AARCH64:
@@ -536,7 +537,8 @@ BUILD:
 			break;
 	}
 
-	target->backend = options->backend;
+	if (options->backend != BACKEND_NOT_SET) target->backend = options->backend;
+	if (target->backend == BACKEND_NOT_SET) target->backend = LLVM_AVAILABLE ? BACKEND_LLVM : BACKEND_C;
 
 	target->removed_feature_list = options->removed_feature_names;
 	// Remove feature flags
@@ -835,7 +837,7 @@ BUILD:
 		error_exit("Unable to detect the default target, please set an explicit --target value.");
 	}
 
-	if ((target->arch_os_target == ANDROID_AARCH64 || target->arch_os_target == ANDROID_X86_64)
+	if ((target->arch_os_target == ANDROID_AARCH64 || target->arch_os_target == ANDROID_X86_64 || target->arch_os_target == ANDROID_ARM)
 		&& target->android.api_version <= 0)
 	{
 		target->android.api_version = 30; // 30 = Android 11
@@ -929,6 +931,10 @@ BUILD:
 	if (options->no_obj)
 	{
 		target->emit_object_files = false;
+	}
+	if (target->arch_os_target == ANDROID_ARM && target->backend != BACKEND_C)
+	{
+		error_exit("'android-arm' is only supported by the C backend, use '--backend=c' or set \"backend\" to \"c\" in project.json.");
 	}
 	if (target->backend == BACKEND_C)
 	{

@@ -247,6 +247,8 @@ static const char *backend_name(void)
 {
 	switch (compiler.build.backend)
 	{
+		case BACKEND_NOT_SET:
+			UNREACHABLE_VOID
 		case BACKEND_LLVM:
 #if LLVM_AVAILABLE
 			return str_printf("LLVM %s", llvm_version);

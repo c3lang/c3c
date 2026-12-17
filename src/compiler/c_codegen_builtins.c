@@ -465,7 +465,7 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 				c_value_rvalue(c, &c_args[i]);
 			}
 			int temp = c_emit_temp_var(c, value, return_type);
-			PRINTF("%s ___var_%d = (%s)syscall(", c_type_name(c, return_type), temp, c_type_name(c, return_type));
+			PRINTF("%s ___var_%d = __c3_syscall(%s, ", c_type_name(c, return_type), temp, c_type_name(c, return_type));
 			for (int i = 0; i < num_args; i++)
 			{
 				if (i > 0)

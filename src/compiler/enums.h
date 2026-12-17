@@ -455,6 +455,7 @@ typedef enum
 	ARCH_OS_TARGET_DEFAULT = -1,
 	ANDROID_AARCH64 = 0,
 	ANDROID_X86_64,
+	ANDROID_ARM,
 	ELF_AARCH64,
 	ELF_RISCV32,
 	ELF_RISCV64,
@@ -500,7 +501,8 @@ typedef enum
 
 typedef enum
 {
-	BACKEND_LLVM,
+	BACKEND_NOT_SET = -1,
+	BACKEND_LLVM = 0,
 	BACKEND_C,
 } CompilerBackend;
 

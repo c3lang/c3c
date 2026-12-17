@@ -662,6 +662,7 @@ static BuildTarget default_build_target = {
 		.emit_stdlib = EMIT_STDLIB_NOT_SET,
 		.custom_libc = CUSTOM_LIBC_NOT_SET,
 		.linker_type = LINKER_TYPE_NOT_SET,
+		.backend = BACKEND_NOT_SET,
 		.validation_level = VALIDATION_NOT_SET,
 		.single_module = SINGLE_MODULE_NOT_SET,
 		.split_modules = SPLIT_MODULES_NOT_SET,
@@ -724,7 +725,9 @@ void fetch_sdk(BuildOptions *options);
 // Bionic implements ELF TLS from this API level (Android 10); below it, use emutls.
 #define ANDROID_API_ELF_TLS 29
 char *fetch_android_ndk(BuildOptions *options);
-const char *android_ndk_prebuilt_dir(const char *ndk_path);
+bool android_uses_ndk(void);
+const char *android_ndk_prebuilt_dir(void);
+const char *android_ndk_clang(void);
 BuildOptions parse_arguments(int argc, const char *argv[]);
 ArchOsTarget arch_os_target_from_string(const char *target);
 bool command_accepts_files(CompilerCommand command);

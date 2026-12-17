@@ -377,6 +377,18 @@ jobs:
           cd resources/examples/embedded/riscv-qemu
           make C3C_PATH=../../../../bin/c3/ run
 
+      - name: Cache Android NDK
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/c3/android_ndk
+          # The source has the NDK version and which of its files are kept.
+          key: android-ndk-${{ runner.os }}-${{ hashFiles('src/utils/fetch_sdk/android_ndk.c') }}
+
+      - name: Android (arm) Build
+        run: |
+          ./bin/c3/c3c fetch-sdk android --accept-license
+          ./bin/c3/c3c compile-test test/unit --target android-arm --backend=c --suppress-run
+
   build-linux-musl-static:
     name: Linux (x64) musl Static
     needs: changes

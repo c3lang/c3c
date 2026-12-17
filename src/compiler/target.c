@@ -502,7 +502,7 @@ static inline void target_setup_aarch64_abi(void)
 static inline void target_setup_arm_abi(void)
 {
 	compiler.platform.abi = ABI_ARM;
-	if (compiler.platform.os)
+	if (compiler.platform.os == OS_TYPE_WIN32)
 	{
 		compiler.platform.arm.is_win32 = true;
 		compiler.platform.arm.variant = ARM_AAPCS;
@@ -513,10 +513,20 @@ static inline void target_setup_arm_abi(void)
 	CpuFeatures features = cpu_feature_zero;
 
 	// Should be based on feature set. We start with this though.
-	cpu_features_add_feature_single(&features, ARM_FEAT_ARMV6KZ);
+	if (compiler.platform.os == OS_TYPE_ANDROID)
+	{
+		// The NDK's armeabi-v7a baseline.
+		cpu_features_add_feature_single(&features, ARM_FEAT_D32);
+		cpu_features_add_feature_single(&features, ARM_FEAT_VFP3);
+		cpu_features_add_feature_single(&features, ARM_FEAT_NEON);
+	}
+	else
+	{
+		cpu_features_add_feature_single(&features, ARM_FEAT_ARMV6KZ);
+		cpu_features_add_feature_single(&features, ARM_FEAT_STRICT_ALIGN);
+	}
 	cpu_features_add_feature_single(&features, ARM_FEAT_DSP);
 	cpu_features_add_feature_single(&features, ARM_FEAT_FP64);
-	cpu_features_add_feature_single(&features, ARM_FEAT_STRICT_ALIGN);
 	cpu_features_add_feature_single(&features, ARM_FEAT_VFP2);
 	cpu_features_add_feature_single(&features, ARM_FEAT_VFP2SP);
 
@@ -592,7 +602,7 @@ static inline void target_setup_arm_abi(void)
 				return;
 			}
 			compiler.platform.arm.abi_variant = ARM_ABI_AAPCS;
-			break;
+			return;
 	}
 	UNREACHABLE_VOID
 }
@@ -1226,13 +1236,6 @@ static X86CpuSet x64_cpu_default(void)
 	return X86CPU_BASELINE;
 }
 
-// Cross builds link with the NDK; native builds on Android (Termux) only with --android-ndk.
-bool android_uses_ndk(void)
-{
-	if (compiler.platform.os != OS_TYPE_ANDROID) return false;
-	return compiler.build.android.ndk_path || compiler.build.arch_os_target != default_target;
-}
-
 static inline void target_setup_x64_abi(BuildTarget *target)
 {
 	compiler.platform.abi = ABI_X64;
@@ -1360,6 +1363,7 @@ static char *arch_to_target_triple(ArchOsTarget target, LinuxLibc linux_libc)
 		case ELF_X64: return "x86_64-unknown-elf";
 		case ANDROID_AARCH64: return "aarch64-linux-android";
 		case ANDROID_X86_64: return "x86_64-linux-android";
+		case ANDROID_ARM: return "armv7a-linux-androideabi";
 		case LINUX_AARCH64: return linux_libc == LINUX_LIBC_MUSL ? "aarch64-unknown-linux-musl" : "aarch64-unknown-linux-gnu";
 		case IOS_AARCH64: return "arm64-apple-ios";
 		case IOS_AARCH64_SIM: return "arm64-apple-ios-simulator";
@@ -1392,6 +1396,7 @@ static bool arch_is_supported(ArchType arch)
 		case ARCH_TYPE_AARCH64:
 		case ARCH_TYPE_RISCV32:
 		case ARCH_TYPE_RISCV64:
+		case ARCH_TYPE_ARM:
 			return true;
 		default:
 			return false;
@@ -1414,6 +1419,7 @@ static ArchType arch_from_llvm_string(StringSlice slice)
 	STRCASE("aarch64_32", ARCH_TYPE_AARCH64_32)
 	STRCASE("arm64_32", ARCH_TYPE_AARCH64_32)
 	STRCASE("arm", ARCH_TYPE_ARM)
+	STRCASE("armv7a", ARCH_TYPE_ARM)
 	STRCASE("xscale", ARCH_TYPE_ARM)
 	STRCASE("armeb", ARCH_TYPE_ARMB)
 	STRCASE("xscaleeb", ARCH_TYPE_ARMB)
@@ -1517,6 +1523,7 @@ static EnvironmentType environment_type_from_llvm_string(StringSlice env)
 	STRCASE("eabihf", ENV_TYPE_EABIHF)
 	STRCASE("elfv1", ENV_TYPE_ELFV1)
 	STRCASE("elfv2", ENV_TYPE_ELFV2)
+	STRCASE("androideabi", ENV_TYPE_ANDROID)
 	STRCASE("android", ENV_TYPE_ANDROID)
 	STRCASE("musl", ENV_TYPE_MUSL)
 	STRCASE("musleabi", ENV_TYPE_MUSLEABI)
@@ -1579,6 +1586,7 @@ static OsType os_from_llvm_string(StringSlice string)
 	STRCASE("wasi", OS_TYPE_WASI)
 	STRCASE("emscripten", OS_TYPE_EMSCRIPTEN)
 	STRCASE("elf", OS_TYPE_NONE)
+	STRCASE("androideabi", OS_TYPE_ANDROID)
 	STRCASE("android", OS_TYPE_ANDROID)
 	return OS_TYPE_UNKNOWN;
 #undef STRCASE
@@ -2424,6 +2432,11 @@ void target_setup(BuildTarget *build_target)
 	compiler.platform.os = os_from_llvm_string(slice_next_token(&target_triple_string, '-'));
 	compiler.platform.environment_type = environment_type_from_llvm_string(target_triple_string);
 	if (compiler.platform.environment_type == ENV_TYPE_ANDROID) compiler.platform.os = OS_TYPE_ANDROID;
+	if (compiler.platform.os == OS_TYPE_ANDROID)
+	{
+		// The API level is part of the triple, as in clang.
+		compiler.platform.target_triple = str_printf("%s%d", compiler.platform.target_triple, compiler.build.android.api_version);
+	}
 
 	if (build_target->debug_info == DEBUG_INFO_NOT_SET)
 	{

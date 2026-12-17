@@ -4,9 +4,16 @@
  */
 #include "lib.h"
 #include "miniz.h"
+#include <sys/stat.h>
+#if !PLATFORM_WINDOWS
+#include <unistd.h>
+#endif
 
 #define ZIP_BUFFER_SIZE 65536
 #define FILE_OUTBUF_LEN 65536
+#define ZIP_HOST_UNIX 3
+#define ZIP_MODE_TYPE 0170000
+#define ZIP_MODE_SYMLINK 0120000
 
 static uint8_t internal_buffer[ZIP_BUFFER_SIZE]; // limits maximum zip descriptor size
 static uint8_t file_out_buffer[FILE_OUTBUF_LEN];
@@ -29,7 +36,7 @@ typedef PACK(struct
 typedef PACK(struct
 {
 	uint32_t signature; // 0x02014B50
-	uint16_t version_made_by; // unsupported
+	uint16_t version_made_by; // the high byte is the host system
 	uint16_t version_needed_to_extract; // unsupported
 	uint16_t general_purpose_bit_flag; // unsupported
 	uint16_t compression_method;
@@ -43,7 +50,7 @@ typedef PACK(struct
 	uint16_t comment_len; // unsupported
 	uint16_t disk_number_start; // unsupported
 	uint16_t internal_file_attributes; // unsupported
-	uint32_t external_file_attributes; // unsupported
+	uint32_t external_file_attributes; // the high 16 bits are the mode if made on Unix
 	uint32_t relative_offset_of_local_header;
 }) ZipGlobalFileHeader;
 
@@ -153,6 +160,7 @@ const char *zip_dir_iterator_next(ZipDirIterator *iterator, ZipFile *file)
 	file->offset = file_header.relative_offset_of_local_header + sizeof(JZLocalFileHeader) - 4;
 	file->file_crc32 = file_header.crc32;
 	file->compression_method = file_header.compression_method;
+	file->unix_mode = file_header.version_made_by >> 8 == ZIP_HOST_UNIX ? file_header.external_file_attributes >> 16 : 0;
 	iterator->offset = ftell(zip);
 	return NULL;
 }
@@ -237,28 +245,46 @@ END:
 	return NULL;
 }
 
-const char *zip_file_write(FILE *zip, ZipFile *file, const char *dir, bool overwrite)
+// Creates the directories for the file and returns its output path, NULL if the name is invalid.
+static const char *zip_file_make_path(ZipFile *file, const char *dir)
 {
-	const char *error = zip_prepare_zip_for_read(zip, file);
-	if (error) return error;
-
 	char *file_name;
 	char *dir_path;
-	if (!file_namesplit(file->name, &file_name, &dir_path)) return "Failed to split file name";
-
+	if (!file_namesplit(file->name, &file_name, &dir_path)) return NULL;
 	if (dir_path)
 	{
 		char *new_path = str_printf("%s/%s", dir, dir_path);
 		dir_make_recursive(new_path);
 		dir = new_path;
 	}
+	return file_append_path(dir, file_name);
+}
 
-	const char *out_file_name = file_append_path(dir, file_name);
-	if (!overwrite && file_exists(out_file_name)) return NULL;
+bool zip_file_is_symlink(const ZipFile *file)
+{
+	return (file->unix_mode & ZIP_MODE_TYPE) == ZIP_MODE_SYMLINK;
+}
 
-	FILE *f = fopen(out_file_name, "wb");
-	if (!f) return "Failed to open file output path.";
+// Only for trusted archives: a link can point outside of 'dir', and later files can be written through it.
+const char *zip_file_write_symlink(FILE *zip, ZipFile *file, const char *dir)
+{
+	ASSERT(zip_file_is_symlink(file));
+#if PLATFORM_WINDOWS
+	return "Symlinks are not supported on Windows";
+#else
+	char *target = NULL;
+	const char *error = zip_file_read(zip, file, (void **)&target);
+	if (error) return error;
+	const char *path = zip_file_make_path(file, dir);
+	if (!path) return "Failed to split file name";
+	unlink(path);
+	if (symlink(target, path)) return "Failed to create symlink";
+	return NULL;
+#endif
+}
 
+static const char *zip_file_write_data(FILE *zip, ZipFile *file, FILE *f)
+{
 	// Uncompressed
 	if (file->compression_method == 0)
 	{
@@ -269,18 +295,15 @@ const char *zip_file_write(FILE *zip, ZipFile *file, const char *dir, bool overw
 			ASSERT(amount_to_read > 0);
 			if (!read_all(zip, internal_buffer, amount_to_read))
 			{
-				fclose(f);
 				return "Failed to read data";
 			}
 			size_t written = fwrite(internal_buffer, 1, amount_to_read, f);
 			if (written != amount_to_read)
 			{
-				fclose(f);
 				return "Failed to write";
 			}
 			left_to_read -= written;
 		}
-		fclose(f);
 		return NULL;
 	}
 
@@ -293,7 +316,6 @@ const char *zip_file_write(FILE *zip, ZipFile *file, const char *dir, bool overw
 	// Use inflateInit2 with negative window bits to indicate raw data
 	if (inflateInit2(&strm, -MAX_WBITS) != Z_OK)
 	{
-		fclose(f);
 		return "Failed to init zlib";
 	}
 
@@ -307,7 +329,6 @@ const char *zip_file_write(FILE *zip, ZipFile *file, const char *dir, bool overw
 		if (strm.avail_in == 0 || ferror(zip))
 		{
 			inflateEnd(&strm);
-			fclose(f);
 			return "Failed to read zip";
 		}
 
@@ -322,16 +343,13 @@ const char *zip_file_write(FILE *zip, ZipFile *file, const char *dir, bool overw
 			{
 				case Z_STREAM_ERROR:
 					inflateEnd(&strm);
-					fclose(f);
 					return "Unexpected inflate error";
 				case Z_NEED_DICT:
 				case Z_DATA_ERROR:
 					inflateEnd(&strm);
-					fclose(f);
 					return "Inflate data error";
 				case Z_MEM_ERROR:
 					inflateEnd(&strm);
-					fclose(f);
 					return "Inflate memory error";
 				case Z_STREAM_END:
 					stream_end = true;
@@ -345,16 +363,39 @@ const char *zip_file_write(FILE *zip, ZipFile *file, const char *dir, bool overw
 			if (to_write > 0 && to_write != fwrite(file_out_buffer, 1, to_write, f))
 			{
 				inflateEnd(&strm);
-				fclose(f);
 				return "Failed to write";
 			}
 			if (stream_end) break;
 		}
 		compressed_left = file->compressed_size - strm.total_in;
 	}
-	fclose(f);
 	inflateEnd(&strm);
 	return NULL;
+}
+
+const char *zip_file_write(FILE *zip, ZipFile *file, const char *dir, bool overwrite)
+{
+	const char *error = zip_prepare_zip_for_read(zip, file);
+	if (error) return error;
+
+	const char *out_file_name = zip_file_make_path(file, dir);
+	if (!out_file_name) return "Failed to split file name";
+	if (!overwrite && file_exists(out_file_name)) return NULL;
+
+	FILE *f = fopen(out_file_name, "wb");
+	if (!f) return "Failed to open file output path.";
+	error = zip_file_write_data(zip, file, f);
+#if !PLATFORM_WINDOWS
+	if (!error && (file->unix_mode & 0111) && !zip_file_is_symlink(file))
+	{
+		int fd = fileno(f);
+		struct stat st;
+		// Whoever can read it can also execute it.
+		if (fstat(fd, &st) || fchmod(fd, (st.st_mode & 0777) | (st.st_mode & 0444) >> 2)) error = "Failed to make file executable";
+	}
+#endif
+	if (fclose(f) && !error) error = "Failed to write";
+	return error;
 }
 
 const char *zip_create(const char *zip_path, const ZipEntry *entries, size_t count)

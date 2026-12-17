@@ -12,6 +12,7 @@ const char *project_default_keys[][2] = {
 		{"android-api", "Set Android API version."},
 		{"android-ndk", "Set the NDK directory location."},
 		{"apple-cpu", "Set Apple Macintosh CPU: M1, M2, M3, M4, native."},
+		{"backend", "Compiler backend: llvm, c."},
 		{"benchfn", "Override the benchmark function."},
 		{"build-dir", "Build location, where intermediate files are placed by default, relative to project file."},
 		{"c-include-dirs", "Set the include directories for C sources."},
@@ -109,6 +110,7 @@ const char* project_target_keys[][2] = {
 		{"android-api", "Set Android API version."},
 		{"android-ndk", "Set the NDK directory location."},
 		{"apple-cpu", "Set Apple Macintosh CPU: M1, M2, M3, M4, native."},
+		{"backend", "Compiler backend: llvm, c."},
 		{"benchfn", "Override the benchmark function."},
 		{"build-dir", "Build location, where intermediate files are placed by default, relative to project file."},
 		{"c-include-dirs", "C sources include directories for the target."},
@@ -672,6 +674,10 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 
 	// strip-unused
 	target->strip_unused = (StripUnused) get_valid_bool(context, json, "strip-unused", target->strip_unused);
+
+	// backend
+	CompilerBackend backend = GET_SETTING(CompilerBackend, "backend", backends, "'llvm' or 'c'.");
+	if ((int)backend != -1) target->backend = backend;
 
 	// linker
 	const char *linker_selection = get_optional_string(context, json, "linker");

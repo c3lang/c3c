@@ -2110,11 +2110,7 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.build_threads = cpus(),
 		.command = COMMAND_MISSING,
 		.reloc_model = RELOC_DEFAULT,
-#if LLVM_AVAILABLE
-		.backend = BACKEND_LLVM,
-#else
-		.backend = BACKEND_C,
-#endif
+		.backend = BACKEND_NOT_SET,
 		.x86_vector_capability = X86VECTOR_DEFAULT,
 		.print_x86cpu_features = X86CPU_DEFAULT,
 		.win_64_simd = WIN64_SIMD_DEFAULT,
@@ -2432,6 +2428,7 @@ static int parse_option_select(const char *start, int count, const char **elemen
 const char *arch_os_target[ARCH_OS_TARGET_LAST + 1] = {
 		[ANDROID_AARCH64] = "android-aarch64",
 		[ANDROID_X86_64] = "android-x86_64",
+		[ANDROID_ARM] = "android-arm",
 		[ELF_AARCH64] = "elf-aarch64",
 		[ELF_RISCV32] = "elf-riscv32",
 		[ELF_RISCV64] = "elf-riscv64",
