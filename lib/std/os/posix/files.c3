@@ -7,7 +7,8 @@ typedef DIRPtr = void*;
 struct Posix_dirent
 {
 	Ino_t d_fileno;
-	Off_t d_off @feat(!NETBSD);
+	Off_t d_off @feat(!NETBSD) @feat(!ANDROID);
+	long d_off @feat(ANDROID);
 	ushort d_reclen;
 	ushort d_namelen @feat(DARWIN, NETBSD);
 	char d_type;

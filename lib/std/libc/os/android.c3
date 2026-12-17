@@ -33,7 +33,7 @@ struct Stat @feat(X86_64)
 	long[3] __unused;
 }
 
-struct Stat @feat(!X86_64)
+struct Stat @feat(ARCH_64_BIT) @feat(!X86_64)
 {
 	Dev_t st_dev;
 	Ino_t st_ino;
@@ -54,6 +54,29 @@ struct Stat @feat(!X86_64)
 	Time_t st_ctime;
 	long st_ctime_nsec;
 	CInt[2] __unused;
+}
+
+struct Stat @feat(ARCH_32_BIT)
+{
+	Dev_t st_dev;
+	char[4] __pad0;
+	CULong __st_ino;
+	Mode_t st_mode;
+	Nlink_t st_nlink;
+	Uid_t st_uid;
+	Gid_t st_gid;
+	Dev_t st_rdev;
+	char[4] __pad3;
+	long st_size;
+	Blksize_t st_blksize;
+	Blkcnt_t st_blocks;
+	Time_t st_atime;
+	CLong st_atime_nsec;
+	Time_t st_mtime;
+	CLong st_mtime_nsec;
+	Time_t st_ctime;
+	CLong st_ctime_nsec;
+	Ino_t st_ino;
 }
 
 extern fn CInt stat(ZString path, Stat* stat);

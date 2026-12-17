@@ -110,7 +110,25 @@ typedef Pthread_once_t = ulong[2];
 typedef Pthread_rwlock_t = ulong[25];
 typedef Pthread_rwlockattr_t = ulong[3];
 
-module std::thread::os @feat(ANDROID);
+module std::thread::os @feat(ANDROID & ARCH_32_BIT);
+
+// Bionic ILP32 sizes, bits/pthread_types.h.
+typedef Pthread_attr_t = CInt[6]; // 24
+typedef Pthread_cond_t = CInt;
+typedef Pthread_condattr_t = CLong;
+typedef Pthread_key_t = CInt;
+typedef Pthread_mutex_t = CInt;
+typedef Pthread_mutexattr_t = CLong;
+typedef Pthread_once_t = CInt;
+typedef Pthread_rwlock_t = CInt[10]; // 40
+typedef Pthread_rwlockattr_t = CLong;
+
+union Sem_t
+{
+	CUInt __private;
+}
+
+module std::thread::os @feat(ANDROID & ARCH_64_BIT);
 
 // Bionic LP64 sizes, bits/pthread_types.h.
 typedef Pthread_attr_t = ulong[7]; // 56
