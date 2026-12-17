@@ -1186,6 +1186,13 @@ static inline uint64_t __c3_sysclock(void) {
 	return val;
 #endif
 }
+#elif defined(__arm__) && defined(__linux__)
+// User mode can't rely on a counter register before ARMv8: clock_gettime(CLOCK_MONOTONIC), in nanoseconds.
+static inline uint64_t __c3_sysclock(void) {
+	struct { long s; long ns; } t = { 0, 0 };
+	syscall(263, 1, &t);
+	return (uint64_t)t.s * 1000000000u + (uint64_t)t.ns;
+}
 #else
 static inline uint64_t __c3_sysclock(void) { return 0; }
 #endif

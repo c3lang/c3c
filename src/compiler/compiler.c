@@ -1591,6 +1591,9 @@ static int jump_buffer_size(void)
 		case OPENBSD_X64:
 			REMINDER("Guessing setjmp for platform.");
 			return 32;
+		case ANDROID_ARM:
+			// _JBLEN in Bionic's setjmp.h
+			return 64;
 		case ANDROID_AARCH64:
 		case LINUX_AARCH64:
 		case ELF_AARCH64:

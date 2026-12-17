@@ -735,6 +735,7 @@ static const char *android_arch_name(void)
 {
 	switch (compiler.platform.arch)
 	{
+		case ARCH_TYPE_ARM: return "arm";
 		case ARCH_TYPE_AARCH64: return "aarch64";
 		case ARCH_TYPE_X86_64: return "x86_64";
 		default: UNREACHABLE
@@ -748,7 +749,7 @@ static const char *android_sysroot_lib_path(const char *api_dir_file)
 	scratch_buffer_append(prebuilt_dir);
 	scratch_buffer_append("/sysroot/usr/lib/");
 	scratch_buffer_append(android_arch_name());
-	scratch_buffer_append("-linux-android");
+	scratch_buffer_append(compiler.platform.arch == ARCH_TYPE_ARM ? "-linux-androideabi" : "-linux-android");
 	if (api_dir_file)
 	{
 		scratch_buffer_append_char('/');
@@ -799,7 +800,7 @@ static void linker_setup_android(const char ***args_ref, Linker linker_type, boo
 	{
 		if (is_no_pie(compiler.platform.reloc_model)) add_plain_arg("-no-pie");
 		if (is_pie(compiler.platform.reloc_model)) add_plain_arg("-pie");
-		const char *loader = "/system/bin/linker64";
+		const char *loader = compiler.platform.arch == ARCH_TYPE_ARM ? "/system/bin/linker" : "/system/bin/linker64";
 		if (linker_type == LINKER_CC)
 		{
 			add_concat_arg("-Wl,-dynamic-linker,", loader);
@@ -809,7 +810,8 @@ static void linker_setup_android(const char ***args_ref, Linker linker_type, boo
 			add_plain_arg("-dynamic-linker"); add_plain_arg(loader);
 		}
 	}
-	add_plain_arg("-z"); add_plain_arg("max-page-size=16384");
+	// 16 KB pages are 64-bit only.
+	add_plain_arg("-z"); add_plain_arg(compiler.platform.arch == ARCH_TYPE_ARM ? "max-page-size=4096" : "max-page-size=16384");
 	add_plain_arg("-z"); add_plain_arg("relro");
 
 	if (linker_type == LINKER_CC)

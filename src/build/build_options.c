@@ -2435,6 +2435,7 @@ static int parse_option_select(const char *start, int count, const char **elemen
 const char *arch_os_target[ARCH_OS_TARGET_LAST + 1] = {
 		[ANDROID_AARCH64] = "android-aarch64",
 		[ANDROID_X86_64] = "android-x86_64",
+		[ANDROID_ARM] = "android-arm",
 		[ELF_AARCH64] = "elf-aarch64",
 		[ELF_RISCV32] = "elf-riscv32",
 		[ELF_RISCV64] = "elf-riscv64",
