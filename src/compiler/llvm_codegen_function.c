@@ -49,7 +49,7 @@ bool llvm_emit_check_block_branch(GenContext *c)
 	if (c->current_block != c->first_block
 		&& !LLVMGetFirstUse(LLVMBasicBlockAsValue(c->current_block)))
 	{
-		LLVMDeleteBasicBlock(c->current_block);
+		LLVMDeleteBasicBlockAndDebugRecords(c->current_block);
 		c->current_block = NULL;
 		return false;
 	}

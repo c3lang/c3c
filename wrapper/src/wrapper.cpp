@@ -350,6 +350,17 @@ void LLVMSetDSOLocal(LLVMValueRef Global, bool value)
 	llvm::unwrap<llvm::GlobalValue>(Global)->setDSOLocal(value);
 }
 
+void LLVMDeleteBasicBlockAndDebugRecords(LLVMBasicBlockRef block)
+{
+	llvm::BasicBlock *basic_block = llvm::unwrap(block);
+	if (llvm::DbgMarker *marker = basic_block->getTrailingDbgRecords())
+	{
+		basic_block->deleteTrailingDbgRecords();
+		marker->eraseFromParent();
+	}
+	basic_block->eraseFromParent();
+}
+
 void LLVMSetNoSanitizeAddress(LLVMValueRef Global)
 {
 	auto global = llvm::unwrap<llvm::GlobalValue>(Global);

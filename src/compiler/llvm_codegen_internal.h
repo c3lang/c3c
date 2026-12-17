@@ -363,12 +363,6 @@ void gencontext_init_file_emit(GenContext *c, CompilationUnit *unit);
 void gencontext_end_file_emit(GenContext *c, CompilationUnit *ast);
 void gencontext_end_module(GenContext *context);
 
-
-#ifndef LLVMCreateTypeAttribute
-LLVMAttributeRef LLVMCreateTypeAttribute(LLVMContextRef C, unsigned KindID,
-										 LLVMTypeRef type_ref);
-#endif
-
 LLVMBuilderRef llvm_create_builder(GenContext *c);
 LLVMValueRef llvm_get_ref(GenContext *c, Decl *decl);
 

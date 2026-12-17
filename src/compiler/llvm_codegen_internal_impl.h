@@ -194,7 +194,7 @@ static inline bool llvm_delete_current_if_unused(GenContext *c)
 	LLVMBasicBlockRef current = c->current_block;
 	if (!current || !llvm_basic_block_is_unused(current)) return false;
 	LLVMBasicBlockRef prev_block = LLVMGetPreviousBasicBlock(current);
-	LLVMDeleteBasicBlock(current);
+	LLVMDeleteBasicBlockAndDebugRecords(current);
 	c->current_block = prev_block;
 	LLVMPositionBuilderAtEnd(c->builder, prev_block);
 	return true;
@@ -205,7 +205,7 @@ static inline LLVMBasicBlockRef llvm_get_current_block_if_in_use(GenContext *c)
 	LLVMBasicBlockRef block = c->current_block;
 	if (block && llvm_basic_block_is_unused(block))
 	{
-		LLVMDeleteBasicBlock(block);
+		LLVMDeleteBasicBlockAndDebugRecords(block);
 		return c->current_block = NULL;
 	}
 	return block;
