@@ -70,6 +70,8 @@
   // The size of the symtab, which limits the amount
   // of symbols that can be used. Should usually not be changed.
   "symtab": 1048576,
+  // Compiler backend, "llvm" or "c".
+  "backend": "llvm",
   // Use the system linker.
   "linker": "cc",
   // Include the standard library.

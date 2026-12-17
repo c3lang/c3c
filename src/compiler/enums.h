@@ -501,7 +501,8 @@ typedef enum
 
 typedef enum
 {
-	BACKEND_LLVM,
+	BACKEND_NOT_SET = -1,
+	BACKEND_LLVM = 0,
 	BACKEND_C,
 } CompilerBackend;
 

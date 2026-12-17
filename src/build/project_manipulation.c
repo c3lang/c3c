@@ -203,6 +203,7 @@ static void view_target(BuildParseContext context, JSONObject *target, bool verb
 	TARGET_VIEW_SETTING("Optimization level", "opt", optimization_levels);
 
 	/* Extended target information */
+	TARGET_VIEW_SETTING("Backend", "backend", backends);
 	TARGET_VIEW_STRING("Benchmark function override", "benchfn");
 	TARGET_VIEW_STRING("C compiler", "cc");
 	TARGET_VIEW_STRING("Additional C compiler flags", "cflags");
@@ -713,6 +714,7 @@ void view_project(BuildOptions *build_options)
 	VIEW_SETTING("Default optimization level", "opt", optimization_levels);
 
 	/* Extended information */
+	VIEW_SETTING("Backend", "backend", backends);
 	VIEW_STRING("Benchmark function override", "benchfn");
 	VIEW_STRING("C compiler", "cc");
 	VIEW_STRING("C compiler flags", "cflags");

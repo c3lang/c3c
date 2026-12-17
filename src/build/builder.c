@@ -537,7 +537,8 @@ BUILD:
 			break;
 	}
 
-	target->backend = options->backend;
+	if (options->backend != BACKEND_NOT_SET) target->backend = options->backend;
+	if (target->backend == BACKEND_NOT_SET) target->backend = LLVM_AVAILABLE ? BACKEND_LLVM : BACKEND_C;
 
 	target->removed_feature_list = options->removed_feature_names;
 	// Remove feature flags
@@ -933,7 +934,7 @@ BUILD:
 	}
 	if (target->arch_os_target == ANDROID_ARM && target->backend != BACKEND_C)
 	{
-		error_exit("'android-arm' is only supported by the C backend, use '--backend=c'.");
+		error_exit("'android-arm' is only supported by the C backend, use '--backend=c' or set \"backend\" to \"c\" in project.json.");
 	}
 	if (target->backend == BACKEND_C)
 	{
