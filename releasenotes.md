@@ -33,6 +33,7 @@
 - `linker=cc` would incorrectly pick the MacOS SDK.
 - Private globals in the standard library were duplicated when linking with a C3 static library, e.g. `random::srand` could be ignored.
 - atexit wrappers had weak linkage.
+- Reduce generated code size of generic RIPEMD hashing modules. #3745
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694
@@ -90,8 +91,8 @@
 - The alignment arguments of `$$memcpy`, `$$memmove`, `$$memset` are now correctly checked to be power-of-2.
 - An enum switch with a non-constant `case` was counted as exhaustive when the other cases covered all but one value.
 - `@jump` on an `ichar`, `char` or `short` switch could crash the compiler when the cases spanned more than half the type's range.
-- `@str_replace` didn't work properly with an empty pattern. 
-- `String.replace` and `String.treplace` would never return on an empty pattern. 
+- `@str_replace` didn't work properly with an empty pattern.
+- `String.replace` and `String.treplace` would never return on an empty pattern.
 - Taking the address of a member through a constant array index, like `&g.arr[1]` or `&g[1].x`, was rejected in global and static initializers.
 - `&p[1]` in a global initializer, where `p` is a non-constant global pointer, was accepted and then crashed the compiler.
 - `f()~ ?? x` dropped the call to `f`, so its side effects never happened.
@@ -113,7 +114,7 @@
 - Passing a union with a `float[<3>]` member by value on x64 hit an assert in codegen.
 - Recursive interface declarations were not detected. #3655
 - Slice to vector cast were broken when the element types were not the same.
-- Casting a vector, array or slice with typedef elements was handled incorrectly and could cause a crash. 
+- Casting a vector, array or slice with typedef elements was handled incorrectly and could cause a crash.
 - A constant bool vector cast to an unsigned or narrower integer vector stored an out-of-range value for `true`.
 - A constant vector cast to a vector of a typedef of `bool` stored integer elements, so `!X[0]` or `$if X[0]` on it failed.
 - Modifying an ignored temp object like in `ra()[1] = 7` or `(c ? a : b)[0]++`, was accepted.
@@ -364,10 +365,10 @@
 - Inner structs/unions of a generic struct lacked the generic parameters in their name.
 - Fix Win32 compiler support  for paths containing non-ASCII characters. #3606
 - A constant struct containing a union initialized by a smaller member was emitted too small.
-- Codegen for `%` on float vectors was incorrect. 
+- Codegen for `%` on float vectors was incorrect.
 - `/`, `%` and `>>` on unsigned integer vectors used signed operations.
 - Assigning to `v[^i]` on a vector with a non-constant `i` wrote the wrong element.
-- Assigning to a vector element or swizzle discarded would not evaluate right to left. 
+- Assigning to a vector element or swizzle discarded would not evaluate right to left.
 - `++` and `--` on a multi-component swizzle, e.g. `v.xy++`, did not change the vector.
 - Comparing constant bitstructs could crash the compiler.
 - Constant `!=` on faults and on addresses of globals returned the result of `==`.
@@ -450,7 +451,7 @@
 ### Changes / improvements
 - Improved error message when providing an incorrect name for the panic function.
 - Add the ability to pinpoint a `@require` using the `@require [a] a > 0 : "a must be greater than zero"` syntax. #1804
-- `benchmark` and `test` project targets now work properly with `c3c benchmark` and `c3c test`. 
+- `benchmark` and `test` project targets now work properly with `c3c benchmark` and `c3c test`.
 - Add `$reflect(foo).param_struct` and `Foo::param_struct` properties. #3099
 - Allow the parse `faultset { ... }`. For `faultset`, `faultconst` and `excuse`.
 - Improved error messages when underlined error is too long, or lines are too long. #3383
@@ -492,7 +493,7 @@
 - Can not run targeted benchmark function in project #1651.
 - Detection of dead code would get reset after visiting a scope, causing a crash in codegen. #3453.
 - Switch was incorrectly copied inside of defer, causing crash in codegen. #3454
-- Codegen for debug info was incorrect for default init on arguments, causing crash with LLVM23. 
+- Codegen for debug info was incorrect for default init on arguments, causing crash with LLVM23.
 - Codegen for bitstruct `b.foo--` was incorrect, causing crash with LLVM23.
 - `@str_pascalcase`/`@str_camelcase` treated digits as word separators and dropped them from the output. #3287
 - Typedef access resolution preferred inner type field over method. #3457
@@ -522,8 +523,8 @@
 - Improved GDB compatibility for macros.
 - Fail when "emcc" is unavailable instead of falling back to the built-in wasm linker.
 - Support fetching MacSDK for easy cross compilation.
-- Add `@feat` attribute, deprecate `@if` on non-generic top level declarations. 
-- Add `$feat` compile time function. `$feature` is deprecated and replaced by `$feat`. 
+- Add `@feat` attribute, deprecate `@if` on non-generic top level declarations.
+- Add `$feat` compile time function. `$feature` is deprecated and replaced by `$feat`.
 - Experimental support for `constset`, `cenum`, `faultconst`, `faultset`, `excuse`, `attrgroup`, `attrmacro`, `distinct`.
 - Defer resolution of typedef alignment and generics, allowing more recursive definitions.
 - Improve error message on multiple <* *> in a row. #2971
@@ -859,7 +860,7 @@
 - Fix `Path.append` separator not honoring the specified environment.
 - Add multi part and extension support to `Path.append`.
 - The `Path` API now is split into `PathPosix` and `PathWin`, `Path` is implicitly castable to `String` and loses the `str_view()` method. Use `path::tnew` instead of `path::temp` for a temporary path.
- 
+
 ### Fixes
 - Slice comparison lowering would not work correctly in macros in some cases. #3095
 - Attributes `@allow_deprecated`, `@constinit`, `@noalias`, `@nostrip`, and `@optional` would erroneously accept parameters. #3098
