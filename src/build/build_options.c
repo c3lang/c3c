@@ -59,10 +59,7 @@ static void usage(bool full)
 	print_cmd("build [<target>]", "Build the target in the current project.");
 	print_cmd("benchmark [<target>]", "Run the benchmarks for the target in the current project.");
 	print_cmd("test [<target>]", "Run the unit tests for the target in the current project.");
-	print_cmd("clean", "Clean all build files.");
 	print_cmd("run [<target>] [-- [<arg1> ...]] ", "Run (and build if needed) the target in the current project.");
-	print_cmd("dist [<target>]", "Clean and build a target for distribution.");
-	print_cmd("clean-run [<target>] [-- [<arg1> ...]]", "Clean, then run the target.");
 	print_cmd("compile-run <file1> [<file2> ...] [-- [<arg1> ...]]", "Compile files then immediately run the result.");
 	print_cmd("compile-only <file1> [<file2> ...]", "Compile files but do not perform linking.");
 	print_cmd("compile-benchmark <file1> [<file2> ...]", "Compile files into a benchmark-executable and run benchmarks.");
