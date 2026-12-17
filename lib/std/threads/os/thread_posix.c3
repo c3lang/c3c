@@ -207,12 +207,12 @@ tlocal NativeThread current_thread @private;
 fn void* callback(void* arg) @private
 {
 	NativeThread* thread = arg;
+	current_thread = *thread;
 	$if ANDROID_LINUX:
-		thread.tid = (Pid_t)@syscall(libc::SYS_GETTID);
+		thread.tid = current_thread.tid = (Pid_t)@syscall(libc::SYS_GETTID);
 		os::sem_post(&thread.sem);
 	$endif
-	current_thread = *thread;
-	return (void*)(iptr)thread.thread_fn(thread.arg);
+	return (void*)(iptr)current_thread.thread_fn(current_thread.arg);
 }
 
 fn bool NativeThread.set_priority(&self, ThreadPriority priority)

@@ -1,5 +1,7 @@
 import std::thread;
 import std::io;
+import std::atomic;
+import libc;
 
 int a;
 
@@ -40,6 +42,39 @@ fn void testrun_set_priority() @test @feat(POSIX, WIN32)
 	assert(t.set_priority(LOW));
 	@atomic_store(a, 1);
 	assert(t.join()!! == 0);
+}
+
+int arg_sum;
+int threads_done;
+
+fn void spawn_detached(iptr i) @noinline
+{
+	Thread t;
+	t.create(fn int(void* arg) {
+		atomic::fetch_add(&arg_sum, (int)(iptr)arg);
+		atomic::fetch_add(&threads_done, 1);
+		return 0;
+	}, (void*)i)!!;
+	t.detach();
+}
+
+// The new thread may not read its Thread once create() returns: here it is gone by then.
+fn void testrun_detached_local() @test @feat(LINUX, ANDROID)
+{
+	const COUNT = 20000;
+	arg_sum = 0;
+	threads_done = 0;
+	for (iptr i = 0; i < COUNT; i++) spawn_detached(i);
+	while (@atomic_load(threads_done) < COUNT) thread::yield();
+	assert(@atomic_load(arg_sum) == COUNT * (COUNT - 1) / 2);
+}
+
+fn void testrun_current_tid() @test @feat(LINUX, ANDROID)
+{
+	Thread t;
+	t.create(fn int(void* arg) => (int)(thread::current().tid == (Pid_t)@syscall(libc::SYS_GETTID)), null)!!;
+	assert(t.tid != 0);
+	assert(t.join()!! == 1);
 }
 
 

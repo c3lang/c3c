@@ -37,6 +37,7 @@
 - atexit wrappers had weak linkage.
 - Delete trailing debug info.
 - Fix issue for loops, where if the loop was unreachable, code lowering would crash.
+- Race in `Thread.create` on Linux and Android, a detached thread could run with the wrong function or argument.
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694
