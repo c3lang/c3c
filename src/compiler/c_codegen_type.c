@@ -329,32 +329,12 @@ static bool c_emit_struct_or_union_forward_decl(GenContext *c, Type *type, const
 	return true;
 }
 
-// Whether a C3 name can't be a C identifier as is: a C keyword, a lowercase macro of the C headers, or a type
-// name like size_t. Such names get a trailing `_`; a macro missing here fails to compile.
-bool c_name_is_reserved(const char *name)
-{
-	static const char *reserved[] = {
-		"auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern",
-		"float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short", "signed",
-		"sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "bool",
-		"true", "false", "alignas", "alignof", "constexpr", "nullptr", "static_assert", "thread_local", "typeof",
-		"typeof_unqual", "asm", "errno", "stdin", "stdout", "stderr", "assert", "offsetof", "setjmp", "longjmp",
-		"va_start", "va_end", "va_arg", "va_copy", "alloca", "linux", "unix", "i386", "min", "max", "main" };
-	size_t len = strlen(name);
-	if (len > 2 && name[len - 2] == '_' && name[len - 1] == 't') return true;
-	for (size_t i = 0; i < ELEMENTLEN(reserved); i++)
-	{
-		if (strcmp(name, reserved[i]) == 0) return true;
-	}
-	return false;
-}
-
-// The C name of member `index` of `d`: its C3 name (c_name_is_reserved adds `_`), or __m<index> when anonymous.
+// The C name of member `index` of `d`: its C3 name with a `_`, as it may be a C keyword or a macro of the C headers,
+// or __m<index> when anonymous.
 const char *c_member_name(Decl *d, int index)
 {
 	const char *name = d->strukt.members[index]->name;
-	if (!name) return c_intern(str_printf("__m%d", index));
-	return c_name_is_reserved(name) ? c_intern(str_printf("%s_", name)) : name;
+	return c_intern(name ? str_printf("%s_", name) : str_printf("__m%d", index));
 }
 
 // The alignment C gives the C form of `type`. It is above C3's for a bitstruct with a lower `@align`, or an array of one.
@@ -469,7 +449,6 @@ static bool c_emit_struct_or_union_decl(GenContext *c, Type *type, const char *k
 	AlignSize align   = d->alignment;
 	AlignSize natural = c_struct_natural_alignment(d);
 	bool packed       = c_struct_is_packed(d);
-	bool checked = packed || align > natural;
 	if (packed) PRINT("#pragma pack(push, 1)\n");
 	if (packed ? align > 1 : align > natural)
 	{
@@ -500,7 +479,6 @@ static bool c_emit_struct_or_union_decl(GenContext *c, Type *type, const char *k
 			bool flexible     = mt->type_kind == TYPE_FLEXIBLE_ARRAY;
 			const char *mtn   = c_type_name(c, flexible ? mt->array.base : mt);
 			const char *dims  = flexible ? "[]" : "";
-			checked |= flexible;
 			if (packed && m->padding) PRINTF("\tuint8_t __pad%d[%u];\n", (int)i, m->padding);
 			if (packed && c_type_has_align_attr(mt))
 			{
@@ -518,7 +496,7 @@ static bool c_emit_struct_or_union_decl(GenContext *c, Type *type, const char *k
 	}
 	PRINT("};\n");
 	if (packed) PRINT("#pragma pack(pop)\n");
-	if (!checked) return true;
+	if (field_count == 0) return true;
 	PRINTF("__C3_ASSERT_LAYOUT(sizeof(%s) == %llu, %s_size);\n", name, (unsigned long long)type_size(type), name);
 	PRINTF("__C3_ASSERT_LAYOUT(__C3_ALIGNOF(%s) == %u, %s_align);\n", name, align, name);
 	FOREACH_IDX(i, Decl *, m, d->strukt.members)

@@ -14,6 +14,9 @@ const String STRING_NULL = (String)null[0..0];
 const String FOO = STRING_NULL;
 bitstruct Foo2 : char[2] { bool enable_help; bool enable_version; }
 alias Foo = char[500];
+// Members named like C keywords, header and compiler macros, and the padding of packed structs.
+struct MacroNames { int min; int min_; int unsigned; int __unix__; int __unused; }
+struct PadNames @packed { char __pad1; int b @align(4); }
 struct MixedHFAv3arr { float[<3>][3] arr; ichar[16] b; }
 
 fn void const_global_set_at_startup()
@@ -68,4 +71,12 @@ fn void vector_saturating()
 	assert($$sat_add(z, z) == (ichar[<2>]){ 127, -128 });
 	assert($$sat_sub(x, y) == (char[<2>]){ 0, 172 });
 	assert($$sat_shl(x, (char[<2>]){ 1, 1 }) == (char[<2>]){ 246, 255 });
+}
+
+fn void members_named_like_c_names()
+{
+	MacroNames m = { 1, 2, 3, 4, 5 };
+	assert(m.min == 1 && m.min_ == 2 && m.unsigned == 3 && m.__unix__ == 4 && m.__unused == 5);
+	PadNames p = { 1, 2 };
+	assert(p.__pad1 == 1 && p.b == 2);
 }

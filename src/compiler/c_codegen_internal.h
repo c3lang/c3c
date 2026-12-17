@@ -408,7 +408,6 @@ const char *c_type_zero_literal(Type *t);
 AlignSize c_type_alignment(Type *type);
 bool c_struct_is_packed(Decl *d);
 bool c_member_is_bytes(Decl *d, Decl *member);
-bool c_name_is_reserved(const char *name);
 const char *c_member_name(Decl *d, int index);
 const char *c_member_path_str(Decl *parent, const int *indices, int depth);
 bool c_type_is_int128(Type *type);

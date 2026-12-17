@@ -38,6 +38,7 @@
 - Delete trailing debug info.
 - Fix issue for loops, where if the loop was unreachable, code lowering would crash.
 - Race in `Thread.create` on Linux and Android, a detached thread could run with the wrong function or argument.
+- C backend: struct members could clash with C header macros.
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694
