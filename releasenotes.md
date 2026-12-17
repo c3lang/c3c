@@ -33,6 +33,8 @@
 - `linker=cc` would incorrectly pick the MacOS SDK.
 - Private globals in the standard library were duplicated when linking with a C3 static library, e.g. `random::srand` could be ignored.
 - atexit wrappers had weak linkage.
+- Delete trailing debug info.
+- Fix issue for loops, where if the loop was unreachable, code lowering would crash.
 
 ### Stdlib changes
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694
