@@ -66,6 +66,7 @@ extern fn Win32_HANDLE findFirstFileW(Win32_LPCWSTR lpFileName, Win32_LPWIN32_FI
 extern fn Win32_BOOL findNextFileW(Win32_HANDLE hFindFile, Win32_LPWIN32_FIND_DATAW lpFindFileData) @cname("FindNextFileW");
 extern fn Win32_BOOL findClose(Win32_HANDLE hFindFile) @cname("FindClose");
 
+const Win32_DWORD GENERIC_READ = 0x80000000;
 const Win32_DWORD GENERIC_WRITE = 0x40000000;
 const Win32_DWORD OPEN_EXISTING = 3;
 const Win32_DWORD INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF;

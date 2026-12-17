@@ -54,7 +54,8 @@ enum ProcessStdioAction
 	DEFAULT,
 	CAPTURE,
 	INHERIT,
-	BIND
+	BIND,
+	DISCARD
 }
 
 struct ProcessStdio
@@ -66,15 +67,18 @@ struct ProcessStdio
 const ProcessStdio CAPTURE = { .action = CAPTURE };
 const ProcessStdio INHERIT = { .action = INHERIT };
 const ProcessStdio DEFAULT = { .action = DEFAULT };
+const ProcessStdio DISCARD = { .action = DISCARD };
 macro ProcessStdio bind(RawFd fd) => { .action = BIND, .fd = fd };
 
 <*
+ Returns once stdout is closed, including by background processes that inherited it.
+ Stderr is discarded unless INHERIT_STDIO or STDERR_TO_STDOUT is set.
+
  @param [out] exit_code : "Set to the exit code of the process, unless null"
 *>
-fn String? run_capture_stdout(char[] buffer, String[] command_line, SpawnOptions options = {}, String[] environment = {},
-                              int* exit_code = null)
+fn String? run_capture_stdout(char[] buffer, String[] command_line, SpawnOptions options = {}, String[] environment = {}, int* exit_code = null)
 {
-	Process process = process::spawn(command_line, options & ~ASYNC_OUTPUT, environment, out: CAPTURE, err: INHERIT)!;
+	Process process = process::spawn(command_line, options & ~ASYNC_OUTPUT, environment, out: CAPTURE, err: options & INHERIT_STDIO ? INHERIT : DISCARD)!;
 	defer (void)process.destroy();
 	if (process.stdin_file) libc::fclose(process.stdin_file);
 	process.stdin_file = null;
@@ -88,8 +92,11 @@ fn String? run_capture_stdout(char[] buffer, String[] command_line, SpawnOptions
 }
 
 <*
- @require out.action == INHERIT || out.action == BIND : "run cannot return captured output, use run_capture_stdout or spawn"
- @require err.action == INHERIT || err.action == BIND : "run cannot return captured output, use run_capture_stdout or spawn"
+ Run a command and return its exit code. Stdout and stderr go to this process's,
+ pass DISCARD to silence them. They can't be captured, use run_capture_stdout or spawn.
+
+ @require out.action != CAPTURE && out.action != DEFAULT : "run cannot return captured output, use run_capture_stdout or spawn"
+ @require err.action != CAPTURE && err.action != DEFAULT : "run cannot return captured output, use run_capture_stdout or spawn"
 *>
 fn int? run(String[] command_line, SpawnOptions options = {}, String[] environment = {},
             ProcessStdio in = DEFAULT, ProcessStdio out = INHERIT, ProcessStdio err = INHERIT)
@@ -141,6 +148,8 @@ $if env::WIN32:
 			start_info.hStdInput = rd;
 		case BIND:
 			start_info.hStdInput = in.fd;
+		case DISCARD:
+			start_info.hStdInput = open_nul()!;
 		case INHERIT:
 			start_info.hStdInput = win32::getStdHandle(win32::STD_INPUT_HANDLE);
 	}
@@ -171,6 +180,8 @@ $if env::WIN32:
 			start_info.hStdOutput = wr;
 		case BIND:
 			start_info.hStdOutput = out.fd;
+		case DISCARD:
+			start_info.hStdOutput = open_nul()!;
 		case INHERIT:
 			start_info.hStdOutput = win32::getStdHandle(win32::STD_OUTPUT_HANDLE);
 	}
@@ -207,6 +218,8 @@ $if env::WIN32:
 				start_info.hStdError = wr;
 			case BIND:
 				start_info.hStdError = err.fd;
+			case DISCARD:
+				start_info.hStdError = open_nul()!;
 			case INHERIT:
 				start_info.hStdError = win32::getStdHandle(win32::STD_ERROR_HANDLE);
 		}
@@ -247,8 +260,8 @@ $if env::WIN32:
 	// We don't need the handle of the primary thread in the called process.
 	win32::closeHandle(process_info.hThread);
 
-	if (out.action == CAPTURE) win32::closeHandle(start_info.hStdOutput);
-	if (err.action == CAPTURE && start_info.hStdOutput != start_info.hStdError)
+	if (out.action == CAPTURE || out.action == DISCARD) win32::closeHandle(start_info.hStdOutput);
+	if ((err.action == CAPTURE || err.action == DISCARD) && start_info.hStdOutput != start_info.hStdError)
 	{
 		win32::closeHandle(start_info.hStdError);
 	}
@@ -256,7 +269,7 @@ $if env::WIN32:
 		
 	return {
 		.hProcess = process_info.hProcess,
-		.hStdInput = in.action == CAPTURE ? start_info.hStdInput : null,
+		.hStdInput = in.action == CAPTURE || in.action == DISCARD ? start_info.hStdInput : null,
 		.hEventOutput = event_output,
 		.hEventError = event_error,
 		.stdin_file = stdin,
@@ -287,6 +300,8 @@ $else
 			if (posix::spawn_file_actions_adddup2(&actions, stdinfd[0], libc::STDIN_FD)) return FAILED_TO_OPEN_STDIN~;
 		case BIND:
 			if (posix::spawn_file_actions_adddup2(&actions, in.fd, libc::STDIN_FD)) return FAILED_TO_BIND_STDIN~;
+		case DISCARD:
+			if (posix::spawn_file_actions_addopen(&actions, libc::STDIN_FD, "/dev/null", libc::O_RDWR, 0)) return FAILED_TO_BIND_STDIN~;
 		case INHERIT:
 			break;
 	}
@@ -308,6 +323,8 @@ $else
 			if (posix::spawn_file_actions_adddup2(&actions, stdoutfd[1], libc::STDOUT_FD)) return FAILED_TO_OPEN_STDOUT~;
 		case BIND:
 			if (posix::spawn_file_actions_adddup2(&actions, out.fd, libc::STDOUT_FD)) return FAILED_TO_BIND_STDOUT~;
+		case DISCARD:
+			if (posix::spawn_file_actions_addopen(&actions, libc::STDOUT_FD, "/dev/null", libc::O_RDWR, 0)) return FAILED_TO_BIND_STDOUT~;
 		case INHERIT:
 			break;
 	}
@@ -335,6 +352,8 @@ $else
 				if (posix::spawn_file_actions_adddup2(&actions, stderrfd[1], libc::STDERR_FD)) return FAILED_TO_OPEN_STDERR~;
 			case BIND:
 				if (posix::spawn_file_actions_adddup2(&actions, err.fd, libc::STDERR_FD)) return FAILED_TO_BIND_STDERR~;
+			case DISCARD:
+				if (posix::spawn_file_actions_addopen(&actions, libc::STDERR_FD, "/dev/null", libc::O_RDWR, 0)) return FAILED_TO_BIND_STDERR~;
 			case INHERIT:
 				break;
 		}
@@ -555,6 +574,17 @@ fn sz? Process.write_stdin(&self, char[] buffer)
 	defer try (void)os::native_fflush(self.stdin_file);
 	return os::native_fwrite(self.stdin_file, buffer);
 }
+fn Win32_HANDLE? open_nul() @local @feat(WIN32)
+{
+	Win32_SECURITY_ATTRIBUTES sa_attr = { Win32_SECURITY_ATTRIBUTES::size, null, 1 };
+	Win32_HANDLE handle = win32::createFileA(
+		(Win32_LPCSTR)"NUL", win32::GENERIC_READ | win32::GENERIC_WRITE,
+		win32::FILE_SHARE_READ | win32::FILE_SHARE_WRITE, &sa_attr,
+		win32::OPEN_EXISTING, win32::FILE_ATTRIBUTE_NORMAL, null);
+	if (win32::INVALID_HANDLE_VALUE == handle) return FAILED_TO_START_PROCESS~;
+	return handle;
+}
+
 fn void? create_named_pipe_helper(void** rd, void **wr) @local @feat(WIN32)
 {
 	Win32_SECURITY_ATTRIBUTES sa_attr = { Win32_SECURITY_ATTRIBUTES::size, null, 1 };
