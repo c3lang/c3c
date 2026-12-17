@@ -68,18 +68,31 @@ const ProcessStdio INHERIT = { .action = INHERIT };
 const ProcessStdio DEFAULT = { .action = DEFAULT };
 macro ProcessStdio bind(RawFd fd) => { .action = BIND, .fd = fd };
 
-fn String? run_capture_stdout(char[] buffer, String[] command_line, SpawnOptions options = {}, String[] environment = {})
+<*
+ @param [out] exit_code : "Set to the exit code of the process, unless null"
+*>
+fn String? run_capture_stdout(char[] buffer, String[] command_line, SpawnOptions options = {}, String[] environment = {},
+                              int* exit_code = null)
 {
-	Process process = process::spawn(command_line, options, environment)!;
+	Process process = process::spawn(command_line, options & ~ASYNC_OUTPUT, environment, out: CAPTURE, err: INHERIT)!;
 	defer (void)process.destroy();
-	process.join()!;
-	sz len = process.read_stdout(buffer.ptr, buffer.len)!;
-	if (len == 0) return "";
+	if (process.stdin_file) libc::fclose(process.stdin_file);
+	process.stdin_file = null;
+	File stdout = process.stdout();
+	sz len = stdout.read(buffer)!;
+	char[1024] rest @noinit;
+	while (stdout.read(&rest)!); // Drain what didn't fit, or the child blocks
+	int status = process.join()!;
+	if (exit_code) *exit_code = status;
 	return (String)buffer[:len];
 }
 
+<*
+ @require out.action == INHERIT || out.action == BIND : "run cannot return captured output, use run_capture_stdout or spawn"
+ @require err.action == INHERIT || err.action == BIND : "run cannot return captured output, use run_capture_stdout or spawn"
+*>
 fn int? run(String[] command_line, SpawnOptions options = {}, String[] environment = {},
-            ProcessStdio in = DEFAULT, ProcessStdio out = DEFAULT, ProcessStdio err = DEFAULT)
+            ProcessStdio in = DEFAULT, ProcessStdio out = INHERIT, ProcessStdio err = INHERIT)
 {
 	Process process = process::spawn(command_line, options, environment, in, out, err)!;
 	defer (void)process.destroy();

@@ -156,6 +156,20 @@ fn void test_run_capture_stdout_strips_trailing_newline() @test @feat(POSIX)
 	assert(result == "hello\n", "got '%s'", result);
 }
 
+fn void test_run_capture_stdout_larger_than_pipe() @test @feat(POSIX)
+{
+	char[16] buffer;
+	test::eq(process::run_capture_stdout(&buffer, {"head", "-c", "150000", "/dev/zero"})!!.len, 16);
+}
+
+fn void test_run_capture_stdout_exit_code() @test @feat(POSIX)
+{
+	char[16] buffer;
+	int exit_code;
+	test::eq(process::run_capture_stdout(&buffer, {"sh", "-c", "echo hi; exit 3"}, exit_code: &exit_code)!!, "hi\n");
+	test::eq(exit_code, 3);
+}
+
 fn void test_pipe_cloexec_leak() @test @feat(POSIX)
 {
 	// Process A reads from stdin and exits when its stdin pipe closes
