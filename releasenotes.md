@@ -3,6 +3,7 @@
 ## 0.8.8 Change list
 
 ### Changes / improvements
+- Expand `std::net`: DNS resolution, UDP bind/datagrams/multicast, socket options and timeouts, Unix domain sockets, HTTP client/server, WebSocket client, network interface listing, `SocketAddress` and CIDR support.
 - Static analysis will flag "maybe null" pointers.
 - Extend static analysis to handle loops, macros, slices and subscripts.
 - Static analysis does simple integer tracking.

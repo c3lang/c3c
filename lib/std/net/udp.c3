@@ -106,10 +106,10 @@ fn Datagram? UdpSocket.recv_from(&self, char[] bytes)
 }
 
 const CInt IPPROTO_IP_VALUE = 0;
-const CInt IP_ADD_MEMBERSHIP_VALUE = 35;
-const CInt IP_DROP_MEMBERSHIP_VALUE = 36;
-const CInt IP_MULTICAST_TTL_VALUE = 33;
-const CInt IP_MULTICAST_LOOP_VALUE = 34;
+const CInt IP_ADD_MEMBERSHIP_VALUE = env::LINUX || env::ANDROID ? 35 : 12;
+const CInt IP_DROP_MEMBERSHIP_VALUE = env::LINUX || env::ANDROID ? 36 : 13;
+const CInt IP_MULTICAST_TTL_VALUE = env::LINUX || env::ANDROID ? 33 : 10;
+const CInt IP_MULTICAST_LOOP_VALUE = env::LINUX || env::ANDROID ? 34 : 11;
 
 <*
  Join an IPv4 multicast group, e.g. 239.0.0.1.

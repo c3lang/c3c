@@ -5,6 +5,7 @@ import std::net::url;
 import std::io, std::time, libc;
 import std::encoding::base64;
 import std::hash::sha1;
+import std::crypto::entropy;
 
 excuse
 {
@@ -64,10 +65,7 @@ fn Client? connect(String url_string, Duration timeout
 	TcpSocket socket = tcp::connect(parsed.host, port, timeout)!;
 	if (timeout > time::DURATION_ZERO) socket.set_timeout(timeout)!;
 	char[16] nonce;
-	for (int i = 0; i < 16; i++)
-	{
-		nonce[i] = (char)(libc::rand() & 0xFF);
-	}
+	entropy::fill(nonce[..])!;
 	String key = base64::tencode(nonce[..]);
 	String path = parsed.path.len > 0 ? parsed.path : "/";
 	DString out = dstring::temp();
@@ -107,7 +105,11 @@ fn Client? connect(String url_string, Duration timeout
 		(void)socket.close();
 		return HANDSHAKE_FAILED~;
 	}
-	return { socket, (uint)libc::rand() };
+	char[4] seed;
+	entropy::fill(seed[..])!;
+	uint mask_seed = (uint)seed[0] << 24 | (uint)seed[1] << 16
+		| (uint)seed[2] << 8 | (uint)seed[3];
+	return { socket, mask_seed };
 }
 
 fn String expected_accept(String key) @private
@@ -229,6 +231,7 @@ fn Message? Client.receive(&self, Allocator allocator)
 		}
 		char[4] mask;
 		if (masked) self.socket.read_exactly(mask[..])!;
+		if (payload_len > 16 * 1024 * 1024) return INVALID_FRAME~;
 		char[] payload = alloc::alloc_array(allocator, char,
 			(sz)payload_len);
 		if (payload_len > 0) self.socket.read_exactly(payload)!;

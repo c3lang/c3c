@@ -43,6 +43,14 @@ fn String Response.header(&self, String name)
 
 fn void Response.free(&self)
 {
+	foreach (header : self.headers)
+	{
+		header.name.free(self.allocator);
+		header.value.free(self.allocator);
+	}
+	alloc::free(self.allocator, self.headers.ptr);
+	alloc::free(self.allocator, self.body.ptr);
+	self.reason.free(self.allocator);
 }
 
 struct Request
@@ -69,6 +77,16 @@ fn String Request.header(&self, String name)
 
 fn void Request.free(&self)
 {
+	foreach (header : self.headers)
+	{
+		header.name.free(self.allocator);
+		header.value.free(self.allocator);
+	}
+	alloc::free(self.allocator, self.headers.ptr);
+	alloc::free(self.allocator, self.body.ptr);
+	self.method.free(self.allocator);
+	self.target.free(self.allocator);
+	self.version.free(self.allocator);
 }
 
 struct ClientOptions
@@ -132,6 +150,20 @@ fn Response? request(String method, String url_string, char[] body,
 		if (!is_redirect) return response;
 		String location = response.header("Location");
 		if (location.len == 0) return response;
+		if (!location.contains("://"))
+		{
+			url::Url base = url::tparse(current_url)
+				?? INVALID_REQUEST~!;
+			String prefix = string::tformat("%s://%s", base.scheme,
+				base.host);
+			if (base.port > 0)
+			{
+				prefix = string::tformat("%s:%d", prefix, base.port);
+			}
+			location = location.starts_with("/")
+				? string::tformat("%s%s", prefix, location)
+				: string::tformat("%s/%s", prefix, location);
+		}
 		if (redirects >= max_redirects)
 		{
 			return TOO_MANY_REDIRECTS~;
