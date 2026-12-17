@@ -367,8 +367,8 @@
     },
     "apple-cpu": {
       "type": "string",
-      "description": "Set Apple Macintosh CPU.",
-      "enum": ["M1", "M2", "M3", "M4", "native"],
+      "description": "Set Apple CPU: A-series for iOS devices, M-series or native for macOS and the iOS simulator.",
+      "enum": ["A7", "A12", "A13", "A14", "A15", "A16", "A18", "M1", "M2", "M3", "M4", "native"],
       "default": "M1"
     },
     "x86cpu": {

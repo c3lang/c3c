@@ -32,8 +32,9 @@ Design:
   tcc), as LLVM verifies its IR. A file list longer than cmd.exe takes goes in a response file.
 - The C is for --target: C3 picks the stdlib's platform code and every layout for it. Any --cc builds it, a cross
   compiler for another target; __c3_runtime.h stops the build when the C compiler's architecture or OS differs, and
-  the C compiler also links. Explicit CPU options (--x86cpu, --cpu-flags on x86, --riscv-cpu, --riscv-abi, --apple-cpu)
-  become -march / -mabi / -mcpu, or /arch for cl.exe; without them the C compiler keeps its own default target.
+  the C compiler also links. Explicit CPU options (--x86cpu, --cpu-flags on x86, --riscv-cpu, --riscv-abi) become
+  -march / -mabi, or /arch for cl.exe; without them the C compiler keeps its own default target. Apple aarch64 always
+  gets -mcpu with the CPU LLVM would get (--apple-cpu, or the macOS / iOS deployment default).
 - The C compiler checks C3's layout at compile time (__C3_ASSERT_LAYOUT): the basic types in __c3_runtime.h, and every
   struct and union in its file.
 - A packed struct is laid out under #pragma pack(1), with C3's gaps as padding fields and designated initializers.
@@ -1321,7 +1322,7 @@ static const char *c_backend_build_cflags(const char *cc)
 			break;
 	}
 
-	// The CPU the user chose, as LLVM gets it. Without a choice the C compiler keeps its own default target.
+	// The CPU as LLVM gets it: the user's choice, and on Apple aarch64 always the resolved CPU.
 	BuildTarget *build = &compiler.build;
 	bool is_x86        = compiler.platform.arch == ARCH_TYPE_X86_64 || compiler.platform.arch == ARCH_TYPE_X86;
 	if (is_x86 && build->feature.x86_cpu_set != X86CPU_DEFAULT && !is_tcc)
@@ -1352,8 +1353,7 @@ static const char *c_backend_build_cflags(const char *cc)
 			f += len + (end ? 1 : 0);
 		}
 	}
-	if (compiler.platform.os == OS_TYPE_MACOSX && compiler.platform.arch == ARCH_TYPE_AARCH64
-	    && build->feature.apple_cpu_set != APPLE_CPU_DEFAULT && !is_cl && !is_tcc)
+	if (compiler.platform.arch == ARCH_TYPE_AARCH64 && compiler.platform.cpu && !is_cl && !is_tcc)
 	{
 		scratch_buffer_printf("-mcpu=%s ", compiler.platform.cpu);
 	}

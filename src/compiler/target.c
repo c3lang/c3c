@@ -28,6 +28,7 @@ static int os_target_supports_vec(OsType os, ArchType arch, int bits, bool is_in
 static void x86_features_from_host(CpuFeatures *cpu_features);
 static void x86_features_add_feature(CpuFeatures *cpu_features, X86Feature feature);
 static void cpu_features_add_feature_single(CpuFeatures *cpu_features, int feature);
+static void cpu_features_remove_feature(CpuFeatures *cpu_features, int feature);
 static void cpu_features_set_to_features(CpuFeatures enabled_features, CpuFeatures cpu_defaults, const bool *skip, const char *list[], int last);
 static void update_cpu_features(const char *features, CpuFeatures *cpu_features, const char **feature_names, int feature_count);
 
@@ -405,6 +406,106 @@ static bool os_target_signed_c_char_type(OsType os, ArchType arch)
 	}
 }
 
+static void target_setup_apple_aarch64(CpuFeatures *features, bool is_mac, AppleCpuSet apple_cpu)
+{
+	if (apple_cpu != APPLE_CPU_DEFAULT && is_mac && apple_cpu < APPLE_CPU_M1) goto ERR;
+	if (apple_cpu != APPLE_CPU_DEFAULT && !is_mac && apple_cpu >= APPLE_CPU_M1) goto ERR;
+	if (is_mac)
+	{
+		if (apple_cpu == APPLE_CPU_NATIVE && default_target != MACOS_AARCH64) apple_cpu = APPLE_CPU_DEFAULT;
+		if (apple_cpu == APPLE_CPU_DEFAULT) apple_cpu = APPLE_CPU_M1;
+	}
+	else if (apple_cpu == APPLE_CPU_DEFAULT)
+	{
+		DarwinSDK *sdk = compiler.build.ios.sdk;
+		int ios_major = compiler.build.ios.min_version ? atoi(compiler.build.ios.min_version) : (sdk ? sdk->min_deploy_target.major : 15); // NOLINT
+		apple_cpu = ios_major >= 26 ? APPLE_CPU_A13 : (ios_major >= 17 ? APPLE_CPU_A12 : APPLE_CPU_A7);
+	}
+	assert(apple_cpu != APPLE_CPU_DEFAULT);
+	static const char *apple_cpu_name[APPLE_CPU_NATIVE] = {
+		"apple-a7", "apple-a12", "apple-a13", "apple-a14", "apple-a15", "apple-a16", "apple-a18",
+		"apple-m1", "apple-m2", "apple-m3", "apple-m4" };
+	if (apple_cpu == APPLE_CPU_NATIVE)
+	{
+#if LLVM_AVAILABLE
+		compiler.platform.cpu = LLVMGetHostCPUName();
+		apple_cpu = APPLE_CPU_M4;
+		for (AppleCpuSet i = APPLE_CPU_M1; i < APPLE_CPU_M4; i++)
+		{
+			if (str_eq(compiler.platform.cpu, apple_cpu_name[i])) apple_cpu = i;
+		}
+#else
+		apple_cpu = APPLE_CPU_M1;
+		compiler.platform.cpu = apple_cpu_name[apple_cpu];
+#endif
+	}
+	else
+	{
+		compiler.platform.cpu = apple_cpu_name[apple_cpu];
+	}
+	switch (apple_cpu)
+	{
+		case APPLE_CPU_NATIVE:
+		case APPLE_CPU_DEFAULT:
+			UNREACHABLE_VOID
+		case APPLE_CPU_A18:
+		case APPLE_CPU_M4:
+			cpu_features_add_feature_single(features, AARCH64_FEAT_SME);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_SME2);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_SME_F64F64);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_SME_I16I64);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_WFXT);
+			FALLTHROUGH;
+		case APPLE_CPU_A15:
+		case APPLE_CPU_A16:
+		case APPLE_CPU_M2:
+		case APPLE_CPU_M3:
+			cpu_features_add_feature_single(features, AARCH64_FEAT_BF16);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_BTI);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_FPAC);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_I8MM);
+			FALLTHROUGH;
+		case APPLE_CPU_A14:
+		case APPLE_CPU_M1:
+			cpu_features_add_feature_single(features, AARCH64_FEAT_ALTNZCV);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_CCDP);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_FPTOINT);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_PREDRES);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_SB);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_SSBS);
+			FALLTHROUGH;
+		case APPLE_CPU_A13:
+			cpu_features_add_feature_single(features, AARCH64_FEAT_DIT);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_DOTPROD);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_FLAGM);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_FP16FML);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_SHA3);
+			FALLTHROUGH;
+		case APPLE_CPU_A12:
+			cpu_features_add_feature_single(features, AARCH64_FEAT_CCPP);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_COMPLXNUM);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_CRC);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_FULLFP16);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_JSCONV);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_LSE);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_PAUTH);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_RAS);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_RCPC);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_RDM);
+			FALLTHROUGH;
+		case APPLE_CPU_A7:
+			cpu_features_add_feature_single(features, AARCH64_FEAT_AES);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_FP_ARMV8);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_NEON);
+			cpu_features_add_feature_single(features, AARCH64_FEAT_SHA2);
+			break;
+	}
+	if (apple_cpu == APPLE_CPU_A18 || apple_cpu == APPLE_CPU_M4) cpu_features_remove_feature(features, AARCH64_FEAT_SSBS);
+	return;
+ERR:
+	error_exit("apple-cpu '%s' is only valid when targeting %s.", apple_cpu_set[apple_cpu], is_mac ? "an iOS device" : "macOS or the iOS simulator");
+}
+
 static inline void target_setup_aarch64_abi(void)
 {
 	compiler.platform.aarch64.is_darwin_pcs = os_is_apple(compiler.platform.os);
@@ -412,78 +513,13 @@ static inline void target_setup_aarch64_abi(void)
 	compiler.platform.abi = ABI_AARCH64;
 	CpuFeatures features = cpu_feature_zero;
 	CpuFeatures cpu_defaults = cpu_feature_zero;
-	if (compiler.platform.os == OS_TYPE_MACOSX)
+	bool is_mac = compiler.platform.os == OS_TYPE_MACOSX || compiler.build.arch_os_target == IOS_AARCH64_SIM;
+	bool is_ios = compiler.platform.os == OS_TYPE_IOS;
+	bool is_apple = is_mac || is_ios;
+	AppleCpuSet apple_cpu = compiler.build.feature.apple_cpu_set;
+	if (is_apple)
 	{
-		static const char *apple_cpu_name[4] = { "apple-m1", "apple-m2", "apple-m3", "apple-m4" };
-		AppleCpuSet apple_cpu = compiler.build.feature.apple_cpu_set;
-		if (apple_cpu == APPLE_CPU_NATIVE && compiler.build.arch_os_target != default_target) apple_cpu = APPLE_CPU_DEFAULT;
-		if (apple_cpu == APPLE_CPU_DEFAULT) apple_cpu = APPLE_CPU_M1;
-		if (apple_cpu == APPLE_CPU_NATIVE)
-		{
-#if LLVM_AVAILABLE
-			compiler.platform.cpu = LLVMGetHostCPUName();
-			apple_cpu = APPLE_CPU_M4;
-			for (AppleCpuSet i = APPLE_CPU_M1; i < APPLE_CPU_M4; i++)
-			{
-				if (str_eq(compiler.platform.cpu, apple_cpu_name[i])) apple_cpu = i;
-			}
-#else
-			apple_cpu = APPLE_CPU_M1;
-			compiler.platform.cpu = apple_cpu_name[apple_cpu];
-#endif
-		}
-		else
-		{
-			compiler.platform.cpu = apple_cpu_name[apple_cpu];
-		}
-		switch (apple_cpu)
-		{
-			case APPLE_CPU_NATIVE:
-			case APPLE_CPU_DEFAULT:
-				UNREACHABLE_VOID
-			case APPLE_CPU_M4:
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME2);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME_F64F64);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SME_I16I64);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_WFXT);
-				FALLTHROUGH;
-			case APPLE_CPU_M3:
-			case APPLE_CPU_M2:
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_BF16);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_BTI);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_FPAC);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_I8MM);
-				FALLTHROUGH;
-			case APPLE_CPU_M1:
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_AES);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_ALTNZCV);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_CCDP);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_CCPP);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_COMPLXNUM);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_CRC);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_DIT);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_DOTPROD);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_FLAGM);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_FP_ARMV8);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_FP16FML);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_FPTOINT);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_FULLFP16);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_JSCONV);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_LSE);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_NEON);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_PAUTH);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_PREDRES);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_RAS);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_RCPC);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_RDM);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SB);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SHA2);
-				cpu_features_add_feature_single(&features, AARCH64_FEAT_SHA3);
-				break;
-		}
-		// M4 dropped SSBS.
-		if (apple_cpu != APPLE_CPU_M4) cpu_features_add_feature_single(&features, AARCH64_FEAT_SSBS);
+		target_setup_apple_aarch64(&features, is_mac, apple_cpu);
 		cpu_defaults = features;
 	}
 	else
@@ -1837,8 +1873,8 @@ static AlignData os_target_alignment_of_int(OsType os, ArchType arch, int bits)
 	{
 		case ARCH_TYPE_UNKNOWN:
 		case ARCH_UNSUPPORTED:
-			UNREACHABLE_VOID;
-			return (AlignData) { 0, 0 };
+			UNREACHABLE_VOID
+			return (AlignData) { 0, 0 }; // NOLINT
 		case ARCH_TYPE_ARM:
 		case ARCH_TYPE_THUMB:
 		case ARCH_TYPE_ARMB:
@@ -1873,8 +1909,8 @@ static AlignData os_target_alignment_of_int(OsType os, ArchType arch, int bits)
 			if (os == OS_TYPE_WIN32 || os == OS_TYPE_NACL) return (AlignData) { 64, 64 };
 			return (AlignData) { 32, 64 };
 	}
-	UNREACHABLE_VOID;
-	return (AlignData) { 0, 0 };
+	UNREACHABLE_VOID  // NOLINT
+	return (AlignData) { 0, 0 }; // NOLINT
 }
 
 static int arch_big_endian(ArchType arch)
@@ -1914,15 +1950,15 @@ static AlignData os_target_alignment_of_float(OsType os, ArchType arch, int bits
 	{
 		case ARCH_TYPE_UNKNOWN:
 		case ARCH_UNSUPPORTED:
-			UNREACHABLE_VOID;
-			break;
+			UNREACHABLE_VOID
+			break;  // NOLINT
 		case ARCH_TYPE_X86:
-			if (os == OS_TYPE_ELFIAMCU && bits >= 32) return (AlignData) { 32, 32 };
+			if (os == OS_TYPE_ELFIAMCU && bits >= 32) return (AlignData) { 32, 32 }; // NOLINT
 			if (os == OS_TYPE_WIN32 || os == OS_TYPE_NACL)
 			{
-				return (AlignData) { bits, bits };
+				return (AlignData) { bits, bits }; // NOLINT
 			}
-			return (AlignData) { MIN(32, bits), bits };
+			return (AlignData) { MIN(32, bits), bits }; // NOLINT
 		case ARCH_TYPE_AARCH64:
 		case ARCH_TYPE_AARCH64_BE:
 		case ARCH_TYPE_PPC64:
@@ -1934,22 +1970,22 @@ static AlignData os_target_alignment_of_float(OsType os, ArchType arch, int bits
 		case ARCH_TYPE_WASM64:
 		case ARCH_TYPE_AVR:
 		case ARCH_TYPE_XTENSA:
-			return (AlignData) { bits , bits };
+			return (AlignData) { bits , bits }; // NOLINT
 		case ARCH_TYPE_ARM:
 		case ARCH_TYPE_THUMB:
 		case ARCH_TYPE_THUMBEB:
 		case ARCH_TYPE_ARMB:
 			if ((os_is_apple(os) || os == OS_TYPE_NETBSD) && bits == 64)
 			{
-				return (AlignData) { 32, bits };
+				return (AlignData) { 32, bits }; // NOLINT
 			}
-			return (AlignData) { bits , bits };
+			return (AlignData) { bits , bits }; // NOLINT
 		case ARCH_TYPE_X86_64:
 			if (bits == 128 && os == OS_TYPE_ELFIAMCU) return (AlignData) { 32, 32 };
-			return (AlignData) { bits , bits };
+			return (AlignData) { bits , bits }; // NOLINT
 	}
-	UNREACHABLE_VOID;
-	return (AlignData) { 0, 0 };
+	UNREACHABLE_VOID  // NOLINT
+	return (AlignData) { 0, 0 }; // NOLINT
 }
 
 static const char *os_dynamic_library_suffix(OsType os)
@@ -2305,10 +2341,7 @@ static void target_setup_riscv_abi(BuildTarget *target)
 	{
 		cpu_features_add_feature_single(&features, RISCV_FEAT_D);
 	}
-#if LLVM_VERSION_MAJOR < 18
-	// Not supported prior to LLVM 18
-	cpu_features_remove_feature(&features, RISCV_FEAT_I);
-#endif
+
 	update_cpu_features(target->cpu_flags, &features, riscv_feature_name, RISCV_FEATURE_LAST);
 	cpu_features_set_to_features(features, cpu_feature_zero, NULL, riscv_feature_name, RISCV_FEATURE_LAST);
 	compiler.platform.width_vector = cpu_features_contains(&features, RISCV_FEAT_V) ? 128 : 0;
@@ -2489,11 +2522,43 @@ void target_setup(BuildTarget *build_target)
 	compiler.platform.width_c_long = os_target_c_type_bits(compiler.platform.os, compiler.platform.arch, CTYPE_LONG);
 	compiler.platform.width_c_long_long = os_target_c_type_bits(compiler.platform.os, compiler.platform.arch, CTYPE_LONG_LONG);
 	compiler.platform.signed_c_char = os_target_signed_c_char_type(compiler.platform.os, compiler.platform.arch);
+	if (compiler.platform.os == OS_TYPE_IOS)
+	{
+		bool is_sim = compiler.build.ios.simulator = compiler.build.arch_os_target == IOS_AARCH64_SIM || compiler.build.arch_os_target == IOS_X64_SIM;
+		if (!compiler.build.ios.sysroot) compiler.build.ios.sysroot = darwin_sysroot();
+		const char *sysroot = compiler.build.ios.sysroot ? compiler.build.ios.sysroot : darwin_sysroot();
+
+		if (!sysroot)
+		{
+			const char *path = ios_cross_compile_library(is_sim);
+			if (path)
+			{
+				if (!compiler.build.quiet && !compiler.build.silent)
+				{
+					OUTF("Using iOS SDK at: %s\n", path);
+				}
+				sysroot = scratch_buffer_copy();
+				compiler.build.ios.sysroot = sysroot;
+			}
+		}
+
+		compiler.build.ios.sdk = NULL;
+		if (sysroot)
+		{
+			INFO_LOG("iOS SDK: %s", sysroot);
+			DarwinSDK *sdk = ios_sysroot_sdk_information(sysroot, is_sim);
+			compiler.build.ios.sdk = sdk;
+			int min_ver = compiler.platform.arch == ARCH_TYPE_AARCH64 ? 12 : 14;
+			_darwin_sdk_set_min_ver(compiler.build.ios.sdk, min_ver);
+		}
+		compiler.platform.target_triple = strdup(llvm_ios_target_triple(compiler.platform.target_triple));
+		
+	}
 	switch (compiler.platform.arch)
 	{
 		case ARCH_UNSUPPORTED:
 			UNREACHABLE_VOID
-			break;
+			break;  // NOLINT
 		case ARCH_TYPE_AARCH64:
 		case ARCH_TYPE_AARCH64_BE:
 			target_setup_aarch64_abi();
@@ -2566,8 +2631,8 @@ void target_setup(BuildTarget *build_target)
 																 compiler.platform.environment_type);
 	// Test and benchmark runners are executables too (Android rejects non-PIE ones).
 	bool is_executable = compiler.build.type == TARGET_TYPE_EXECUTABLE
-	                     || compiler.build.type == TARGET_TYPE_TEST
-	                     || compiler.build.type == TARGET_TYPE_BENCHMARK;
+		|| compiler.build.type == TARGET_TYPE_TEST
+		|| compiler.build.type == TARGET_TYPE_BENCHMARK;
 	compiler.platform.reloc_model = arch_os_reloc_default(compiler.platform.arch,
 														  compiler.platform.os,
 														  compiler.platform.environment_type,
@@ -2581,38 +2646,6 @@ void target_setup(BuildTarget *build_target)
 		compiler.platform.reloc_model = build_target->reloc_model;
 	}
 
-	if (compiler.platform.os == OS_TYPE_IOS)
-	{
-		bool is_sim = compiler.build.ios.simulator = compiler.build.arch_os_target == IOS_AARCH64_SIM || compiler.build.arch_os_target == IOS_X64_SIM;
-		if (!compiler.build.ios.sysroot) compiler.build.ios.sysroot = darwin_sysroot();
-		const char *sysroot = compiler.build.ios.sysroot ? compiler.build.ios.sysroot : darwin_sysroot();
-
-		if (!sysroot)
-		{
-			const char *path = ios_cross_compile_library(is_sim);
-			if (path)
-			{
-				if (!compiler.build.quiet && !compiler.build.silent)
-				{
-					OUTF("Using iOS SDK at: %s\n", path);
-				}
-				sysroot = scratch_buffer_copy();
-				compiler.build.ios.sysroot = sysroot;
-			}
-		}
-
-		compiler.build.ios.sdk = NULL;
-		if (sysroot)
-		{
-			INFO_LOG("iOS SDK: %s", sysroot);
-			DarwinSDK *sdk = ios_sysroot_sdk_information(sysroot, is_sim);
-			compiler.build.ios.sdk = sdk;
-			int min_ver = compiler.platform.arch == ARCH_TYPE_AARCH64 ? 12 : 14;
-			_darwin_sdk_set_min_ver(compiler.build.ios.sdk, min_ver);
-		}
-		compiler.platform.target_triple = strdup(llvm_ios_target_triple(compiler.platform.target_triple));
-		
-	}
 	if (compiler.platform.os == OS_TYPE_MACOSX)
 	{
 		if (!compiler.build.macos.sysroot) compiler.build.macos.sysroot = darwin_sysroot();
