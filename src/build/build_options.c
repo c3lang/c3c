@@ -69,7 +69,7 @@ static void short_usage(void)
 	print_opt("-o <file>", "Write output to <file>.");
 	print_opt("-O0/-O1/-O2/-Os", "Optimization levels");
 	print_opt("-g/-g0", "Enable/disable debug info.");
-	print_opt("-D/-U <name>", "Add/Remove feature flag <name>.");
+	print_opt("-D/-U <name>", "Add/remove feature flag <name>.");
 	PRINTF("");
 	print_opt("--libdir <dir>", "Add this directory to the c3l library search paths.");
 	print_opt("--lib <name>", "Add this c3l library to the compilation.");
