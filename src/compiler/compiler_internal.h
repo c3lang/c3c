@@ -623,8 +623,9 @@ typedef struct
 
 typedef struct
 {
-	const char **parameters;
+	Decl **parameters;
 	int id;
+	bool is_typed;
 	Expr **requires;
 	Decl **instances;
 	Decl *owner;

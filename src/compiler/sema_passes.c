@@ -59,15 +59,34 @@ void sema_analyse_pass_remove_feat_conditionals(Module *module)
 			vec_resize(unit->imports, 0);
 			vec_resize(unit->global_decls, 0);
 			vec_resize(unit->global_cond_decls, 0);
-			FOREACH(Decl *, decl, module->generic_sections)
+			int sections = vec_size(module->generic_sections);
+			for (int i = 0; i < sections; i++)
 			{
+				Decl *decl = module->generic_sections[i];
 				if (decl->unit == unit)
 				{
-					vec_resize(decl->generic_decl.conditional_decls, 0);
-					vec_resize(decl->generic_decl.decls, 0);
+					if (i != sections - 1)
+					{
+						module->generic_sections[i] = module->generic_sections[sections - 1];
+					}
+					i--;
+					sections--;
+					vec_pop(module->generic_sections);
 				}
 			}
 			vec_resize(unit->ct_includes, 0);
+		}
+	}
+	FOREACH_IDX(i, Decl *, decl, module->generic_sections)
+	{
+		if (!decl->generic_decl.is_typed) continue;
+		for (int j = 0; j < i; j++)
+		{
+			Decl *other = module->generic_sections[j];
+			if (other->generic_decl.id != decl->generic_decl.id || !other->generic_decl.is_typed) continue;
+			print_error_at(decl->loc, "The generic parameter types may only be declared in one place.");
+			sema_note_prev_at(other->loc, "They were already declared here.");
+			break;
 		}
 	}
 }

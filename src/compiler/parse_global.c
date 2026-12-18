@@ -175,17 +175,17 @@ static inline Path *parse_module_path(ParseContext *c)
 static inline void unify_generic_decl(CompilationUnit *unit, Decl *decl)
 {
 	int params = vec_size(decl->generic_decl.parameters);
-	FOREACH(Decl *, d, unit->module->generic_sections)
+	FOREACH_IDX(j, Decl *, d, unit->module->generic_sections)
 	{
 		int candidate_params = vec_size(d->generic_decl.parameters);
 		if (candidate_params != params) continue;
 		for (int i = 0; i < params; i++)
 		{
-			if (d->generic_decl.parameters[i] != decl->generic_decl.parameters[i]) goto ON_MISMATCH;
+			if (d->generic_decl.parameters[i]->name != decl->generic_decl.parameters[i]->name) goto ON_MISMATCH;
 		}
 		decl->generic_decl.id = d->generic_decl.id;
 		return;
-ON_MISMATCH:;
+		ON_MISMATCH:;
 	}
 	decl->generic_decl.id = ++compiler.context.generic_id_counter;
 }
@@ -219,15 +219,17 @@ static bool parse_attach_contracts(Decl *generics, ContractDescription *contract
 /*
  * Add the generic declaration to the current unit, the module and unify it's id.
  */
-void parse_attach_generics(ParseContext *c, Decl *generic_decl)
+bool parse_attach_generics(ParseContext *c, Decl *generic_decl)
 {
 	ASSERT_SPAN(generic_decl, generic_decl->decl_kind == DECL_GENERIC);
+	generic_decl->unit = c->unit;
 	// Add to unit's generics
 	vec_add(c->unit->generic_decls, generic_decl);
 	// Unify it with other declarations of the same
 	unify_generic_decl(c->unit, generic_decl);
 	// Add to all the generic sections of the module
 	vec_add(c->unit->module->generic_sections, generic_decl);
+	return true;
 }
 
 /**
@@ -287,7 +289,7 @@ bool parse_module(ParseContext *c)
 	// Attach generics if they exist
 	if (generic_decl)
 	{
-		parse_attach_generics(c, generic_decl);
+		if (!parse_attach_generics(c, generic_decl)) return false;
 		c->unit->default_generic_section = generic_decl;
 	}
 
@@ -1281,7 +1283,7 @@ static bool parse_attributes_for_global(ParseContext *c, Decl *decl)
 			print_error_at(decl->loc, "This declaration cannot be generic.");
 			return false;
 		}
-		parse_attach_generics(c, generics);
+		if (!parse_attach_generics(c, generics)) return false;
 	}
 	if (!generics && c->unit->default_generic_section && can_be_generic)
 	{
@@ -1426,44 +1428,67 @@ Decl *parse_generic_decl(ParseContext *c)
 {
 	SourceLoc start = c->span;
 	if (!try_consume(c, TOKEN_LESS)) return NULL;
-	if (try_consume(c, TOKEN_GREATER)) 
+	if (try_consume(c, TOKEN_GREATER))
 	{
 		PRINT_ERROR_HERE("The generic parameter list cannot be empty, it needs at least one element.");
 		return poisoned_decl;
-	}	
+	}
 
-	const char **tokens = NULL;
-
-	// No params
+	Decl **params = NULL;
+	bool typed = false;
 	while (1)
 	{
+		Decl *decl;
+		if (tok_is(c, TOKEN_CONST_IDENT))
+		{
+			decl = decl_new_var_current(c, NULL, VARDECL_CONST);
+			advance(c);
+			goto CONTINUE;
+		}
+		ASSIGN_TYPE_OR_RET(TypeInfo *type, parse_type(c), poisoned_decl);
+		if (type->resolve_status != RESOLVE_DONE && type->kind == TYPE_INFO_IDENTIFIER && type->subtype == TYPE_COMPRESSED_NONE && !type->unresolved.path
+			&& (c->tok == TOKEN_COMMA || c->tok == TOKEN_GREATER))
+		{
+			decl = decl_new_var(type->unresolved.name, type->loc, NULL, VARDECL_PARAM_CT_TYPE);
+			goto CONTINUE;
+		}
+		typed = true;
 		switch (c->tok)
 		{
-			case TOKEN_TYPE_IDENT:
 			case TOKEN_CONST_IDENT:
 				break;
 			case TOKEN_COMMA:
 				PRINT_ERROR_HERE("Unexpected ','");
-				return poisoned_decl;
-			case TOKEN_IDENT:
-				PRINT_ERROR_HERE("The generic parameter must be a type or a constant.");
 				return poisoned_decl;
 			case TOKEN_CT_IDENT:
 			case TOKEN_CT_TYPE_IDENT:
 				PRINT_ERROR_HERE("The generic parameter cannot be a $-prefixed name.");
 				return poisoned_decl;
 			default:
-				PRINT_ERROR_HERE("Only generic parameters are allowed here.");
+				PRINT_ERROR_HERE("A constant identifier was expected after the type.");
 				return poisoned_decl;
 		}
-		vec_add(tokens, symstr(c));
+		decl = decl_new_var_current(c, type, VARDECL_CONST);
 		advance(c);
+		CONTINUE:;
+		vec_add(params, decl);
 		if (!try_consume(c, TOKEN_COMMA))
 		{
 			if (!consume(c, TOKEN_GREATER, "Expected '>'.")) return poisoned_decl;
-			Decl *decl = decl_new_loc(DECL_GENERIC, "", extend_loc_with_token(&start, &c->prev_span));
-			decl->generic_decl.parameters = tokens;
-			return decl;
+			FOREACH(Decl *, param, params)
+			{
+				TypeInfo *type_info = type_infoptrzero(param->var.type_info);
+				if (!type_info || type_info->kind != TYPE_INFO_IDENTIFIER || type_info->resolve_status == RESOLVE_DONE || type_info->unresolved.path) continue;
+				FOREACH(Decl *, other, params)
+				{
+					if (other->name != type_info->unresolved.name) continue;
+					RETURN_PRINT_ERROR_AT(poisoned_decl, type_info, "The type of a generic parameter cannot be another generic parameter.");
+				}
+			}
+			Decl *gen = decl_new_loc(DECL_GENERIC, "", extend_loc_with_token(&start, &c->prev_span));
+			gen->generic_decl.parameters = params;
+			gen->generic_decl.is_typed = typed;
+			return gen;
 		}
 	}
 }

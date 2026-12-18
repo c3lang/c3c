@@ -974,7 +974,7 @@ static const char *get_decl_kind_name(Decl *decl)
 	}
 }
 
-static void emit_decl_json(JsonEmitter *e, Module *module, Decl *decl, const char **generic_params)
+static void emit_decl_json(JsonEmitter *e, Module *module, Decl *decl, Decl **generic_params)
 {
 	e->unit = decl->unit;
 	json_start_object(e);
@@ -1027,7 +1027,7 @@ static void emit_decl_json(JsonEmitter *e, Module *module, Decl *decl, const cha
 			for (int i = 0; i < param_count; i++)
 			{
 				json_comma(e);
-				json_write_string(e->file, generic_params[i]);
+				json_write_string(e->file, generic_params[i]->name);
 			}
 			json_end_array(e);
 		}
@@ -1225,7 +1225,7 @@ static bool emit_category_decls(JsonEmitter *e, Module *module, DocCategory cat)
 					if (get_category_for_decl(decl) != cat) continue;
 					found = true;
 					if (!e) return true;
-					emit_decl_json(e, module, decl, (const char **)gdecl->generic_decl.parameters);
+					emit_decl_json(e, module, decl, gdecl->generic_decl.parameters);
 				}
 			}
 		}
@@ -1339,10 +1339,10 @@ void compiler_docgen(BuildTarget *target)
 		{
 			json_start_array_prop(&emitter, "generic_parameters");
 			GenericDecl *g = &module_generic->generic_decl;
-			FOREACH(const char *, name, g->parameters)
+			FOREACH(Decl *, d, g->parameters)
 			{
 				json_comma(&emitter);
-				json_write_string(emitter.file, name);
+				json_write_string(emitter.file, d->name);
 			}
 			json_end_array(&emitter);
 		}

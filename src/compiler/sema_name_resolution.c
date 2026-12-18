@@ -830,7 +830,7 @@ static inline bool sema_has_matching_generic_params(Decl *generic_instance, Decl
 	if (vec_size(gen_instance_decl->params) != vec_size(gen_decl->parameters)) return false;
 	FOREACH_IDX(i, Decl *, param, gen_instance_decl->params)
 	{
-		const char *param_name = gen_decl->parameters[i];
+		const char *param_name = gen_decl->parameters[i]->name;
 		const char *param_name_other = param->name;
 		bool is_constant_a = str_is_valid_constant(param_name);
 		bool is_constant_b = str_is_valid_constant(param_name_other);
@@ -909,9 +909,9 @@ INLINE bool sema_resolve_symbol_common(SemaContext *context, NameResolve *name_r
 				{
 					if (name_resolve->suppress_error) return name_resolve->found = NULL, true;
 					scratch_buffer_clear();
-					FOREACH (const char *, name, generic->generic_decl.parameters)
+					FOREACH (Decl *, name, generic->generic_decl.parameters)
 					{
-						scratch_buffer_printf("%s, ", name);
+						scratch_buffer_printf("%s, ", name->name);
 					}
 					scratch_buffer_delete(2);
 					RETURN_SEMA_ERROR_AT(name_resolve->loc, "Found '%s' in the module '%s', but it lacks parameters. Inferring parameter values does not work, since the inferred parameter list '%s' doesn't match parameter list '%s' which %s expects.", found->name, found->unit->module->name->module, context->generic_infer->instance_decl.name_suffix, scratch_buffer_to_string(), found->name);

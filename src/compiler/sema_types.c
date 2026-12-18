@@ -530,15 +530,18 @@ static inline bool sema_resolve_type(SemaContext *context, TypeInfo *type_info, 
 	// We might have the resolve already running, if so then that's bad.
 	if (type_info->resolve_status == RESOLVE_RUNNING)
 	{
-		if (type_info->kind == TYPE_INFO_GENERIC)
+		switch (type_info->kind)
 		{
-			SEMA_ERROR(type_info, "Circular dependency resolving generic type.");
-		}
-		else
-		{
-			SEMA_ERROR(type_info,
-					   "Circular dependency resolving type '%s'.",
-					   type_info->unresolved.name);
+			case TYPE_INFO_GENERIC:
+				SEMA_ERROR(type_info, "Circular dependency resolving generic type.");
+				break;
+			case TYPE_INFO_IDENTIFIER:
+			case TYPE_INFO_CT_IDENTIFIER:
+				SEMA_ERROR(type_info, "Circular dependency resolving type '%s'.", type_info->unresolved.name);
+				break;
+			default:
+				SEMA_ERROR(type_info, "Circular dependency resolving type.");
+				break;
 		}
 		return type_info_poison(type_info);
 	}

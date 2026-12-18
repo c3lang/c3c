@@ -1,6 +1,18 @@
 #include "sema_internal.h"
 #include "compiler_tests/benchmark.h"
 
+static bool sema_check_valid_generic_const_param(SemaContext *context, SourceLocId loc, Type *type)
+{
+	type = type_flatten(type);
+	bool is_enum_or_fault = type_kind_is_enum_or_fault(type->type_kind);
+	if (!type_is_integer_or_bool_kind(type) && !is_enum_or_fault)
+	{
+		sema_error_at(context, loc, "Only integer, bool, fault and enum values may be generic arguments.");
+		return false;
+	}
+	return true;
+}
+
 static inline void mangle_type_param(Type *type, bool mangled)
 {
 	type = type->canonical;
@@ -142,12 +154,59 @@ static bool sema_analyse_generic_module_contracts(SemaContext *c, Module *module
 	return true;
 }
 
+static Type *sema_generic_param_type(SemaContext *context, Decl *generic, int index)
+{
+	FOREACH(Decl *, first, generic->unit->module->generic_sections)
+	{
+		if (first->generic_decl.id != generic->generic_decl.id) continue;
+		TypeInfo *type_info = type_infoptrzero(first->generic_decl.parameters[index]->var.type_info);
+		if (!type_info) continue;
+		if (type_info->resolve_status != RESOLVE_DONE)
+		{
+			SemaContext c;
+			sema_context_init(&c, first->unit);
+			bool success = sema_resolve_type_info(&c, type_info, RESOLVE_TYPE_DEFAULT);
+			sema_context_destroy(&c);
+			if (!success) type_info_poison(type_info);
+		}
+		Type *type = type_info->type;
+		if (!type_ok(type)) return type;
+		if (IS_OPTIONAL(type_info))
+		{
+			type_info_poison(type_info);
+			RETURN_VAL_SEMA_ERROR(poisoned_type, type_info, "The type may not be an optional.");
+		}
+		if (!sema_check_valid_generic_const_param(context, type_info->loc, type))
+		{
+			type_info_poison(type_info);
+			return poisoned_type;
+		}
+		return type;
+	}
+	return NULL;
+}
+
 static Decl *generate_parameterized_identifier(SemaContext *context, Decl *generic, Decl *alias, Expr **params, Decl **param_decls, const char *suffix, const char *csuffix, SourceLocId
                                               invocation_loc, SourceLocId loc)
 {
 	Module *module = alias->unit->module;
 	Decl *instance = NULL;
 	int id = generic->generic_decl.id;
+	if (!params)
+	{
+		FOREACH_IDX(i, Decl *, param, param_decls)
+		{
+			if (param->var.kind != VARDECL_CONST) continue;
+			Type *type = sema_generic_param_type(context, generic, i);
+			if (!type_ok(type)) return poisoned_decl;
+			if (type && type->canonical != param->type->canonical)
+			{
+				sema_error_at(context, param->loc, "'%s' was inferred to be %s, but '%s' requires %s.", generic->generic_decl.parameters[i]->name,
+				              type_quoted_error_string(param->type), alias->name, type_quoted_error_string(type));
+				return poisoned_decl;
+			}
+		}
+	}
 	FOREACH(Decl *, g, alias->unit->module->generic_sections)
 	{
 		if (g->generic_decl.id != id) continue;
@@ -178,19 +237,19 @@ FOUND:;
 			}
 			instance->instance_decl.spawn_root = declid(root);
 		}
-		FOREACH_IDX(i, const char *, param_name, generic->generic_decl.parameters)
+		FOREACH_IDX(i, Decl *, param_name, generic->generic_decl.parameters)
 		{
 			Decl *decl;
 			Expr *param = params ? params[i] : copy_expr_single(param_decls[i]->var.init_expr);
 			ASSERT_SPAN(param, param->expr_kind == EXPR_CONST);
 			if (expr_is_const_typeid(param))
 			{
-				decl = decl_new_var(param_name, param->loc, NULL, VARDECL_PARAM_CT_TYPE);
+				decl = decl_new_var(param_name->name, param->loc, NULL, VARDECL_PARAM_CT_TYPE);
 			}
 			else
 			{
 				ASSERT(param->expr_kind == EXPR_CONST);
-				decl = decl_new_var(param_name, param->loc, NULL, VARDECL_CONST);
+				decl = decl_new_var(param_name->name, param->loc, NULL, VARDECL_CONST);
 			}
 			decl->var.init_expr = param;
 			decl->unit = alias->unit;
@@ -397,10 +456,10 @@ static void sema_note_generic_group(Decl *alias, Decl *generic)
 	if (sections < 2 || !decl_sections || names < 2) return;
 	if (names > 5) scratch_buffer_printf(" and %d more", names - 5);
 	scratch_buffer_append(" share the generic parameter names (");
-	FOREACH_IDX(i, const char *, param, generic->generic_decl.parameters)
+	FOREACH_IDX(i, Decl *, param, generic->generic_decl.parameters)
 	{
 		if (i) scratch_buffer_append(", ");
-		scratch_buffer_append(param);
+		scratch_buffer_append(param->name);
 	}
 	scratch_buffer_append(") and are always instantiated together. Using different parameter names will separate them.");
 	sema_note_prev_at(alias->loc, "%s", scratch_buffer_to_string());
@@ -443,48 +502,50 @@ Decl *sema_analyse_parameterized_identifier(SemaContext *context, Path *decl_pat
 		}
 		return poisoned_decl;
 	}
-	// First resolve
 	FOREACH_IDX(i, Expr *, param, params)
 	{
-		if (!sema_analyse_expr_rvalue(context, param)) return poisoned_decl;
-		const char *param_name = generic->generic_decl.parameters[i];
-		bool is_type = str_is_type(param_name);
+		Decl *param_decl = generic->generic_decl.parameters[i];
+		bool is_type = param_decl->var.kind != VARDECL_CONST;
+		Type *declared_type = is_type ? NULL : sema_generic_param_type(context, generic, i);
+		if (!type_ok(declared_type)) return poisoned_decl;
+		if (declared_type)
+		{
+			if (!sema_analyse_expr_rhs(context, declared_type, param, false, NULL, false)) return poisoned_decl;
+		}
+		else
+		{
+			if (!sema_analyse_expr_rvalue(context, param)) return poisoned_decl;
+		}
 		if (expr_is_const_typeid(param))
 		{
 			if (!is_type)
 			{
-				SEMA_ERROR(param, "Expected a value, not a type, for parameter '%s'.", param_name);
-				return poisoned_decl;
+				RETURN_VAL_SEMA_ERROR(poisoned_decl, param, "Expected a value, not a type, for parameter '%s'.", param_decl->name);
 			}
 			Type *type = param->const_expr.typeid;
 			if (type_is_optional(type))
 			{
 				RETURN_VAL_SEMA_ERROR(poisoned_decl, param, "The generic type can never be an optional, please use only non-optional types.");
 			}
-			if (type_is_func_ptr(type))
-			{
-				if (!sema_resolve_type_decl(context, type->pointer)) return poisoned_decl;
-			}
+			if (type_is_func_ptr(type) && !sema_resolve_type_decl(context, type->pointer)) return poisoned_decl;
 		}
 		else
 		{
 			if (is_type)
 			{
-				RETURN_VAL_SEMA_ERROR(poisoned_decl, param, "Expected a type, not a value, for parameter '%s'.", param_name);
+				RETURN_VAL_SEMA_ERROR(poisoned_decl, param, "Expected a type, not a value, for parameter '%s'.", param_decl->name);
 			}
-			if (!sema_analyse_ct_expr(context, param)) return poisoned_decl;
+			if (!sema_cast_const(param))
+			{
+				RETURN_VAL_SEMA_ERROR(poisoned_decl, param, "A constant value was expected for parameter '%s'", param_decl->name);
+			}
 			Type *type = param->type->canonical;
 			if (type->type_kind == TYPE_TYPEDEF || type->type_kind == TYPE_CONSTSET) type = type_flatten(type);
 			if (IS_OPTIONAL(param))
 			{
 				RETURN_VAL_SEMA_ERROR(poisoned_decl, param, "The parameter may never be an optional value.");
 			}
-
-			bool is_enum_or_fault = type_kind_is_enum_or_fault(type->type_kind);
-			if (!type_is_integer_or_bool_kind(type) && !is_enum_or_fault)
-			{
-				RETURN_VAL_SEMA_ERROR(poisoned_decl, param, "Only integer, bool, fault and enum values may be generic arguments.");
-			}
+			if (!sema_check_valid_generic_const_param(context, param->loc, type)) return poisoned_decl;
 			ASSERT(expr_is_const(param));
 		}
 	}

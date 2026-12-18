@@ -209,10 +209,10 @@ NEXT:;
 			scratch_buffer_clear();
 			scratch_buffer_append(counts[i].module->name->module);
 			scratch_buffer_append(" {");
-			FOREACH_IDX(j, const char *, param, counts[i].generic->generic_decl.parameters)
+			FOREACH_IDX(j, Decl *, param, counts[i].generic->generic_decl.parameters)
 			{
 				if (j) scratch_buffer_append(", ");
-				scratch_buffer_append(param);
+				scratch_buffer_append(param->name);
 			}
 			scratch_buffer_append("}");
 			entry.name = scratch_buffer_copy();

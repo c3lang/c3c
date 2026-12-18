@@ -26,6 +26,7 @@
 - For LLVM, add attributes currently on the TargetMachine on the function, like Clang.
 - Custom attributes (`attrmacro`) may have default parameter values. #3289
 - Updated custom short help.
+- Generic constant parameters may be typed. #2631
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721

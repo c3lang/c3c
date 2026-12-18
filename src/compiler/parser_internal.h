@@ -64,7 +64,7 @@ bool parse_parameters(ParseContext *c, Decl ***params_ref,
 
 bool parse_arg_list(ParseContext *c, Expr ***result, TokenType param_end, bool vasplat);
 Expr *parse_type_compound_literal_expr_after_type(ParseContext *c, TypeInfo *type_info);
-void parse_attach_generics(ParseContext *c, Decl *generic_decl);
+bool parse_attach_generics(ParseContext *c, Decl *generic_decl);
 
 INLINE void add_decl_to_list(Decl ***list, Decl *decl)
 {
