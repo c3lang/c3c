@@ -1,0 +1,48 @@
+// #target: macos-aarch64
+// #safe: yes
+module test;
+
+<* @ensure return > 0 *>
+macro int pos(int x)
+{
+	if (x > 100) return 100;
+	return x;
+}
+
+fn int test(int x)
+{
+	return pos(x);
+}
+
+fn void main()
+{
+	test(3);
+}
+
+/* #expect: test.ll
+define i32 @test.test(i32 %0) #0 {
+entry:
+  %blockret1 = alloca i32, align 4
+  %gt = icmp sgt i32 %0, 100
+  br i1 %gt, label %if.then, label %if.exit
+
+if.then:                                          ; preds = %entry
+  store i32 100, ptr %blockret1, align 4
+  br label %expr_block.exit
+
+if.exit:                                          ; preds = %entry
+  store i32 %0, ptr %blockret1, align 4
+  br label %expr_block.exit
+
+expr_block.exit:                                  ; preds = %if.exit, %if.then
+  %1 = load i32, ptr %blockret1, align 4
+  %gt2 = icmp sgt i32 %1, 0
+  br i1 %gt2, label %assert_ok, label %assert_fail
+
+assert_fail:                                      ; preds = %expr_block.exit
+  call void @std.core.runtime.panics.ensure(ptr @.panic_str, ptr @.panic_str.1, i32 12, ptr @.panic_str.2) #2
+  unreachable
+
+assert_ok:                                        ; preds = %expr_block.exit
+  ret i32 %1
+}

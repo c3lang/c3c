@@ -32,7 +32,7 @@ void context_change_scope_with_flags(SemaContext *context, ScopeFlags flags, Sou
 	bool new_label_scope = (flags & SCOPE_MACRO) != 0;
 	bool is_macro = (flags & SCOPE_MACRO) != 0;
 	flags = context->active_scope.flags | flags;
-	if (is_macro) flags &= ~(SCOPE_ENSURE | SCOPE_ENSURE_MACRO);
+	if (is_macro) flags &= ~(SCOPE_ENSURE | SCOPE_ENSURE_MACRO | SCOPE_REQUIRE);
 
 	int label_start = new_label_scope ? last_local : context->active_scope.label_start;
 	DynamicScope new_scope = {

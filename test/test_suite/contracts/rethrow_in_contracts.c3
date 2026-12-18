@@ -3,7 +3,7 @@ excuse ABC;
 <*
  @require a != ABC~! *> // #error: Rethrows using '!' is not allowed in contracts
 fn void? test(int a)
-{ // #warning: This code will never execute.
+{
 }
 
 <* @ensure return != ABC~! *> // #error: Rethrows using '!' is not allowed in contracts
