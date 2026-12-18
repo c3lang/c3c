@@ -24,6 +24,7 @@
 - Quote `-isysroot` argument on MacOS.
 - Support for `android-arm` on the C backend.
 - For LLVM, add attributes currently on the TargetMachine on the function, like Clang.
+- Custom attributes (`attrmacro`) may have default parameter values. #3289
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721

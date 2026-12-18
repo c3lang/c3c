@@ -3975,9 +3975,19 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 
 	// Check that the parameters match. No varargs are allowed on attributes,
 	// there seems to be little use for it.
-	if (param_count != vec_size(args))
+	int arg_count = vec_size(args);
+	int required = 0;
+	while (required < param_count && !params[required]->var.init_expr) required++;
+	if (arg_count < required || arg_count > param_count)
 	{
-		SEMA_ERROR(attr, "Expected %d parameter(s).", param_count);
+		if (required == param_count)
+		{
+			SEMA_ERROR(attr, "Expected %d parameter(s).", param_count);
+		}
+		else
+		{
+			SEMA_ERROR(attr, "Expected %d to %d parameter(s).", required, param_count);
+		}
 		SEMA_NOTE(attr_decl, "The declaration was here.");
 		return false;
 	}
@@ -3996,19 +4006,22 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 	// We copy the compilation unit.
 	eval_context.compilation_unit = context->unit;
 
+	InliningSpan default_span = { .loc = attr->loc };
+	eval_context.inlined_at = context->inlined_at ? context->inlined_at : &default_span;
 	// First we need to analyse each expression in the current scope
 	for (int j = 0; j < param_count; j++)
 	{
 		Decl *param = params[j];
-		Expr *expr = args[j];
+		Expr *expr = j < arg_count ? args[j] : param->var.init_expr;
+		SemaContext *expr_context = j < arg_count ? context : &eval_context;
 		if (param->var.type_info)
 		{
 			if (!sema_resolve_type_info(context, type_infoptr(param->var.type_info), RESOLVE_TYPE_DEFAULT)) return false;
 			Type *type = typeget(param->var.type_info);
 			ASSERT_SPAN(decl, type);
 			eval_context.rtype = type;
-			if (!sema_analyse_inferred_expr(context, type, expr, NULL)) goto ERR;
-			if (!cast_implicit(context, expr, type, false)) goto ERR;
+			if (!sema_analyse_inferred_expr(expr_context, type, expr, NULL)) goto ERR;
+			if (!cast_implicit(expr_context, expr, type, false)) goto ERR;
 			if (!sema_cast_const(expr))
 			{
 				SEMA_ERROR(expr, "Expected a compile time value.");
@@ -4018,7 +4031,7 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 		else
 		{
 			eval_context.rtype = type_void;
-			if (!sema_analyse_ct_expr(context, args[j])) goto ERR;
+			if (!sema_analyse_ct_expr(expr_context, expr)) goto ERR;
 		}
 		params[j]->var.init_expr = expr;
 		params[j]->var.kind = VARDECL_CONST;
@@ -4026,6 +4039,7 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 		// (Yes this is messy)
 		sema_add_local(&eval_context, params[j]);
 	}
+	eval_context.inlined_at = NULL;
 	eval_context.rtype = type_void;
 	// Now we've added everything to the evaluation context, so we can (recursively)
 	// apply it to the contained attributes, which in turn may be derived attributes.
@@ -5511,14 +5525,8 @@ static bool sema_analyse_var_decl(SemaContext *context, Decl *decl, bool local, 
 	if (decl->var.init_expr)
 	{
 		Expr *init = decl->var.init_expr;
-		if (!infer_len)
-		{
-			// Pre resolve to avoid problem with recursive definitions.
-			if (!decl->alignment)
-			{
-				if (!sema_set_alloca_alignment(context, decl->type, &decl->alignment)) return false;
-			}
-		}
+		// Pre resolve to avoid problem with recursive definitions.
+		if (!infer_len && !decl->alignment && !sema_set_alloca_alignment(context, decl->type, &decl->alignment)) return false;
 
 		CallEnvKind env_kind = context->call_env.kind;
 		if (is_static) context->call_env.kind = CALL_ENV_FUNCTION_STATIC;
@@ -5572,10 +5580,9 @@ static bool sema_analyse_var_decl(SemaContext *context, Decl *decl, bool local, 
 		scratch_buffer_append(decl->name);
 		decl->extname = scratch_buffer_copy();
 	}
-	if (!decl->alignment)
-	{
-		if (!sema_set_alloca_alignment(context, decl->type, &decl->alignment)) return false;
-	}
+	// Update on demand
+	if (!decl->alignment && !sema_set_alloca_alignment(context, decl->type, &decl->alignment)) return false;
+
 	if (decl->type && !sema_type_is_valid_size(context, decl->type, decl->var.type_info ? type_infoptr(decl->var.type_info)->loc : decl->loc)) return false;
 	if (decl->var.kind == VARDECL_LOCAL && !is_static && type_size(decl->type) > compiler.build.max_stack_object_size * 1024)
 	{
@@ -5603,7 +5610,10 @@ static inline bool sema_analyse_attribute_decl(SemaContext *context, SemaContext
 	{
 		Decl *param = params[i];
 		if (param->var.kind != VARDECL_PARAM) RETURN_SEMA_ERROR(param, "Expected a simple replacement parameter e.g. 'val' here.");
-		if (param->var.init_expr) RETURN_SEMA_ERROR(param, "Attribute parameters may not have default values.");
+		if (!param->var.init_expr && i > 0 && params[i - 1]->var.init_expr)
+		{
+			RETURN_SEMA_ERROR(param, "A parameter without a default value cannot follow one with a default value.");
+		}
 		if (param->var.type_info && !sema_resolve_type_info(c, type_infoptr(param->var.type_info), RESOLVE_TYPE_DEFAULT)) return false;
 		param->resolve_status = RESOLVE_DONE;
 		for (int j = 0; j < i; j++)
