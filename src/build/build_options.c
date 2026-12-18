@@ -53,12 +53,14 @@ static void short_usage(void)
 {
 	PRINTF("Usage: %s [<options>] <command> [<args>]", args[0]);
 	PRINTF("");
-	PRINTF("Commands:");
+	PRINTF("Common commands:");
 	print_short_cmd("compile <file1> [<file2> ...]", "Compile files into an executable.");
-	print_short_cmd("compile-run <file1> [<file2> ...] [-- [<arg1> ...]]", "Compile files and run the result.");
+	print_short_cmd("compile-run <file1> [<file2> ...]", "Compile files and run the result.");
 	print_short_cmd("init <project name>", "Initialize a new project structure.");
 	print_short_cmd("build [<target>]", "Build the target in the current project.");
-	print_short_cmd("run [<target>] [-- [<arg1> ...]] ", "Build and run the target in the current project.");
+	print_short_cmd("run [<target>]", "Build and run the target in the current project.");
+	PRINTF("");
+	PRINTF("  Note: You can pass command line arguments to 'run' and 'compile-run' using '-- <arg1> [<arg2> ...]'.");
 	PRINTF("");
 	PRINTF("Common options:");
 	print_opt("-h/-hh/--help", "Print short/long help.");
@@ -218,7 +220,7 @@ static void usage(bool full)
 	print_opt("--test-show-output", "Disable test stdout capturing, all tests can print as they run.");
 	print_opt("--test-nocapture", "Disable test stdout capturing, all tests can print as they run, same as --test-show-output.");
 	print_opt("--test-quiet", "Run tests without printing full names, printing output only on failure");
-	print_opt("--test-log-level=<verbose|debug|info|warn|error|critical>", "Set log priority when running tests.");
+	print_opt("--test-log-level=<level>", "Set log priority when running tests: verbose, debug, info, warn, error or critical.");
 	PRINTF("");
 	print_opt("--benchmark-csv-report", "Print a CSV report after benchmarks have completed.");
 	PRINTF("");
@@ -2494,5 +2496,5 @@ static void print_cmd(const char *command, const char *desc)
 
 static void print_opt(const char *option, const char *desc)
 {
-	printf("  %-26s - %s\n", option, desc);
+	printf("  %-38s - %s\n", option, desc);
 }
