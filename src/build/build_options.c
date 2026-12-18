@@ -33,8 +33,10 @@ static void add_linker_arg(BuildOptions *options, const char *arg);
 static void update_feature_flags(const char ***flags, const char ***removed_flags, const char *arg, bool add);
 static void print_all_targets(void);
 static int parse_option_select(const char *start, int count, const char **elements);
+static void print_short_cmd(const char *command, const char *desc);
 static void print_cmd(const char *command, const char *desc);
 static void print_opt(const char *option, const char *desc);
+static void short_usage(void);
 
 #define parse_opt_select(type_, start_, elements_) (type_)parse_option_select(start_, ELEMENTLEN(elements_), elements_)
 
@@ -47,8 +49,46 @@ const char *arch_os_target[ARCH_OS_TARGET_LAST + 1];
 #define PROJECT_FAIL_WITH_ERR(string, ...) do { fprintf(stderr, "Error: " string "\n\n", ##__VA_ARGS__); project_usage(); exit_compiler(EXIT_FAILURE); } while (0) /* NOLINT */
 #define FETCH_MSVC_FAIL_WITH_ERR(string, ...) do { fprintf(stderr, "Error: " string "\n\n", ##__VA_ARGS__);	fetch_msvc_usage();	exit_compiler(EXIT_FAILURE); } while (0) /* NOLINT */
 
+static void short_usage(void)
+{
+	PRINTF("Usage: %s [<options>] <command> [<args>]", args[0]);
+	PRINTF("");
+	PRINTF("Common commands:");
+	print_short_cmd("compile <file1> [<file2> ...]", "Compile files into an executable.");
+	print_short_cmd("compile-run <file1> [<file2> ...]", "Compile files and run the result.");
+	print_short_cmd("init <project name>", "Initialize a new project structure.");
+	print_short_cmd("build [<target>]", "Build the target in the current project.");
+	print_short_cmd("run [<target>]", "Build and run the target in the current project.");
+	PRINTF("");
+	PRINTF("  Note: You can pass command line arguments to 'run' and 'compile-run' using '-- <arg1> [<arg2> ...]'.");
+	PRINTF("");
+	PRINTF("Common options:");
+	print_opt("-h/-hh/--help", "Print short/long help.");
+	print_opt("-V/--version", "Print version information.");
+	print_opt("-q/--quiet", "Silence unnecessary output.");
+	print_opt("-v/-vv/-vvv", "Verbosity level.");
+	print_opt("-o <file>", "Write output to <file>.");
+	print_opt("-O0/-O1/-O2/-Os", "Optimization levels");
+	print_opt("-g/-g0", "Enable/disable debug info.");
+	print_opt("-D/-U <name>", "Add/remove feature flag <name>.");
+	PRINTF("");
+	print_opt("--libdir <dir>", "Add this directory to the c3l library search paths.");
+	print_opt("--lib <name>", "Add this c3l library to the compilation.");
+	PRINTF("");
+	print_opt("-l <library>", "Link with the static or dynamic library provided.");
+	print_opt("-L <library dir>", "Append the directory to the linker search paths.");
+	print_opt("-z <argument>", "Send the <argument> as a parameter to the linker.");
+	PRINTF("");
+	PRINTF("Use --help or -hh to view the full list of commands and options.");
+}
+
 static void usage(bool full)
 {
+	if (!full)
+	{
+		short_usage();
+		return;
+	}
 	PRINTF("Usage: %s [<options>] <command> [<args>]", args[0]);
 	PRINTF("");
 	PRINTF("Commands:");
@@ -75,18 +115,15 @@ static void usage(bool full)
 	print_cmd("fetch-sdk <windows|macos|android> ...", "Fetches the SDK required for cross-compiling.");
 	print_cmd("docgen [<target> | <path1> <path2> ...]", "Generate documentation for a project target, or specific files and directories.");
 	PRINTF("");
-	full ? PRINTF("Options:") : PRINTF("Common options:");
+	PRINTF("Options:");
 	print_opt("-h -hh --help", "Print the help, -h for the normal options, -hh for the full help.");
 	print_opt("-V --version", "Print version information.");
 	print_opt("-q --quiet", "Silence unnecessary output.");
 	print_opt("-v -vv -vvv", "Verbose output, -v for default, -vv and -vvv gives more information.");
-	if (full)
-	{
-		print_opt("-E", "Lex only.");
-		print_opt("-P", "Only parse and output the AST as JSON.");
-		print_opt("-C", "Only lex, parse and check.");
-		print_opt("-", "Read code from standard in.");
-	}
+	print_opt("-E", "Lex only.");
+	print_opt("-P", "Only parse and output the AST as JSON.");
+	print_opt("-C", "Only lex, parse and check.");
+	print_opt("-", "Read code from standard in.");
 	print_opt("-o <file>", "Write output to <file>.");
 	print_opt("-O0", "Safe, no optimizations, emit debug info.");
 	print_opt("-O1", "Safe, high optimization, emit debug info.");
@@ -103,187 +140,176 @@ static void usage(bool full)
 	print_opt("--libdir <dir>", "Add this directory to the c3l library search paths.");
 	print_opt("--lib <name>", "Add this c3l library to the compilation.");
 	print_opt("--stats=<none|summary|full|json>", "Compiler statistics: timings and memory, 'full' adds top lists, 'json' saves everything to a file. -vv implies 'summary'.");
-	if (full)
-	{
-		print_opt("--stats-file <path>", "Write the JSON statistics to this file. Implies --stats=json.");
-		print_opt("--build-env", "Prints build environment information (only valid with in combination with a command such as 'compile').");
-		print_opt("--validation=<option>", "Strictness of code validation: lenient (default), strict, obnoxious (very strict)");
-		print_opt("--sources <file1> [<file2> ...]", "Add these additional sources to the compilation.");
-		print_opt("--stdlib <dir>", "Use this directory as the C3 standard library path.");
-		print_opt("--no-entry", "Do not generate (or require) a main function.");
-		print_opt("--cflags <flag>", "Add flags passed to the compiler when using the C backend.");
-		print_opt("--path <dir>", "Use this as the base directory for the current command.");
-		print_opt("--template <template>", "Select template for 'init': \"exe\", \"static-lib\", \"dynamic-lib\" or a path.");
-		print_opt("--symtab <value>", "Sets the preferred symtab size.");
-		print_opt("--max-mem <value>", "Set the maximum memory size (in MB).");
-		print_opt("--run-once", "After running the output file, delete it immediately.");
-		print_opt("--suppress-run", "Build but do not run on test/benchmark options.");
-		print_opt("--no-deps", "Do not first build the targets listed in 'depends-on'.");
-		print_opt("--trust=<option>", "Trust level: none (default), include ($include allowed), full ($exec / exec allowed).");
-		print_opt("--output-dir <dir>", "Override general output directory.");
-		print_opt("--build-dir <dir>", "Override build output directory.");
-		print_opt("--override-project-version <version>", "Override the project version.");
-		print_opt("--override-add-author <author>", "Add an author to the project authors: 'name', 'name <email>' or '<email>'.");
-		print_opt("--override-add-author-email <name> <email>", "Add an author with an e-mail to the project authors.");
-		print_opt("--extension <ext>", "Override the file extension of the build output, e.g. '.bin'.");
-		print_opt("--obj-out <dir>", "Override object file output directory.");
-		print_opt("--script-dir <dir>", "Override the base directory where scripts are searched.");
-		print_opt("--exec-dir <dir>", "Override the base directory for $exec and exec.");
-		print_opt("--llvm-out <dir>", "Override llvm output directory for '--emit-llvm'.");
-		print_opt("--asm-out <dir> ", "Override asm output directory for '--emit-asm'.");
-		print_opt("--header-output <dir>", "Override header file output directory when building libraries.");
-		print_opt("--emit-llvm", "Emit LLVM IR as a .ll file per module.");
-		print_opt("--emit-asm", "Emit asm as a .s file per module.");
-		print_opt("--obj", "Emit object files, this is only valid for for `compile-only` (Enabled by default)");
-		print_opt("--no-obj", "Do not output object files, this is only valid for `compile-only`.");
-		print_opt("--keep-obj", "Do not delete object files after linking.");
-		print_opt("--no-headers", "Do not generate C headers when building a library.");
-		print_opt("--no-compress", "Output a source library as an uncompressed directory instead of a compressed .c3l file.");
-		print_opt("--target <os-arch>", "Compile for a particular OS + architecture target.");
-		print_opt("--threads <number>", "Set the number of threads to use for compilation.");
-		print_opt("--safe=<yes|no>", "Turn safety (contracts, runtime bounds checking, null pointer checks etc) on or off.");
-		print_opt("--panic-msg=<yes|no>", "Turn panic message output on or off.");
-		print_opt("--infinite-loop-detect=<yes|no>", "Panic on empty infinite loops such as `for (;;) {}` in safe mode (default: no).");
-		print_opt("--static-analysis=<yes|no>", "Run static analysis, such as null pointer tracking (default: yes).");
-		print_opt("--optlevel=<option>", "Code optimization level: none, less, more, max.");
-		print_opt("--optsize=<option>", "Code size optimization: none, small, tiny.");
-		print_opt("--unroll-loops=<yes|no>", "Enable loop unrolling.");
-		print_opt("--loop-vectorize=<yes|no>", "Enable loop auto-vectorization.");
-		print_opt("--slp-vectorize=<yes|no>", "Enable SLP (superword-level parallelism) auto-vectorization.");
-		print_opt("--merge-functions=<yes|no>", "Enable function merging.");
-		print_opt("--function-sections=<yes|no>", "Place each function in its own section, so the linker can discard unused ones (no effect on Mach-O).");
-		print_opt("--data-sections=<yes|no>", "Place each global variable in its own section, so the linker can discard unused ones (no effect on Mach-O).");
-		print_opt("--single-module=<yes|no>", "Compile all modules together, enables more inlining.");
-		print_opt("--split-modules=<yes|no>", "Split large modules into several object files to compile them in parallel (default for -O0).");
-		print_opt("--show-backtrace=<yes|no>", "Show detailed backtrace on segfaults.");
-		print_opt("--lsp", "Emit data about errors suitable for a LSP.");
-		print_opt("--lsp2", "Like --lsp, with the length of each error's span after its column.");
-		print_opt("--warn-bugs=<yes|no|error>", "Print warning when static analysis finds bugs.");
-		print_opt("--warn-deadcode=<yes|no|error>", "Print warning on dead-code: yes, no, error.");
-		print_opt("--warn-recursivecontracts=<yes|no|error>", "Print warning on recursive contracts: yes, no, error.");
-		print_opt("--warn-methodvisibility=<yes|no|error>", "Print warning when methods have ignored visibility attributes.");
-		print_opt("--warn-methodsnotresolved=<yes|no|error>", "Print warning on methods not resolved when accessed: yes, no, error.");
-		print_opt("--warn-deprecation=<yes|no|error>", "Print warning when using deprecated code and constructs: yes, no, error.");
-		print_opt("--warn-builtin=<yes|no|error>", "Print warning when using builtin functions outside of the stdlib: yes, no, error.");
-		print_opt("--warn-unusedparam=<yes|no|error>", "Print warning when a parameter is not used after compile-time folding: yes, no, error.");
-		print_opt("--warn-unusedlocal=<yes|no|error>", "Print warning when a local is not used after compile-time folding: yes, no, error.");
-		PRINTF("");
-		print_opt("--fetch-url <url>", "Use this URL for fetching libraries.");
-		print_opt("--decompress=<yes|no>", "Unpack fetched libraries into directories (default: yes), no keeps them as compressed .c3l files.");
-	}
+	print_opt("--stats-file <path>", "Write the JSON statistics to this file. Implies --stats=json.");
+	print_opt("--build-env", "Prints build environment information (only valid with in combination with a command such as 'compile').");
+	print_opt("--validation=<option>", "Strictness of code validation: lenient (default), strict, obnoxious (very strict)");
+	print_opt("--sources <file1> [<file2> ...]", "Add these additional sources to the compilation.");
+	print_opt("--stdlib <dir>", "Use this directory as the C3 standard library path.");
+	print_opt("--no-entry", "Do not generate (or require) a main function.");
+	print_opt("--cflags <flag>", "Add flags passed to the compiler when using the C backend.");
+	print_opt("--backend=<option>", "Set the compiler backend: llvm (default), c.");
+	print_opt("--path <dir>", "Use this as the base directory for the current command.");
+	print_opt("--template <template>", "Select template for 'init': \"exe\", \"static-lib\", \"dynamic-lib\" or a path.");
+	print_opt("--symtab <value>", "Sets the preferred symtab size.");
+	print_opt("--max-mem <value>", "Set the maximum memory size (in MB).");
+	print_opt("--run-once", "After running the output file, delete it immediately.");
+	print_opt("--suppress-run", "Build but do not run on test/benchmark options.");
+	print_opt("--no-deps", "Do not first build the targets listed in 'depends-on'.");
+	print_opt("--trust=<option>", "Trust level: none (default), include ($include allowed), full ($exec / exec allowed).");
+	print_opt("--output-dir <dir>", "Override general output directory.");
+	print_opt("--build-dir <dir>", "Override build output directory.");
+	print_opt("--override-project-version <version>", "Override the project version.");
+	print_opt("--override-add-author <author>", "Add an author to the project authors: 'name', 'name <email>' or '<email>'.");
+	print_opt("--override-add-author-email <name> <email>", "Add an author with an e-mail to the project authors.");
+	print_opt("--extension <ext>", "Override the file extension of the build output, e.g. '.bin'.");
+	print_opt("--obj-out <dir>", "Override object file output directory.");
+	print_opt("--script-dir <dir>", "Override the base directory where scripts are searched.");
+	print_opt("--exec-dir <dir>", "Override the base directory for $exec and exec.");
+	print_opt("--llvm-out <dir>", "Override llvm output directory for '--emit-llvm'.");
+	print_opt("--asm-out <dir> ", "Override asm output directory for '--emit-asm'.");
+	print_opt("--header-output <dir>", "Override header file output directory when building libraries.");
+	print_opt("--emit-llvm", "Emit LLVM IR as a .ll file per module.");
+	print_opt("--emit-asm", "Emit asm as a .s file per module.");
+	print_opt("--obj", "Emit object files, this is only valid for for `compile-only` (Enabled by default)");
+	print_opt("--no-obj", "Do not output object files, this is only valid for `compile-only`.");
+	print_opt("--keep-obj", "Do not delete object files after linking.");
+	print_opt("--no-headers", "Do not generate C headers when building a library.");
+	print_opt("--no-compress", "Output a source library as an uncompressed directory instead of a compressed .c3l file.");
+	print_opt("--target <os-arch>", "Compile for a particular OS + architecture target.");
+	print_opt("--threads <number>", "Set the number of threads to use for compilation.");
+	print_opt("--safe=<yes|no>", "Turn safety (contracts, runtime bounds checking, null pointer checks etc) on or off.");
+	print_opt("--panic-msg=<yes|no>", "Turn panic message output on or off.");
+	print_opt("--infinite-loop-detect=<yes|no>", "Panic on empty infinite loops such as `for (;;) {}` in safe mode (default: no).");
+	print_opt("--static-analysis=<yes|no>", "Run static analysis, such as null pointer tracking (default: yes).");
+	print_opt("--optlevel=<option>", "Code optimization level: none, less, more, max.");
+	print_opt("--optsize=<option>", "Code size optimization: none, small, tiny.");
+	print_opt("--unroll-loops=<yes|no>", "Enable loop unrolling.");
+	print_opt("--loop-vectorize=<yes|no>", "Enable loop auto-vectorization.");
+	print_opt("--slp-vectorize=<yes|no>", "Enable SLP (superword-level parallelism) auto-vectorization.");
+	print_opt("--merge-functions=<yes|no>", "Enable function merging.");
+	print_opt("--function-sections=<yes|no>", "Place each function in its own section, so the linker can discard unused ones (no effect on Mach-O).");
+	print_opt("--data-sections=<yes|no>", "Place each global variable in its own section, so the linker can discard unused ones (no effect on Mach-O).");
+	print_opt("--single-module=<yes|no>", "Compile all modules together, enables more inlining.");
+	print_opt("--split-modules=<yes|no>", "Split large modules into several object files to compile them in parallel (default for -O0).");
+	print_opt("--show-backtrace=<yes|no>", "Show detailed backtrace on segfaults.");
+	print_opt("--lsp", "Emit data about errors suitable for a LSP.");
+	print_opt("--lsp2", "Like --lsp, with the length of each error's span after its column.");
+	print_opt("--warn-bugs=<yes|no|error>", "Print warning when static analysis finds bugs.");
+	print_opt("--warn-deadcode=<yes|no|error>", "Print warning on dead-code: yes, no, error.");
+	print_opt("--warn-recursivecontracts=<yes|no|error>", "Print warning on recursive contracts: yes, no, error.");
+	print_opt("--warn-methodvisibility=<yes|no|error>", "Print warning when methods have ignored visibility attributes.");
+	print_opt("--warn-methodsnotresolved=<yes|no|error>", "Print warning on methods not resolved when accessed: yes, no, error.");
+	print_opt("--warn-deprecation=<yes|no|error>", "Print warning when using deprecated code and constructs: yes, no, error.");
+	print_opt("--warn-builtin=<yes|no|error>", "Print warning when using builtin functions outside of the stdlib: yes, no, error.");
+	print_opt("--warn-unusedparam=<yes|no|error>", "Print warning when a parameter is not used after compile-time folding: yes, no, error.");
+	print_opt("--warn-unusedlocal=<yes|no|error>", "Print warning when a local is not used after compile-time folding: yes, no, error.");
+	PRINTF("");
+	print_opt("--fetch-url <url>", "Use this URL for fetching libraries.");
+	print_opt("--decompress=<yes|no>", "Unpack fetched libraries into directories (default: yes), no keeps them as compressed .c3l files.");
 	PRINTF("");
 	print_opt("-g", "Emit debug info.");
 	print_opt("-g0", "Emit no debug info.");
-	if (full)
-	{
-		print_opt("-gline-tables-only", "Emit line tables debug info only.");
-		PRINTF("");
-		print_opt("--ansi=<yes|no>", "Set colour output using ansi on/off, default is to try to detect it.");
-		print_opt("--echo-prefix <arg>", "Sets the prefix for any output using '$echo', defaults to 'c3c:'.");
-		print_opt("--test-filter <arg>", "Set a filter when running tests, running only matching tests.");
-		print_opt("--test-breakpoint", "When running tests, trigger a breakpoint on failure.");
-		print_opt("--test-nosort", "Do not sort tests.");
-		print_opt("--test-noleak", "Disable tracking allocator and memory leak detection for tests.");
-		print_opt("--test-show-output", "Disable test stdout capturing, all tests can print as they run.");
-		print_opt("--test-nocapture", "Disable test stdout capturing, all tests can print as they run, same as --test-show-output.");
-		print_opt("--test-quiet", "Run tests without printing full names, printing output only on failure");
-		print_opt("--test-log-level=<verbose|debug|info|warn|error|critical>", "Set log priority when running tests.");
-		PRINTF("");
-		print_opt("--benchmark-csv-report", "Print a CSV report after benchmarks have completed.");
-	}
+	print_opt("-gline-tables-only", "Emit line tables debug info only.");
+	PRINTF("");
+	print_opt("--ansi=<yes|no>", "Set colour output using ansi on/off, default is to try to detect it.");
+	print_opt("--echo-prefix <arg>", "Sets the prefix for any output using '$echo', defaults to 'c3c:'.");
+	print_opt("--test-filter <arg>", "Set a filter when running tests, running only matching tests.");
+	print_opt("--test-breakpoint", "When running tests, trigger a breakpoint on failure.");
+	print_opt("--test-nosort", "Do not sort tests.");
+	print_opt("--test-noleak", "Disable tracking allocator and memory leak detection for tests.");
+	print_opt("--test-show-output", "Disable test stdout capturing, all tests can print as they run.");
+	print_opt("--test-nocapture", "Disable test stdout capturing, all tests can print as they run, same as --test-show-output.");
+	print_opt("--test-quiet", "Run tests without printing full names, printing output only on failure");
+	print_opt("--test-log-level=<level>", "Set log priority when running tests: verbose, debug, info, warn, error or critical.");
+	PRINTF("");
+	print_opt("--benchmark-csv-report", "Print a CSV report after benchmarks have completed.");
 	PRINTF("");
 	print_opt("-l <library>", "Link with the static or dynamic library provided.");
 	print_opt("-L <library dir>", "Append the directory to the linker search paths.");
 	print_opt("-z <argument>", "Send the <argument> as a parameter to the linker.");
-	if (full)
-	{
-		print_opt("--cc <path>", "Set C compiler (for C files in projects and use as system linker).");
-		print_opt("--linker=<option> [<path>]", "Linker: builtin, cc, custom (default is 'cc'), 'custom' requires a path.");
-		PRINTF("");
-		print_opt("--use-stdlib=<yes|no>", "Include the standard library (default: yes).");
-		print_opt("--link-libc=<yes|no>", "Link libc other default libraries (default: yes).");
-		print_opt("--custom-libc=<yes|no>", "Set to true if a custom libc implementation is provided (default: no).");
-		print_opt("--emit-stdlib=<yes|no>", "Output files for the standard library. (default: yes)");
-		print_opt("--emit-only <file>", "Output only the file matching <file>.");
-		print_opt("--panicfn <name>", "Override the panic function name.");
-		print_opt("--testfn <name>", "Override the test runner function name.");
-		print_opt("--benchfn <name>", "Override the benchmark runner function name.");
-		print_opt("--compiler-rt-module <name>", "Override the compiler runtime module (default: compiler_rt).");
-		PRINTF("");
-		print_opt("--reloc=<option>", "Relocation model: none, pic, PIC, pie, PIE.");
-		print_opt("--cpu-flags <string>", "Add/remove cpu flags from the default, e.g. '+a,-b'.");
-		print_opt("--x86cpu=<option>", "Set general level of x64 cpu: baseline, ssse3, sse4, avx1, avx2-v1, avx2-v2 (Skylake/Zen1+), avx512 (Icelake/Zen4+), native.");
-		print_opt("--x86vec=<option>", "Set max type of vector use: none, mmx, sse, avx, avx512, default.");
-		print_opt("--apple-cpu=<option>", "Set Apple CPU: A7, A12, A13, A14, A15, A16, A18 (iOS device), M1, M2, M3, M4, native (macOS, iOS simulator).");
-		print_opt("--riscv-abi=<option>", "Set type of RISC-V ABI: int-only, float, double.");
-		print_opt("--riscv-cpu=<option>", "Set the general level of RISC-V cpu: rvi (default 32-bit) , rvimac, rvimafc, rvgc (default 64-bit), rvgcv.");
-		print_opt("--memory-env=<option>", "Set the memory environment: normal, small, tiny, none.");
-		print_opt("--strip-unused=<yes|no>", "Strip unused code and globals from the output. (default: yes)");
-		print_opt("--fp-math=<option>", "FP math behaviour: strict, relaxed, fast.");
-		print_opt("--implicit-float=<yes|no>", "Allow the compiler to implicitly generate floating point code (default: yes)");
-		print_opt("--soft-float=<yes|no>", "Use soft-float for floating point arguments and code generation on x86/x64.");
-		print_opt("--x86-stack-struct-return=<yes|no>", "Return small structs on the stack on 32-bit x86.");
-		print_opt("--win64-simd=<option>", "Win64 SIMD ABI: array, full.");
-		print_opt("--win-debug=<option>", "Select debug output on Windows: codeview or dwarf (default: codeview).");
-		print_opt("--max-vector-size <number>", "Set the maximum vector bit size to allow (default: 4096).");
-		print_opt("--max-stack-object-size <number>", "Set the maximum size of a stack object in KB (default: 128).");
-		print_opt("--max-macro-iterations <number>", "Set the maximum number of iterations in a macro loop (default: 1048575).");
-		print_opt("--max-generic-instances <number>", "Set the maximum number of generic instances a single instantiation may create (default: 4096).");
-		print_opt("--stack-probe=<option>", "Set the stack argument probing mode: none, call (default), inline.");
-		print_opt("--stack-probe-size <number>", "Set the stack size threshold for argument probing in bytes (default: 4096).");
-		print_opt("--stack-protector=<option>", "Set the stack protection level: none, basic (default), strong, all.");
-		PRINTF("");
-		print_opt("--print-linking", "Print linker arguments.");
-		PRINTF("");
-		print_opt("--benchmarking", "Generate benchmark functions.");
-		print_opt("--testing", "Generate test functions.");
-		PRINTF("");
-		print_opt("--list-attributes", "List all attributes.");
-		print_opt("--list-builtins", "List all builtins.");
-		print_opt("--list-keywords", "List all keywords.");
-		print_opt("--list-operators", "List all operators.");
-		print_opt("--list-precedence", "List operator precedence order.");
-		print_opt("--list-project-properties", "List all available keys used in project.json files.");
-		print_opt("--list-manifest-properties", "List all available keys used in manifest.json files.");
-		print_opt("--list-targets", "List all architectures the compiler supports.");
-		print_opt("--list-type-properties", "List all type properties.");
-		print_opt("--list-asm", "List all asm instructions for the current target.");
-		print_opt("--list-x86cpu-options", "List the CPU features each --x86cpu level adds.");
-		print_opt("--list-x86cpu-option=<option>", "List all CPU features of an --x86cpu level, one per line.");
-		PRINTF("");
-		print_opt("--print-output", "Print the object files created to stdout.");
-		print_opt("--print-input", "Print inputted C3 files to stdout.");
-		PRINTF("");
-		print_opt("--win-sdk <dir>", "Set the directory for Windows system library files for cross compilation.");
-		print_opt("--wincrt=<option>", "Windows CRT linking: none, static-debug, static, dynamic-debug (default if debug info enabled), dynamic (default).");
-		print_opt("--windef <file>", "Use Windows 'def' file for function exports instead of 'dllexport'.");
-		print_opt("--win-vs-dirs <dir>;<dir>", "Override Windows VS detection.");
-		print_opt("--win-subsystem=<subsystem>", "Windows subsystem: console (default), windows (default if @winmain present), native, posix, boot, efi-app, efi-boot, efi-rom or efi-runtime.");
-		PRINTF("");
-		print_opt("--macos-sdk <dir>", "Set the directory for the MacOS SDK for cross compilation.");
-		print_opt("--macos-min-version <ver>", "Set the minimum MacOS version to compile for.");
-		print_opt("--macos-sdk-version <ver>", "Set the MacOS SDK compiled for.");
-		PRINTF("");
-		print_opt("--ios-sdk <dir>", "Set the directory for the iOS SDK for cross compilation.");
-		print_opt("--ios-min-version <ver>", "Set the minimum iOS version to compile for.");
-		print_opt("--ios-sdk-version <ver>", "Set the iOS SDK compiled for.");
-		PRINTF("");
-		print_opt("--linux-libc=<host|gnu|musl>", "Set the libc to use on Linux, defaults to host.");
-		print_opt("--linux-crt <dir>", "Set the directory to use for finding crt1.o and related files.");
-		print_opt("--linux-crtbegin <dir>", "Set the directory to use for finding crtbegin.o and related files.");
-		PRINTF("");
-		print_opt("--android-ndk <dir>", "Set the NDK directory location.");
-		print_opt("--android-api <ver>", "Set Android API version.");
-		PRINTF("");
-		print_opt("--bsd-sysroot <dir>", "Set the BSD sysroot directory.");
-		PRINTF("");
-		print_opt("--sanitize=<option>", "Enable sanitizer: address, memory, thread.");
-	}
-	if (!full)
-	{
-		PRINTF("");
-		PRINTF("Use --help or -hh to view the full list of options.");
-	}
+	print_opt("--cc <path>", "Set C compiler (for C files in projects and use as system linker).");
+	print_opt("--linker=<option> [<path>]", "Linker: builtin, cc, custom (default is 'cc'), 'custom' requires a path.");
+	PRINTF("");
+	print_opt("--use-stdlib=<yes|no>", "Include the standard library (default: yes).");
+	print_opt("--link-libc=<yes|no>", "Link libc other default libraries (default: yes).");
+	print_opt("--custom-libc=<yes|no>", "Set to true if a custom libc implementation is provided (default: no).");
+	print_opt("--emit-stdlib=<yes|no>", "Output files for the standard library. (default: yes)");
+	print_opt("--emit-only <file>", "Output only the file matching <file>.");
+	print_opt("--panicfn <name>", "Override the panic function name.");
+	print_opt("--testfn <name>", "Override the test runner function name.");
+	print_opt("--benchfn <name>", "Override the benchmark runner function name.");
+	print_opt("--compiler-rt-module <name>", "Override the compiler runtime module (default: compiler_rt).");
+	PRINTF("");
+	print_opt("--reloc=<option>", "Relocation model: none, pic, PIC, pie, PIE.");
+	print_opt("--cpu-flags <string>", "Add/remove cpu flags from the default, e.g. '+a,-b'.");
+	print_opt("--x86cpu=<option>", "Set general level of x64 cpu: baseline, ssse3, sse4, avx1, avx2-v1, avx2-v2 (Skylake/Zen1+), avx512 (Icelake/Zen4+), native.");
+	print_opt("--x86vec=<option>", "Set max type of vector use: none, mmx, sse, avx, avx512, default.");
+	print_opt("--apple-cpu=<option>", "Set Apple Macintosh CPU: M1, M2, M3, M4, native");
+	print_opt("--riscv-abi=<option>", "Set type of RISC-V ABI: int-only, float, double.");
+	print_opt("--riscv-cpu=<option>", "Set the general level of RISC-V cpu: rvi (default 32-bit) , rvimac, rvimafc, rvgc (default 64-bit), rvgcv.");
+	print_opt("--memory-env=<option>", "Set the memory environment: normal, small, tiny, none.");
+	print_opt("--strip-unused=<yes|no>", "Strip unused code and globals from the output. (default: yes)");
+	print_opt("--fp-math=<option>", "FP math behaviour: strict, relaxed, fast.");
+	print_opt("--implicit-float=<yes|no>", "Allow the compiler to implicitly generate floating point code (default: yes)");
+	print_opt("--soft-float=<yes|no>", "Use soft-float for floating point arguments and code generation on x86/x64.");
+	print_opt("--x86-stack-struct-return=<yes|no>", "Return small structs on the stack on 32-bit x86.");
+	print_opt("--win64-simd=<option>", "Win64 SIMD ABI: array, full.");
+	print_opt("--win-debug=<option>", "Select debug output on Windows: codeview or dwarf (default: codeview).");
+	print_opt("--max-vector-size <number>", "Set the maximum vector bit size to allow (default: 4096).");
+	print_opt("--max-stack-object-size <number>", "Set the maximum size of a stack object in KB (default: 128).");
+	print_opt("--max-macro-iterations <number>", "Set the maximum number of iterations in a macro loop (default: 1048575).");
+	print_opt("--max-generic-instances <number>", "Set the maximum number of generic instances a single instantiation may create (default: 4096).");
+	print_opt("--stack-probe=<option>", "Set the stack argument probing mode: none, call (default), inline.");
+	print_opt("--stack-probe-size <number>", "Set the stack size threshold for argument probing in bytes (default: 4096).");
+	print_opt("--stack-protector=<option>", "Set the stack protection level: none, basic (default), strong, all.");
+	PRINTF("");
+	print_opt("--print-linking", "Print linker arguments.");
+	PRINTF("");
+	print_opt("--benchmarking", "Generate benchmark functions.");
+	print_opt("--testing", "Generate test functions.");
+	PRINTF("");
+	print_opt("--list-attributes", "List all attributes.");
+	print_opt("--list-builtins", "List all builtins.");
+	print_opt("--list-keywords", "List all keywords.");
+	print_opt("--list-operators", "List all operators.");
+	print_opt("--list-precedence", "List operator precedence order.");
+	print_opt("--list-project-properties", "List all available keys used in project.json files.");
+	print_opt("--list-manifest-properties", "List all available keys used in manifest.json files.");
+	print_opt("--list-targets", "List all architectures the compiler supports.");
+	print_opt("--list-type-properties", "List all type properties.");
+	print_opt("--list-asm", "List all asm instructions for the current target.");
+	print_opt("--list-x86cpu-options", "List the CPU features each --x86cpu level adds.");
+	print_opt("--list-x86cpu-option=<option>", "List all CPU features of an --x86cpu level, one per line.");
+	PRINTF("");
+	print_opt("--print-output", "Print the object files created to stdout.");
+	print_opt("--print-input", "Print inputted C3 files to stdout.");
+	PRINTF("");
+	print_opt("--win-sdk <dir>", "Set the directory for Windows system library files for cross compilation.");
+	print_opt("--wincrt=<option>", "Windows CRT linking: none, static-debug, static, dynamic-debug (default if debug info enabled), dynamic (default).");
+	print_opt("--windef <file>", "Use Windows 'def' file for function exports instead of 'dllexport'.");
+	print_opt("--win-vs-dirs <dir>;<dir>", "Override Windows VS detection.");
+	print_opt("--win-subsystem=<subsystem>", "Windows subsystem: console (default), windows (default if @winmain present), native, posix, boot, efi-app, efi-boot, efi-rom or efi-runtime.");
+	PRINTF("");
+	print_opt("--macos-sdk <dir>", "Set the directory for the MacOS SDK for cross compilation.");
+	print_opt("--macos-min-version <ver>", "Set the minimum MacOS version to compile for.");
+	print_opt("--macos-sdk-version <ver>", "Set the MacOS SDK compiled for.");
+	PRINTF("");
+	print_opt("--ios-sdk <dir>", "Set the directory for the iOS SDK for cross compilation.");
+	print_opt("--ios-min-version <ver>", "Set the minimum iOS version to compile for.");
+	print_opt("--ios-sdk-version <ver>", "Set the iOS SDK compiled for.");
+	PRINTF("");
+	print_opt("--linux-libc=<host|gnu|musl>", "Set the libc to use on Linux, defaults to host.");
+	print_opt("--linux-crt <dir>", "Set the directory to use for finding crt1.o and related files.");
+	print_opt("--linux-crtbegin <dir>", "Set the directory to use for finding crtbegin.o and related files.");
+	PRINTF("");
+	print_opt("--android-ndk <dir>", "Set the NDK directory location.");
+	print_opt("--android-api <ver>", "Set Android API version.");
+	PRINTF("");
+	print_opt("--bsd-sysroot <dir>", "Set the BSD sysroot directory.");
+	PRINTF("");
+	print_opt("--sanitize=<option>", "Enable sanitizer: address, memory, thread.");
+	PRINTF("");
+	PRINTF("Use -h to view a short list of most used commands and options.");
 }
 
 static void fetch_windows_usage(void)
@@ -2458,6 +2484,11 @@ const char *arch_os_target[ARCH_OS_TARGET_LAST + 1] = {
 		[WINDOWS_X64] = "windows-x64",
 };
 
+static void print_short_cmd(const char *command, const char *desc)
+{
+	printf("  %-38s   %s\n", command, desc);
+}
+
 static void print_cmd(const char *command, const char *desc)
 {
 	printf("  %-51s %s\n", command, desc);
@@ -2465,5 +2496,5 @@ static void print_cmd(const char *command, const char *desc)
 
 static void print_opt(const char *option, const char *desc)
 {
-	printf("  %-26s - %s\n", option, desc);
+	printf("  %-38s - %s\n", option, desc);
 }

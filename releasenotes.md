@@ -25,7 +25,7 @@
 - Support for `android-arm` on the C backend.
 - For LLVM, add attributes currently on the TargetMachine on the function, like Clang.
 - Custom attributes (`attrmacro`) may have default parameter values. #3289
-- `$$LINE` in an `attrmacro` gives the line where the attribute is used, like in a macro.
+- Updated custom short help.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -49,6 +49,7 @@
 - `$$FILE` in an attribute on a local variable crashed the compiler.
 - `$$FILE` and `$$MODULE` in a global could give the file or module of whatever first referenced it.
 - `@if` is no longer allowed in an `attrmacro`: it removed declarations too late, which could crash the compiler.
+- `$$LINE` in an `attrmacro` gives the line where the attribute is used, like in a macro.
 - `process::run` now prints the child's stdout and stderr instead of swallowing them, use `process::DISCARD` to silence them.
 - `process::run` and `run_capture_stdout` hung on large output. #3744
 
