@@ -1,0 +1,58 @@
+// #file: gen.c3
+module gen <Type>;
+const LINE = $$LINE;
+const FILE = $$FILE;
+const MOD = $$MODULE;
+attrmacro @Line(line = $$LINE) = @tag("line", line);
+attrmacro @BodyLine = @tag("line", $$LINE);
+struct Box
+{
+	Type v @Line;
+	Type w @BodyLine;
+}
+fn void local_line()
+{
+	int x @Line = 1;
+	int y @BodyLine = 1;
+	$assert $reflect(x).get_tag("line") == 14;
+	$assert $reflect(y).get_tag("line") == 15;
+}
+macro macro_line()
+{
+	int x @Line = 1;
+	int y @BodyLine = 1;
+	$assert $reflect(x).get_tag("line") == $$LINE;
+	$assert $reflect(y).get_tag("line") == $$LINE;
+}
+macro inner_macro_line($expected)
+{
+	int x @Line = 1;
+	$assert $reflect(x).get_tag("line") == $expected;
+}
+
+// #file: main.c3
+module test;
+import gen;
+macro m1() => gen::LINE{int};
+macro m2() => gen::FILE{long};
+macro m3() => gen::MOD{short};
+macro m4() => $reflect(gen::Box{char}.v).get_tag("line");
+macro m5() => $reflect(gen::Box{ichar}.w).get_tag("line");
+macro outer() { gen::inner_macro_line{int}(24); }
+const A = m1();
+const B = m2();
+const C = m3();
+const D = m4();
+const E = m5();
+
+fn void main()
+{
+	$assert A == 2;
+	$assert B == "gen.c3";
+	$assert C == "gen";
+	$assert D == 9;
+	$assert E == 10;
+	gen::local_line{int}();
+	gen::macro_line{int}();
+	outer();
+}

@@ -1,0 +1,12 @@
+// #file: gen.c3
+module gen <Type>;
+macro gm() => LATE;
+const LATE = helper(); // #note: Inlined from here
+macro helper() => Type::size + "x"; // #error: Cannot do the addition
+
+// #file: main.c3
+module test;
+import gen;
+macro outer() => gen::gm{int}(); // #note: Instantiated here
+const A = outer();
+fn void main() {}

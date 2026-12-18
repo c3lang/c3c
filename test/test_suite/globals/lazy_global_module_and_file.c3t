@@ -1,0 +1,18 @@
+// #file: a.c3
+module app;
+import zz;
+const X = zz::m();
+const Y = zz::mf();
+
+fn void main()
+{
+	$assert X == "zz";
+	$assert Y == "b.c3";
+}
+
+// #file: b.c3
+module zz;
+const M2 = $$MODULE;
+const F2 = $$FILE;
+macro m() => M2;
+macro mf() => F2;

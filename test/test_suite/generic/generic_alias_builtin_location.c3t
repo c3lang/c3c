@@ -1,0 +1,51 @@
+// #file: gen.c3
+module gen <Type>;
+const FILE = $$FILE;
+const MOD = $$MODULE;
+const String ALL = FILE +++ ":" +++ MOD;
+const LINE2 = $$LINE;
+struct Box
+{
+	Type v @tag("t", $$FILE +++ ":" +++ $$MODULE) @tag("l", $$LINE);
+}
+
+// #file: mid.c3
+module mid;
+import gen, mid2;
+macro via_typeof() => $Typeof(gen::LINE2{uint})::size > 0 ? gen::ALL{uint} : "";
+macro via_typeof_l() => gen::LINE2{uint};
+macro via_reflect() => $reflect(gen::Box{ushort}.v).get_tag("t");
+macro via_reflect_l() => $reflect(gen::Box{ushort}.v).get_tag("l");
+macro via_alias() => ALIASED;
+macro via_alias_l() => ALIASED_L;
+alias ALIASED_L = gen::LINE2{ulong};
+alias ALIASED = gen::ALL{ulong};
+macro nested_mid() => mid2::deeper();
+macro nested_mid_l() => mid2::deeper_l();
+module mid2;
+import gen;
+macro deeper() => gen::ALL{float};
+macro deeper_l() => gen::LINE2{float};
+
+// #file: main.c3
+module test;
+import gen, mid;
+const S1 = mid::via_typeof();
+const L1 = mid::via_typeof_l();
+const S2 = mid::via_reflect();
+const L2 = mid::via_reflect_l();
+const S3 = mid::via_alias();
+const L3 = mid::via_alias_l();
+const S4 = mid::nested_mid();
+const L4 = mid::nested_mid_l();
+fn void main()
+{
+	$assert S1 == "gen.c3:gen";
+	$assert L1 == 5;
+	$assert S2 == "gen.c3:gen";
+	$assert L2 == 8;
+	$assert S3 == "gen.c3:gen";
+	$assert L3 == 5;
+	$assert S4 == "gen.c3:gen";
+	$assert L4 == 5;
+}

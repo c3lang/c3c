@@ -1,0 +1,11 @@
+// #file: gen.c3
+module gen <Type>;
+macro bad() => Type::size + "x"; // #error: Cannot do the addition
+
+// #file: main.c3
+module test;
+import gen;
+fn void main()
+{
+	gen::bad{int}(); // #note: Instantiated here
+}

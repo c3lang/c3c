@@ -1,0 +1,26 @@
+// #file: gen.c3
+<*
+ @require $$FILE == "gen2.c3" && $$MODULE == "gen2" && ($$LINE == 3 || $$LINE == 5)
+*>
+module gen <Type>;
+const VAL = 1;
+
+// #file: gen2.c3
+module gen2 <Type>;
+import gen;
+const Z = gen::VAL{Type};
+macro mz() => Z2;
+const Z2 = gen::VAL{float};
+
+// #file: main.c3
+module test;
+import gen2;
+
+
+
+
+const A = gen2::Z{short};
+const B = gen2::mz{ushort}();
+fn void main()
+{
+}

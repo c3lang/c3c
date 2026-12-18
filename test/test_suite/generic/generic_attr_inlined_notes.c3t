@@ -1,0 +1,13 @@
+// #file: gen.c3
+module gen <Type>;
+attrmacro @Al(x) = @align(x); // #error: Alignment must be a power of two
+struct Holder
+{
+	Type v @Al(Type::size * 3); // #note: Inlined from here
+}
+
+// #file: main.c3
+module test;
+import gen;
+gen::Holder{int} h;
+fn void main() {}

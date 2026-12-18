@@ -1296,22 +1296,14 @@ static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, 
 		{
 			RETURN_SEMA_ERROR(rtype_info, "@noreturn cannot be used on %s not returning 'void'.", is_macro ? "macros" : "functions");
 		}
-		if (sig->attrs.nodiscard)
+		if (sig->attrs.nodiscard && type_is_void(rtype))
 		{
-			if (type_is_void(rtype))
-			{
-				RETURN_SEMA_ERROR(rtype_info, "@nodiscard cannot be used on %s returning 'void'.",
-								  is_macro ? "macros" : "functions");
-			}
+			RETURN_SEMA_ERROR(rtype_info, "@nodiscard cannot be used on %s returning 'void'.", is_macro ? "macros" : "functions");
 		}
-		if (sig->attrs.maydiscard)
+		if (sig->attrs.maydiscard && !type_is_optional(rtype))
 		{
-			if (!type_is_optional(rtype))
-			{
-				RETURN_SEMA_ERROR(rtype_info,
-				                  "@maydiscard can only be used on %s returning optional values.",
-				                  is_macro ? "macros" : "functions");
-			}
+			RETURN_SEMA_ERROR(rtype_info, "@maydiscard can only be used on %s returning optional values.",
+				is_macro ? "macros" : "functions");
 		}
 		if (!sema_deep_resolve_function_ptr(context, rtype_info)) return false;
 	}
@@ -1327,10 +1319,7 @@ static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, 
 											  "consider using varargs.", MAX_PARAMS);
 	}
 
-	if (method_parent)
-	{
-		if (!sema_resolve_type_info(context, method_parent, resolve_type_kind)) return false;
-	}
+	if (method_parent && !sema_resolve_type_info(context, method_parent, resolve_type_kind)) return false;
 
 	if (params && params[0] && params[0]->var.self_addr)
 	{
@@ -1469,14 +1458,11 @@ static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, 
 					RETURN_SEMA_ERROR(type_info, "The type of a parameter may not %s.", type_invalid_storage_type_name(type_info->type));
 			}
 		}
-		if (i == format_index)
+		if (i == format_index && (!type_info || type_info->type->canonical != type_string))
 		{
-			if (!type_info || type_info->type->canonical != type_string)
-			{
-				SourceLocId loc = type_info ? type_info->loc : param->loc;
-				sema_error_at(context, loc, "The '@format()' format string must be be of type 'String'.");
-				return decl_poison(param);
-			}
+			SourceLocId loc = type_info ? type_info->loc : param->loc;
+			sema_error_at(context, loc, "The '@format()' format string must be be of type 'String'.");
+			return decl_poison(param);
 		}
 		if (type_info && param->var.no_alias)
 		{
@@ -1564,13 +1550,10 @@ static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, 
 				return decl_poison(param);
 			}
 			// Update whether this was a vararg, and update "default" for the signature.
-			if (param->var.vararg)
+			if (param->var.vararg && vararg_index != i)
 			{
-				if (vararg_index != i)
-				{
-					SEMA_ERROR(param, "A %s may not have more than one vararg.", is_macro ? "macro" : "function");
-					return decl_poison(param);
-				}
+				SEMA_ERROR(param, "A %s may not have more than one vararg.", is_macro ? "macro" : "function");
+				return decl_poison(param);
 			}
 			type_info->type = type_get_slice(type_info->type);
 		}
@@ -1585,9 +1568,9 @@ static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, 
 		if (param->var.init_expr)
 		{
 			Expr *expr = param->var.init_expr;
-			if (expr_is_const(expr))
+			if (expr_is_const(expr) && !sema_analyse_expr_rhs(context, param->type, expr, true, NULL, false))
 			{
-				if (!sema_analyse_expr_rhs(context, param->type, expr, true, NULL, false)) return decl_poison(param);
+				return decl_poison(param);
 			}
 		}
 		if (!sema_check_param_uniqueness_and_type(context, params, param, i)) return decl_poison(param);
@@ -2233,7 +2216,6 @@ OverloadMatch sema_find_typed_operator_type(SemaContext *context, OperatorOverlo
 				default:
 					UNREACHABLE;
 			}
-			UNREACHABLE;
 		}
 		MATCH:
 		candidate = func;
@@ -2352,12 +2334,9 @@ static inline bool sema_analyse_operator_arithmetics(SemaContext *context, Decl 
 	{
 		RETURN_SEMA_ERROR(rtype, "The return type may not be an optional.");
 	}
-	if (operator_overload == OVERLOAD_EQUAL || operator_overload == OVERLOAD_LESS_THAN)
+	if ((operator_overload == OVERLOAD_EQUAL || operator_overload == OVERLOAD_LESS_THAN) && rtype->type->canonical != type_bool)
 	{
-		if (rtype->type->canonical != type_bool)
-		{
-			RETURN_SEMA_ERROR(rtype, "The return type was %s, but it must be bool for comparisons.", type_quoted_error_string(rtype->type));
-		}
+		RETURN_SEMA_ERROR(rtype, "The return type was %s, but it must be bool for comparisons.", type_quoted_error_string(rtype->type));
 	}
 	if (operator_overload < OVERLOAD_PLUS_ASSIGN && type_is_void(rtype->type))
 	{
@@ -2458,7 +2437,7 @@ static bool sema_check_operator_method_validity(SemaContext *context, Decl *meth
 			UNREACHABLE
 	}
 	ASSERT_SPANF(method, false, "Method had unexpected operator %d", operator);
-	UNREACHABLE
+	UNREACHABLE // NOLINT
 }
 
 bool sema_decl_if_cond(SemaContext *context, Decl *decl)
@@ -3976,8 +3955,8 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 	// Check that the parameters match. No varargs are allowed on attributes,
 	// there seems to be little use for it.
 	int arg_count = vec_size(args);
-	int required = 0;
-	while (required < param_count && !params[required]->var.init_expr) required++;
+	int required = param_count;
+	while (required > 0 && params[required - 1]->var.init_expr) required--;
 	if (arg_count < required || arg_count > param_count)
 	{
 		if (required == param_count)
@@ -4004,10 +3983,10 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 	CallEnv eval_env = { .kind = CALL_ENV_ATTR, .attr_declaration = decl,  };
 	eval_context.call_env = eval_env;
 	// We copy the compilation unit.
-	eval_context.compilation_unit = context->unit;
+	eval_context.compilation_unit = context->compilation_unit;
 
-	InliningSpan default_span = { .loc = attr->loc };
-	eval_context.inlined_at = context->inlined_at ? context->inlined_at : &default_span;
+	InliningSpan span = { .loc = attr->loc, .prev = context->inlined_at };
+	eval_context.inlined_at = &span;
 	// First we need to analyse each expression in the current scope
 	for (int j = 0; j < param_count; j++)
 	{
@@ -4039,7 +4018,6 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 		// (Yes this is messy)
 		sema_add_local(&eval_context, params[j]);
 	}
-	eval_context.inlined_at = NULL;
 	eval_context.rtype = type_void;
 	// Now we've added everything to the evaluation context, so we can (recursively)
 	// apply it to the contained attributes, which in turn may be derived attributes.
@@ -4800,12 +4778,9 @@ CHECK_DONE:
 	TypeInfo *rtype_info = type_infoptr(sig->rtype);
 	ASSERT(rtype_info);
 	Type *rtype = rtype_info->type->canonical;
-	if (sig->attrs.nodiscard)
+	if (sig->attrs.nodiscard && type_is_void(rtype))
 	{
-		if (type_is_void(rtype))
-		{
-			RETURN_SEMA_ERROR(rtype_info, "@nodiscard cannot be used on functions returning 'void'.");
-		}
+		RETURN_SEMA_ERROR(rtype_info, "@nodiscard cannot be used on functions returning 'void'.");
 	}
 	if (sig->attrs.maydiscard && !type_is_optional(rtype))
 	{
@@ -4868,14 +4843,7 @@ static inline bool sema_is_valid_method_param(SemaContext *context, Decl *param,
 	// 1. Same type ok!
 	if (param_type == parent_type) return true;
 
-	switch (param_type->type_kind)
-	{
-		case TYPE_POINTER:
-			if (param_type->pointer == parent_type) return true;
-			break;
-		default:
-			break;
-	}
+	if (param_type->type_kind == TYPE_POINTER && param_type->pointer == parent_type) return true;
 ERROR:
 	RETURN_SEMA_ERROR(type_infoptr(param->var.type_info),
 					  "The first parameter of a method must be of type %s or %s.",
@@ -5049,10 +5017,8 @@ static inline bool sema_analyse_macro(SemaContext *context, Decl *decl, bool *er
 	bool pure = false;
 	if (!sema_analyse_doc_header(context, decl->docs, sig->params, body_parameters,
 	                             &pure, sig->variadic == VARIADIC_RAW)) return false;
-	if (decl->func_decl.type_parent)
-	{
-		if (!sema_analyse_macro_method(context, decl)) return false;
-	}
+	if (decl->func_decl.type_parent && !sema_analyse_macro_method(context, decl)) return false;
+
 	bool always_const = sig->attrs.always_const;
 	// Sanity check "always const"
 	if (always_const)
@@ -5479,10 +5445,7 @@ static bool sema_analyse_var_decl(SemaContext *context, Decl *decl, bool local, 
 				RETURN_SEMA_ERROR(init_expr, "You cannot initialize a value to %s as it has unknown size.",
 				           type_quoted_error_string(init_expr->type));
 		}
-		if (!decl->alignment)
-		{
-			if (!sema_set_alloca_alignment(context, decl->type, &decl->alignment)) return false;
-		}
+		if (!decl->alignment && !sema_set_alloca_alignment(context, decl->type, &decl->alignment)) return false;
 		if (!sema_analyse_variable_type(context, decl->type, init_expr->loc)) return false;
 		// Skip further evaluation.
 		goto EXIT_OK;
@@ -5879,9 +5842,9 @@ bool sema_analyse_decl(SemaContext *context, Decl *decl)
 	DEBUG_LOG(">>> Analyse declaration [%s] in %s, row %u.", decl_safe_name(decl), context_filename(context), decl->loc ? sourcelocptr(decl->loc)->row : 0);
 
 	SemaContext temp_context;
-	context = context_transform_for_eval(context, &temp_context, decl->unit);
+	sema_context_init(&temp_context, decl->unit);
+	context = &temp_context;
 
-	Decl *old_generic_instance = context->generic_instance;
 	context->generic_instance = decl->is_templated ? declptr(decl->instance_id) : NULL;
 	if (decl->resolve_status == RESOLVE_RUNNING)
 	{
@@ -5963,13 +5926,11 @@ bool sema_analyse_decl(SemaContext *context, Decl *decl)
 		decl->decl_kind = DECL_ERASED;
 	}
 	decl->resolve_status = RESOLVE_DONE;
-	context->generic_instance = old_generic_instance;
 	sema_context_destroy(&temp_context);
 
 	DEBUG_LOG("<<< Analysis of [%s] successful.", decl_safe_name(decl));
 	return true;
 FAILED:
-	context->generic_instance = old_generic_instance;
 	sema_context_destroy(&temp_context);
 	DEBUG_LOG("<<< Analysis of [%s] failed.", decl_safe_name(decl));
 	return decl_poison(decl);

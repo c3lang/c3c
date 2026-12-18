@@ -1,0 +1,44 @@
+// #file: first.c3
+module test;
+import genf;
+struct Uses { genf::Box{int} b; }
+const F = genf::FILE{int};
+const M = genf::MOD{int};
+attrmacro @FromGeneric(f = genf::FILE{long}, m = genf::MOD{long}, l = genf::LINE{long}) = @tag("f", f), @tag("m", m), @tag("l", l);
+fn void tagged() @FromGeneric {}
+macro via_macro() => genf::FILE{short};
+macro via_macro_mod() => genf::MOD{short};
+const VIA_MACRO = via_macro();
+const VIA_MACRO_MOD = via_macro_mod();
+const DIRECT = genf::FILE{short};
+
+// #file: genf.c3
+module genf <Type>;
+const LINE = $$LINE;
+const FILE = $$FILE;
+const MOD = $$MODULE;
+attrmacro @File(f = $$FILE) = @tag("f", f);
+struct Box
+{
+	Type a @if($$FILE == "genf.c3");
+	Type b @File;
+	Type c @tag("f", $$FILE);
+}
+
+// #file: main.c3
+module test;
+import genf;
+fn void main()
+{
+	$assert F == "genf.c3";
+	$assert M == "genf";
+	$assert $defined(genf::Box{int}.a);
+	$assert $reflect(genf::Box{int}.b).get_tag("f") == "genf.c3";
+	$assert $reflect(genf::Box{int}.c).get_tag("f") == "genf.c3";
+	$assert tagged.get_tag("f") == "genf.c3";
+	$assert tagged.get_tag("m") == "genf";
+	$assert tagged.get_tag("l") == 2;
+	$assert VIA_MACRO == "genf.c3";
+	$assert VIA_MACRO_MOD == "genf";
+	$assert DIRECT == "genf.c3";
+}

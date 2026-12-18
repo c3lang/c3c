@@ -1,0 +1,15 @@
+// #file: gen.c3
+module gen <Type>;
+attrmacro @Al(x) = @align(x); // #error: Alignment must be a power of two
+fn void f()
+{
+	Type y @Al(Type::size * 3); // #note: Inlined from here
+}
+
+// #file: main.c3
+module test;
+import gen;
+fn void main()
+{
+	gen::f{int}();
+}
