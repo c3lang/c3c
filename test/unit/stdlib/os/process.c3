@@ -156,6 +156,41 @@ fn void test_run_capture_stdout_strips_trailing_newline() @test @feat(POSIX)
 	assert(result == "hello\n", "got '%s'", result);
 }
 
+fn void test_run_capture_stdout_larger_than_pipe() @test @feat(POSIX)
+{
+	char[16] buffer;
+	test::eq(process::run_capture_stdout(&buffer, {"head", "-c", "150000", "/dev/zero"})!!.len, 16);
+}
+
+fn void test_run_capture_stdout_exit_code() @test @feat(POSIX)
+{
+	char[16] buffer;
+	int exit_code;
+	test::eq(process::run_capture_stdout(&buffer, {"sh", "-c", "echo hi; exit 3"}, exit_code: &exit_code)!!, "hi\n");
+	test::eq(exit_code, 3);
+}
+
+fn void test_discard() @test @feat(POSIX)
+{
+	String[] command = {"sh", "-c", "head -c 150000 /dev/zero >&2; echo hi; cat; exit 3"};
+	char[16] buffer;
+	test::eq(process::run_capture_stdout(&buffer, command)!!, "hi\n");
+	test::eq(process::run(command, in: DISCARD, out: DISCARD, err: DISCARD)!!, 3);
+}
+
+fn void test_capture_and_discard_win32() @test @feat(WIN32)
+{
+	// 150000 bytes on stdout and on stderr, more than the pipe holds.
+	String[] out = {"cmd.exe", "/c", "for /L %i in (1,1,15000) do @echo 12345678"};
+	String[] err = {"cmd.exe", "/c", "(for /L %i in (1,1,15000) do @echo 12345678 1>&2) & echo hi& findstr x & exit 3"};
+	char[16] buffer;
+	int exit_code;
+	test::eq(process::run_capture_stdout(&buffer, out, INHERIT_ENV)!!.len, 16);
+	test::eq(process::run_capture_stdout(&buffer, err, INHERIT_ENV, exit_code: &exit_code)!!, "hi\r\n");
+	test::eq(exit_code, 3);
+	test::eq(process::run(out, INHERIT_ENV, in: process::DISCARD, out: process::DISCARD, err: process::DISCARD)!!, 0);
+}
+
 fn void test_pipe_cloexec_leak() @test @feat(POSIX)
 {
 	// Process A reads from stdin and exits when its stdin pipe closes
