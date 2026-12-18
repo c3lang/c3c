@@ -135,7 +135,7 @@ macro sz? rindex_of(array, element)
  @require [arr1] @kindof(arr1) == SLICE || @kindof(arr1) == ARRAY
  @require [arr2] @kindof(arr2) == SLICE || @kindof(arr2) == ARRAY
  @require [arr2] @typematch(arr1[0], arr2[0]) : "Arrays must have the same type"
- @ensure result.len == arr1.len + arr2.len
+ @ensure return.len == arr1.len + arr2.len
 *>
 macro concat(Allocator allocator, arr1, arr2) @nodiscard
 {

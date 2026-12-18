@@ -514,7 +514,7 @@ macro void move(void* dst, void* src, sz len, sz $dst_align = 0, sz $src_align =
  @param $dst_align : "the alignment of the destination if different from the default, 0 assumes the default"
  @param $is_volatile : "True if this copy should be treated as volatile, i.e. it can't be optimized away."
 
- @ensure !len || (dst[0] == val && dst[len - 1] == val)
+ @ensure $is_volatile || !len || (((char*)dst)[0] == val && ((char*)dst)[len - 1] == val)
  @require [$dst_align] !$dst_align || @is_valid_alignment($dst_align) : "The alignment must be 0 or a power of two"
 *>
 macro void set(void* dst, char val, sz len, sz $dst_align = 0, bool $is_volatile = false)
@@ -531,7 +531,7 @@ macro void set(void* dst, char val, sz len, sz $dst_align = 0, bool $is_volatile
  @param $dst_align : "the alignment of the destination if different from the default, 0 assumes the default"
  @param $is_volatile : "True if this copy should be treated as volatile, i.e. it can't be optimized away."
 
- @ensure !$len || (dst[0] == val && dst[$len - 1] == val)
+ @ensure $is_volatile || !$len || (((char*)dst)[0] == val && ((char*)dst)[$len - 1] == val)
  @require [$dst_align] !$dst_align || @is_valid_alignment($dst_align) : "The alignment must be 0 or a power of two"
 *>
 macro void set_inline(void* dst, char val, sz $len, sz $dst_align = 0, bool $is_volatile = false)

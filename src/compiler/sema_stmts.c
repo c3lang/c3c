@@ -583,13 +583,13 @@ bool sema_check_return_matches_opt_returns(SemaContext *context, Expr *ret_expr)
 	return true;
 }
 
-static bool sema_analyse_macro_constant_ensures(SemaContext *context, Expr *ret_expr)
+bool sema_analyse_macro_constant_ensures(SemaContext *context, Expr *ret_expr)
 {
 	if (!context->current_macro) return true;
 	ASSERT(context->current_macro);
 	// This is a per return check, so we don't do it if the return expression is missing,
-	// or if it is optional, or – obviously - if there are no '@ensure'.
-	if (!ret_expr || !context->macro_has_ensures || IS_OPTIONAL(ret_expr)) return true;
+	// or if it is optional.
+	if (!ret_expr || IS_OPTIONAL(ret_expr)) return true;
 
 	// If the return expression can't be flattened to a constant value, then
 	// we won't be able to do any constant ensure checks anyway, so skip.
@@ -638,6 +638,28 @@ END:;
 	context->return_expr = return_expr_old;
 	return success;
 }
+
+bool sema_analyse_macro_ensures(SemaContext *context, Expr **ensures, Expr *return_value, SourceLocId call_loc, AstId **asserts)
+{
+	Expr *return_expr_old = context->return_expr;
+	context->return_expr = return_value;
+	bool success = true;
+	SCOPE_START_WITH_FLAGS(SCOPE_ENSURE_MACRO, call_loc);
+	{
+		FOREACH(Expr *, ensure, ensures)
+		{
+			if (!assert_create_from_contract(context, ensure, true, asserts, call_loc, NULL))
+			{
+				success = false;
+				break;
+			}
+		}
+	}
+	SCOPE_END;
+	context->return_expr = return_expr_old;
+	return success;
+}
+
 /**
  * Handle exit in a macro or in an expression block.
  * @param context
@@ -684,7 +706,6 @@ static inline bool sema_analyse_block_exit_stmt(SemaContext *context, Ast *state
 	SET_JUMP_END(context, statement);
 	statement->return_stmt.block_exit_ref = context->block_exit_ref;
 	sema_inline_return_defers(context, statement, context->block_return_defer);
-	if (!sema_analyse_macro_constant_ensures(context, ret_expr)) return false;
 	vec_add(context->block_returns, statement);
 	return true;
 }
@@ -3560,10 +3581,20 @@ bool sema_analyse_contracts(SemaContext *context, Decl *contract, Expr **require
 		if (!sema_analyse_call_optional_returns(context, contract)) return false;
 	}
 
-	FOREACH(Expr *, require, requires)
+	bool success = true;
+	SCOPE_START_WITH_FLAGS(SCOPE_REQUIRE, call_loc);
 	{
-		if (!assert_create_from_contract(context, require, false, asserts, call_loc, arg_loc_map)) return false;
+		FOREACH(Expr *, require, requires)
+		{
+			if (!assert_create_from_contract(context, require, false, asserts, call_loc, arg_loc_map))
+			{
+				success = false;
+				break;
+			}
+		}
 	}
+	SCOPE_END;
+	if (!success) return false;
 	if (!has_ensures) return true;
 	FOREACH(Expr *, ensure, ensures)
 	{
