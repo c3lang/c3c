@@ -1859,11 +1859,8 @@ typedef struct
 	bool ignore_deprecation : 1;
 	SourceLocId in_if_resolution;
 	Decl **opt_returns;
-	union
-	{
-		Decl *attr_declaration;
-		Decl *current_function;
-	};
+	Decl *attr_declaration;
+	Decl *current_function;
 } CallEnv;
 
 typedef struct JumpTarget_

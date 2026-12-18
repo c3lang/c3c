@@ -1,0 +1,37 @@
+// #file: gen.c3
+module gen <Type>;
+enum Ee : int (String f, int l)
+{
+	AA { $$FILE, $$LINE }
+}
+struct St @tag("f", $$FILE) @tag("l", $$LINE)
+{
+	Type a;
+}
+
+// #file: main.c3
+module test;
+import gen;
+macro int m()
+{
+	$assert gen::Ee{long}.AA.f == "gen.c3";
+	$assert gen::Ee{long}.AA.l == 4;
+	$assert gen::St{long}::get_tag("f") == "gen.c3";
+	$assert gen::St{long}::get_tag("l") == 6;
+	return 0;
+}
+const X = m();
+attrmacro @Aa(s = gen::Ee{short}.AA.f, l = gen::Ee{short}.AA.l, s2 = gen::St{short}::get_tag("f"), l2 = gen::St{short}::get_tag("l")) = @tag("s", s), @tag("l", l), @tag("s2", s2), @tag("l2", l2);
+fn void f() @Aa
+{
+	$assert f.get_tag("s") == "gen.c3";
+	$assert f.get_tag("l") == 4;
+	$assert f.get_tag("s2") == "gen.c3";
+	$assert f.get_tag("l2") == 6;
+}
+fn void main()
+{
+	$assert gen::Ee{int}.AA.f == "gen.c3";
+	$assert gen::St{int}::get_tag("f") == "gen.c3";
+	f();
+}

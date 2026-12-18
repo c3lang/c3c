@@ -1,0 +1,36 @@
+// #file: gen.c3
+module gen <Type>;
+const LINE = $$LINE;
+const FILE = $$FILE;
+const MOD = $$MODULE;
+macro dm($f = FILE, $m = MOD) => $f +++ " " +++ $m;
+macro dml($l = LINE) => $l;
+macro inner_dm() => dm();
+macro inner_dml() => dml();
+
+// #file: mid.c3
+module mid;
+import gen;
+macro mid_dm() => gen::dm{long}();
+macro mid_dml() => gen::dml{long}();
+macro mid_inner() => gen::inner_dm{short}();
+macro mid_inner_l() => gen::inner_dml{short}();
+
+// #file: main.c3
+module test;
+import gen, mid;
+const S1 = gen::dm{int}();
+const L1 = gen::dml{int}();
+const S2 = mid::mid_dm();
+const L2 = mid::mid_dml();
+const S3 = mid::mid_inner();
+const L3 = mid::mid_inner_l();
+fn void main()
+{
+	$assert S1 == "gen.c3 gen";
+	$assert L1 == 2;
+	$assert S2 == "gen.c3 gen";
+	$assert L2 == 2;
+	$assert S3 == "gen.c3 gen";
+	$assert L3 == 2;
+}

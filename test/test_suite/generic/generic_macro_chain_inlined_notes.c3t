@@ -1,0 +1,13 @@
+// #file: gen.c3
+module gen <Type>;
+macro bad() => Type::size + "x"; // #error: Cannot do the addition
+macro wrap() => bad(); // #note: Inlined from here
+
+// #file: main.c3
+module test;
+import gen;
+macro outer() => gen::wrap{int}(); // #note: Instantiated here
+fn void main()
+{
+	outer(); // #note: Inlined from here
+}

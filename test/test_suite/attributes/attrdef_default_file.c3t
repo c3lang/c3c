@@ -1,0 +1,24 @@
+// #file: inner.c3
+module test;
+attrmacro @Inner(f = $$FILE) = @tag("file", f);
+attrmacro @Fi(f = $$FILE) = @tag("file", f);
+macro int local_file()
+{
+	int c @Fi = 1;
+	$assert $reflect(c).get_tag("file") == "main.c3";
+	return c;
+}
+
+// #file: outer.c3
+module test;
+attrmacro @Outer = @Inner;
+
+// #file: main.c3
+module test;
+fn void foo() @Outer {}
+
+fn void main()
+{
+	$assert foo.get_tag("file") == "main.c3";
+	int x = local_file();
+}

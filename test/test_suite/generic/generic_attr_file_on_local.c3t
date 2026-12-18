@@ -1,0 +1,45 @@
+// #file: gen.c3
+module gen <Type>;
+import attrs;
+struct Box
+{
+	Type v @FileAttr;
+	Type w @FileBody;
+}
+fn void local_file()
+{
+	int x @FileAttr;
+	int y @FileBody;
+	$assert $reflect(x).get_tag("f") == "gen.c3";
+	$assert $reflect(y).get_tag("f") == "gen.c3";
+}
+fn void Box.meth(&self)
+{
+	int x @FileAttr;
+	$assert $reflect(x).get_tag("f") == "gen.c3";
+}
+macro mac_file()
+{
+	int x @FileAttr;
+	int y @FileBody;
+	$assert $reflect(x).get_tag("f") == "main.c3";
+	$assert $reflect(y).get_tag("f") == "main.c3";
+}
+
+// #file: attrs.c3
+module attrs;
+attrmacro @FileAttr(f = $$FILE) = @tag("f", f);
+attrmacro @FileBody = @tag("f", $$FILE);
+
+// #file: main.c3
+module test;
+import gen;
+fn void main()
+{
+	$assert $reflect(gen::Box{int}.v).get_tag("f") == "gen.c3";
+	$assert $reflect(gen::Box{int}.w).get_tag("f") == "gen.c3";
+	gen::local_file{int}();
+	gen::mac_file{int}();
+	gen::Box{int} b;
+	b.meth();
+}
