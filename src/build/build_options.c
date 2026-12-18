@@ -54,7 +54,6 @@ static void short_usage(void)
 	PRINTF("Usage: %s [<options>] <command> [<args>]", args[0]);
 	PRINTF("");
 	PRINTF("Commands:");
-	PRINTF("");
 	print_short_cmd("compile <file1> [<file2> ...]", "Compile files into an executable.");
 	print_short_cmd("compile-run <file1> [<file2> ...] [-- [<arg1> ...]]", "Compile files and run the result.");
 	print_short_cmd("init <project name>", "Initialize a new project structure.");
