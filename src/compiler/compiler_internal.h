@@ -1859,11 +1859,8 @@ typedef struct
 	bool ignore_deprecation : 1;
 	SourceLocId in_if_resolution;
 	Decl **opt_returns;
-	union
-	{
-		Decl *attr_declaration;
-		Decl *current_function;
-	};
+	Decl *attr_declaration;
+	Decl *current_function;
 } CallEnv;
 
 typedef struct JumpTarget_
@@ -1900,7 +1897,6 @@ struct SemaContext_
 		Expr **macro_varargs;
 		bool macro_has_vaargs;
 		Decl **macro_params;
-		bool macro_has_ensures;
 		Decl** ct_locals;
 	};
 	Type *rtype;

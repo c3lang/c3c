@@ -42,7 +42,6 @@ module std::math::ease;
  Clamp a time between 0 and 1.
 
  @require values::@is_promotable_to_float(t) : `The input must be integer or floating type`
- @ensure return >= 0 && return <= 1
 *>
 macro float @clamped(#ease, t) => #ease(math::clamp((float)t, 0, 1));
 

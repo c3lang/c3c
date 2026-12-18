@@ -1,0 +1,34 @@
+// #file: gen.c3
+module gen <Type>;
+const LINE = $$LINE;
+const FILE = $$FILE;
+const MOD = $$MODULE;
+const LINE_B = $$LINE;
+const FILE_B = $$FILE;
+const MOD_B = $$MODULE;
+attrmacro @Aa(l = LINE{int}, f = FILE{int}, m = MOD{int}) = @tag("l", l), @tag("f", f), @tag("m", m);
+attrmacro @Bb = @tag("l", LINE_B{int}), @tag("f", FILE_B{int}), @tag("m", MOD_B{int});
+struct Box
+{
+	Type v @Aa;
+	Type w @Bb;
+}
+
+// #file: main.c3
+module test;
+import gen;
+const L1 = $reflect(gen::Box{int}.v).get_tag("l");
+const F1 = $reflect(gen::Box{int}.v).get_tag("f");
+const M1 = $reflect(gen::Box{int}.v).get_tag("m");
+const L2 = $reflect(gen::Box{int}.w).get_tag("l");
+const F2 = $reflect(gen::Box{int}.w).get_tag("f");
+const M2 = $reflect(gen::Box{int}.w).get_tag("m");
+fn void main()
+{
+	$assert L1 == 2;
+	$assert F1 == "gen.c3";
+	$assert M1 == "gen";
+	$assert L2 == 5;
+	$assert F2 == "gen.c3";
+	$assert M2 == "gen";
+}

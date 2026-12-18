@@ -24,7 +24,8 @@
 - Quote `-isysroot` argument on MacOS.
 - Support for `android-arm` on the C backend.
 - For LLVM, add attributes currently on the TargetMachine on the function, like Clang.
-- `process::run` now prints the child's stdout and stderr instead of swallowing them, use `process::DISCARD` to silence them.
+- Custom attributes (`attrmacro`) may have default parameter values. #3289
+- `$$LINE` in an `attrmacro` gives the line where the attribute is used, like in a macro.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -40,6 +41,15 @@
 - Fix issue for loops, where if the loop was unreachable, code lowering would crash.
 - Race in `Thread.create` on Linux and Android, a detached thread could run with the wrong function or argument.
 - C backend: struct members could clash with C header macros.
+- `@ensure` on macros was only checked when it could be folded at compile time. It is now checked at runtime as well. #2132
+- Fixed incorrect macro `@ensure` contracts (`mem::set`, `mem::set_inline`, `enum_by_name`, `array::concat`, `ease::@clamped`).
+- Rethrow `!` in a macro `@require` was accepted, and in a function `@require` it was only rejected at a call.
+- Calling a method that takes `self` as `out`, `inout` or `drop` on `return` in an `@ensure` is now an error.
+- `$$LINE` in a global could give the line of a macro call when the global was first used from inside that macro.
+- `$$FILE` in an attribute on a local variable crashed the compiler.
+- `$$FILE` and `$$MODULE` in a global could give the file or module of whatever first referenced it.
+- `@if` is no longer allowed in an `attrmacro`: it removed declarations too late, which could crash the compiler.
+- `process::run` now prints the child's stdout and stderr instead of swallowing them, use `process::DISCARD` to silence them.
 - `process::run` and `run_capture_stdout` hung on large output. #3744
 
 ### Stdlib changes

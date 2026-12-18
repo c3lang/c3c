@@ -230,6 +230,21 @@ macro int @macro_ensure()
 	return x;
 }
 
+macro int value_macro(int x)
+{
+	if (x > 100) return 1;
+	return -5;
+}
+
+<*
+ @ensure return == 13
+*>
+fn int defer_calls_macro(int x)
+{
+	defer g_val = value_macro(x);
+	return x;
+}
+
 fn void ensure_sees_returned_value() @test
 {
 	test::eq(scalar(), 1);
@@ -258,4 +273,6 @@ fn void ensure_sees_returned_value() @test
 	test::eq(fault_path(false)!!, 1);
 	test::eq(@catch(fault_path(true)), BAD);
 	test::eq(@macro_ensure(), 5);
+	test::eq(defer_calls_macro(13), 13);
+	test::eq(g_val, -5);
 }

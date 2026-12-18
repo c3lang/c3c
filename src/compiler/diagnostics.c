@@ -135,7 +135,7 @@ static void print_error_type_at(SourceLoc *location, const char *message, PrintT
 				eprintf("Error|%s|%d|%d|%s\n", file->full_path, location->row, location->col, message);
 				return;
 			case PRINT_TYPE_NOTE:
-				// Note should not be passed on.
+				eprintf("Note|%s|%d|%d|%s\n", file->full_path, location->row, location->col, message);
 				return;
 			case PRINT_TYPE_WARN:
 				eprintf("Warning|%s|%d|%d|%s\n", file->full_path, location->row, location->col, message);

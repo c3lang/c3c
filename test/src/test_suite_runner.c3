@@ -76,6 +76,7 @@ struct RunFile
 			File file;
 			List{Error} warnings;
 			List{Error} errors;
+			List{Error} notes;
 			int line_offset;
 		}
 		List{String} expected_lines;
@@ -108,6 +109,7 @@ fn RunFile* create_run_file(Path test_dir, String filename, bool is_output)
 	{
 		rf.warnings.init(tmem);
 		rf.errors.init(tmem);
+		rf.notes.init(tmem);
 		rf.file = file::open_path(test_dir.tappend(filename), "wb")!!;
 	}
 	return rf;
@@ -137,6 +139,7 @@ fn bool find_and_mark_error(RunSettings* settings, String type, String file,
 {
 	int line_no = line_str.to_int()!!;
 	String basename = file.file_tbasename()!!;
+	if (type == "Note" && !has_expected_notes(settings)) return true;
 	foreach (f : settings.input_files)
 	{
 		if (f.name != basename) continue;
@@ -147,6 +150,8 @@ fn bool find_and_mark_error(RunSettings* settings, String type, String file,
 				list = &f.errors;
 			case "Warning":
 				list = &f.warnings;
+			case "Note":
+				list = &f.notes;
 			default:
 				io::printfn("FAILED - Unknown error type '%s'", type);
 				return false;
@@ -157,6 +162,15 @@ fn bool find_and_mark_error(RunSettings* settings, String type, String file,
 			err.found = true;
 			return true;
 		}
+	}
+	return false;
+}
+
+fn bool has_expected_notes(RunSettings* settings)
+{
+	foreach (f : settings.input_files)
+	{
+		if (!f.notes.is_empty()) return true;
 	}
 	return false;
 }
@@ -211,6 +225,7 @@ fn bool parse_result(DString out, RunSettings settings, List{String}* cmdline, O
 
 	List{String} missed_errors;
 	List{String} missed_warnings;
+	List{String} missed_notes;
 	foreach (file : settings.input_files)
 	{
 		foreach (&err : file.errors)
@@ -227,9 +242,16 @@ fn bool parse_result(DString out, RunSettings settings, List{String}* cmdline, O
 				missed_warnings.push(string::tformat(" - %s:%d expected: \"%s\"", file.name, warn.line, warn.text));
 			}
 		}
+		foreach (&note : file.notes)
+		{
+			if (!note.found)
+			{
+				missed_notes.push(string::tformat(" - %s:%d expected: \"%s\"", file.name, note.line, note.text));
+			}
+		}
 	}
 
-	bool is_ok = unexpected_errors.is_empty() && missed_errors.is_empty() && missed_warnings.is_empty();
+	bool is_ok = unexpected_errors.is_empty() && missed_errors.is_empty() && missed_warnings.is_empty() && missed_notes.is_empty();
 	if (is_ok && result != 0)
 	{
 		bool has_expected_errors = false;
@@ -253,6 +275,7 @@ fn bool parse_result(DString out, RunSettings settings, List{String}* cmdline, O
 	print_errors(buffer_stream, "Unexpected compilation errors", unexpected_errors);
 	print_errors(buffer_stream, "Errors that never occurred", missed_errors);
 	print_errors(buffer_stream, "Warnings that never occurred", missed_warnings);
+	print_errors(buffer_stream, "Notes that never occurred", missed_notes);
 	io::fprintn(buffer_stream)!!;
 	return false;
 }
@@ -281,6 +304,8 @@ fn bool parse_trailing_directive(int line_number, String line, RunSettings* sett
 			settings.current_file.warnings.push({ line_number, value, false });
 		case "error":
 			settings.current_file.errors.push({ line_number, value, false });
+		case "note":
+			settings.current_file.notes.push({ line_number, value, false });
 		default:
 			io::fprintfn(output_stream, "FAILED - Unknown trailing directive '%s'", clean_line)!!;
 			return false;
@@ -303,6 +328,8 @@ fn bool parse_header_directive(int* line_no, String line, RunSettings* settings,
 	{
 		case "error":
 			if (!is_output) settings.current_file.errors.push({ *line_no, value, false });
+		case "note":
+			if (!is_output) settings.current_file.notes.push({ *line_no, value, false });
 		case "safe":
 			if (!is_output) settings.safe = value == "yes";
 		case "debuginfo":

@@ -3478,11 +3478,19 @@ bool sema_expr_analyse_macro_call(SemaContext *context, Expr *call_expr, Expr *s
 	// Handle contracts
 	bool has_ensures = false;
 	if (!sema_analyse_contracts(&macro_context, contracts, requires, ensures, &next, call_expr->loc, &has_ensures, arg_positions)) return false;
-	macro_context.macro_has_ensures = has_ensures;
 	sema_append_contract_asserts(assert_first, body);
 
 	// Analyse the macro itself
+	int ct_params = sema_context_push_ct_stack(&macro_context);
 	if (!sema_analyse_statement(&macro_context, body)) goto EXIT_FAIL;
+	sema_context_pop_ct_stack(&macro_context, ct_params);
+	if (has_ensures)
+	{
+		FOREACH(Ast *, ret, macro_context.block_returns)
+		{
+			if (ret && !sema_analyse_macro_constant_ensures(&macro_context, ret->return_stmt.expr)) goto EXIT_FAIL;
+		}
+	}
 
 	// Analyse return
 	ASSERT_SPAN(call_expr, macro_context.active_scope.depth == 1);
@@ -3593,6 +3601,27 @@ bool sema_expr_analyse_macro_call(SemaContext *context, Expr *call_expr, Expr *s
 	{
 		is_no_return = true;
 	}
+	AstId ensure_first = 0;
+	Decl *result_var = NULL;
+	StorageType storage = has_ensures ? sema_resolve_storage_type(context, rtype) : STORAGE_WILDCARD;
+	if (has_ensures && !is_no_return && storage != STORAGE_WILDCARD)
+	{
+		Ast *ret = returns_found == 1 && !implicit_void_return ? macro_context.block_returns[0] : NULL;
+		Expr *return_value = ret ? ret->return_stmt.expr : NULL;
+		if (storage == STORAGE_NORMAL) result_var = decl_new_generated_var(type_no_optional(rtype), VARDECL_LOCAL, call_expr->loc);
+		if (!return_value || IS_OPTIONAL(return_value) || !expr_is_runtime_const(return_value))
+		{
+			return_value = result_var ? expr_variable(result_var) : NULL;
+		}
+		AstId *next_ensure = &ensure_first;
+		if (!sema_analyse_macro_ensures(&macro_context, ensures, return_value, call_expr->loc, &next_ensure)) goto EXIT_FAIL;
+		if (ensure_first && storage == STORAGE_COMPILE_TIME)
+		{
+			sema_error_at(context, call_expr->loc, "The @ensure \"%s\" needs a runtime check, but the macro's result only exists at compile time.", astptr(ensure_first)->assert_stmt.panic_text[0]);
+			goto EXIT_FAIL;
+		}
+	}
+	bool ensure_blocks_fold = false;
 	if ((returns_found == 1 && !implicit_void_return) || (returns_found == 0 && implicit_void_return))
 	{
 		if (callee.evaluations) goto NOT_CT;
@@ -3616,6 +3645,8 @@ bool sema_expr_analyse_macro_call(SemaContext *context, Expr *call_expr, Expr *s
 		}
 		if (ast_is_compile_time(body))
 		{
+			ensure_blocks_fold = ensure_first != 0;
+			if (ensure_blocks_fold) goto NOT_CT;
 			if (!result)
 			{
 				expr_rewrite_const_null(call_expr, type_void);
@@ -3650,6 +3681,46 @@ NOT_CT:
 	}
 	call_expr->macro_block.block_exit = block_exit_ref;
 	call_expr->macro_block.is_noreturn = is_no_return;
+	if (ensure_first)
+	{
+		Expr *inner = expr_new_expr(EXPR_MACRO_BLOCK, call_expr);
+		inner->type = type_add_optional(rtype, optional_return);
+		inner->resolve_status = RESOLVE_DONE;
+		inner->macro_block = (ExprMacroBlock) {
+			.first_stmt = call_expr->macro_block.first_stmt,
+			.block_exit = call_expr->macro_block.block_exit,
+		};
+		BlockExit **block_exit = CALLOCS(BlockExit*);
+		Expr *value = inner;
+		if (optional_return)
+		{
+			value = expr_new_expr(EXPR_RETHROW, inner);
+			value->rethrow_expr.inner = inner;
+			value->rethrow_expr.in_block = block_exit;
+			value->type = type_no_optional(rtype);
+			value->resolve_status = RESOLVE_DONE;
+		}
+		Ast *first;
+		Ast *last = ast_last(astptr(ensure_first));
+		if (result_var)
+		{
+			result_var->var.init_expr = value;
+			first = new_ast(AST_DECLARE_STMT, call_expr->loc);
+			first->declare_stmt = result_var;
+			Ast *exit = new_ast(AST_BLOCK_EXIT_STMT, call_expr->loc);
+			exit->return_stmt.expr = expr_variable(result_var);
+			exit->return_stmt.block_exit_ref = block_exit;
+			last->next = astid(exit);
+		}
+		else
+		{
+			first = new_ast(AST_EXPR_STMT, call_expr->loc);
+			first->expr_stmt = value;
+		}
+		first->next = ensure_first;
+		call_expr->macro_block.first_stmt = astid(first);
+		call_expr->macro_block.block_exit = block_exit;
+	}
 EXIT:
 	if (is_outer && !type_is_void(call_expr->type))
 	{
@@ -3670,6 +3741,7 @@ EXIT:
 		if (is_always_const)
 		{
 			SEMA_ERROR(call_expr, "The macro failed to fold to a constant value, despite being '@const'.");
+			if (ensure_blocks_fold) SEMA_NOTE(call_expr, "The @ensure \"%s\" needs a runtime check.", astptr(ensure_first)->assert_stmt.panic_text[0]);
 			SEMA_NOTE(decl, "The macro was declared here.");
 			return false;
 		}
@@ -4228,6 +4300,7 @@ static inline bool sema_expr_analyse_call_expr(SemaContext *context, Expr *expr,
 static inline bool sema_expr_analyse_call(SemaContext *context, Expr *expr, bool *no_match_ref)
 {
 	Expr *func_expr = exprptr(expr->call_expr.function);
+	bool self_is_return = func_expr->expr_kind == EXPR_ACCESS_UNRESOLVED && func_expr->access_unresolved_expr.parent->expr_kind == EXPR_RETVAL;
 	if (!sema_expr_analyse_call_expr(context, func_expr, no_match_ref)) return false;
 	bool optional = func_expr->type && IS_OPTIONAL(func_expr);
 	Decl *decl;
@@ -4303,6 +4376,14 @@ static inline bool sema_expr_analyse_call(SemaContext *context, Expr *expr, bool
 		}
 	}
 	decl = decl ? decl_flatten(decl) : NULL;
+	if (self_is_return && struct_var)
+	{
+		Decl *self = decl->func_decl.signature.params[0];
+		if (self->var.out_param || self->var.drop_param)
+		{
+			RETURN_SEMA_ERROR(expr, "A method taking 'self' as 'out', 'inout' or 'drop' cannot be called on 'return' in an '@ensure'.");
+		}
+	}
 	return sema_expr_analyse_general_call(context, expr, decl, struct_var, optional, no_match_ref);
 }
 
@@ -11116,7 +11197,7 @@ static inline bool sema_expr_analyse_rethrow(SemaContext *context, Expr *expr, T
 		}
 		RETURN_SEMA_ERROR(expr, "Rethrow cannot be used outside of a function.");
 	}
-	if (!context->current_macro && (context->active_scope.flags & (SCOPE_MACRO | SCOPE_ENSURE | SCOPE_ENSURE_MACRO)) && !(context->active_scope.flags & SCOPE_COMPARISON))
+	if ((context->active_scope.flags & (SCOPE_REQUIRE | SCOPE_ENSURE | SCOPE_ENSURE_MACRO)) && !(context->active_scope.flags & SCOPE_COMPARISON))
 	{
 		RETURN_SEMA_ERROR(expr, "Rethrows using '!' is not allowed in contracts.");
 	}
@@ -12533,6 +12614,7 @@ static inline bool sema_expr_analyse_retval(SemaContext *context, Expr *expr)
 	bool is_macro_ensure = (context->active_scope.flags & SCOPE_ENSURE_MACRO) != 0;
 	if (is_macro_ensure)
 	{
+		if (!return_value) RETURN_SEMA_ERROR(expr, "'return' cannot be used when the macro does not return a value.");
 		expr->type = type_no_optional(return_value->type);
 	}
 	else
@@ -12548,6 +12630,11 @@ static inline bool sema_expr_analyse_retval(SemaContext *context, Expr *expr)
 	if (expr_is_runtime_const(return_value))
 	{
 		expr_replace(expr, copy_expr_single(return_value));
+	}
+	else if (is_macro_ensure)
+	{
+		expr->expr_kind = EXPR_RVALUE;
+		expr->inner_expr = copy_expr_single(return_value);
 	}
 	return true;
 }

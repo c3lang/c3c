@@ -1,0 +1,52 @@
+// #file: gen2.c3
+module gen2 <Type>;
+macro gm() => LINE2;
+const LINE2 = $$LINE;
+macro gf() => FILE2;
+const FILE2 = $$FILE;
+macro gmod() => MOD2;
+const MOD2 = $$MODULE;
+attrmacro @Line(line = $$LINE) = @tag("line", line);
+macro gmember() => $reflect(Holder.v).get_tag("line");
+struct Holder
+{
+	Type v @Line;
+}
+macro gfile_member() => $reflect(Holder2.w).get_tag("f");
+attrmacro @File(f = $$FILE) = @tag("f", f);
+struct Holder2
+{
+	Type w @File;
+}
+
+// #file: main.c3
+module test;
+import gen2;
+
+
+const A = gen2::gm{int}();
+const B = gen2::gf{int}();
+const C = gen2::gmod{int}();
+const D = gen2::gmember{int}();
+macro outer_line() => gen2::gm{long}();
+macro outer_file() => gen2::gf{long}();
+macro outer_mod() => gen2::gmod{long}();
+macro outer_member() => gen2::gmember{long}();
+const E = outer_line();
+const F = outer_file();
+const G = outer_mod();
+const H = outer_member();
+const I = gen2::gfile_member{int}();
+
+fn void main()
+{
+	$assert A == 3;
+	$assert B == "gen2.c3";
+	$assert C == "gen2";
+	$assert D == 12;
+	$assert E == 3;
+	$assert F == "gen2.c3";
+	$assert G == "gen2";
+	$assert H == 12;
+	$assert I == "gen2.c3";
+}

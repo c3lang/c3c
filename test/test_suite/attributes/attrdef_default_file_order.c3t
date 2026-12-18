@@ -1,0 +1,21 @@
+// #file: z.c3
+module test;
+struct Aa { Foo f; }
+const ZZ = BF;
+
+// #file: b.c3
+module test;
+attrmacro @File(f = $$FILE) = @tag("f", f);
+const BF = $$FILE;
+struct Foo
+{
+	int a @File;
+	int b @tag("f", $$FILE);
+}
+
+fn void main()
+{
+	$assert ZZ == "b.c3";
+	$assert $reflect(Foo.a).get_tag("f") == "b.c3";
+	$assert $reflect(Foo.b).get_tag("f") == "b.c3";
+}

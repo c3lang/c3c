@@ -78,6 +78,8 @@ void sema_context_pop_ct_stack(SemaContext *context, int old_state);
 bool sema_scope_check_locals(SemaContext *context, DynamicScope old_scope);
 
 bool sema_analyse_function_body(SemaContext *context, Decl *func, int macro_depth_start);
+bool sema_analyse_macro_constant_ensures(SemaContext *context, Expr *ret_expr);
+bool sema_analyse_macro_ensures(SemaContext *context, Expr **ensures, Expr *return_value, SourceLocId call_loc, AstId **asserts);
 bool sema_analyse_contracts(SemaContext *context, Decl *contracts, Expr **requires, Expr **ensures, AstId **asserts, SourceLocId call_loc, bool *has_ensures, SourceLocId *arg_loc_map);
 void sema_append_contract_asserts(AstId assert_first, Ast* compound_stmt);
 

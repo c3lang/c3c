@@ -263,7 +263,7 @@ macro bitcast(expr, $Type) @builtin
  @return? NOT_FOUND : "If no match was found"
 
  @require $Type::kind == ENUM : `Only enums may be used`
- @ensure $Typeof(return) == $Type*
+ @ensure $Typeof(return) == $Type
 
 *>
 macro enum_by_name($Type, String enum_name) @builtin

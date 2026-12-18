@@ -1,0 +1,12 @@
+// #file: gen.c3
+module gen <Type>;
+macro def( // #note: The definition was here
+	x = Type::size + "y") => x; // #error: Cannot do the addition
+
+// #file: main.c3
+module test;
+import gen;
+fn void main()
+{
+	gen::def{int}(); // #note: Instantiated here
+}

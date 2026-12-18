@@ -1,0 +1,8 @@
+// #file: b.c3
+module aaa;
+import zzz;
+fn void main() @Bad(1) { } // #error: Expected 2 parameter(s)
+
+// #file: c.c3
+module zzz;
+attrmacro @Bad(a = 1, b) = @tag("b", b); // #error: cannot follow one with a default
