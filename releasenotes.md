@@ -27,6 +27,7 @@
 - Custom attributes (`attrmacro`) may have default parameter values. #3289
 - Updated custom short help.
 - Generic constant parameters may be typed. #2631
+- `$reflect` on a function or macro supports `.returns` and `.params`. #3756
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -53,6 +54,11 @@
 - `$$LINE` in an `attrmacro` gives the line where the attribute is used, like in a macro.
 - `process::run` now prints the child's stdout and stderr instead of swallowing them, use `process::DISCARD` to silence them.
 - `process::run` and `run_capture_stdout` hung on large output. #3744
+- `::cname` on a function type crashed the compiler. #3756
+- Reflected enum associated values were treated as parameters.
+- Variadic parameters with a default value are now rejected, the default was ignored.
+- "Too deeply nested scopes" errors exited with a success code.
+- `$Type...` parameters reported the error for expression parameters.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

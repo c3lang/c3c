@@ -1549,6 +1549,11 @@ static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, 
 				SEMA_ERROR(param, "Only typed parameters may be vararg.");
 				return decl_poison(param);
 			}
+			if (param->var.init_expr || param->var.no_init)
+			{
+				SEMA_ERROR(param, "Variadic parameters cannot have a default value.");
+				return decl_poison(param);
+			}
 			// Update whether this was a vararg, and update "default" for the signature.
 			if (param->var.vararg && vararg_index != i)
 			{

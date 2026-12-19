@@ -1844,7 +1844,7 @@ CHECK_ELLIPSIS:
 				advance_and_verify(c, TOKEN_CT_TYPE_IDENT);
 				if (ellipsis || tok_is(c, TOKEN_ELLIPSIS))
 				{
-					RETURN_PRINT_ERROR_LAST("Expression parameters may not be vaargs, use untyped macro vaargs '...' instead.");
+					RETURN_PRINT_ERROR_LAST("Type parameters may not be vaargs, use untyped macro vaargs '...' instead.");
 				}
 				param_kind = VARDECL_PARAM_CT_TYPE;
 				break;

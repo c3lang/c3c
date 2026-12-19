@@ -5,7 +5,7 @@
 #include "sema_internal.h"
 #include <math.h>
 
-#define MEMBER_IS_PARAM -1
+#define MEMBER_IS_PARAM -2
 #define RETURN_SEMA_FUNC_ERROR(_decl, _node, ...) do { sema_error_at(context, (_node)->loc, __VA_ARGS__); SEMA_NOTE(_decl, "The definition was here."); return false; } while (0)
 #define RETURN_NOTE_FUNC_DEFINITION do { SEMA_NOTE(callee->definition, "The definition was here."); return false; } while (0)
 #define RESOLVE(expr__, check__) \
@@ -179,6 +179,7 @@ static inline bool sema_expr_rewrite_to_type_nameof(SemaContext *context, Expr *
 static inline bool sema_create_const_kind(SemaContext *context, Expr *expr, Type *type);
 static inline bool sema_create_const_len(Expr *expr, Type *type, Type *flat);
 static inline bool sema_create_const_inner(SemaContext *context, Expr *expr, Type *type);
+static inline bool sema_create_const_params(Expr *expr, Signature *sig);
 static inline bool sema_create_const_min(Expr *expr, Type *type, Type *flat);
 static inline bool sema_create_const_max(Expr *expr, Type *type, Type *flat);
 
@@ -4860,7 +4861,6 @@ VALID_FAIL_POISON:
 
 static bool sema_may_subscript_or_access(SemaContext *context, Expr *expr, const char *fail_reason, bool *failed_ref)
 {
-
 	switch (expr->expr_kind)
 	{
 		case EXPR_BUILTIN:
@@ -5915,7 +5915,17 @@ static inline BoolErr sema_expr_analyse_reflection_alignment(SemaContext *contex
 {
 	if (member)
 	{
-		expr_rewrite_const_int(expr, type_sz, reflect->const_expr.member.offset == -1  ? member->alignment : type_min_alignment(reflect->const_expr.member.offset, reflect->const_expr.member.align));
+		AlignSize offset = reflect->const_expr.member.offset;
+		AlignSize align = member->alignment;
+		if (offset >= 0)
+		{
+			align = type_min_alignment(offset, reflect->const_expr.member.align);
+		}
+		else if (!align && !sema_set_alignment(context, member->type, &align, false))
+		{
+			return BOOL_ERR;
+		}
+		expr_rewrite_const_int(expr, type_sz, align);
 		return BOOL_TRUE;
 	}
 	Type *type = reflect->type;
@@ -6067,8 +6077,9 @@ static bool sema_expr_analyse_reflection_access(SemaContext *context, Expr *expr
 	if (member && !sema_analyse_decl(context, member)) return false;
 	bool is_param = member && reflect->const_expr.member.offset == MEMBER_IS_PARAM;
 	Type *type =  member ? member->type : reflect->type;
-	if (!type) goto FAILED;
-	if (type->type_kind == TYPE_FUNC_RAW) type = type_get_func_ptr(type);
+	if (is_param && type && type_len_is_inferred(type)) type = NULL;
+	if (!type && !is_param) goto FAILED;
+	if (type && type->type_kind == TYPE_FUNC_RAW) type = type_get_func_ptr(type);
 	if (name == kw_is_const)
 	{
 		expr_rewrite_const_bool(expr, type_bool, expr_is_runtime_const(reflect));
@@ -6090,7 +6101,7 @@ static bool sema_expr_analyse_reflection_access(SemaContext *context, Expr *expr
 		expr_replace(expr, init_expr);
 		return true;
 	}
-	bool normal_storage = sema_resolve_storage_type(context, type) == STORAGE_NORMAL;
+	bool normal_storage = type && sema_resolve_storage_type(context, type) == STORAGE_NORMAL;
 	if (normal_storage && name == kw_is_ordered) return sema_expr_rewrite_to_is_ordered(context, expr, type);
 	if (normal_storage && name == kw_has_equals) return sema_expr_rewrite_to_has_equals(context, expr, type);
 	if (name == kw_size)
@@ -6106,6 +6117,7 @@ static bool sema_expr_analyse_reflection_access(SemaContext *context, Expr *expr
 
 	if (name == kw_alignment)
 	{
+		if (!type) goto FAILED;
 		switch (sema_expr_analyse_reflection_alignment(context, expr, reflect, member))
 		{
 			case BOOL_ERR: return false;
@@ -6116,7 +6128,7 @@ static bool sema_expr_analyse_reflection_access(SemaContext *context, Expr *expr
 	}
 	if (name == kw_type)
 	{
-		if (type_is_ct_only(type)) goto FAILED;
+		if (!type || type_is_ct_only(type)) goto FAILED;
 		expr_rewrite_const_typeid(expr, type);
 		return true;
 	}
@@ -6207,6 +6219,22 @@ static bool sema_expr_analyse_reflection_access(SemaContext *context, Expr *expr
 	Decl *decl = reflect->ident_expr;
 	if (name == kw_name) return sema_expr_analyse_reflection_name(context, expr, decl, false), true;
 	if (name == kw_qname) return sema_expr_analyse_reflection_name(context, expr, decl, true), true;
+	if (decl->decl_kind == DECL_FUNC || decl->decl_kind == DECL_MACRO)
+	{
+		if (name == kw_params)
+		{
+			if (!sema_analyse_decl(context, decl)) return false;
+			return sema_create_const_params(expr, &decl->func_decl.signature);
+		}
+		if (name == kw_returns)
+		{
+			if (!sema_analyse_decl(context, decl)) return false;
+			TypeInfo *rtype = type_infoptrzero(decl->func_decl.signature.rtype);
+			if (!rtype) goto FAILED;
+			expr_rewrite_const_typeid(expr, rtype->type);
+			return true;
+		}
+	}
 	if (name == kw_cname)
 	{
 		if (!sema_expr_analyse_reflection_cname(context, expr, decl)) goto FAILED;
@@ -6417,24 +6445,22 @@ static inline bool sema_create_const_min(Expr *expr, Type *type, Type *flat)
 }
 
 
-static inline bool sema_create_const_type_params(Expr *expr, Type *type)
+static inline bool sema_create_const_params(Expr *expr, Signature *sig)
 {
-	ASSERT_SPAN(expr, type->type_kind == TYPE_FUNC_PTR);
-	type = type->pointer;
-	Signature *sig = type->function.signature;
 	int params = vec_size(sig->params);
 	Expr **param_exprs = params ? VECNEW(Expr*, params) : NULL;
 	SourceLocId loc = expr->loc;
 	for (int i = 0; i < params; i++)
 	{
 		Decl *decl = sig->params[i];
+		if (!decl) continue;
 		Expr *expr_inner = expr_calloc();
 		expr_inner->expr_kind = EXPR_CONST;
 		expr_inner->loc = loc;
 		expr_inner->const_expr.const_kind = CONST_MEMBER;
 		expr_inner->const_expr.member.decl = decl;
 		expr_inner->const_expr.member.offset = MEMBER_IS_PARAM;
-		expr_inner->const_expr.member.align = decl->alignment ? decl->alignment : type_abi_alignment(decl->type);
+		expr_inner->const_expr.member.align = decl->alignment;
 		expr_inner->resolve_status = RESOLVE_DONE;
 		expr_inner->type = type_member;
 		Expr *expr_ref = expr_calloc();
@@ -6540,7 +6566,7 @@ static inline void sema_create_const_membersof(Expr *expr, Type *type, AlignSize
 		expr_element->const_expr = (ExprConst) {
 			.const_kind = CONST_MEMBER,
 			.member.decl = decl,
-			.member.offset = no_offset ? ~(AlignSize)0 : offset + decl->offset,
+			.member.offset = no_offset || offset < 0 ? ~(AlignSize)0 : offset + decl->offset,
 			.member.align = alignment
 		};
 		expr_rewrite_const_reflect(reflect, expr_element); // NOLINT
@@ -7044,7 +7070,14 @@ static bool sema_type_property_is_valid_for_type(CanonicalType *original_type, T
 		case TYPE_PROPERTY_IS_GENERIC:
 			return true;
 		case TYPE_PROPERTY_CNAME:
-			return !type_is_builtin(original_type->canonical->type_kind);
+			switch (original_type->canonical->type_kind)
+			{
+				case TYPE_FUNC_PTR:
+				case TYPE_FUNC_RAW:
+					return false;
+				default:
+					return !type_is_builtin(original_type->canonical->type_kind);
+			}
 	}
 	UNREACHABLE
 }
@@ -7128,7 +7161,7 @@ static bool sema_expr_rewrite_to_type_property(SemaContext *context, Expr *expr,
 		case TYPE_PROPERTY_METHODS:
 			return sema_create_const_methodsof(context, expr, type);
 		case TYPE_PROPERTY_PARAMS:
-			return sema_create_const_type_params(expr, flat);
+			return sema_create_const_params(expr, flat->pointer->function.signature);
 		case TYPE_PROPERTY_PARAM_STRUCT:
 			ASSERT_SPAN(expr, type->type_kind == TYPE_FUNC_PTR);
 			return sema_create_type_param_struct(context, expr, flat->pointer->decl);
@@ -7416,10 +7449,7 @@ static inline bool sema_expr_analyse_access(SemaContext *context, Expr *expr, Ev
 		if (!expr_is_const_member(reflect)) RETURN_SEMA_ERROR(identifier, "Expected a member reference.");
 		optional = IS_OPTIONAL(parent);
 		underlying_type = type_no_optional(parent->type)->canonical;
-		if (underlying_type->type_kind == TYPE_POINTER)
-		{
-			if (!sema_expr_rewrite_insert_deref(context, parent)) return false;
-		}
+		if (underlying_type->type_kind == TYPE_POINTER && !sema_expr_rewrite_insert_deref(context, parent)) return false;
 		member = reflect->const_expr.member.decl;
 		kw = member->name;
 		TypeKind target_kind;

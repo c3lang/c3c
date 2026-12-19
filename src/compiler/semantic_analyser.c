@@ -14,7 +14,7 @@ void context_change_scope_with_flags(SemaContext *context, ScopeFlags flags, Sou
 	if (depth > MAX_SCOPE_DEPTH)
 	{
 		sema_error_at(context, loc, "Resolution failed due to too deeply nested scopes (%d).", depth);
-		exit_compiler(COMPILER_SUCCESS_EXIT);
+		exit_compiler(EXIT_FAILURE);
 	}
 
 	bool scope_is_dead = context->active_scope.is_dead;
