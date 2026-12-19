@@ -1778,12 +1778,6 @@ static bool rule_vec_to_vec(CastContext *cc, bool is_explicit, bool is_silent)
 
 static bool rule_expand_to_vec(CastContext *cc, bool is_explicit, bool is_silent)
 {
-	if (!is_explicit && !cc->is_binary_conversion)
-	{
-		if (is_silent) return false;
-		bool explicit_works = rule_expand_to_vec(cc, true, true);
-		return sema_cast_error(cc, explicit_works, false);
-	}
 	cast_context_set_to(cc, cc->to->array.base);
 	return cast_is_allowed(cc, is_explicit, is_silent);
 }

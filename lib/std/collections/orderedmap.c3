@@ -2,19 +2,22 @@
 // Use of this source code is governed by the MIT license
 // a copy of which can be found in the LICENSE_STDLIB file.
 <*
- @require $defined((Key){}.hash()) : `No .hash function found on the key`
+ @require $defined((OrderedKey){}.hash()) : `No .hash function found on the key`
+ @require types::is_equatable_type(OrderedKey) : "The key must be equatable"
 *>
-module std::collections::map <Key, Value>;
+module std::collections::map <OrderedKey, Value>;
 import std::math;
 import std::io @norecurse;
 
 const OrderedMap ORDEREDONHEAP = { .allocator = MAP_HEAP_ALLOCATOR };
 alias LINKEDONHEAP = ORDEREDONHEAP;
+const VALUE_IS_EQUATABLE @local = Value::has_equals;
+const bool COPY_KEYS @local = types::implements_copy(OrderedKey);
 
 struct LinkedEntry
 {
 	uint hash;
-	Key key;
+	OrderedKey key;
 	Value value;
 	<* For bucket chain *>
 	LinkedEntry* next;
@@ -107,7 +110,7 @@ macro OrderedMap* OrderedMap.tinit_with_key_values(&self, ..., sz capacity = DEF
  @require load_factor > 0.0 && load_factor <= 1 : "The load factor must be higher than 0 and less or equal to 1"
  @require capacity <= MAXIMUM_CAPACITY : "Capacity cannot exceed maximum"
 *>
-fn OrderedMap* OrderedMap.init_from_keys_and_values(&self, Allocator allocator, Key[] keys, Value[] values, sz capacity = DEFAULT_INITIAL_CAPACITY, float load_factor = DEFAULT_LOAD_FACTOR)
+fn OrderedMap* OrderedMap.init_from_keys_and_values(&self, Allocator allocator, OrderedKey[] keys, Value[] values, sz capacity = DEFAULT_INITIAL_CAPACITY, float load_factor = DEFAULT_LOAD_FACTOR)
 {
 	self.init(allocator, capacity, load_factor);
 	foreach (i, key : keys)
@@ -126,7 +129,7 @@ fn OrderedMap* OrderedMap.init_from_keys_and_values(&self, Allocator allocator, 
  @require !self.is_initialized() : "Map was already initialized"
  @require capacity <= MAXIMUM_CAPACITY : "Capacity cannot exceed maximum"
 *>
-fn OrderedMap* OrderedMap.tinit_from_keys_and_values(&self, Key[] keys, Value[] values, sz capacity = DEFAULT_INITIAL_CAPACITY, float load_factor = DEFAULT_LOAD_FACTOR)
+fn OrderedMap* OrderedMap.tinit_from_keys_and_values(&self, OrderedKey[] keys, Value[] values, sz capacity = DEFAULT_INITIAL_CAPACITY, float load_factor = DEFAULT_LOAD_FACTOR)
 {
 	return self.init_from_keys_and_values(tmem, keys, values, capacity, load_factor);
 }
@@ -139,7 +142,7 @@ fn OrderedMap* OrderedMap.tinit_from_keys_and_values(&self, Key[] keys, Value[] 
 *>
 fn bool OrderedMap.is_initialized(&map)
 {
-	return map.allocator && map.allocator.ptr != &dummy;
+	return map.allocator && map.allocator != MAP_HEAP_ALLOCATOR;
 }
 
 <*
@@ -170,7 +173,7 @@ fn bool OrderedMap.is_empty(&map) @inline
 
 fn sz OrderedMap.len(&map) @inline => map.count;
 
-fn Value*? OrderedMap.get_ref(&map, Key key)
+fn Value*? OrderedMap.get_ref(&map, OrderedKey key)
 {
 	if (!map.count) return NOT_FOUND~;
 	uint hash = rehash(key.hash());
@@ -181,7 +184,7 @@ fn Value*? OrderedMap.get_ref(&map, Key key)
 	return NOT_FOUND~;
 }
 
-fn LinkedEntry*? OrderedMap.get_entry(&map, Key key)
+fn LinkedEntry*? OrderedMap.get_entry(&map, OrderedKey key)
 {
 	if (!map.count) return NOT_FOUND~;
 	uint hash = rehash(key.hash());
@@ -197,7 +200,7 @@ fn LinkedEntry*? OrderedMap.get_entry(&map, Key key)
 
  @require $defined(Value val = #expr)
 *>
-macro Value OrderedMap.@get_or_set(&map, Key key, Value #expr)
+macro Value OrderedMap.@get_or_set(&map, OrderedKey key, Value #expr)
 {
 	if (!map.count)
 	{
@@ -216,16 +219,16 @@ macro Value OrderedMap.@get_or_set(&map, Key key, Value #expr)
 	return val;
 }
 
-fn Value? OrderedMap.get(&map, Key key) @operator([]) => *map.get_ref(key) @inline;
+fn Value? OrderedMap.get(&map, OrderedKey key) @operator([]) => *map.get_ref(key) @inline;
 
-fn bool OrderedMap.has_key(&map, Key key) => @ok(map.get_ref(key));
+fn bool OrderedMap.has_key(&map, OrderedKey key) => @ok(map.get_ref(key));
 
-fn bool OrderedMap.set(&map, Key key, Value value) @operator([]=)
+fn bool OrderedMap.set(&map, OrderedKey key, Value value) @operator([]=)
 {
 	// If the map isn't initialized, use the defaults to initialize it.
 	switch (map.allocator.ptr)
 	{
-		case &dummy:
+		case MAP_HEAP_ALLOCATOR.ptr:
 			map.init(mem);
 		case null:
 			map.tinit();
@@ -246,7 +249,7 @@ fn bool OrderedMap.set(&map, Key key, Value value) @operator([]=)
 	return false;
 }
 
-fn void? OrderedMap.remove(&map, Key key) @maydiscard
+fn void? OrderedMap.remove(&map, OrderedKey key) @maydiscard
 {
 	if (!orderedmap_remove_entry_for_key(map, key)) return NOT_FOUND~;
 }
@@ -281,16 +284,16 @@ fn void OrderedMap.free(&map)
 	map.table = {};
 }
 
-fn Key[] OrderedMap.tkeys(&self)
+fn OrderedKey[] OrderedMap.tkeys(&self)
 {
 	return self.keys(tmem) @inline;
 }
 
-fn Key[] OrderedMap.keys(&self, Allocator allocator)
+fn OrderedKey[] OrderedMap.keys(&self, Allocator allocator)
 {
 	if (!self.count) return {};
 
-	Key[] list = alloc::alloc_array(allocator, Key, self.count);
+	OrderedKey[] list = alloc::alloc_array(allocator, OrderedKey, self.count);
 	int index = 0;
 
 	LinkedEntry* entry = self.head;
@@ -383,7 +386,7 @@ fn Value*? OrderedMapValueIterator.get(&self)
 	return self.current ? &self.current.value : NOT_FOUND~;
 }
 
-fn Key*? OrderedMapKeyIterator.get(&self)
+fn OrderedKey*? OrderedMapKeyIterator.get(&self)
 {
 	return self.current ? &self.current.key : NOT_FOUND~;
 }
@@ -396,7 +399,7 @@ fn bool OrderedMapIterator.has_next(&self)
 
 // --- private methods
 
-fn void orderedmap_add_entry(OrderedMap* map, uint hash, Key key, Value value, int bucket_index) @private
+fn void orderedmap_add_entry(OrderedMap* map, uint hash, OrderedKey key, Value value, int bucket_index) @private
 {
 	$if COPY_KEYS:
 	key = key.copy(map.allocator);
@@ -519,7 +522,7 @@ fn sz? OrderedMap.to_format(&self, Formatter* f) @dynamic
 fn void orderedmap_put_all_for_create(OrderedMap* map, OrderedMap* other_map) @private
 {
 	if (!other_map.count) return;
-	other_map.@each(; Key key, Value value) {
+	other_map.@each(; OrderedKey key, Value value) {
 		map.set(key, value);
 	};
 }
@@ -529,7 +532,7 @@ fn void orderedmap_free_internal(OrderedMap* map, void* ptr) @inline @private
 	alloc::free(map.allocator, ptr);
 }
 
-fn bool orderedmap_remove_entry_for_key(OrderedMap* map, Key key) @private
+fn bool orderedmap_remove_entry_for_key(OrderedMap* map, OrderedKey key) @private
 {
 	if (!map.count) return false;
 
@@ -604,5 +607,3 @@ typedef OrderedMapKeyIterator = inline OrderedMapIterator;
 fn sz OrderedMapValueIterator.len(self) @operator(len) => self.map.count;
 fn sz OrderedMapKeyIterator.len(self) @operator(len) => self.map.count;
 fn sz OrderedMapIterator.len(self) @operator(len) => self.map.count;
-
-int dummy @local;

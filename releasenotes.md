@@ -31,6 +31,7 @@
 - `$$atomic_load` and `$$atomic_store` with alignment 0 use the known alignment of the accessed variable.
 - `$$atomic_load`, `$$atomic_store`, `$$unaligned_load` and `$$unaligned_store` reject an alignment greater than the known alignment of the accessed variable.
 - Assigning through a deref into a constant, e.g. `*(int*)&FOO = 1`, is now an error.
+- Reenable implicit splat for assignment and passing to functions.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -66,6 +67,7 @@
 - Loads and stores through a pointer cast of a lower aligned var used the alignment of the pointee type.
 - Dereferencing the address of a global, e.g. `*&g = 1`, was not accepted as an assignment.
 - Dereferencing a pointer cast of a global address, e.g. `*(uint*)&g`, ignored the cast and could generate invalid code.
+- OrderedMap and HashMap were instantiated together and were missing a constraint on their keys. 
 
 ### Stdlib changes
 - Add `process::DISCARD`.

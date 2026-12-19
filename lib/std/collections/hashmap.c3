@@ -3,18 +3,14 @@
 // a copy of which can be found in the LICENSE_STDLIB file.
 <*
  @require $defined((Key){}.hash()) : `No .hash function found on the key`
+ @require types::is_equatable_type(Key) : "The key must be equatable"
 *>
 module std::collections::map <Key, Value>;
 import std::math;
 import std::io @norecurse;
 
-const int DEFAULT_INITIAL_CAPACITY = 16;
-const int MAXIMUM_CAPACITY = 1 << 30;
-const float DEFAULT_LOAD_FACTOR = 0.75;
-const VALUE_IS_EQUATABLE = Value::has_equals;
-const bool COPY_KEYS = types::implements_copy(Key);
-
-const Allocator MAP_HEAP_ALLOCATOR = (Allocator)&dummy;
+const VALUE_IS_EQUATABLE @local = Value::has_equals;
+const bool COPY_KEYS @local = types::implements_copy(Key);
 
 const HashMap ONHEAP = { .allocator = MAP_HEAP_ALLOCATOR };
 
@@ -139,7 +135,7 @@ fn HashMap* HashMap.tinit_from_keys_and_values(&self, Key[] keys, Value[] values
 *>
 fn bool HashMap.is_initialized(&map)
 {
-	return map.allocator && map.allocator.ptr != &dummy;
+	return map.allocator && map.allocator != MAP_HEAP_ALLOCATOR;
 }
 
 <*
@@ -252,7 +248,7 @@ fn bool HashMap.set(&map, Key key, Value value) @operator([]=)
 	// If the map isn't initialized, use the defaults to initialize it.
 	switch (map.allocator.ptr)
 	{
-		case &dummy:
+		case MAP_HEAP_ALLOCATOR.ptr:
 			map.init(mem);
 		case null:
 			map.tinit();
@@ -599,15 +595,5 @@ fn sz HashMapValueIterator.len(self) @operator(len) => self.map.count;
 fn sz HashMapKeyIterator.len(self) @operator(len) => self.map.count;
 fn sz HashMapIterator.len(self) @operator(len) => self.map.count;
 
-fn uint rehash(uint hash) @inline @private
-{
-	hash ^= (hash >> 20) ^ (hash >> 12);
-	return hash ^ ((hash >> 7) ^ (hash >> 4));
-}
 
-macro int index_for(uint hash, sz capacity) @private
-{
-	return (int)(hash & ((uint)capacity - 1u));
-}
 
-int dummy @local;

@@ -133,7 +133,7 @@ static bool sema_analyse_generic_module_contracts(SemaContext *c, Module *module
 			if (contract->contract_expr.comment)
 			{
 				sema_error_at(c, param_loc,
-				              "Parameter(s) would violate constraint: %s.",
+				              "Parameter(s) would violate constraint: %s",
 				              contract_to_message(contract, false));
 			}
 			else
