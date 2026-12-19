@@ -28,6 +28,9 @@
 - Updated custom short help.
 - Generic constant parameters may be typed. #2631
 - `$reflect` on a function or macro supports `.returns` and `.params`. #3756
+- `$$atomic_load` and `$$atomic_store` with alignment 0 use the known alignment of the accessed variable.
+- `$$atomic_load`, `$$atomic_store`, `$$unaligned_load` and `$$unaligned_store` reject an alignment greater than the known alignment of the accessed variable.
+- Assigning through a deref into a constant, e.g. `*(int*)&FOO = 1`, is now an error.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -59,12 +62,17 @@
 - Variadic parameters with a default value are now rejected, the default was ignored.
 - "Too deeply nested scopes" errors exited with a success code.
 - `$Type...` parameters reported the error for expression parameters.
+- Storing through a pointer cast of a variable with lower alignment crashed the compiler. #3755
+- Loads and stores through a pointer cast of a lower aligned var used the alignment of the pointee type.
+- Dereferencing the address of a global, e.g. `*&g = 1`, was not accepted as an assignment.
+- Dereferencing a pointer cast of a global address, e.g. `*(uint*)&g`, ignored the cast and could generate invalid code.
 
 ### Stdlib changes
 - Add `process::DISCARD`.
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694
 - Added `path::cache_directory`, `path::config_directory` and `path::data_directory`.
 - Complete libc bindings for POSIX semaphore interfaces, covered `LINUX`, `DARWIN`, `ANDROID`, `FREEBSD`, `OPENBSD` and `NETBSD` platforms.
+- `@atomic_load` and `@atomic_store` leave the default alignment to the builtins, which use the known alignment of the variable.
 
 ## 0.8.7 Change list
 

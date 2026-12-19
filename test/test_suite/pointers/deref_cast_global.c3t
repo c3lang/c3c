@@ -1,0 +1,68 @@
+// #target: macos-x64
+module test;
+
+char[4] g = { 1, 2, 3, 4 };
+uint u = 0x01020304;
+ulong h = 0x0102030405060708;
+float f = 1.0;
+
+fn void assign_same_type() { *&u = 7; }
+fn void assign_compound() { *&u += 7; }
+fn void assign_cast_array() { *(uint*)&g = 7; }
+fn void assign_cast_narrow() { *(char*)&u = 1; }
+fn uint load_cast_array() => *(uint*)&g;
+fn char load_cast_narrow() => *(char*)&h;
+fn uint load_cast_float() => *(uint*)&f;
+fn ushort load_cast_element() => *(ushort*)&g[0];
+
+/* #expect: test.ll
+
+define void @test.assign_same_type() #0 {
+entry:
+  store i32 7, ptr @test.u, align 4
+  ret void
+}
+
+define void @test.assign_compound() #0 {
+entry:
+  %0 = load i32, ptr @test.u, align 4
+  %add = add i32 %0, 7
+  store i32 %add, ptr @test.u, align 4
+  ret void
+}
+
+define void @test.assign_cast_array() #0 {
+entry:
+  store i32 7, ptr @test.g, align 1
+  ret void
+}
+
+define void @test.assign_cast_narrow() #0 {
+entry:
+  store i8 1, ptr @test.u, align 4
+  ret void
+}
+
+define i32 @test.load_cast_array() #0 {
+entry:
+  %0 = load i32, ptr @test.g, align 1
+  ret i32 %0
+}
+
+define zeroext i8 @test.load_cast_narrow() #0 {
+entry:
+  %0 = load i8, ptr @test.h, align 1
+  ret i8 %0
+}
+
+define i32 @test.load_cast_float() #0 {
+entry:
+  %0 = load i32, ptr @test.f, align 4
+  ret i32 %0
+}
+
+define zeroext i16 @test.load_cast_element() #0 {
+entry:
+  %0 = load i16, ptr @test.g, align 1
+  ret i16 %0
+}

@@ -1,0 +1,247 @@
+// #target: macos-x64
+module std::test;
+
+struct Packed @packed { char c; int i; }
+struct Inner { int c; int d; }
+struct Outer @align(16) { int a; Inner in; int[4] v; }
+
+int gi;
+long gl @align(16);
+char[8] gb;
+char[4] ga @align(4);
+
+fn void builtin_local()
+{
+	int x @noinit;
+	$$atomic_store(&x, 1, false, 6, 0);
+	int v = $$atomic_load(&x, false, 6, 0);
+}
+
+fn void builtin_overaligned_local()
+{
+	int x @align(16) @noinit;
+	$$atomic_store(&x, 1, false, 6, 0);
+	int v = $$atomic_load(&x, false, 6, 0);
+}
+
+fn void builtin_packed_member()
+{
+	Packed p @noinit;
+	$$atomic_store(&p.i, 1, false, 6, 0);
+	int v = $$atomic_load(&p.i, false, 6, 0);
+}
+
+fn void builtin_nested_member()
+{
+	Outer o @noinit;
+	$$atomic_store(&o.in.d, 1, false, 6, 0);
+	int v = $$atomic_load(&o.in.d, false, 6, 0);
+	$$atomic_store(&o.in.c, 1, false, 6, 0);
+	v = $$atomic_load(&o.in.c, false, 6, 0);
+}
+
+fn void builtin_element()
+{
+	Outer o @noinit;
+	$$atomic_store(&o.v[1], 1, false, 6, 0);
+	int v = $$atomic_load(&o.v[1], false, 6, 0);
+}
+
+fn void builtin_globals()
+{
+	$$atomic_store(&gl, 1, false, 6, 0);
+	long v = $$atomic_load(&gl, false, 6, 0);
+	$$atomic_store((uint*)&gb[4], 1, false, 6, 0);
+	uint w = $$atomic_load((uint*)&gb[4], false, 6, 0);
+}
+
+fn void builtin_cast()
+{
+	char[4] b @noinit;
+	$$atomic_store((uint*)&b, 1, false, 6, 0);
+	uint v = $$atomic_load((uint*)&b, false, 6, 0);
+}
+
+fn void aligned_char_array()
+{
+	char[4] b @align(4) @noinit;
+	@atomic_store(*(uint*)&ga, 1u);
+	$$atomic_store((uint*)&ga, 2u, false, 6, 0);
+	uint v = @atomic_load(*(uint*)&ga);
+	@atomic_store(*(uint*)&b, 3u);
+	v = @atomic_load(*(uint*)&b);
+}
+
+fn void builtin_pointer(long* p)
+{
+	$$atomic_store(p, 1, false, 6, 0);
+	long v = $$atomic_load(p, false, 6, 0);
+	$$atomic_store(&p[2], 1, false, 6, 0);
+	v = $$atomic_load(&p[2], false, 6, 0);
+}
+
+fn void macro_forms(long* p)
+{
+	Packed pk @noinit;
+	Outer o @noinit;
+	@atomic_store(pk.i, 1);
+	int a = @atomic_load(pk.i);
+	@atomic_store(o.in.d, 1);
+	a = @atomic_load(o.in.d);
+	@atomic_store(gl, 1);
+	long b = @atomic_load(gl);
+	@atomic_store(*p, 1);
+	b = @atomic_load(*p);
+	@atomic_store(gi, 1, $alignment: 4);
+}
+
+/* #expect: std.test.ll
+
+@std.test.gi = weak global i32 0, align 4
+@std.test.gl = weak global i64 0, align 16
+@std.test.gb = weak local_unnamed_addr global [8 x i8] zeroinitializer, align 1
+@std.test.ga = weak global [4 x i8] zeroinitializer, align 4
+
+define weak void @std.test.builtin_local() #0 {
+entry:
+  %x = alloca i32, align 4
+  %v = alloca i32, align 4
+  store atomic i32 1, ptr %x seq_cst, align 4
+  %0 = load atomic i32, ptr %x seq_cst, align 4
+  store i32 %0, ptr %v, align 4
+  ret void
+}
+
+define weak void @std.test.builtin_overaligned_local() #0 {
+entry:
+  %x = alloca i32, align 16
+  %v = alloca i32, align 4
+  store atomic i32 1, ptr %x seq_cst, align 16
+  %0 = load atomic i32, ptr %x seq_cst, align 16
+  store i32 %0, ptr %v, align 4
+  ret void
+}
+
+define weak void @std.test.builtin_packed_member() #0 {
+entry:
+  %p = alloca %Packed, align 1
+  %v = alloca i32, align 4
+  %ptradd = getelementptr inbounds i8, ptr %p, i64 1
+  store atomic i32 1, ptr %ptradd seq_cst, align 1
+  %ptradd1 = getelementptr inbounds i8, ptr %p, i64 1
+  %0 = load atomic i32, ptr %ptradd1 seq_cst, align 1
+  store i32 %0, ptr %v, align 4
+  ret void
+}
+
+define weak void @std.test.builtin_nested_member() #0 {
+entry:
+  %o = alloca %Outer, align 16
+  %v = alloca i32, align 4
+  %ptradd = getelementptr inbounds i8, ptr %o, i64 4
+  %ptradd1 = getelementptr inbounds i8, ptr %ptradd, i64 4
+  store atomic i32 1, ptr %ptradd1 seq_cst, align 8
+  %ptradd2 = getelementptr inbounds i8, ptr %o, i64 4
+  %ptradd3 = getelementptr inbounds i8, ptr %ptradd2, i64 4
+  %0 = load atomic i32, ptr %ptradd3 seq_cst, align 8
+  store i32 %0, ptr %v, align 4
+  %ptradd4 = getelementptr inbounds i8, ptr %o, i64 4
+  store atomic i32 1, ptr %ptradd4 seq_cst, align 4
+  %ptradd5 = getelementptr inbounds i8, ptr %o, i64 4
+  %1 = load atomic i32, ptr %ptradd5 seq_cst, align 4
+  store i32 %1, ptr %v, align 4
+  ret void
+}
+
+define weak void @std.test.builtin_element() #0 {
+entry:
+  %o = alloca %Outer, align 16
+  %v = alloca i32, align 4
+  %ptradd = getelementptr inbounds i8, ptr %o, i64 12
+  %ptradd1 = getelementptr inbounds i8, ptr %ptradd, i64 4
+  store atomic i32 1, ptr %ptradd1 seq_cst, align 16
+  %ptradd2 = getelementptr inbounds i8, ptr %o, i64 12
+  %ptradd3 = getelementptr inbounds i8, ptr %ptradd2, i64 4
+  %0 = load atomic i32, ptr %ptradd3 seq_cst, align 16
+  store i32 %0, ptr %v, align 4
+  ret void
+}
+
+define weak void @std.test.builtin_globals() #0 {
+entry:
+  %v = alloca i64, align 8
+  %w = alloca i32, align 4
+  store atomic i64 1, ptr @std.test.gl seq_cst, align 16
+  %0 = load atomic i64, ptr @std.test.gl seq_cst, align 16
+  store i64 %0, ptr %v, align 8
+  store atomic i32 1, ptr getelementptr inbounds (i8, ptr @std.test.gb, i64 4) seq_cst, align 1
+  %1 = load atomic i32, ptr getelementptr inbounds (i8, ptr @std.test.gb, i64 4) seq_cst, align 1
+  store i32 %1, ptr %w, align 4
+  ret void
+}
+
+define weak void @std.test.builtin_cast() #0 {
+entry:
+  %b = alloca [4 x i8], align 1
+  %v = alloca i32, align 4
+  store atomic i32 1, ptr %b seq_cst, align 1
+  %0 = load atomic i32, ptr %b seq_cst, align 1
+  store i32 %0, ptr %v, align 4
+  ret void
+}
+
+define weak void @std.test.aligned_char_array() #0 {
+entry:
+  %b = alloca [4 x i8], align 4
+  %v = alloca i32, align 4
+  store atomic i32 1, ptr @std.test.ga seq_cst, align 4
+  store atomic i32 2, ptr @std.test.ga seq_cst, align 4
+  %0 = load atomic i32, ptr @std.test.ga seq_cst, align 4
+  store i32 %0, ptr %v, align 4
+  store atomic i32 3, ptr %b seq_cst, align 4
+  %1 = load atomic i32, ptr %b seq_cst, align 4
+  store i32 %1, ptr %v, align 4
+  ret void
+}
+
+define weak void @std.test.builtin_pointer(ptr %0) #0 {
+entry:
+  %v = alloca i64, align 8
+  store atomic i64 1, ptr %0 seq_cst, align 8
+  %1 = load atomic i64, ptr %0 seq_cst, align 8
+  store i64 %1, ptr %v, align 8
+  %ptradd = getelementptr inbounds i8, ptr %0, i64 16
+  store atomic i64 1, ptr %ptradd seq_cst, align 8
+  %ptradd1 = getelementptr inbounds i8, ptr %0, i64 16
+  %2 = load atomic i64, ptr %ptradd1 seq_cst, align 8
+  store i64 %2, ptr %v, align 8
+  ret void
+}
+
+define weak void @std.test.macro_forms(ptr %0) #0 {
+entry:
+  %pk = alloca %Packed, align 1
+  %o = alloca %Outer, align 16
+  %a = alloca i32, align 4
+  %b = alloca i64, align 8
+  %ptradd = getelementptr inbounds i8, ptr %pk, i64 1
+  store atomic i32 1, ptr %ptradd seq_cst, align 1
+  %ptradd1 = getelementptr inbounds i8, ptr %pk, i64 1
+  %1 = load atomic i32, ptr %ptradd1 seq_cst, align 1
+  store i32 %1, ptr %a, align 4
+  %ptradd2 = getelementptr inbounds i8, ptr %o, i64 4
+  %ptradd3 = getelementptr inbounds i8, ptr %ptradd2, i64 4
+  store atomic i32 1, ptr %ptradd3 seq_cst, align 8
+  %ptradd4 = getelementptr inbounds i8, ptr %o, i64 4
+  %ptradd5 = getelementptr inbounds i8, ptr %ptradd4, i64 4
+  %2 = load atomic i32, ptr %ptradd5 seq_cst, align 8
+  store i32 %2, ptr %a, align 4
+  store atomic i64 1, ptr @std.test.gl seq_cst, align 16
+  %3 = load atomic i64, ptr @std.test.gl seq_cst, align 16
+  store i64 %3, ptr %b, align 8
+  store atomic i64 1, ptr %0 seq_cst, align 8
+  %4 = load atomic i64, ptr %0 seq_cst, align 8
+  store i64 %4, ptr %b, align 8
+  store atomic i32 1, ptr @std.test.gi seq_cst, align 4
+  ret void
+}

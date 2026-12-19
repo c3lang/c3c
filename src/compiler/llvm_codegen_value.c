@@ -7,9 +7,7 @@
 void llvm_value_deref(GenContext *c, BEValue *value)
 {
 	llvm_value_rvalue(c, value);
-	value->kind = BE_ADDRESS;
-	Type *type = value->type = type_lowering(type_get_indexed_type(value->type));
-	value->alignment = type_abi_alignment(type);
+	llvm_value_set_address_from_pointer(c, value, llvm_value_raw(*value), type_lowering(type_get_indexed_type(value->type)), 0);
 }
 
 void llvm_value_set_empty(BEValue *value)
@@ -87,6 +85,16 @@ void llvm_value_set_address(GenContext *c, BEValue *value, LLVMValueRef llvm_val
 void llvm_value_set_address_abi_aligned(GenContext *c, BEValue *value, LLVMValueRef llvm_value, Type *type)
 {
 	llvm_value_set_address(c, value, llvm_value, type, type_abi_alignment(type));
+}
+
+void llvm_value_set_address_from_pointer(GenContext *c, BEValue *value, LLVMValueRef pointer, Type *type, AlignSize alignment)
+{
+	if (!alignment) alignment = type_abi_alignment(type);
+	if (LLVMIsAAllocaInst(pointer) || LLVMIsAGlobalVariable(pointer))
+	{
+		alignment = MIN(alignment, (AlignSize)LLVMGetAlignment(pointer));
+	}
+	llvm_value_set_address(c, value, pointer, type, alignment);
 }
 
 void llvm_value_addr(GenContext *c, BEValue *value)

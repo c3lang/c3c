@@ -290,7 +290,7 @@ enum AtomicOrdering : int
 *>
 macro @atomic_load(#x, AtomicOrdering $ordering = SEQ_CONSISTENT, $volatile = false) @builtin
 {
-	return $$atomic_load(&#x, $volatile, $ordering.ordinal, $reflect(#x).alignment);
+	return $$atomic_load(&#x, $volatile, $ordering.ordinal, 0);
 }
 
 <*
@@ -309,7 +309,7 @@ macro @atomic_load(#x, AtomicOrdering $ordering = SEQ_CONSISTENT, $volatile = fa
 *>
 macro void @atomic_store(#x, value, AtomicOrdering $ordering = SEQ_CONSISTENT, $volatile = false, $alignment = 0) @builtin
 {
-	$$atomic_store(&#x, value, $volatile, $ordering.ordinal, $alignment ?: $reflect(#x).alignment);
+	$$atomic_store(&#x, value, $volatile, $ordering.ordinal, $alignment);
 }
 
 <*

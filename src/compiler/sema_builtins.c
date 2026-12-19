@@ -93,6 +93,77 @@ static bool sema_check_alignment_expression(SemaContext *context, Expr *align, b
 	return true;
 }
 
+static AlignSize sema_storage_alignment(Expr *expr, ByteSize *offset)
+{
+	switch (expr->expr_kind)
+	{
+		case EXPR_IDENTIFIER:
+			return expr->ident_expr->decl_kind == DECL_VAR ? expr->ident_expr->alignment : 0;
+		case EXPR_ACCESS_RESOLVED:
+			*offset += expr->access_resolved_expr.ref->offset;
+			return sema_storage_alignment(expr->access_resolved_expr.parent, offset);
+		case EXPR_SUBSCRIPT:
+		case EXPR_SUBSCRIPT_ADDR:
+		{
+			Expr *parent = exprptr(expr->subscript_expr.expr);
+			Expr *index = exprptr(expr->subscript_expr.index.expr);
+			if (type_flatten(parent->type)->type_kind != TYPE_ARRAY) return 0;
+			if (expr->subscript_expr.index.start_from_end || !expr_is_const_int(index)) return 0;
+			*offset += index->const_expr.ixx.i.low * type_size(type_flatten(parent->type)->array.base);
+			return sema_storage_alignment(parent, offset);
+		}
+		default:
+			return 0;
+	}
+}
+
+static bool sema_check_known_alignment(SemaContext *context, Expr *pointer, Expr *align_expr)
+{
+	AlignSize alignment = (AlignSize)align_expr->const_expr.ixx.i.low;
+	while (true)
+	{
+		if (pointer->expr_kind == EXPR_RVALUE || pointer->expr_kind == EXPR_RECAST || pointer->expr_kind == EXPR_ADDR_CONVERSION)
+		{
+			pointer = pointer->inner_expr;
+			continue;
+		}
+		if (pointer->expr_kind == EXPR_UNARY && pointer->unary_expr.operator == UNARYOP_ADDR
+			&& pointer->unary_expr.expr->expr_kind == EXPR_UNARY && pointer->unary_expr.expr->unary_expr.operator == UNARYOP_DEREF)
+		{
+			pointer = pointer->unary_expr.expr->unary_expr.expr;
+			continue;
+		}
+		break;
+	}
+	AlignSize known = 0;
+	ByteSize offset = 0;
+	if (expr_is_const_ref(pointer))
+	{
+		Decl *decl = pointer->const_expr.global_ref;
+		if (decl->decl_kind == DECL_VAR) known = decl->alignment;
+	}
+	else if (pointer->expr_kind == EXPR_UNARY && pointer->unary_expr.operator == UNARYOP_ADDR)
+	{
+		known = sema_storage_alignment(pointer->unary_expr.expr, &offset);
+	}
+	else if (pointer->expr_kind == EXPR_SUBSCRIPT_ADDR)
+	{
+		known = sema_storage_alignment(pointer, &offset);
+	}
+	if (!known) return true;
+	known = type_min_alignment_size(offset, known);
+	if (!alignment)
+	{
+		expr_rewrite_const_int(align_expr, align_expr->type, known);
+		return true;
+	}
+	if (alignment > known)
+	{
+		RETURN_SEMA_ERROR(align_expr, "The alignment %lld is greater than the alignment %lld of the variable.", (long long)alignment, (long long)known);
+	}
+	return true;
+}
+
 static bool sema_check_builtin_args(SemaContext *context, Expr **args, BuiltinArg *arg_type, size_t arg_len)
 {
 	for (size_t i = 0; i < arg_len; i++)
@@ -1271,7 +1342,8 @@ bool sema_expr_analyse_builtin_call(SemaContext *context, Expr *expr)
 			if (!sema_cast_const(args[1])) RETURN_SEMA_ERROR(args[1], "'is_volatile' must be a compile time constant.");
 			if (!sema_cast_const(args[2])) RETURN_SEMA_ERROR(args[2], "Ordering must be a compile time constant.");
 			if (!is_valid_atomicity(context, args[2])) return false;
-			if (arg_count == 4) if (!sema_check_alignment_expression(context, args[3], true)) return false;
+			if (!sema_check_alignment_expression(context, args[3], true)) return false;
+			if (!sema_check_known_alignment(context, args[0], args[3])) return false;
 			switch (args[2]->const_expr.ixx.i.low)
 			{
 				case ATOMIC_ACQUIRE_RELEASE:
@@ -1290,6 +1362,7 @@ bool sema_expr_analyse_builtin_call(SemaContext *context, Expr *expr)
 			Type *original = type_flatten(args[0]->type);
 			if (original == type_voidptr) RETURN_SEMA_ERROR(args[0], "Expected a typed pointer.");
 			if (!sema_check_alignment_expression(context, args[1], false)) return false;
+			if (!sema_check_known_alignment(context, args[0], args[1])) return false;
 			if (!sema_cast_const(args[2])) RETURN_SEMA_ERROR(args[2], "'is_volatile' must be a compile time constant.");
 			rtype = original->pointer;
 			break;
@@ -1301,6 +1374,7 @@ bool sema_expr_analyse_builtin_call(SemaContext *context, Expr *expr)
 			if (!sema_check_builtin_args(context, &args[2], (BuiltinArg[]) {BA_INTEGER, BA_BOOL}, 2)) return false;
 			Type *original = type_flatten(args[0]->type);
 			if (!sema_check_alignment_expression(context, args[2], false)) return false;
+			if (!sema_check_known_alignment(context, args[0], args[2])) return false;
 			if (!sema_cast_const(args[3])) RETURN_SEMA_ERROR(args[3], "'is_volatile' must be a compile time constant.");
 			if (original != type_voidptr)
 			{
@@ -1431,6 +1505,7 @@ bool sema_expr_analyse_builtin_call(SemaContext *context, Expr *expr)
 			if (!sema_cast_const(args[3])) RETURN_SEMA_ERROR(args[3], "Ordering must be a compile time constant.");
 			if (!is_valid_atomicity(context, args[3])) return false;
 			if (!sema_check_alignment_expression(context, args[4], true)) return false;
+			if (!sema_check_known_alignment(context, args[0], args[4])) return false;
 			switch (args[3]->const_expr.ixx.i.low)
 			{
 				case ATOMIC_ACQUIRE_RELEASE:

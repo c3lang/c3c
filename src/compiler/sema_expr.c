@@ -10131,6 +10131,7 @@ static inline bool sema_expr_analyse_deref(SemaContext *context, Expr *expr, boo
 				}
 				break;
 			case CONST_REF:
+				if (type_no_optional(inner->const_expr.global_ref->type)->canonical != canonical->pointer->canonical) break;
 				expr_replace(expr, expr_variable(inner->const_expr.global_ref));
 				break;
 			case CONST_BYTES:
@@ -13257,14 +13258,23 @@ IDENT_CHECK:;
 		case EXPR_POISONED:
 			return false;
 		case EXPR_UNARY:
+		{
+			bool is_deref = expr->unary_expr.operator == UNARYOP_DEREF;
 			if (!sema_analyse_expr_dispatch(context, expr, EVAL_PLAIN)) return false;
-			if (expr->unary_expr.operator != UNARYOP_DEREF) break;
+			if (!is_deref) break;
+			if (expr->expr_kind != EXPR_UNARY) goto RETRY;
+			if (expr_refers_to_const(expr->unary_expr.expr))
+			{
+				if (failed_ref) goto FAILED_REF;
+				RETURN_SEMA_ERROR(expr, "You cannot assign to a constant.");
+			}
 			if (IS_OPTIONAL(expr))
 			{
 				if (failed_ref) goto FAILED_REF;
 				RETURN_SEMA_ERROR(expr, "You cannot assign to a dereferenced optional.");
 			}
 			return true;
+		}
 		case EXPR_VAARG:
 			break;
 		case EXPR_RECAST:

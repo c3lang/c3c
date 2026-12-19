@@ -741,11 +741,9 @@ static inline void llvm_emit_subscript_addr_with_base(GenContext *c, BEValue *re
 	{
 		case TYPE_POINTER:
 
-			llvm_value_set_address_abi_aligned(
-				c,
-				result,
+			llvm_value_set_address_from_pointer(c, result,
 				llvm_emit_pointer_inbounds_gep_raw(c, llvm_value_raw(*parent), llvm_value_raw(*index), type_size(type->pointer)),
-				type->pointer);
+				type->pointer, 0);
 			return;
 		case TYPE_ARRAY:
 		case TYPE_FLEXIBLE_ARRAY:
@@ -1281,7 +1279,7 @@ static inline void llvm_emit_access_addr(GenContext *c, BEValue *be_value, Expr 
 	{
 		llvm_emit_expr(c, be_value, parent->unary_expr.expr);
 		llvm_value_rvalue(c, be_value);
-		llvm_value_set_address_abi_aligned(c, be_value, llvm_value_raw(*be_value), parent->type);
+		llvm_value_set_address_from_pointer(c, be_value, llvm_value_raw(*be_value), parent->type, 0);
 	}
 	else
 	{
@@ -2486,13 +2484,10 @@ static inline void llvm_emit_deref(GenContext *c, BEValue *value, Expr *inner, T
 	}
 	if (!llvm_emit_rvalue_in_block(c, value, inner)) RETURN_EMPTY_BLOCK(value);
 	AlignSize alignment = type_abi_alignment(type);
-	bool is_const = expr_is_const(inner);
+	bool is_const = expr_is_const_pointer(inner);
 	if (is_const) alignment = type_min_alignment_size((ByteSize)inner->const_expr.ptr, alignment);
 	if (safe_mode_enabled() && !is_const) llvm_emit_panic_deref_check(c, llvm_value_raw(*value), alignment, inner);
-	// Convert pointer to address
-	value->kind = BE_ADDRESS;
-	value->type = type_lowering(type);
-	value->alignment = alignment;
+	llvm_value_set_address_from_pointer(c, value, llvm_value_raw(*value), type, alignment);
 }
 
 /**
