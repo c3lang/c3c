@@ -23,3 +23,21 @@ fn void test5()
 {
 	take(3);    // #error: explicit cast
 }
+fn void test6()
+{
+	MyInt[<2>]? x = 1;   // #error: explicit cast
+}
+fn void test7()
+{
+	MyInt? x = 1;        // #error: explicit cast
+}
+fn void test8()
+{
+	int i = 1;
+	MyInt[<2>] x = i;    // #error: explicit cast
+}
+fn void test9()
+{
+	MyInt m = (MyInt)1;
+	int[<2>] x = m;      // #error: explicit cast
+}

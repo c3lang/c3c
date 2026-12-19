@@ -1238,7 +1238,7 @@ static bool rule_slice_to_vecarr(CastContext *cc, bool is_explicit, bool is_sile
 	}
 	Type *base = cc->from->array.base;
 	// A constant string or bytes is zero extended to fit a longer array.
-	if (cc->to_group == CONV_ARRAY && (expr_is_const_string(expr) || expr_is_const_bytes(expr)))
+	if (cc->to_group == CONV_ARRAY && (expr_is_const_string(expr) || expr_is_const_bytes(expr))) // NOLINT
 	{
 		if ((ArrayIndex)cc->to->array.len > size) size = (ArrayIndex)cc->to->array.len;
 	}
@@ -1254,10 +1254,7 @@ static bool rule_slice_to_vecarr(CastContext *cc, bool is_explicit, bool is_sile
 	}
 	else
 	{
-		if (!type_is_valid_for_vector(base))
-		{
-			return report_cast_error(cc, false);
-		}
+		if (!type_is_valid_for_vector(base)) return is_silent ? false : report_cast_error(cc, false);
 		cast_context_set_from(cc, type_get_vector(cc->from->array.base, cc->to->type_kind, size));
 	}
 	return cast_is_allowed(cc, is_explicit, is_silent);
@@ -2847,7 +2844,7 @@ static void cast_typeid_to_bool(Expr *expr, Type *to_type) { expr_rewrite_int_to
 #define RSLSL &rule_slice_to_slice        /* Slice -> slice (explicit same size, align safe, match base otherwise) void* <-> int* match.       */
 #define RSLVA &rule_slice_to_vecarr       /* Slice -> vec/arr (if const, convert to vec/arr, check)                                            */
 #define RVCVC &rule_vec_to_vec            /* Vec -> vec (as underlying type)                                                                   */
-#define REXVC &rule_expand_to_vec         /* Int/Ptr/Float/Bool -> vec (expand if base match)                                                  */
+#define REXVC &rule_expand_to_vec         /* Enum/)Int/Ptr/Float/Bool -> vec (expand if base match)                                                  */
 #define RBSAR &rule_bits_to_arr           /* Bits -> arr (explicit + base match)                                                               */
 #define RBSIN &rule_bits_to_int           /* Bits -> int (explicit + size match)                                                               */
 #define RDIXX &rule_from_distinct         /* Distinct -> internal (explicit or inline)                                                         */
@@ -2887,7 +2884,7 @@ CastRule cast_rules[CONV_LAST + 1][CONV_LAST + 1] = {
  {REXPL, _NO__, _NO__, _NO__, _NO__, _NO__, _NO__, _NO__, _NO__, RXXDI, _NO__, _NO__, _NO__, _NO__, _NO__, _NO__, RXXDI, _NO__, _NO__, _NO__, _NO__, _NO__, _NO__, _NO__}, // UNION
  {REXPL, _NO__, REXPL, _NO__, _NO__, REXPL, _NO__, _NO__, _NO__, RXXDI, _NO__, _NO__, _NO__, _NA__, REXPL, _NO__, RXXDI, _NO__, _NO__, _NO__, ROKOK, REXPL, _NO__, _NO__}, // ANY
  {REXPL, _NO__, REXPL, _NO__, _NO__, REXPL, _NO__, _NO__, _NO__, RXXDI, _NO__, _NO__, _NO__, ROKOK, RIFIF, _NO__, RXXDI, _NO__, _NO__, _NO__, ROKOK, REXPL, _NO__, _NO__}, // INTERFACE
- {REXPL, _NO__, RENXX, RENXX, RENXX, RENXX, RENXX, RENXX, RENXX, RXXDI, RENXX, RENXX, RENXX, RENXX, RENXX, RENXX, RXXDI, RENXX, RENXX, RENXX, RENXX, RENXX, RENXX, _NO__}, // ENUM
+ {REXPL, _NO__, RENXX, RENXX, RENXX, RENXX, RENXX, REXVC, RENXX, RXXDI, RENXX, RENXX, RENXX, RENXX, RENXX, RENXX, RXXDI, RENXX, RENXX, RENXX, RENXX, RENXX, RENXX, _NO__}, // ENUM
  {REXPL, _NO__, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIDI, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, RDIXX, _NO__}, // CONST_ENUM
  {REXPL, _NO__, REXPL, RPTIN, _NO__, _NO__, _NO__, REXVC, _NO__, RXXDI, _NO__, _NO__, _NO__, _NO__, _NO__, _NO__, RXXDI, RPTPT, _NO__, _NO__, ROKOK, _NO__, _NO__, _NO__}, // FUNC
  {REXPL, _NO__, REXPL, RPTIN, _NO__, REXPL, _NO__, REXVC, _NO__, RXXDI, _NO__, _NO__, _NO__, _NO__, _NO__, _NO__, RXXDI, _NO__, _NA__, _NO__, REXPL, REXPL, _NO__, _NO__}, // TYPEID

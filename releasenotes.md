@@ -31,7 +31,8 @@
 - `$$atomic_load` and `$$atomic_store` with alignment 0 use the known alignment of the accessed variable.
 - `$$atomic_load`, `$$atomic_store`, `$$unaligned_load` and `$$unaligned_store` reject an alignment greater than the known alignment of the accessed variable.
 - Assigning through a deref into a constant, e.g. `*(int*)&FOO = 1`, is now an error.
-- Reenable implicit splat for assignment and passing to functions.
+- Re-enable implicit splat for assignment and passing to functions.
+- Enum, bool and pointer values splat when compared or combined with a vector, e.g. `enum_vec == Colour.BLUE`.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -68,6 +69,7 @@
 - Dereferencing the address of a global, e.g. `*&g = 1`, was not accepted as an assignment.
 - Dereferencing a pointer cast of a global address, e.g. `*(uint*)&g`, ignored the cast and could generate invalid code.
 - OrderedMap and HashMap were instantiated together and were missing a constraint on their keys. 
+- A literal could initialize a vector of a typedef without `@constinit`, e.g. `MyInt[<4>] v = 1`, or an optional typedef, e.g. `MyInt? x = 1`.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

@@ -2195,6 +2195,9 @@ RETRY_DISTINCT:
 		second = first_expr;
 	}
 
+	// Enable scalar expansion
+	if (type_kind_is_any_vector(other->type_kind) && !type_kind_is_any_vector(type->type_kind)) return other;
+
 	// The following relies on type kind ordering, with the "lowest" type kind on top, this means the other type kind is
 	// further down in the list
 	switch (type->type_kind)

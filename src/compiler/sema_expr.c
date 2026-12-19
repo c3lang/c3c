@@ -8152,7 +8152,7 @@ bool sema_expr_analyse_assign_right_side(SemaContext *context, Expr *expr, Type 
 	bool to_optional = left_type && type_is_optional(left_type);
 	if (is_declaration && left_type)
 	{
-		Type *type = left_type->canonical;
+		Type *type = type_no_optional(left_type)->canonical;
 		if (type->type_kind == TYPE_VECTOR || type->type_kind == TYPE_SIMD_VECTOR) type = type->array.base->canonical;
 		switch (type->type_kind)
 		{

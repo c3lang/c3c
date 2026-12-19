@@ -3,7 +3,7 @@ module test;
 typedef Foo = inline int;
 fn int main()
 {
-	Foo? u = 2;
+	Foo? u = (Foo)2;
 	int[<2>]? f4 = (int[<2>]) { 1, 2 } << u;
 	return 0;
 }
