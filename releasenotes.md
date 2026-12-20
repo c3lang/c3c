@@ -70,6 +70,7 @@
 - Dereferencing a pointer cast of a global address, e.g. `*(uint*)&g`, ignored the cast and could generate invalid code.
 - OrderedMap and HashMap were instantiated together and were missing a constraint on their keys. 
 - A literal could initialize a vector of a typedef without `@constinit`, e.g. `MyInt[<4>] v = 1`, or an optional typedef, e.g. `MyInt? x = 1`.
+- A function type alias in a generic instantiated at global scope, e.g. `List{Flag{any}}` in a struct, crashed the compiler.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

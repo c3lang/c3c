@@ -630,7 +630,6 @@ void sema_analysis_pass_process_late_generics(void)
 		compiler.context.unregistered_generic_decls = NULL;
 		FOREACH(Decl *, generic, late_generics)
 		{
-			if (generic->resolve_status == RESOLVE_DONE) continue;
 			CompilationUnit *generic_unit = generic->unit;
 			if (generic_unit != unit)
 			{
@@ -638,7 +637,8 @@ void sema_analysis_pass_process_late_generics(void)
 				unit = generic_unit;
 				sema_context_init(&context, unit);
 			}
-			sema_analyse_decl(&context, generic);
+			if (!sema_analyse_decl(&context, generic)) continue;
+			sema_analyse_inner_func_ptr(&context, generic);
 		}
 	}
 	if (unit) sema_context_destroy(&context);
