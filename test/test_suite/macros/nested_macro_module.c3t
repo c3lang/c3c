@@ -1,0 +1,28 @@
+// #file: z.c3
+module test;
+import ma, mb;
+const String DIRECT = mb::inner();
+const String NESTED = ma::nested();
+
+fn void main()
+{
+	$assert DIRECT == "test";
+	$assert NESTED == "test";
+	String direct = mb::inner();
+	String nested = ma::nested();
+	String via_default = ma::via_default();
+	assert(direct == "test");
+	assert(nested == "test");
+	assert(via_default == "test");
+}
+
+// #file: x.c3
+module ma;
+import mb;
+macro String nested() => mb::inner();
+macro String via_default() => mb::dflt();
+
+// #file: y.c3
+module mb;
+macro String inner() => $$MODULE;
+macro String dflt(String m = $$MODULE) => m;

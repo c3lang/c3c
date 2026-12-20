@@ -3626,7 +3626,6 @@ bool sema_analyse_function_body(SemaContext *context, Decl *func, int macro_dept
 	ASSERT_SPAN(func, prototype);
 	context->macro_call_depth = macro_depth_start;
 	// Set up the context for analysis
-	context->original_module = NULL;
 	CallEnv env = {
 		.current_function = func,
 		.is_naked_fn = func->func_decl.attr_naked,
@@ -3657,9 +3656,18 @@ bool sema_analyse_function_body(SemaContext *context, Decl *func, int macro_dept
 	SCOPE_START(func->loc)
 	{
 		ASSERT(context->active_scope.depth == 1);
-		FOREACH(Decl *, param, signature->params)
+		Decl **params = signature->params;
+		int param_count = vec_size(params);
+		for (int i = 0; i < param_count; i++)
 		{
-			if (!sema_add_local(context, param)) return false;
+			Decl *param = params[i];
+			Expr *init_expr = param->var.init_expr;
+			if (is_lambda || !init_expr || init_expr->resolve_status == RESOLVE_DONE) continue;
+			if (!sema_analyse_expr_rhs(context, param->type, copy_expr_single(init_expr), true, NULL, false)) return false;
+		}
+		for (int i = 0; i < param_count; i++)
+		{
+			if (!sema_add_local(context, params[i])) return false;
 		}
 		if (is_lambda)
 		{

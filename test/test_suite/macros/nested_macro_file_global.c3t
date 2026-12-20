@@ -1,0 +1,20 @@
+// #file: z.c3
+module test;
+import ma, mb;
+const String DIRECT = mb::inner_file();
+const String NESTED = ma::nested_file();
+
+fn void main()
+{
+	$assert DIRECT == "z.c3";
+	$assert NESTED == "z.c3";
+}
+
+// #file: x.c3
+module ma;
+import mb;
+macro String nested_file() => mb::inner_file();
+
+// #file: y.c3
+module mb;
+macro String inner_file() => $$FILE;

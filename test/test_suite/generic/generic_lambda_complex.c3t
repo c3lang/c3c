@@ -40,7 +40,7 @@ struct TextTag
  @require self.tags.len == 0 : "template already initialized"
  @require tag_start != tag_end
  *>
-fn void? TextTemplate.init(&self, String template, String tag_start = "{{", String tag_end = "}}", Allocator using = alloc::heap())
+fn void? TextTemplate.init(&self, String template, String tag_start = "{{", String tag_end = "}}", Allocator using = mem)
 {
 	TextTagList tags;
 	String tmpl = template;

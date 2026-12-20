@@ -117,11 +117,9 @@ static bool sema_analyse_generic_module_contracts(SemaContext *c, Module *module
 	FOREACH(Expr *, contract, contracts)
 	{
 		SemaContext temp_context;
-		InliningSpan *old_span = c->inlined_at;
-		InliningSpan new_span = { .prev = old_span, .loc = invocation_loc, .instance = instance };
-		SemaContext *new_context = context_transform_for_eval(c, &temp_context, module->units[0]);
-		Decl *old_generic_instance = new_context->generic_instance;
-		InliningSpan *old_inlined_at = new_context->inlined_at;
+		InliningSpan new_span = { .prev = c->inlined_at, .loc = invocation_loc, .instance = instance };
+		SemaContext *new_context = &temp_context;
+		context_transform_for_eval(c, new_context, module->units[0]);
 		new_context->generic_instance = instance;
 		new_context->inlined_at = &new_span;
 
@@ -142,13 +140,9 @@ static bool sema_analyse_generic_module_contracts(SemaContext *c, Module *module
 				              contract_to_message(contract, false));
 			}
 			FAIL:
-			new_context->inlined_at = old_inlined_at;
-			new_context->generic_instance = old_generic_instance;
 			sema_context_destroy(&temp_context);
 			return false;
 		}
-		new_context->inlined_at = old_inlined_at;
-		new_context->generic_instance = old_generic_instance;
 		sema_context_destroy(&temp_context);
 	}
 	return true;

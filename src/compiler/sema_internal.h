@@ -63,7 +63,7 @@ void context_pop_defers(SemaContext *context, AstId *next);
 void context_pop_defers_and_replace_ast(SemaContext *context, Ast *ast);
 void context_change_scope_for_label(SemaContext *context, DeclId label_id, SourceLocId loc);
 void context_change_scope_with_flags(SemaContext *context, ScopeFlags flags, SourceLocId loc);
-SemaContext *context_transform_for_eval(SemaContext *context, SemaContext *temp_context, CompilationUnit *eval_unit);
+void context_transform_for_eval(SemaContext *context, SemaContext *temp_context, CompilationUnit *eval_unit);
 
 TokenType sema_splitpathref(const char *string, ArrayIndex len, Path **path_ref, const char **ident_ref);
 TypeInfo *sema_type_info_from_string(SemaContext *context, Expr *expr, bool report_missing);

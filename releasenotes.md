@@ -33,6 +33,7 @@
 - Assigning through a deref into a constant, e.g. `*(int*)&FOO = 1`, is now an error.
 - Re-enable implicit splat for assignment and passing to functions.
 - Enum, bool and pointer values splat when compared or combined with a vector, e.g. `enum_vec == Colour.BLUE`.
+- Default arguments are now checked.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -71,6 +72,8 @@
 - OrderedMap and HashMap were instantiated together and were missing a constraint on their keys. 
 - A literal could initialize a vector of a typedef without `@constinit`, e.g. `MyInt[<4>] v = 1`, or an optional typedef, e.g. `MyInt? x = 1`.
 - A function type alias in a generic instantiated at global scope, e.g. `List{Flag{any}}` in a struct, crashed the compiler.
+- Default arguments were resolved with the caller's locals in scope when called from the same file. #3758
+- `$$FILE` in a macro called from another macro in a global initializer gave the outer macro's file.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

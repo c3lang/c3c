@@ -644,20 +644,15 @@ void generic_context_release_locals_list(Decl **list)
 	vec_add(compiler.context.locals_list, list);
 }
 
-SemaContext *context_transform_for_eval(SemaContext *context, SemaContext *temp_context, CompilationUnit *eval_unit)
+void context_transform_for_eval(SemaContext *context, SemaContext *temp_context, CompilationUnit *eval_unit)
 {
-	if (eval_unit == context->unit)
-	{
-		temp_context->unit = NULL;
-		return context;
-	}
-	DEBUG_LOG("Changing compilation unit to %s", eval_unit->file->name);
 	sema_context_init(temp_context, eval_unit);
 	temp_context->compilation_unit = context->compilation_unit;
 	temp_context->call_env = context->call_env;
 	temp_context->current_macro = context->current_macro;
+	temp_context->inlined_at = context->inlined_at;
+	temp_context->active_scope.depth = context->active_scope.depth;
 	temp_context->is_temp = true;
-	return temp_context;
 }
 
 static bool loc_inside_loc(SourceLoc *inner, SourceLoc *outer)

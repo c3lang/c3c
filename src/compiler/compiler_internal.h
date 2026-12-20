@@ -1889,7 +1889,6 @@ struct SemaContext_
 	struct
 	{
 		uint32_t original_inline_line;
-		Module *original_module;
 		Decl **yield_params;
 		Ast *yield_body;
 		BlockExit** block_exit_ref;

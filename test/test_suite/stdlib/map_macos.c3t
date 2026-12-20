@@ -9,7 +9,7 @@ struct Foo (Printable) { int x; void* bar; }
 alias IntFooMap = HashMap { int, Foo };
 alias IntDoubleMap = HashMap { int, double };
 
-fn String Foo.to_new_string(Foo* foo, Allocator allocator = allocator::heap()) @dynamic
+fn String Foo.to_new_string(Foo* foo, Allocator allocator = mem) @dynamic
 {
 	DString s = dstring::new_with_capacity(allocator, 128);
 	s.appendf("{%s, %p}", foo.x, foo.bar);

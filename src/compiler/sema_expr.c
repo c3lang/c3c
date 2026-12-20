@@ -1898,8 +1898,8 @@ INLINE bool sema_set_default_argument(SemaContext *context, CalledDeclContext *c
 	if (arg->resolve_status != RESOLVE_DONE)
 	{
 		SemaContext default_context;
-		SemaContext *new_context = context_transform_for_eval(context, &default_context, param->unit);
-		ContextSwitchState switch_state = context_switch_state_push(context, new_context);
+		SemaContext *new_context = &default_context;
+		context_transform_for_eval(context, new_context, param->unit);
 		new_context->generic_instance = declptrzero(param->generic_id);
 		InliningSpan inlined_at;
 		if (!new_context->inlined_at)
@@ -1907,16 +1907,9 @@ INLINE bool sema_set_default_argument(SemaContext *context, CalledDeclContext *c
 			inlined_at = (InliningSpan) { .loc = call->loc, .instance = new_context->generic_instance != context->generic_instance ? new_context->generic_instance : NULL };
 			new_context->inlined_at = &inlined_at;
 		}
-		bool success;
-		SCOPE_START(arg->loc)
-		{
-			new_context->original_module = context->original_module;
-			success = sema_analyse_parameter(new_context, arg, param, callee->definition, optional, no_match_ref,
-											 callee->macro, false);
-		}
-		success = success && sema_scope_check_locals(context, old_scope);
-		SCOPE_END;
-		context_switch_stat_pop(new_context, switch_state);
+		context_change_scope_with_flags(new_context, SCOPE_NONE, arg->loc);
+		bool success = sema_analyse_parameter(new_context, arg, param, callee->definition, optional, no_match_ref,
+											  callee->macro, false);
 		sema_context_destroy(&default_context);
 		if (no_match_ref && *no_match_ref) return true;
 		if (!success) RETURN_NOTE_FUNC_DEFINITION;
@@ -3134,7 +3127,7 @@ static inline bool sema_expr_setup_call_analysis(SemaContext *context, CalledDec
 	Decl *decl = callee->definition;
 	sema_context_init(macro_context, decl->unit);
 	macro_context->generic_instance = declptrzero(decl->instance_id);
-	macro_context->compilation_unit = context->unit;
+	macro_context->compilation_unit = context->compilation_unit;
 	macro_context->macro_call_depth = context->macro_call_depth + 1;
 	macro_context->call_env = context->call_env;
 	macro_context->expected_block_type = rtype;
@@ -3165,7 +3158,6 @@ static inline bool sema_expr_setup_call_analysis(SemaContext *context, CalledDec
 	}
 	macro_context->macro_has_vaargs = callee->macro && callee->signature->variadic == VARIADIC_RAW;
 	macro_context->macro_varargs = macro_context->macro_has_vaargs ? call_expr->call_expr.varargs : NULL;
-	macro_context->original_module = context->original_module ? context->original_module : context->compilation_unit->module;
 	macro_context->macro_params = params;
 
 	macro_context->block_exit_ref = block_exit_ref;
@@ -11404,14 +11396,7 @@ static inline bool sema_expr_analyse_compiler_const(SemaContext *context, Expr *
 			expr_rewrite_const_string_from_raw(expr, context->compilation_unit->file->full_path);
 			return true;
 		case BUILTIN_DEF_MODULE:
-			if (context->original_module)
-			{
-				expr_rewrite_const_string_from_raw(expr, context->original_module->name->module);
-			}
-			else
-			{
-				expr_rewrite_const_string_from_raw(expr, context->compilation_unit->module->name->module);
-			}
+			expr_rewrite_const_string_from_raw(expr, context->compilation_unit->module->name->module);
 			return true;
 		case BUILTIN_DEF_LINE:
 		{
