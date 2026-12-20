@@ -286,6 +286,7 @@ INLINE bool sema_resolve_type_on_use(SemaContext *context, Decl *decl, TypeInfo 
 		case DECL_DECLARRAY:
 		case DECL_GROUP:
 		case DECL_GENERIC:
+		case DECL_GENERIC_EXTEND:
 		case DECL_GENERIC_INSTANCE:
 		case DECL_CONTRACT:
 			UNREACHABLE

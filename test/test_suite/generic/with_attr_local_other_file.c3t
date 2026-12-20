@@ -1,0 +1,19 @@
+// #file: a.c3
+module foo <Type> @local;
+struct Foo { Type a; }
+
+// #file: b.c3
+module foo <Type>;
+struct Foo { Type b; }
+
+// #file: c.c3
+module foo <.Foo>;
+struct Bar { Foo f; }
+
+module test;
+import foo;
+fn void main()
+{
+	foo::Bar{int} b;
+	b.f.b = 1;
+}

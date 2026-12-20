@@ -36,7 +36,7 @@ fn void _g(sz r, NumType[] m, char[16][] s, sz i, NumType* a, NumType* b, NumTyp
 	*b = (*b ^ *c).rotr(NumType == ulong ??? 63 : 7);
 }
 
-fn void _round(sz r, NumType[] m, char[16][] s, NumType[] v) <NumType> @local
+fn void _round(sz r, NumType[] m, char[16][] s, NumType[] v) <._g> @local
 {
 	_g(r, m, s, 0, &v[ 0], &v[ 4], &v[ 8], &v[12]);
 	_g(r, m, s, 1, &v[ 1], &v[ 5], &v[ 9], &v[13]);

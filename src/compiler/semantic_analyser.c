@@ -216,7 +216,7 @@ static void register_generic_decls(CompilationUnit *unit, Decl **decls)
 {
 	FOREACH(Decl *, decl, decls)
 	{
-		decl->unit = unit;
+		if (!decl->unit) decl->unit = unit;
 		ASSERT(decl->is_template && decl->generic_id);
 		switch (decl->decl_kind)
 		{
@@ -237,6 +237,7 @@ static void register_generic_decls(CompilationUnit *unit, Decl **decls)
 			case DECL_ERASED:
 			case DECL_GROUP:
 			case DECL_GENERIC:
+			case DECL_GENERIC_EXTEND:
 			case DECL_GENERIC_INSTANCE:
 			case DECL_LABEL:
 			case DECL_CONTRACT:
@@ -272,7 +273,7 @@ static void register_generic_decls(CompilationUnit *unit, Decl **decls)
 				}
 			}
 		}
-		if ((old = htable_set(&unit->local_symbols, (void *)decl->name, decl))) // NOLINT
+		if ((old = htable_set(&decl->unit->local_symbols, (void *)decl->name, decl))) // NOLINT
 		{
 			if (old->generic_id != decl->generic_id)
 			{
@@ -292,6 +293,7 @@ static void register_generic_decls(CompilationUnit *unit, Decl **decls)
 
 static void analyze_generics(Module *module)
 {
+	sema_analyse_generic_groups(module);
 	FOREACH(CompilationUnit *, unit, module->units)
 	{
 		bool remove = false;

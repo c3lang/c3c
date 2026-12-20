@@ -168,10 +168,6 @@ static inline Path *parse_module_path(ParseContext *c)
 
 // --- Parse import and module
 
-/*
- * We need to unify generic declarations using the parameter names, so that
- * "struct Foo <Type> { ... }" and "const int ABC <Type> = Type::size" are unified.
- */
 static inline void unify_generic_decl(CompilationUnit *unit, Decl *decl)
 {
 	int params = vec_size(decl->generic_decl.parameters);
@@ -217,7 +213,7 @@ static bool parse_attach_contracts(Decl *generics, ContractDescription *contract
 }
 
 /*
- * Add the generic declaration to the current unit, the module and unify it's id.
+ * Add the generic declaration to the current unit and the module.
  */
 bool parse_attach_generics(ParseContext *c, Decl *generic_decl)
 {
@@ -225,8 +221,14 @@ bool parse_attach_generics(ParseContext *c, Decl *generic_decl)
 	generic_decl->unit = c->unit;
 	// Add to unit's generics
 	vec_add(c->unit->generic_decls, generic_decl);
-	// Unify it with other declarations of the same
-	unify_generic_decl(c->unit, generic_decl);
+	if (compiler.build.use_old_generics == USE_OLD_GENERICS_ON && !module_is_stdlib(c->unit->module))
+	{
+		unify_generic_decl(c->unit, generic_decl);
+	}
+	else
+	{
+		generic_decl->generic_decl.id = ++compiler.context.generic_id_counter;
+	}
 	// Add to all the generic sections of the module
 	vec_add(c->unit->module->generic_sections, generic_decl);
 	return true;
@@ -280,9 +282,23 @@ bool parse_module(ParseContext *c)
 	// Is generic attached?
 	ASSIGN_DECL_OR_RET(Decl *generic_decl, parse_generic_decl(c), false);
 
+	Decl *generic_decl_extend = NULL;
+	if (generic_decl && generic_decl->decl_kind == DECL_GENERIC_EXTEND)
+	{
+		generic_decl_extend = generic_decl;
+		generic_decl = NULL;
+	}
 	// Parse the attributes
 	if (!parse_attributes(c, &attrs, &visibility, NULL, &is_cond, NULL, &weak, &is_feat_cond)) return false;
 
+	if (generic_decl_extend)
+	{
+		if (c->contracts.requires)
+		{
+			RETURN_PRINT_ERROR_AT(false, generic_decl_extend, "Generic constraints must be placed on the first declaration of the generic group, not on a later extension.");
+		}
+		c->unit->extend_ref = generic_decl_extend;
+	}
 	// Attach contracts to the generics
 	if (!parse_attach_contracts(generic_decl, &c->contracts)) return false;
 
@@ -1273,9 +1289,40 @@ static bool parse_attributes_for_global(ParseContext *c, Decl *decl)
 	bool is_cond, is_feat_cond;
 	bool can_be_generic = decl_inherits_module_generic(decl);
 	ASSIGN_DECL_OR_RET(Decl *generics, parse_generic_decl(c), false);
+	Decl *generic_extension = NULL;
+	if (generics && generics->decl_kind == DECL_GENERIC_EXTEND)
+	{
+		generic_extension = generics;
+		generics = NULL;
+	}
 	bool is_method = decl_is_fn_macro(decl) && decl->func_decl.type_parent;
 	bool is_enum_const = decl->decl_kind == DECL_ENUM_CONSTANT;
 	if (!parse_attributes(c, &decl->attributes, is_enum_const ? NULL : &visibility, decl_needs_prefix(decl) ? &is_builtin : NULL, &is_cond, is_method ? "for method declarations" : NULL, &is_weak, &is_feat_cond)) return false;
+	if (generic_extension)
+	{
+		if (!can_be_generic) RETURN_PRINT_ERROR_AT(false, generic_extension, "This declaration cannot be generic.");
+		if (c->unit->default_generic_section) RETURN_PRINT_ERROR_AT(false, generic_extension, "'<.%s>' cannot be used inside a generic module.", generic_extension->generic_extend_decl.name);
+		if (c->unit->extend_ref)
+		{
+			RETURN_PRINT_ERROR_AT(false, generic_extension,
+				"'<.%s>' cannot be used inside a module that already uses <.%s>.",
+				generic_extension->generic_extend_decl.name,
+				c->unit->extend_ref->generic_extend_decl.name);
+		}
+		decl->generic_ref = declid(generic_extension);
+		decl->is_generic_extension = true;
+		decl->is_template = true;
+	}
+	else if (!generics && c->unit->extend_ref && can_be_generic)
+	{
+		decl->generic_ref = declid(c->unit->extend_ref);
+		decl->is_generic_extension = true;
+		decl->is_template = true;
+	}
+	if (decl->is_generic_extension && c->contracts.requires && !decl_is_fn_macro(decl))
+	{
+		RETURN_PRINT_ERROR_AT(false, c->contracts.requires[0], "Generic constraints must be placed on the first declaration of the generic group, not on an extension.");
+	}
 	if (generics)
 	{
 		if (!can_be_generic)
@@ -1434,8 +1481,34 @@ Decl *parse_generic_decl(ParseContext *c)
 		return poisoned_decl;
 	}
 
+	if (try_consume(c, TOKEN_DOT))
+	{
+		TokenType t = c->tok;
+		switch (t)
+		{
+			case TOKEN_CONST_IDENT:
+			case TOKEN_TYPE_IDENT:
+			case TOKEN_IDENT:
+			case TOKEN_AT_IDENT:
+				break;
+			default:
+				PRINT_ERROR_HERE("A generic extension must be followed by an identifier, e.g. '<.Foo>' or '<.my_global>'.");
+				return poisoned_decl;
+		}
+		const char *name = symstr(c);
+		SourceLocId loc = make_loc(c->span);
+		advance(c);
+		TRY_CONSUME_OR_RET(TOKEN_GREATER, "Expected the end '>' here", poisoned_decl);
+		Decl *gen = decl_new_loc(DECL_GENERIC_EXTEND, "", extend_loc_with_token(&start, &c->prev_span));
+		gen->generic_extend_decl = (GenericExtendDecl) {
+			.type = t,
+			.name_loc = loc,
+			.name = name,
+		};
+		return gen;
+	}
+
 	Decl **params = NULL;
-	bool typed = false;
 	while (1)
 	{
 		Decl *decl;
@@ -1452,7 +1525,6 @@ Decl *parse_generic_decl(ParseContext *c)
 			decl = decl_new_var(type->unresolved.name, type->loc, NULL, VARDECL_PARAM_CT_TYPE);
 			goto CONTINUE;
 		}
-		typed = true;
 		switch (c->tok)
 		{
 			case TOKEN_CONST_IDENT:
@@ -1487,7 +1559,6 @@ Decl *parse_generic_decl(ParseContext *c)
 			}
 			Decl *gen = decl_new_loc(DECL_GENERIC, "", extend_loc_with_token(&start, &c->prev_span));
 			gen->generic_decl.parameters = params;
-			gen->generic_decl.is_typed = typed;
 			return gen;
 		}
 	}
@@ -1604,6 +1675,7 @@ static inline Decl *parse_global_declaration(ParseContext *c)
 			if (d == decl) continue;
 			d->generic_id = generics_id;
 			d->is_template = true;
+			d->is_generic_extension = decl->is_generic_extension;
 		}
 	}
 	// If we have multiple decls, then we return that as a bundled decl_globals
@@ -1616,6 +1688,7 @@ static inline Decl *parse_global_declaration(ParseContext *c)
 		{
 			decl->generic_id = generics_id;
 			decl->is_template = true;
+			decl->is_generic_extension = VECLAST(decls)->is_generic_extension;
 		}
 		return decl;
 	}

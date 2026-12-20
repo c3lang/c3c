@@ -1,0 +1,13 @@
+// #file: a.c3
+module test;
+struct Baz <.Foo> { Type b; }
+
+fn void main()
+{
+	Baz{int} b;
+	Foo{int} f;
+}
+
+// #file: b.c3
+module test;
+struct Foo <Type> { Type a; }

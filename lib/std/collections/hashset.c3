@@ -5,11 +5,8 @@ module std::collections::set <Value>;
 import std::math;
 import std::io @norecurse;
 
-const int DEFAULT_INITIAL_CAPACITY = 16;
-const int MAXIMUM_CAPACITY = 1 << 30;
-const float DEFAULT_LOAD_FACTOR = 0.75;
 
-const Allocator SET_HEAP_ALLOCATOR = (Allocator)&dummy;
+
 
 <* Copy the ONHEAP allocator to initialize to a set that is heap allocated *>
 const HashSet ONHEAP = { .allocator = SET_HEAP_ALLOCATOR };
@@ -124,7 +121,7 @@ fn HashSet* HashSet.tinit_from_values(&self, Value[] values, sz capacity = DEFAU
 *>
 fn bool HashSet.is_initialized(&set)
 {
-	return set.allocator && set.allocator.ptr != &dummy;
+	return set.allocator && set.allocator.ptr != SET_HEAP_ALLOCATOR;
 }
 
 <*
@@ -200,7 +197,7 @@ fn bool HashSet.add(&set, Value value)
 	// If the set isn't initialized, use the defaults to initialize it.
 	switch (set.allocator.ptr)
 	{
-		case &dummy:
+		case SET_HEAP_ALLOCATOR.ptr:
 			set.init(mem);
 		case null:
 			set.tinit();
@@ -652,13 +649,4 @@ fn sz HashSetIterator.len(&self) @operator(len)
 	return self.set.count;
 }
 
-<* @pure *>
-fn uint rehash(uint hash) @inline @private
-{
-	hash ^= (hash >> 20) ^ (hash >> 12);
-	return hash ^ ((hash >> 7) ^ (hash >> 4));
-}
 
-macro int index_for(uint hash, sz capacity) @private => (int)(hash & ((uint)capacity - 1u));
-
-int dummy @local;

@@ -1,0 +1,7 @@
+// #file: a.c3
+module foo <Type> @local;
+struct Foo { Type a; }
+
+// #file: b.c3
+module foo;
+struct Bar <.Foo> { Type b; } // #error: not a generic declaration

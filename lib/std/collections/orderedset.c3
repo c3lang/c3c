@@ -130,7 +130,7 @@ fn OrderedSet* OrderedSet.tinit_from_values(&self, Value[] values, sz capacity =
 *>
 fn bool OrderedSet.is_initialized(&set)
 {
-	return set.allocator && set.allocator.ptr != &dummy;
+	return set.allocator && set.allocator != SET_HEAP_ALLOCATOR;
 }
 
 <*
@@ -211,7 +211,7 @@ fn bool OrderedSet.add(&set, Value value)
 	// If the set isn't initialized, use the defaults to initialize it.
 	switch (set.allocator.ptr)
 	{
-		case &dummy:
+		case SET_HEAP_ALLOCATOR.ptr:
 			set.init(mem);
 		case null:
 			set.tinit();
@@ -710,5 +710,3 @@ fn sz OrderedSetIterator.len(&self) @operator(len)
 {
     return self.set.count;
 }
-
-int dummy @local;

@@ -364,6 +364,7 @@ typedef struct BuildOptions_
 	WinDebug win_debug;
 	FpOpt fp_math;
 	EmitStdlib emit_stdlib;
+	UseOldGenerics use_old_generics;
 	UseStdlib use_stdlib;
 	StaticAnalysis static_analysis;
 	CustomLibc custom_libc;
@@ -520,6 +521,7 @@ typedef struct
 	UseStdlib use_stdlib;
 	StaticAnalysis static_analysis;
 	EmitStdlib emit_stdlib;
+	UseOldGenerics use_old_generics;
 	LinkLibc link_libc;
 	CustomLibc custom_libc;
 	ShowBacktrace show_backtrace;
@@ -670,6 +672,7 @@ static BuildTarget default_build_target = {
 		.static_analysis = STATIC_ANALYSIS_NOT_SET,
 		.link_libc = LINK_LIBC_NOT_SET,
 		.emit_stdlib = EMIT_STDLIB_NOT_SET,
+		.use_old_generics = USE_OLD_GENERICS_NOT_SET,
 		.custom_libc = CUSTOM_LIBC_NOT_SET,
 		.linker_type = LINKER_TYPE_NOT_SET,
 		.backend = BACKEND_NOT_SET,

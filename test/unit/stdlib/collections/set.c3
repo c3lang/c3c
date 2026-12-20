@@ -321,3 +321,14 @@ fn void is_initialized_test()
 	assert(test.is_initialized());
 	test.free();
 }
+
+fn void onheap_init_on_add()
+{
+	HashSet{int} test = set::ONHEAP{int};
+	assert(!test.is_initialized());
+	test.add(3);
+	assert(test.is_initialized());
+	assert(test.contains(3));
+	assert(test.allocator == mem);
+	test.free();
+}

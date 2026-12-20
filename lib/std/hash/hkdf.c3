@@ -1,4 +1,4 @@
-module std::hash::hmac <HashAlg, HASH_BYTES, BLOCK_BYTES>;
+module std::hash::hmac <.Hmac>;
 
 <*
  HKDF-Extract (RFC 5869 section 2.2). Extracts a fixed-length

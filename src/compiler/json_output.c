@@ -105,6 +105,7 @@ static inline const char *decl_type_to_string(Decl *type)
 		case DECL_POISONED:
 		case DECL_VAR:
 		case DECL_GENERIC:
+		case DECL_GENERIC_EXTEND:
 		case DECL_GENERIC_INSTANCE:
 		case DECL_CONTRACT:
 			UNREACHABLE

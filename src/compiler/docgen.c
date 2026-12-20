@@ -1110,29 +1110,20 @@ static void emit_decl_json(JsonEmitter *e, Module *module, Decl *decl, Decl **ge
 		case DECL_ATTRIBUTE:
 			emit_attrdef_target_json(e, decl);
 			break;
-		case DECL_POISONED:
-		case DECL_BODYPARAM:
 		case DECL_CT_ASSERT:
 		case DECL_CT_ECHO:
 		case DECL_CT_EXEC:
 		case DECL_CT_EXPAND:
 		case DECL_CT_INCLUDE:
 		case DECL_DECLARRAY:
-		case DECL_CONTRACT:
 		case DECL_ALIAS:
-		case DECL_ALIAS_PATH:
-		case DECL_ENUM_CONSTANT:
 		case DECL_ERASED:
 		case DECL_FAULT:
 		case DECL_FNTYPE:
-		case DECL_GROUP:
-		case DECL_GENERIC:
-		case DECL_GENERIC_INSTANCE:
-		case DECL_IMPORT:
-		case DECL_LABEL:
 		case DECL_INTERFACE:
 		case DECL_STRUCT:
 		case DECL_UNION:
+		case SECONDARY_DECLS:
 			break;
 	}
 

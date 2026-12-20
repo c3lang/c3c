@@ -64,6 +64,11 @@ static inline void parse_translation_unit(ParseContext *c)
 		if (!decl) continue;
 		if (decl_ok(decl))
 		{
+			if (decl->is_generic_extension)
+			{
+				vec_add(c->unit->generic_extending_decls, decl);
+				continue;
+			}
 			Decl *gs = decl->is_template ? declptr(decl->generic_id) : NULL;
 			if (decl->is_cond)
 			{

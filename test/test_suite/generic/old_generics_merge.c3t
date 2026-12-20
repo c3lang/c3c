@@ -1,0 +1,22 @@
+// #opt: --use-old-generics=yes
+// #file: a.c3
+module test;
+import foo, std::collections::list;
+struct Foo <Type> { Type a; }
+struct Bar <Type> { Foo f; }
+
+fn void main()
+{
+	Bar{int} b;
+	$assert $Typeof(b.f)::typeid == Foo{int}::typeid;
+	foo::Map{int} m;
+	$assert $Typeof(m.l)::typeid == foo::List2{int}::typeid;
+	List{int} l;
+}
+
+module foo <Type>;
+struct List2 { Type x; }
+
+// #file: b.c3
+module foo <Type>;
+struct Map { List2 l; }
