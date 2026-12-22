@@ -5,7 +5,7 @@
 #include "sema_internal.h"
 #include "compiler_tests/benchmark.h"
 
-void parent_path(StringSlice *slice)
+static void parent_path(StringSlice *slice)
 {
 	for (int i = (int)slice->len - 1; i > 0; i--)
 	{
@@ -223,14 +223,11 @@ void unit_register_optional_global_decl(CompilationUnit *unit, Decl *decl)
 	SemaContext context;
 	sema_context_init(&context, unit);
 	if (decl->is_templated) context.generic_instance = declptr(decl->instance_id);
-	if (!decl->is_templated && decl_is_fn_macro(decl))
+	if (!decl->is_templated && decl_is_fn_macro(decl) && sema_check_if_implicit_generic(&context, decl))
 	{
-		if (sema_check_if_implicit_generic(&context, decl))
-		{
-			unit_register_global_decl(unit, decl);
-			sema_context_destroy(&context);
-			return;
-		}
+		unit_register_global_decl(unit, decl);
+		sema_context_destroy(&context);
+		return;
 	}
 	if (sema_decl_if_cond(&context, decl))
 	{
@@ -504,7 +501,7 @@ INLINE void register_includes(CompilationUnit *unit, Decl **decls)
 	}
 }
 
-void sema_process_includes(CompilationUnit *unit)
+static void sema_process_includes(CompilationUnit *unit)
 {
 	while (1)
 	{
@@ -1012,6 +1009,30 @@ static bool sema_check_interface(SemaContext *context, Decl *decl, TypeInfo *int
 bool sema_check_interfaces(SemaContext *context, Decl *decl)
 {
 	Decl **store = sema_decl_stack_store();
+	Decl *add = decl;
+	while (add->is_substruct)
+	{
+		Type *inner_type = add->decl_kind == DECL_STRUCT ? add->strukt.members[0]->type->canonical : type_inline(add->type);
+		if (type_is_user_defined(inner_type))
+		{
+			add = inner_type->decl;
+			if (!add->method_table) continue;
+			FOREACH(Decl *, f, add->method_table->methods)
+			{
+				if (f->func_decl.attr_dynamic) sema_decl_stack_push(f);
+			}
+		}
+		else
+		{
+			FOREACH (Decl *, f, compiler.context.method_extension_list)
+			{
+				if (!f->func_decl.attr_dynamic) continue;
+				if (type_infoptr(f->func_decl.type_parent)->type->canonical != inner_type) continue;
+				sema_decl_stack_push(f);
+			}
+			break;
+		}
+	}
 	sema_add_methods_to_decl_stack(context, decl);
 	FOREACH(TypeInfo *, interface_type, decl->interfaces)
 	{

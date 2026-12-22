@@ -2977,6 +2977,7 @@ void type_append_name_to_scratch(Type *type);
 
 TypeCmpResult type_is_pointer_equivalent(SemaContext *context, Type *to_pointer, Type *from_pointer, bool flatten_distinct);
 TypeCmpResult type_array_element_is_equivalent(SemaContext *context, Type *element1, Type *element2, bool is_explicit);
+bool type_implements_interface(SemaContext *context, Decl *decl, Type *interface);
 FunctionPrototype *type_get_resolved_prototype(Type *type);
 bool type_is_inner_type(Type *type);
 const char *type_to_error_string(Type *type);

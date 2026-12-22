@@ -242,6 +242,47 @@ bool type_is_inner_type(Type *type)
 	}
 }
 
+static inline BoolErr type_implements_interface_ignore_substruct(SemaContext *context, Decl *decl, Type *interface)
+{
+	FOREACH(TypeInfo *, interface_type, decl->interfaces)
+	{
+		if (!sema_resolve_type_info(context, interface_type, RESOLVE_TYPE_DEFAULT)) return BOOL_ERR;
+		// The interface may have been named through an alias.
+		Type *implemented = interface_type->type->canonical;
+		if (implemented == interface) return BOOL_TRUE;
+		BoolErr res = type_implements_interface_ignore_substruct(context, implemented->decl, interface);
+		if (res != BOOL_FALSE) return res;
+	}
+
+	return BOOL_FALSE;
+}
+
+bool type_implements_interface(SemaContext *context, Decl *decl, Type *interface)
+{
+	RETRY:;
+	BoolErr result = type_implements_interface_ignore_substruct(context, decl, interface);
+	if (result != BOOL_FALSE) return result == BOOL_TRUE;
+	if (!decl->is_substruct) return false;
+	Type *inner;
+	switch (decl->decl_kind)
+	{
+		case DECL_TYPEDEF:
+			inner = decl->distinct->type->canonical;
+			break;
+		case DECL_STRUCT:
+			inner = decl->strukt.members[0]->type->canonical;
+			break;
+		case DECL_CONSTSET:
+			// Could be made to work.
+			return false;
+		default:
+			UNREACHABLE
+	}
+	if (!type_may_implement_interface(inner)) return false;
+	decl = inner->decl;
+	goto RETRY;
+}
+
 static void type_add_parent_to_scratch(Decl *decl)
 {
 	switch (decl->decl_kind)

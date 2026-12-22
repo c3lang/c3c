@@ -74,6 +74,7 @@
 - A function type alias in a generic instantiated at global scope, e.g. `List{Flag{any}}` in a struct, crashed the compiler.
 - Default arguments were resolved with the caller's locals in scope when called from the same file. #3758
 - `$$FILE` in a macro called from another macro in a global initializer gave the outer macro's file.
+- Inline implementation would not count towards satisfying an interface. #3765
 
 ### Stdlib changes
 - Add `process::DISCARD`.

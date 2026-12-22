@@ -1297,45 +1297,7 @@ static bool rule_vecarr_to_infer(CastContext *cc, bool is_explicit, bool is_sile
 	return cast_is_allowed(cc, is_explicit, is_silent);
 }
 
-static inline BoolErr type_implements_interface_ignore_substruct(CastContext *cc, Decl *decl, Type *interface)
-{
-	FOREACH(TypeInfo *, interface_type, decl->interfaces)
-	{
-		if (!sema_resolve_type_info(cc->context, interface_type, RESOLVE_TYPE_DEFAULT)) return BOOL_ERR;
-		// The interface may have been named through an alias.
-		Type *implemented = interface_type->type->canonical;
-		if (implemented == interface) return BOOL_TRUE;
-		BoolErr res = type_implements_interface_ignore_substruct(cc, implemented->decl, interface);
-		if (res != BOOL_FALSE) return res;
-	}
 
-	return BOOL_FALSE;
-}
-static inline bool type_implements_interface(CastContext *cc, Decl *decl, Type *interface)
-{
-RETRY:;
-	BoolErr result = type_implements_interface_ignore_substruct(cc, decl, interface);
-	if (result != BOOL_FALSE) return result == BOOL_TRUE;
-	if (!decl->is_substruct) return false;
-	Type *inner;
-	switch (decl->decl_kind)
-	{
-		case DECL_TYPEDEF:
-			inner = decl->distinct->type->canonical;
-			break;
-		case DECL_STRUCT:
-			inner = decl->strukt.members[0]->type->canonical;
-			break;
-		case DECL_CONSTSET:
-			// Could be made to work.
-			return false;
-		default:
-			UNREACHABLE
-	}
-	if (!type_may_implement_interface(inner)) return false;
-	decl = inner->decl;
-	goto RETRY;
-}
 static bool rule_ptr_to_interface(CastContext *cc, bool is_explicit, bool is_silent)
 {
 	if (is_explicit) return true;
@@ -1344,7 +1306,7 @@ static bool rule_ptr_to_interface(CastContext *cc, bool is_explicit, bool is_sil
 	if (type_may_implement_interface(pointee))
 	{
 		Type *interface = cc->to;
-		if (type_implements_interface(cc, pointee->decl, interface)) return true;
+		if (type_implements_interface(cc->context, pointee->decl, interface)) return true;
 	}
 	if (is_silent) return false;
 	RETURN_CAST_ERROR(cc->expr, "%s cannot be implicitly cast to %s, but you can use an explicit "
