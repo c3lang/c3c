@@ -1170,6 +1170,18 @@ static inline uint64_t __c3_sysclock(void) {
 	__asm__ __volatile__("mrs %0, cntvct_el0" : "=r"(val));
 	return val;
 }
+#elif defined(__riscv) && defined(__linux__)
+// Linux 6.6+ disables U-mode cycle CSR access via scounteren; use clock_gettime(CLOCK_MONOTONIC).
+static inline uint64_t __c3_sysclock(void) {
+#if __riscv_xlen == 32
+	struct { long long s; long long ns; } t = { 0, 0 };
+	syscall(403, 1, &t);
+#else
+	struct { long s; long ns; } t = { 0, 0 };
+	syscall(113, 1, &t);
+#endif
+	return (uint64_t)t.s * 1000000000u + (uint64_t)t.ns;
+}
 #elif defined(__riscv)
 static inline uint64_t __c3_sysclock(void) {
 #if __riscv_xlen == 32
