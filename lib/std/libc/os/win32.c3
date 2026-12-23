@@ -18,7 +18,7 @@ extern fn CFile _fdopen(Fd fd, ZString mode);
 extern fn CInt _fileno(CFile stream);
 
 extern fn CInt _fseeki64(CFile, long, int);
-extern fn CLong _ftelli64(CFile);
+extern fn long _ftelli64(CFile);
 extern fn Errno _get_timezone(CLong *timezone);
 extern fn Tm* _gmtime64_s(Tm* buf, Time_t *timer);
 extern fn CInt _isatty(Fd fd);

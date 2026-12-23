@@ -85,6 +85,7 @@
 - `countingsort` sorted negative values last when used without a key function, and did not compile with `char` or `ushort` keys.
 - `is_sorted` did not compile with a context and a comparison function taking values.
 - The sort functions and `binarysearch` silently ignored a context without a comparison function, this is now an error.
+- `File.size`, `File.cursor` and `File.seek` failed or used the wrong position beyond 2 GB on Windows.
 
 ### Stdlib changes
 - Add `process::DISCARD`.
