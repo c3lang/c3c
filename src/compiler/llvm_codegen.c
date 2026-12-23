@@ -1445,6 +1445,35 @@ INLINE void llvm_emit_stack_probe_attributes(GenContext *c, LLVMValueRef functio
 	}
 }
 
+static void llvm_append_interrupt_attributes(GenContext *c, LLVMValueRef function, Decl *decl)
+{
+	InterruptKind kind = decl->func_decl.interrupt;
+
+	// Prevent merge
+	size_t len;
+	llvm_attribute_add_string(c, function, "c3-interrupt", LLVMGetValueName2(function, &len), -1);
+
+	switch (compiler.platform.arch)
+	{
+		case ARCH_TYPE_X86:
+		case ARCH_TYPE_X86_64:
+			LLVMSetFunctionCallConv(function, LLVMX86INTRCallConv);
+			llvm_attribute_add_type(c, function, attribute_id.byval,
+			                        llvm_get_pointee_type(c, decl->func_decl.signature.params[0]->type), 1);
+			llvm_attribute_add_string(c, function, "disable-tail-calls", "true", -1);
+			return;
+		case ARCH_TYPE_RISCV32:
+		case ARCH_TYPE_RISCV64:
+			llvm_attribute_add_string(c, function, "interrupt", kind == INTERRUPT_SUPERVISOR ? "supervisor" : "machine", -1);
+			return;
+		case ARCH_TYPE_AVR:
+			llvm_attribute_add_string(c, function, kind == INTERRUPT_NESTED ? "interrupt" : "signal", "", -1);
+			return;
+		default:
+			UNREACHABLE_VOID
+	}
+}
+
 void llvm_append_function_attributes(GenContext *c, Decl *decl)
 {
 	FunctionPrototype *prototype = type_get_resolved_prototype(decl->type);
@@ -1519,6 +1548,7 @@ void llvm_append_function_attributes(GenContext *c, Decl *decl)
 	}
 
 	LLVMSetFunctionCallConv(function, llvm_call_convention_from_call(prototype->call_abi));
+	if (decl->func_decl.interrupt) llvm_append_interrupt_attributes(c, function, decl);
 }
 static LLVMValueRef llvm_create_fault(GenContext *c, Decl *decl)
 {

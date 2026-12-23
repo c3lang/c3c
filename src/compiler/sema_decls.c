@@ -1584,12 +1584,52 @@ static inline bool sema_analyse_signature(SemaContext *context, Signature *sig, 
 	return true;
 }
 
+static bool sema_check_interrupt_function(SemaContext *context, Decl *decl, Signature *sig)
+{
+	FuncDecl *func = &decl->func_decl;
+	if (func->type_parent) RETURN_SEMA_ERROR(decl, "Methods may not be marked '@interrupt'.");
+	if (decl->name == kw_main) RETURN_SEMA_ERROR(decl, "The main function may not be marked '@interrupt'.");
+	if (func->attr_naked) RETURN_SEMA_ERROR(decl, "'@interrupt' may not be combined with '@naked'.");
+	if (func->attr_test || func->attr_benchmark || func->attr_init || func->attr_finalizer)
+	{
+		RETURN_SEMA_ERROR(decl, "'@interrupt' may not be combined with '@test', '@benchmark', '@init' or '@finalizer'.");
+	}
+	TypeInfo *rtype = type_infoptr(sig->rtype);
+	if (!type_is_void(rtype->type)) RETURN_SEMA_ERROR(rtype, "'@interrupt' functions may only return 'void'.");
+	if (sig->variadic != VARIADIC_NONE) RETURN_SEMA_ERROR(decl, "'@interrupt' functions may not be variadic.");
+
+	Decl **params = sig->params;
+	int param_count = vec_size(params);
+	if (compiler.platform.arch != ARCH_TYPE_X86 && compiler.platform.arch != ARCH_TYPE_X86_64)
+	{
+		if (param_count) RETURN_SEMA_ERROR(params[0], "'@interrupt' functions may not take any parameters on this target.");
+		return true;
+	}
+	if (param_count < 1 || param_count > 2)
+	{
+		RETURN_SEMA_ERROR(decl, "'@interrupt' functions must take a pointer to the interrupt frame, optionally followed by an error code.");
+	}
+	if (type_flatten(params[0]->type)->type_kind != TYPE_POINTER)
+	{
+		RETURN_SEMA_ERROR(params[0], "The first parameter of an '@interrupt' function must be a pointer to the interrupt frame.");
+	}
+	if (param_count == 2 && type_flatten(params[1]->type) != type_flatten(type_uptr))
+	{
+		RETURN_SEMA_ERROR(params[1], "The error code of an '@interrupt' function must have the type %s.", type_quoted_error_string(type_flatten(type_uptr)));
+	}
+	return true;
+}
+
 bool sema_analyse_function_signature(SemaContext *context, Decl *func_decl, TypeInfo *parent, CallABI abi, Signature *signature)
 {
 	// Get param count and variadic type
 	Decl **params = signature->params;
 
 	if (!sema_analyse_signature(context, signature, parent, func_decl)) return false;
+	if (func_decl->decl_kind == DECL_FUNC && func_decl->func_decl.interrupt)
+	{
+		if (!sema_check_interrupt_function(context, func_decl, signature)) return false;
+	}
 
 	Variadic variadic_type = signature->variadic;
 
@@ -3349,6 +3389,42 @@ INLINE bool sema_analyse_attribute_string_const(SemaContext *context, Expr *expr
 	return true;
 }
 
+static bool sema_update_interrupt(SemaContext *context, Decl *decl, Attr *attr, Expr *expr)
+{
+	const char *kind = NULL;
+	InterruptKind interrupt = INTERRUPT_DEFAULT;
+	switch (compiler.platform.arch)
+	{
+		case ARCH_TYPE_X86:
+		case ARCH_TYPE_X86_64:
+			break;
+		case ARCH_TYPE_RISCV32:
+		case ARCH_TYPE_RISCV64:
+			kind = "supervisor";
+			interrupt = INTERRUPT_SUPERVISOR;
+			break;
+		case ARCH_TYPE_AVR:
+			kind = "nested";
+			interrupt = INTERRUPT_NESTED;
+			break;
+		default:
+			RETURN_SEMA_ERROR(attr, "'@interrupt' is not supported on this target.");
+	}
+	if (!expr)
+	{
+		decl->func_decl.interrupt = INTERRUPT_DEFAULT;
+		return true;
+	}
+	if (!sema_analyse_attribute_string_const(context, expr)) return false;
+	if (!kind) RETURN_SEMA_ERROR(expr, "'@interrupt' does not take an argument on this target.");
+	if (!str_eq(expr->const_expr.bytes.ptr, kind))
+	{
+		RETURN_SEMA_ERROR(expr, "Unknown interrupt kind, only '%s' is supported on this target.", kind);
+	}
+	decl->func_decl.interrupt = interrupt;
+	return true;
+}
+
 INLINE bool sema_analyse_attribute_bool_const(SemaContext *context, Expr *expr)
 {
 	ASSERT(expr);
@@ -3411,6 +3487,7 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 			[ATTRIBUTE_FEAT] = (AttributeDomain)~(ATTR_CALL | ATTR_PARAM),
 			[ATTRIBUTE_INIT] = ATTR_FUNC,
 			[ATTRIBUTE_INLINE] = ATTR_FUNC | ATTR_CALL,
+			[ATTRIBUTE_INTERRUPT] = ATTR_FUNC,
 			[ATTRIBUTE_JUMP] = (AttributeDomain)0, // Special, used for switch only
 			[ATTRIBUTE_LINK] = ATTR_FUNC | ATTR_MACRO | ATTR_CONST | ATTR_GLOBAL,
 			[ATTRIBUTE_LITTLEENDIAN] = ATTR_BITSTRUCT,
@@ -3504,6 +3581,8 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 			if (!sema_analyse_attribute_string_const(context, expr)) return false;
 			if (!update_call_abi_from_string(context, decl, expr)) return false;
 			return true;
+		case ATTRIBUTE_INTERRUPT:
+			return sema_update_interrupt(context, decl, attr, expr);
 		case ATTRIBUTE_STACKPROBE:
 			if (!expr) RETURN_SEMA_ERROR(attr, "Expected a string argument.");
 			if (!sema_analyse_attribute_string_const(context, expr)) return false;

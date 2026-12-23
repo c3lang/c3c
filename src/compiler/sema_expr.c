@@ -2992,6 +2992,11 @@ static inline bool sema_expr_analyse_var_call(SemaContext *context, Expr *expr, 
 	{
 		RETURN_SEMA_ERROR(var, "You cannot call a null function pointer.");
 	}
+	if (expr_is_const_ref(var))
+	{
+		Decl *ref = decl_flatten(var->const_expr.global_ref);
+		if (ref->decl_kind == DECL_FUNC && ref->func_decl.interrupt) RETURN_SEMA_ERROR(expr, "'@interrupt' functions may not be directly called.");
+	}
 	Type *pointee = func_ptr_type->pointer;
 	expr->call_expr.is_pointer_call = true;
 	Decl *func_decl = pointee->function.decl;
@@ -3102,6 +3107,8 @@ static inline bool sema_expr_analyse_func_call(SemaContext *context, Expr *expr,
 		SEMA_ERROR(expr, "@benchmark functions may not be directly called.");
 		return false;
 	}
+
+	if (decl->func_decl.interrupt) RETURN_SEMA_ERROR(expr, "'@interrupt' functions may not be directly called.");
 
 	sema_display_deprecated_warning_on_use(context, decl, expr->loc);
 

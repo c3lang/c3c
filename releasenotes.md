@@ -34,6 +34,7 @@
 - Re-enable implicit splat for assignment and passing to functions.
 - Enum, bool and pointer values splat when compared or combined with a vector, e.g. `enum_vec == Colour.BLUE`.
 - Default arguments are now checked.
+- Add `@interrupt` for interrupt handlers on x86/x64, RISC-V and AVR, working similar to the GCC extension. #253
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721

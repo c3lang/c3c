@@ -588,6 +588,7 @@ typedef struct
 			bool in_macro : 1;
 			uint8_t stack_probe : 3;
 			uint8_t stack_protector : 3;
+			InterruptKind interrupt : 3;
 			union
 			{
 				uint32_t backend_cost;
