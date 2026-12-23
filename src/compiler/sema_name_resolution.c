@@ -111,7 +111,7 @@ static bool add_members_to_decl_stack(SemaContext *context, Decl *decl, FindMemb
 	}
 
 	bool late_add = original != decl;
-	if (find != FIELDS_ONLY && !late_add) sema_add_methods_to_decl_stack(context, original);
+	if (find != FIELDS_ONLY && !late_add) sema_add_methods_to_decl_stack(original);
 
 	if (decl->decl_kind == DECL_ENUM)
 	{
@@ -134,7 +134,7 @@ static bool add_members_to_decl_stack(SemaContext *context, Decl *decl, FindMemb
 		}
 	}
 
-	if (find != FIELDS_ONLY && late_add) sema_add_methods_to_decl_stack(context, original);
+	if (find != FIELDS_ONLY && late_add) sema_add_methods_to_decl_stack(original);
 
 	return true;
 }

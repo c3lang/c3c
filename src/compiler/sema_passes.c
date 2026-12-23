@@ -1033,7 +1033,7 @@ bool sema_check_interfaces(SemaContext *context, Decl *decl)
 			break;
 		}
 	}
-	sema_add_methods_to_decl_stack(context, decl);
+	sema_add_methods_to_decl_stack(decl);
 	FOREACH(TypeInfo *, interface_type, decl->interfaces)
 	{
 		if (!sema_check_interface(context, decl, interface_type, interface_type))
