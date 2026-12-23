@@ -371,6 +371,7 @@ run_bsd_cross_compile() {
             echo "ERROR: FreeBSD sysroot extraction failed - libc.a or crt1.o missing from $SYSROOT_DIR"
             exit 1
         fi
+        rm -f "$CACHE_TXZ"
     fi
 
     cd "$MY_WORK_DIR"
