@@ -5,7 +5,7 @@ module std::sort;
 
  @require @is_any_sortable(list) : "The list must be indexable and support .len or .len()"
  @require @is_any_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...ctx) : "Expected a comparison function which compares values"
- @require @is_valid_context(...cmp, ...ctx) : "Expected a valid context"
+ @require @is_valid_context(#cmp: ...cmp, #context: ...ctx) : "Expected a valid context"
 *>
 macro bool is_sorted(list, cmp = ..., ctx = ...) @builtin
 {
@@ -55,7 +55,7 @@ macro int @sort_cmp(list_maybe_ref, pos, cmp = ..., ctx = ...) @local
 
 	$switch:
 		$case $cmp_by_value && $has_context:
-			return cmp(a, b);
+			return cmp(a, b, ctx);
 		$case $cmp_by_value:
 			return cmp(a, b);
 		$case $has_cmp && $has_context:

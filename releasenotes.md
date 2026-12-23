@@ -77,6 +77,14 @@
 - `$$FILE` in a macro called from another macro in a global initializer gave the outer macro's file.
 - Inline implementation would not count towards satisfying an interface. #3765
 - Method visibility was still used in parts of the compiler.
+- Using test for a list would evaluate the filter function twice.
+- Several fixes to `InterfaceList`, for example `pop_first_retained` and `add_all`.
+- `FixedList.pop_first` on an empty list failed a contract instead of returning `NO_MORE_ELEMENT`.
+- `LinkedList` did not compile for overaligned types.
+- `insertionsort`, `quicksort`, `mergesort` and `countingsort` did not compile for list types without `&[]`, or for overaligned elements.
+- `countingsort` sorted negative values last when used without a key function, and did not compile with `char` or `ushort` keys.
+- `is_sorted` did not compile with a context and a comparison function taking values.
+- The sort functions and `binarysearch` silently ignored a context without a comparison function, this is now an error.
 
 ### Stdlib changes
 - Add `process::DISCARD`.
@@ -85,6 +93,9 @@
 - Complete libc bindings for POSIX semaphore interfaces, covered `LINUX`, `DARWIN`, `ANDROID`, `FREEBSD`, `OPENBSD` and `NETBSD` platforms.
 - `@atomic_load` and `@atomic_store` leave the default alignment to the builtins, which use the known alignment of the variable.
 - `List.resize` added, to enlarge or reduce a list without push/pop. #3757
+- `List`, `FixedList`, `InterfaceList`, `AnyList` and `LinkedList` added more contracts.
+- `LinkedList` searches and `==` now compare elements using `equals`, like `List` and `LinkedList.remove`. This changes the result for types where `==` differs from `equals`, `less` or `compare_to`, such as `DString` and pointers to types with such methods, which were compared by identity.
+- `mergesort` sorting speed is improved.
 
 ## 0.8.7 Change list
 

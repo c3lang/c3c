@@ -24,12 +24,20 @@ fn sz? FixedList.to_format(&self, Formatter* formatter) @dynamic
 	return formatter.printf("%s", self.entries[:self.size]);
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "True if no more elements fit"
+
+ @pure
+*>
 fn bool FixedList.is_full(&self) @inline => self.size == MAX_SIZE;
 
 <*
- Try to add an element. Will fail if it is full.
+ Try to add an element last in the list.
 
- @return? mem::OUT_OF_MEMORY
+ @param [&inout] self : "The list"
+ @param element : "The element to add"
+ @return? mem::OUT_OF_MEMORY : "If the list is full"
 *>
 fn void? FixedList.push_try(&self, Type element) @inline
 {
@@ -38,26 +46,47 @@ fn void? FixedList.push_try(&self, Type element) @inline
 }
 
 <*
- @require self.size < MAX_SIZE : `Tried to exceed the max size`
+ Add an element last in the list.
+
+ @param [&inout] self : "The list"
+ @param element : "The element to add"
+
+ @require self.size < MAX_SIZE : "The list is full"
 *>
 fn void FixedList.push(&self, Type element) @inline
 {
 	self.entries[self.size++] = element;
 }
 
+<*
+ Remove the last element and return it.
+
+ @param [&inout] self : "The list"
+ @return "The removed element"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+*>
 fn Type? FixedList.pop(&self)
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
 	return self.entries[--self.size];
 }
 
+<*
+ Remove all elements.
+
+ @param [&inout] self : "The list"
+*>
 fn void FixedList.clear(&self)
 {
 	self.size = 0;
 }
 
 <*
- @require self.size > 0
+ Remove the first element and return it.
+
+ @param [&inout] self : "The list"
+ @return "The removed element"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
 *>
 fn Type? FixedList.pop_first(&self)
 {
@@ -67,9 +96,12 @@ fn Type? FixedList.pop_first(&self)
 }
 
 <*
- Remove an element at a particular place.
+ Remove the element at "index", preserving the order of the rest.
 
- @require index < self.size && index >= 0 : "The index is out of bounds"
+ @param [&inout] self : "The list"
+ @param index : "The index of the element to remove"
+
+ @require index < self.size && index >= 0 : "Index out of bounds"
 *>
 fn void FixedList.remove_at(&self, sz index)
 {
@@ -81,6 +113,9 @@ fn void FixedList.remove_at(&self, sz index)
  Removes an element at "index" by copying the last element to this slot and reducing
  the length by 1.
 
+ @param [&inout] self : "The list"
+ @param index : "The index of the element to remove"
+
  @require index < self.size && index >= 0 : "Index out of bounds"
 *>
 fn void FixedList.remove_unordered_at(&self, sz index)
@@ -90,8 +125,12 @@ fn void FixedList.remove_unordered_at(&self, sz index)
 	self.entries[index] = self.entries[new_size];
 }
 <*
- @param [&in] other_list
- @require other_list.size + self.size <= MAX_SIZE
+ Add all elements of another list last in this list.
+
+ @param [&inout] self : "The list"
+ @param [&in] other_list : "The list to add the elements from"
+
+ @require other_list.size + self.size <= MAX_SIZE : "The elements do not fit"
 *>
 fn void FixedList.add_all(&self, FixedList* other_list)
 {
@@ -103,28 +142,24 @@ fn void FixedList.add_all(&self, FixedList* other_list)
 }
 
 <*
- Add as many elements as possible to the new array,
- returning the number of elements that didn't fit.
+ Add as many elements as possible from another list.
 
- @param [&in] other_list
+ @param [&inout] self : "The list"
+ @param [&in] other_list : "The list to add the elements from"
+ @return "The number of elements that did not fit"
 *>
 fn sz FixedList.add_all_to_limit(&self, FixedList* other_list)
 {
-	if (!other_list.size) return 0;
-	foreach (i, &value : other_list)
-	{
-		if (self.is_full()) return other_list.size - i;
-		self.entries[self.size++] = *value;
-	}
-	return 0;
+	return self.push_all_to_limit(other_list.array_view());
 }
 
 
 <*
- Add as many values from this array as possible, returning the
- number of elements that didn't fit.
+ Add as many values from an array as possible.
 
- @param [in] array
+ @param [&inout] self : "The list"
+ @param [in] array : "The values to add"
+ @return "The number of values that did not fit"
 *>
 fn sz FixedList.push_all_to_limit(&self, Type[] array)
 {
@@ -141,8 +176,10 @@ fn sz FixedList.push_all_to_limit(&self, Type[] array)
 <*
  Add the values of an array to this list.
 
- @param [in] array
- @require array.len + self.size <= MAX_SIZE : `Size would exceed max.`
+ @param [&inout] self : "The list"
+ @param [in] array : "The values to add"
+
+ @require array.len + self.size <= MAX_SIZE : "The values do not fit"
  @ensure self.size >= array.len
 *>
 fn void FixedList.push_all(&self, Type[] array)
@@ -156,7 +193,13 @@ fn void FixedList.push_all(&self, Type[] array)
 
 
 <*
+ Copy the elements to a new array.
+
  IMPORTANT The returned array must be freed using free_aligned.
+
+ @param [&in] self : "The list"
+ @param [&inout] allocator : "The allocator to use for the array"
+ @return "The new array"
 *>
 fn Type[] FixedList.to_aligned_array(&self, Allocator allocator)
 {
@@ -164,6 +207,12 @@ fn Type[] FixedList.to_aligned_array(&self, Allocator allocator)
 }
 
 <*
+ Copy the elements to a new array.
+
+ @param [&in] self : "The list"
+ @param [&inout] allocator : "The allocator to use for the array"
+ @return "The new array"
+
  @require !type_is_overaligned() : "This function is not available on overaligned types"
 *>
 macro Type[] FixedList.to_array(&self, Allocator allocator)
@@ -171,6 +220,12 @@ macro Type[] FixedList.to_array(&self, Allocator allocator)
 	return list_common::list_to_array(Type, self, allocator);
 }
 
+<*
+ Copy the elements to a new array allocated with the temp allocator.
+
+ @param [&in] self : "The list"
+ @return "The new array"
+*>
 fn Type[] FixedList.to_tarray(&self)
 {
 	$if type_is_overaligned():
@@ -182,32 +237,61 @@ fn Type[] FixedList.to_tarray(&self)
 
 <*
  Reverse the elements in a list.
+
+ @param [&inout] self : "The list"
 *>
 fn void FixedList.reverse(&self)
 {
 	list_common::list_reverse(self);
 }
 
+<*
+ Get the elements as a slice, which points into the list itself.
+
+ @param [&in] self : "The list"
+ @return "A slice of the elements in the list"
+
+ @pure
+*>
 fn Type[] FixedList.array_view(&self)
 {
 	return self.entries[:self.size];
 }
 
 <*
- @require self.size < MAX_SIZE : `List would exceed max size`
+ Insert an element first in the list.
+
+ @param [&inout] self : "The list"
+ @param type : "The element to insert"
+
+ @require self.size < MAX_SIZE : "The list is full"
 *>
 fn void FixedList.push_front(&self, Type type) @inline
 {
 	self.insert_at(0, type);
 }
 
+<*
+ Try to insert an element first in the list.
+
+ @param [&inout] self : "The list"
+ @param type : "The element to insert"
+ @return? mem::OUT_OF_MEMORY : "If the list is full"
+*>
 fn void? FixedList.push_front_try(&self, Type type) @inline
 {
 	return self.insert_at_try(0, type);
 }
 
 <*
- @require index <= self.size && index >= 0 : "Index was out of range"
+ Try to insert an element at "index", moving the elements from that index one step towards the end.
+
+ @param [&inout] self : "The list"
+ @param index : "The index the element will have"
+ @param value : "The element to insert"
+ @return? mem::OUT_OF_MEMORY : "If the list is full"
+
+ @require index <= self.size && index >= 0 : "Insert was out of bounds"
 *>
 fn void? FixedList.insert_at_try(&self, sz index, Type value)
 {
@@ -216,8 +300,14 @@ fn void? FixedList.insert_at_try(&self, sz index, Type value)
 }
 
 <*
- @require self.size < MAX_SIZE : `List would exceed max size`
- @require index <= self.size && index >= 0 : "Index was out of range"
+ Insert an element at "index", moving the elements from that index one step towards the end.
+
+ @param [&inout] self : "The list"
+ @param index : "The index the element will have"
+ @param type : "The element to insert"
+
+ @require self.size < MAX_SIZE : "The list is full"
+ @require index <= self.size && index >= 0 : "Insert was out of bounds"
 *>
 fn void FixedList.insert_at(&self, sz index, Type type)
 {
@@ -230,68 +320,129 @@ fn void FixedList.insert_at(&self, sz index, Type type)
 }
 
 <*
- @require index < self.size && index >= 0 : "Index was out of range"
+ @param [&inout] self : "The list"
+ @param index : "The index of the element to set"
+ @param type : "The new value"
+
+ @require index < self.size && index >= 0 : "Index out of bounds"
 *>
 fn void FixedList.set_at(&self, sz index, Type type)
 {
 	self.entries[index] = type;
 }
 
+<*
+ Remove the last element.
+
+ @param [&inout] self : "The list"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+*>
 fn void? FixedList.remove_last(&self) @maydiscard
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
 	self.size--;
 }
 
+<*
+ Remove the first element, preserving the order of the rest.
+
+ @param [&inout] self : "The list"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+*>
 fn void? FixedList.remove_first(&self) @maydiscard
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
 	self.remove_at(0);
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "The first element"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+ @pure
+*>
 fn Type? FixedList.first(&self)
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
 	return self.entries[0];
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "The last element"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+ @pure
+*>
 fn Type? FixedList.last(&self)
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
 	return self.entries[self.size - 1];
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "True if the list is empty"
+ @pure
+*>
 fn bool FixedList.is_empty(&self) @inline
 {
 	return !self.size;
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "The size in bytes of the elements in the list"
+ @pure
+*>
 fn sz FixedList.byte_size(&self) @inline
 {
 	return Type::size * self.size;
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "The number of elements in the list"
+ @pure
+*>
 fn sz FixedList.len(&self) @operator(len) @inline
 {
 	return self.size;
 }
 
 <*
- @require index < self.size && index >= 0 : "Index was out of range"
+ @param [&in] self : "The list"
+ @param index : "The index of the element to retrieve"
+ @return "The element at the index"
+
+ @require index < self.size && index >= 0 : "Access out of bounds"
+ @pure
 *>
 fn Type FixedList.get(&self, sz index) @inline
 {
 	return self.entries[index];
 }
 
+<*
+ Swap two elements.
+
+ @param [&inout] self : "The list"
+ @param i : "The index of one of the elements"
+ @param j : "The index of the other element"
+
+ @require i < self.size && i >= 0 : "The first index is out of bounds"
+ @require j < self.size && j >= 0 : "The second index is out of bounds"
+*>
 fn void FixedList.swap(&self, sz i, sz j)
 {
 	@swap(self.entries[i], self.entries[j]);
 }
 
 <*
- @param filter : "The function to determine if it should be removed or not"
- @return "the number of deleted elements"
+ @param [&inout] self : "The list"
+ @param filter : "The function to determine if it should be removed or not, it may not access the list"
+ @return "The number of deleted elements"
+
+ @require filter != null : "The function may not be null"
 *>
 fn sz FixedList.remove_if(&self, ElementPredicate filter)
 {
@@ -299,32 +450,64 @@ fn sz FixedList.remove_if(&self, ElementPredicate filter)
 }
 
 <*
- @param selection : "The function to determine if it should be kept or not"
- @return "the number of deleted elements"
+ @param [&inout] self : "The list"
+ @param selection : "The function to determine if it should be kept or not, it may not access the list"
+ @return "The number of deleted elements"
+
+ @require selection != null : "The function may not be null"
 *>
 fn sz FixedList.retain_if(&self, ElementPredicate selection)
 {
 	return list_common::list_remove_if(self, selection, true);
 }
 
+<*
+ @param [&inout] self : "The list"
+ @param filter : "The function to determine if it should be removed or not, it may not access the list"
+ @param context : "The context to pass to the function"
+ @return "The number of deleted elements"
+
+ @require filter != null : "The function may not be null"
+*>
 fn sz FixedList.remove_using_test(&self, ElementTest filter, any context)
 {
-	return list_common::list_remove_using_test(self, filter, false, context);
+	return list_common::list_remove_if(self, filter, false, context);
 }
 
+<*
+ @param [&inout] self : "The list"
+ @param filter : "The function to determine if it should be kept or not, it may not access the list"
+ @param context : "The context to pass to the function"
+ @return "The number of deleted elements"
+
+ @require filter != null : "The function may not be null"
+*>
 fn sz FixedList.retain_using_test(&self, ElementTest filter, any context)
 {
-	return list_common::list_remove_using_test(self, filter, true, context);
+	return list_common::list_remove_if(self, filter, true, context);
 }
 
 
+<*
+ @param [&in] self : "The list"
+ @param index : "The index of the element to retrieve"
+ @return "The element at the index"
+
+ @require index < self.size && index >= 0 : "Access out of bounds"
+ @pure
+*>
 macro Type FixedList.@item_at(&self, sz index) @operator([])
 {
 	return self.entries[index];
 }
 
 <*
- @require index < self.size && index >= 0 : "Index was out of range"
+ @param [&in] self : "The list"
+ @param index : "The index of the element"
+ @return "A pointer to the element in the list"
+
+ @require index < self.size && index >= 0 : "Access out of bounds"
+ @pure
 *>
 fn Type* FixedList.get_ref(&self, sz index) @operator(&[]) @inline
 {
@@ -332,7 +515,11 @@ fn Type* FixedList.get_ref(&self, sz index) @operator(&[]) @inline
 }
 
 <*
- @require index < self.size && index >= 0 : "Index was out of range"
+ @param [&inout] self : "The list"
+ @param index : "The index of the element to set"
+ @param value : "The new value"
+
+ @require index < self.size && index >= 0 : "Access out of bounds"
 *>
 fn void FixedList.set(&self, sz index, Type value) @operator([]=)
 {
@@ -341,6 +528,12 @@ fn void FixedList.set(&self, sz index, Type value) @operator([]=)
 
 
 // Functions for equatable types
+<*
+ @param [&in] self : "The list"
+ @param type : "The value to search for"
+ @return "The index of the first element equal to the value"
+ @return? NOT_FOUND : "If the value is not in the list"
+*>
 fn sz? FixedList.index_of(&self, Type type) @if(ELEMENT_IS_EQUATABLE)
 {
 	foreach (i, v : self)
@@ -350,6 +543,12 @@ fn sz? FixedList.index_of(&self, Type type) @if(ELEMENT_IS_EQUATABLE)
 	return NOT_FOUND~;
 }
 
+<*
+ @param [&in] self : "The list"
+ @param type : "The value to search for"
+ @return "The index of the last element equal to the value"
+ @return? NOT_FOUND : "If the value is not in the list"
+*>
 fn sz? FixedList.rindex_of(&self, Type type) @if(ELEMENT_IS_EQUATABLE)
 {
 	foreach_r (i, v : self)
@@ -359,6 +558,11 @@ fn sz? FixedList.rindex_of(&self, Type type) @if(ELEMENT_IS_EQUATABLE)
 	return NOT_FOUND~;
 }
 
+<*
+ @param [&in] self : "The list"
+ @param other_list : "The list to compare with"
+ @return "True if the lists have the same length and equal elements"
+*>
 fn bool FixedList.equals(&self, FixedList other_list) @if(ELEMENT_IS_EQUATABLE)
 {
 	if (self.size != other_list.size) return false;
@@ -417,6 +621,14 @@ fn sz FixedList.remove_item(&self, Type value) @if(ELEMENT_IS_EQUATABLE)
 
 
 
+<*
+ Remove all elements equal to any element in another list.
+
+ @param [&inout] self : "The list"
+ @param [&in] other_list : "The list with the values to remove"
+
+ @require other_list != self : "A list may not be removed from itself"
+*>
 fn void FixedList.remove_all_from(&self, FixedList* other_list) @if(ELEMENT_IS_EQUATABLE)
 {
 	if (!other_list.size) return;
@@ -424,8 +636,9 @@ fn void FixedList.remove_all_from(&self, FixedList* other_list) @if(ELEMENT_IS_E
 }
 
 <*
- @param [&in] self
- @return "The number non-null values in the list"
+ @param [&in] self : "The list"
+ @return "The number of non-null values in the list"
+ @pure
 *>
 fn sz FixedList.compact_count(&self) @if(ELEMENT_IS_POINTER)
 {
@@ -434,6 +647,12 @@ fn sz FixedList.compact_count(&self) @if(ELEMENT_IS_POINTER)
 	return vals;
 }
 
+<*
+ Remove all null elements, preserving the order of the rest.
+
+ @param [&inout] self : "The list"
+ @return "The number of removed elements"
+*>
 fn sz FixedList.compact(&self) @if(ELEMENT_IS_POINTER)
 {
 	return list_common::list_compact(self);

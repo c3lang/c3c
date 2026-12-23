@@ -6,7 +6,7 @@ module std::sort;
  @require @list_is_by_ref(list) : "Expected a list passed by reference or be a slice"
  @require @is_sortable(list) : "The list must be indexable and support .len or .len()"
  @require @is_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...context) : "Expected a comparison function which compares values"
- @require @is_valid_context(...cmp, ...context) : "Expected a valid context"
+ @require @is_valid_context(#cmp: ...cmp, #context: ...context) : "Expected a valid context"
 *>
 macro void quicksort(list, cmp = ..., context = ...) @builtin
 {
@@ -27,7 +27,7 @@ macro void quicksort(list, cmp = ..., context = ...) @builtin
  @require @list_is_by_ref(list) : "Expected a list passed by reference or be a slice"
  @require @is_sortable(list) : "The list must be indexable and support .len or .len()"
  @require @is_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...context) : "expected a comparison function which compares values"
- @require @is_valid_context(...cmp, ...context) : "Expected a valid context"
+ @require @is_valid_context(#cmp: ...cmp, #context: ...context) : "Expected a valid context"
 *>
 macro select_nth(list, sz k, cmp = ..., context = ...)
 {
@@ -46,7 +46,7 @@ macro select_nth(list, sz k, cmp = ..., context = ...)
  @require @list_is_by_ref(list) : "Expected a list passed by reference or be a slice"
  @require @is_sortable(list) : "The list must be indexable and support .len or .len()"
  @require @is_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...context) : "expected a comparison function which compares values"
- @require @is_valid_context(...cmp, ...context) : "Expected a valid context"
+ @require @is_valid_context(#cmp: ...cmp, #context: ...context) : "Expected a valid context"
 *>
 macro quickselect(list, sz k, cmp = ..., context = ...) @builtin @deprecated("Use sort::select_nth")
 {
