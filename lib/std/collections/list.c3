@@ -351,6 +351,35 @@ fn void List.reserve(&self, sz added)
 	list_reserve((ListPrivate*)self, added, ELEMENT_SIZE, Type::alignment);
 }
 
+<*
+ Resizes the list, adding empty entries if the new length exceeds the current.
+
+ @param [&inout] self : "The list"
+ @param new_len : "The new length"
+
+ @require new_len >= 0 : "The length may not be negative"
+ @require new_len < sz::max / ELEMENT_SIZE : "The resulting size may not exceed sz::max"
+*>
+fn void List.resize(&self, sz new_len)
+{
+	sz len = self.len();
+	switch
+	{
+		case new_len == len:
+			break;
+		case new_len < len:
+			@list_set_size(self, new_len);
+		default:
+			ListPrivate* l = (ListPrivate*)self;
+			sz added = new_len - len;
+			if (new_len > l.capacity)
+			{
+				list_reserve(l, added, ELEMENT_SIZE, Type::alignment);
+			}
+			@list_set_size(self, new_len);
+			mem::clear(l.entries + len * ELEMENT_SIZE, added * ELEMENT_SIZE, Type::alignment);
+	}
+}
 
 // Functions for equatable types
 fn sz? List.index_of(&self, Type type) @if (ELEMENT_IS_EQUATABLE)
@@ -535,7 +564,6 @@ fn void list_reserve(ListPrivate* self, sz added, sz element_size, sz alignment)
 {
 	sz new_size = self.size + added;
 	if (self.capacity >= new_size) return;
-
 	assert(new_size < sz::max / 2);
 	sz new_capacity = self.capacity ? 2 * self.capacity : 16;
 	while (new_capacity < new_size) new_capacity *= 2;

@@ -83,6 +83,7 @@
 - Added `path::cache_directory`, `path::config_directory` and `path::data_directory`.
 - Complete libc bindings for POSIX semaphore interfaces, covered `LINUX`, `DARWIN`, `ANDROID`, `FREEBSD`, `OPENBSD` and `NETBSD` platforms.
 - `@atomic_load` and `@atomic_store` leave the default alignment to the builtins, which use the known alignment of the variable.
+- `List.resize` added, to enlarge or reduce a list without push/pop. #3757
 
 ## 0.8.7 Change list
 

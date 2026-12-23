@@ -392,6 +392,268 @@ fn void is_initialized()
 	test.free();
 }
 
+<*
+ Fill the entire capacity with garbage, then empty the list, so that anything not cleared is visible.
+*>
+macro void dirty_capacity(list)
+{
+	while (list.len() < list.capacity) list.push({});
+	mem::set(list.entries, 0xAA, list.byte_size());
+	list.clear();
+}
+
+fn void resize_grow_zeroes()
+{
+	IntList test;
+	test.init(mem);
+	defer test.free();
+	test.push_all({ 1, 2, 3 });
+	test.resize(6);
+	test::eq(test.len(), 6);
+	test::eq(test.array_view(), (int[]){ 1, 2, 3, 0, 0, 0 });
+}
+
+fn void resize_shrink()
+{
+	IntList test;
+	test.init(mem);
+	defer test.free();
+	test.push_all({ 1, 2, 3, 4, 5 });
+	sz capacity = test.capacity;
+	int* entries = test.entries;
+	test.resize(2);
+	test::eq(test.array_view(), (int[]){ 1, 2 });
+	assert(test.capacity == capacity);
+	assert(test.entries == entries);
+}
+
+fn void resize_same_size()
+{
+	IntList test;
+	test.init(mem);
+	defer test.free();
+	test.push_all({ 1, 2, 3 });
+	test.resize(3);
+	test::eq(test.array_view(), (int[]){ 1, 2, 3 });
+	// Also when size == capacity
+	while (test.len() < test.capacity) test.push(7);
+	sz capacity = test.capacity;
+	test.resize(capacity);
+	test::eq(test.len(), capacity);
+	test::eq(test.capacity, capacity);
+	test::eq(test[capacity - 1], 7);
+}
+
+fn void resize_to_zero_and_back()
+{
+	IntList test;
+	test.init(mem);
+	defer test.free();
+	test.push_all({ 1, 2, 3 });
+	test.resize(0);
+	assert(test.is_empty());
+	assert(!@ok(test.last()));
+	test.resize(3);
+	test::eq(test.array_view(), (int[]){ 0, 0, 0 });
+}
+
+fn void resize_shrink_then_grow_clears_old_values()
+{
+	IntList test;
+	test.init(mem);
+	defer test.free();
+	test.push_all({ 1, 2, 3, 4, 5 });
+	test.resize(2);
+	test.resize(5);
+	test::eq(test.array_view(), (int[]){ 1, 2, 0, 0, 0 });
+	// The same, but having reduced the size by other means.
+	test.push_all({ 6, 7 });
+	test.pop()!!;
+	test.remove_at(0);
+	test.resize(8);
+	test::eq(test.array_view(), (int[]){ 2, 0, 0, 0, 6, 0, 0, 0 });
+}
+
+fn void resize_uninitialized()
+{
+	IntList test;
+	test.resize(0);
+	test::eq(test.len(), 0);
+	test.resize(20);
+	test::eq(test.len(), 20);
+	foreach (v : test) test::eq(v, 0);
+}
+
+fn void resize_onheap()
+{
+	IntList test = list::ONHEAP{int};
+	defer test.free();
+	test.resize(0);
+	test::eq(test.len(), 0);
+	test.resize(20);
+	assert(test.is_initialized());
+	test::eq(test.len(), 20);
+	foreach (v : test) test::eq(v, 0);
+}
+
+fn void resize_after_free()
+{
+	IntList test;
+	test.init(mem);
+	defer test.free();
+	test.push_all({ 1, 2, 3 });
+	test.free();
+	test.resize(2);
+	test::eq(test.array_view(), (int[]){ 0, 0 });
+}
+
+fn void resize_zero_initial_capacity()
+{
+	IntList test;
+	test.init(mem, 0);
+	defer test.free();
+	test.resize(1);
+	test::eq(test.array_view(), (int[]){ 0 });
+}
+
+fn void resize_around_capacity()
+{
+	for (sz diff = -1; diff <= 1; diff++)
+	{
+		IntList test;
+		test.init(mem);
+		defer test.free();
+		dirty_capacity(&test);
+		test.push_all({ 1, 2, 3 });
+		sz new_size = test.capacity + diff;
+		test.resize(new_size);
+		test::eq(test.len(), new_size);
+		assert(test.capacity >= new_size);
+		test::eq(test.array_view()[:3], (int[]){ 1, 2, 3 });
+		foreach (v : test.array_view()[3..]) test::eq(v, 0);
+	}
+}
+
+fn void resize_does_not_write_past_new_size()
+{
+	int[8] backing = { [0..7] = 0x55 };
+	IntList test;
+	test.init_wrapping_array(tmem, &backing);
+	test.resize(2);
+	// Shrinking leaves the memory alone, growing only clears the new entries.
+	test.resize(5);
+	test::eq(test.len(), 5);
+	test::eq(backing[..], (int[]){ 0x55, 0x55, 0, 0, 0, 0x55, 0x55, 0x55 });
+}
+
+fn void resize_much_larger_than_double()
+{
+	IntList test;
+	test.init(mem);
+	defer test.free();
+	test.push(42);
+	test.resize(10_000);
+	test::eq(test.len(), 10_000);
+	assert(test.capacity >= 10_000);
+	test::eq(test[0], 42);
+	foreach (v : test.array_view()[1..]) test::eq(v, 0);
+}
+
+fn void resize_then_use()
+{
+	IntList test;
+	test.init(mem);
+	defer test.free();
+	test.push(1);
+	test.resize(3);
+	test.push(4);
+	test.insert_at(1, 9);
+	test::eq(test.array_view(), (int[]){ 1, 9, 0, 0, 4 });
+	test[2] = 5;
+	test::eq(test.remove_item(0), 1);
+	test::eq(test.pop()!!, 4);
+	test::eq(test.array_view(), (int[]){ 1, 9, 5 });
+	test.resize(4);
+	test::eq(test.last()!!, 0);
+	test::eq(test.byte_size(), 4 * int::size);
+}
+
+struct OddSized
+{
+	char[3] a;
+}
+
+fn void resize_odd_sized_elements()
+{
+	List{OddSized} test;
+	test.init(mem);
+	defer test.free();
+	dirty_capacity(&test);
+	test.push({ { 1, 2, 3 } });
+	test.resize(7);
+	test::eq(test.len(), 7);
+	test::eq(test[0].a[..], (char[]){ 1, 2, 3 });
+	foreach (v : test.array_view()[1..]) test::eq(v.a[..], (char[]){ 0, 0, 0 });
+}
+
+fn void resize_pointers()
+{
+	PtrList test;
+	test.init(mem);
+	defer test.free();
+	dirty_capacity(&test);
+	test.push(&test);
+	test.resize(5);
+	test::eq(test.len(), 5);
+	test::eq(test.compact_count(), 1);
+	test::eq(test.compact(), 4);
+	assert(test[0] == &test);
+}
+
+fn void resize_overaligned()
+{
+	OveralignList test;
+	test.init(mem);
+	defer test.free();
+	dirty_capacity(&test);
+	test.push({ { 1, 2, 3, 4 } });
+	// First within the capacity, then with a reallocation.
+	foreach (new_size : (sz[]){ 5, 100 })
+	{
+		test.resize(new_size);
+		test::eq(test.len(), new_size);
+		assert((uptr)test.entries % Overalign::alignment == 0);
+		assert(test[0].x == { 1, 2, 3, 4 });
+		foreach (&v : test.array_view()[1..])
+		{
+			foreach (c : ((char*)v)[:Overalign::size]) test::eq(c, 0);
+		}
+	}
+}
+
+fn void resize_matches_model()
+{
+	IntList test;
+	test.init(mem);
+	defer test.free();
+	int[600] expected;
+	sz len;
+	uint seed = 12345;
+	for (int i = 1; i <= 500; i++)
+	{
+		seed = seed * 1664525 + 1013904223;
+		sz new_size = (sz)((seed >> 16) % 600);
+		test.resize(new_size);
+		for (sz j = len; j < new_size; j++) expected[j] = 0;
+		len = new_size;
+		test::eq(test.len(), len);
+		assert(test.capacity >= len);
+		assert(test.array_view() == expected[:len]);
+		// Leave non-zero values behind for the next round.
+		foreach (j, &v : test) *v = expected[j] = i;
+	}
+}
+
 module list_test;
 
 fn bool filter(int* i)
