@@ -90,6 +90,29 @@
 - The sort functions and `binarysearch` silently ignored a context without a comparison function, this is now an error.
 - Simultaneous compilations using `$exec` or `exec` in the same directory could fail, or use each other's script or stdin.
 - `File.size`, `File.cursor` and `File.seek` failed or used the wrong position beyond 2 GB on Windows.
+- `std::gfx` raw mouse, mouse capture and `move_mouse` failed on Wayland without a mouse connected.
+- Using `NO_X11` without `WAYLAND` broke all builds on Linux and BSD.
+- `double.nexthigher` did not compile.
+- `cf::default_allocator` and the `CFAllocatorRef` methods did not compile.
+- `linux::@ioctl_IO` and `linux::@ioctl_ION` did not compile.
+- The Linux epoll ioctl constants, e.g. `linux::EPIOCSPARAMS`, had the wrong values.
+- `float.nexthigher` returned the next lower value for negative numbers.
+- `libc::ioctl` passed its arguments incorrectly on 32-bit Linux.
+- `std::gfx` on Wayland could crash after destroying a window that had mouse or keyboard focus.
+- `std::gfx` on Wayland could crash when writing to the clipboard without keyboard focus.
+- `GfxKey.to_mapped` crashed on Wayland if no keyboard had been connected.
+- `std::gfx` on Wayland kept mouse buttons pressed if the mouse left the window.
+- `std::gfx` could write to freed memory when a monitor was connected after another was removed.
+- `std::gfx` on Wayland used a freed monitor if the monitor showing a window was disconnected.
+- `std::gfx` on Wayland cut clipboard text at 1024 bytes.
+- `std::gfx` on Wayland crashed if a window was destroyed in its resize event.
+- `std::gfx` corrupted the start of clipboard text on 32-bit Linux and BSD.
+- `import std` did not compile on FreeBSD x86, and `libc::Stat` had the wrong layout there.
+- The `std::gfx` `MONITOR_DISCONNECTED` event pointed to a freed monitor.
+- `std::gfx` on Wayland only made copied text available to other applications when the window regained keyboard focus.
+- `std::gfx` on X11 did not notice monitors being connected or disconnected.
+- `std::gfx` on X11 could report connected monitors as disconnected while a new monitor was being configured.
+- `std::gfx` still listed a disconnected monitor inside the `MONITOR_DISCONNECTED` callback.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

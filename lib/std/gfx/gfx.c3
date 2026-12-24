@@ -22,7 +22,7 @@ $featdef X11_ENABLED = (LINUX | BSD) & !NO_X11;
 $featdef WGPU;
 
 <* Enable graphics *>
-$featdef GFX_ENABLED = (MACOS | WIN32 | WASM) | WAYLAND_ENABLED | X11_ENABLED;
+$featdef GFX_ENABLED = MACOS | WIN32 | WASM | WAYLAND_ENABLED | X11_ENABLED;
 
 
 // The GFX module provides basic window handling across multiple platforms.
@@ -224,7 +224,6 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 		WlProxy* xdg_toplevel;
 		WlProxy* decoration;
 		WlProxy* locked_pointer;
-		WlProxy* data_source;
 		WlProxy* custom_cursor_surface;
 		GfxMonitorNode* active_monitor;
 		uint decoration_mode;
@@ -892,12 +891,12 @@ fn void finalize()
 	}
 	assert (_gfx.active_windows == 0);
 	_gfx.windows.free();
-	_reset_prev_state(); // Will cleanup the drag and drop.
 	foreach (icon : GfxMouseIcon::values)
 	{
 		if (_gfx.standard_mice[icon.ordinal]) _free_mouse(_gfx.standard_mice[icon.ordinal]);
 	}
 	free_monitors();
+	_reset_prev_state(); // Will cleanup the drag and drop and the monitors.
 	log::info("Global context destroyed", category: log::CATEGORY_VIDEO);
 	unload_egl();
 	_destroy_platform();
@@ -2090,6 +2089,8 @@ fn bool GfxMonitorMode.equals_request(&self, GfxMonitorMode* mon2, GfxMonitorMod
 *>
 fn void refresh_monitors()
 {
+	GfxMonitorNode* pending;
+	GfxMonitorNode** tail = &pending;
 	GfxMonitorNode* prev = null;
 	GfxMonitorNode* node = _gfx.monitors.list.head;
 	while (node)
@@ -2097,14 +2098,24 @@ fn void refresh_monitors()
 		GfxMonitorNode* next = node.next;
 		if (node.disconnected)
 		{
-			_monitor_callback(_gfx.root, &node.mon, false);
 			_remove_monitor(node, prev);
+			*tail = node;
+			tail = &node.next;
 		}
 		else
 		{
 			prev = node;
 		}
 		node = next;
+	}
+
+	while (pending)
+	{
+		node = pending;
+		pending = node.next;
+		_monitor_callback(_gfx.root, &node.mon, false);
+		node.next = _gfx.monitors.removed;
+		_gfx.monitors.removed = node;
 	}
 }
 
@@ -2118,6 +2129,8 @@ fn void free_monitors()
 	{
 		GfxMonitorNode* next = node.next;
 		_remove_monitor(node, null);
+		node.next = _gfx.monitors.removed;
+		_gfx.monitors.removed = node;
 		node = next;
 	}
 }

@@ -142,8 +142,8 @@ fn ElementType qselect(ListType list, sz low, sz high, sz k, CmpFn cmp, Context 
 
 macro sz @partition(ListType list, sz l, sz h, CmpFn cmp, Context context)
 {
-	var $has_cmp = $Typeof(cmp) != sort::TypeNotSet;
-	var $has_context = $Typeof(context) != sort::TypeNotSet;
+	var $has_cmp = $Typeof(cmp) != TypeNotSet;
+	var $has_context = $Typeof(context) != TypeNotSet;
 	var $cmp_by_value = $has_cmp &&& $defined($Typefrom(CmpFn::params[0].type) v = list_get(list, 0));
 
 	ElementType pivot = list_get(list, l);

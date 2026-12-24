@@ -1,4 +1,4 @@
-module std::gfx::egl @weak @private @feat(MACOS, BSD, LINUX, WIN32);
+module std::gfx::egl @weak @private @feat(GFX_ENABLED & !WASM);
 import std::gfx @public;
 
 const EglInt EGL_NONE = 0x3038;

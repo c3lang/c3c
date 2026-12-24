@@ -2,6 +2,10 @@ module std::gfx::wl @feat(WAYLAND_ENABLED) @private;
 import std::math, std::collections, libc, std::os::posix, std::net::os, std::net::url, std::os::env, std::time::clock, std::time;
 import std::gfx::egl, std::gfx @public, std::io;
 
+const String OWN_SELECTION_MIME @local = "application/x-c3-gfx-%d";
+const CInt PIPE_TIMEOUT_MS @local = 5000;
+const sz MIN_PIPE_BUF @local = 512; // POLLOUT guarantees room for this much on every POSIX system
+
 struct GfxWaylandCtx
 {
 	WlDisplay* wl_display;
@@ -27,6 +31,10 @@ struct GfxWaylandCtx
 	uint dnd_serial;
 	WlCursorTheme* wl_cursor_theme;
 	WlProxy* cursor_surface;
+	WlProxy* selection_source;
+	WlProxy* selection_offer;
+	WlProxy* selection_sync; // Set until all selection events older than our copy have arrived
+	uint input_serial;
 	GfxWindow* mouse_owner;
 	GfxWindow* kb_owner;
 	uint mouse_enter_serial;
@@ -114,6 +122,9 @@ fn void destroy_platform()
 			wl_proxy_destroy(ctx.layer_shell);
 		}
 	}
+	if (ctx.selection_source) wl_data_source_destroy(ctx.selection_source);
+	if (ctx.selection_sync) wl_callback_destroy(ctx.selection_sync);
+	_wl_data_offer_destroy_with_data(ctx.selection_offer);
 	if (ctx.data_device)
 	{
 		if (wl_proxy_get_version(ctx.data_device) >= 2)
@@ -318,6 +329,10 @@ fn GfxRect monitor_get_workarea(GfxMonitor* monitor)
 
 fn void monitor_node_free(GfxMonitorNode* node)
 {
+	foreach (&win : gfx::_gfx.windows)
+	{
+		if (win.src.active_monitor == node) win.src.active_monitor = null;
+	}
 	if (node.output) wl_output_release(node.output);
 	if (node.xdg_output) zxdg_output_v1_destroy(node.xdg_output);
 	if (node.modes)
@@ -325,6 +340,9 @@ fn void monitor_node_free(GfxMonitorNode* node)
 		free(node.modes);
 		node.mode_count = 0;
 	}
+	node.output = null;
+	node.xdg_output = null;
+	node.modes = null;
 }
 
 fn void? monitor_request_mode(GfxMonitor* mon, GfxMonitorMode* mode, GfxMonitorModeRequest request)
@@ -475,7 +493,10 @@ fn void window_set_layer_exclusive_edge(GfxWindow* win, WlAnchor edge)
 fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flags, void* platform_data = null) => @pool()
 {
 	_init_base_surface(win);
-	defer catch window_destroy_platform(win);
+	defer catch
+	{
+		if (!win.internal.is_collected) window_destroy_platform(win);
+	}
 	if (platform_data)
 	{
 		_bind_layer_shell(win, (WlLayerConfig*)platform_data)!;
@@ -494,6 +515,17 @@ fn void window_destroy_platform(GfxWindow* win)
 		_wl_data_offer_destroy_with_data(ctx.dnd_offer);
 		ctx.dnd_offer = null;
 		ctx.dnd_win = null;
+	}
+	if (ctx.mouse_owner == win)
+	{
+		ctx.mouse_owner = null;
+		foreach (&button : gfx::_gfx.mouse_buttons) button.current = false;
+	}
+	if (ctx.kb_owner == win)
+	{
+		ctx.kb_owner = null;
+		ctx.last_key = 0;
+		gfx::reset_key();
 	}
 	if (win.src.layer_surface) zwlr_layer_surface_v1_destroy(win.src.layer_surface);
 	if (win.src.decoration) zxdg_toplevel_decoration_v1_destroy(win.src.decoration);
@@ -548,7 +580,7 @@ fn void window_minimize_platform(GfxWindow* win)
 
 fn void window_move_mouse(GfxWindow* win, GfxPoint where)
 {
-	if (!ctx.wp_pointer_warp) return;
+	if (!ctx.wp_pointer_warp || !ctx.wl_pointer) return;
 	wp_pointer_warp_v1_warp_pointer(ctx.wp_pointer_warp, win.src.surface, ctx.wl_pointer, wlfixed_from_int(where.x), wlfixed_from_int(where.y), ctx.mouse_enter_serial);
 }
 
@@ -712,7 +744,7 @@ fn void window_show_platform(GfxWindow* win)
 	}
 	if (!win.internal.flags.transparent) _window_set_opaque(win);
 	wl_surface_commit(win.src.surface);
-	_wait_for_configure(win);
+	if (!_wait_for_configure(win)) return;
 	// invoke repaint on show, user would expect this, otherwise win.show()
 	// doesn't show the window unless/after a blit occurs
 	gfx::_window_refresh_callback(win, { 0, 0, ...win.size });
@@ -782,37 +814,51 @@ fn WGPUSurface? window_create_wgpu_surface(GfxWindow* window, WGPUInstance insta
 
 fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType type)
 {
-	if (type != TEXT || !gfx::_gfx.unix_clipboard || !gfx::_gfx.unix_clipboard.text) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	if (type != TEXT) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
 
-	return { .type = TEXT, .text = gfx::_gfx.unix_clipboard.text.copy(allocator) };
+	WlDataOfferData* offer_data;
+	if (ctx.selection_offer) offer_data = (WlDataOfferData*)wl_proxy_get_user_data(ctx.selection_offer);
+	if (ctx.selection_source && (ctx.selection_sync || !offer_data || offer_data.is_own))
+	{
+		String text = gfx::_gfx.unix_clipboard.text;
+		if (!text) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+		return { .type = TEXT, .text = text.copy(allocator) };
+	}
+	if (!offer_data || !offer_data.text_mime) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+
+	int[2] pfds;
+	if (posix::pipe(&pfds) < 0) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+	wl_data_offer_receive(ctx.selection_offer, offer_data.text_mime, pfds[1]);
+	libc::close(pfds[1]);
+	defer libc::close(pfds[0]);
+	wl_display_flush(ctx.wl_display);
+
+	List{char} bytes;
+	bytes.init(mem);
+	defer bytes.free();
+	char[1024] buf;
+	Posix_pollfd pfd = { .fd = pfds[0], .events = os::POLLIN };
+
+	while (true)
+	{
+		if (os::poll(&pfd, 1, PIPE_TIMEOUT_MS) <= 0) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+		sz n = libc::read(pfds[0], &buf, buf.len);
+		if (n == 0) break;
+		if (n < 0) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+		bytes.push_all(buf[:n]);
+	}
+	sz length = bytes.len();
+	if (length > 0 && bytes[length - 1] == 0) length--;
+	if (!length) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	return { .type = TEXT, .text = ((String)bytes.array_view()[:length]).copy(allocator) };
 }
 
-fn void? write_clipboard(GfxDataTransfer* data)
+fn void? write_clipboard(GfxDataTransfer* data) => @pool()
 {
-	if (!ctx.data_device_manager) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
-	if (gfx::_gfx.unix_clipboard)
-	{
-		free(gfx::_gfx.unix_clipboard);
-		gfx::_gfx.unix_clipboard = null;
-	}
+	if (!ctx.data_device || !ctx.kb_owner) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
 
-	sz length = data.text.len;
-	gfx::_gfx.unix_clipboard = mem::new_with_padding(GfxDataTransfer, length + 1);
-	char* data_ptr = (char*)gfx::_gfx.unix_clipboard + GfxDataTransfer::size - 1;
-	String s = (String)data_ptr[:length];
-	s[..] = data.text[..];
-	gfx::_gfx.unix_clipboard.text = s;
-	gfx::_gfx.unix_clipboard.type = TEXT;
-
-	GfxWindow* win = ctx.kb_owner;
-	if (win.src.data_source)
-	{
-		wl_data_source_destroy(win.src.data_source);
-		win.src.data_source = null;
-	}
-
-	win.src.data_source = wl_data_device_manager_create_data_source(ctx.data_device_manager);
-	if (!win.src.data_source) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+	WlProxy* source = wl_data_device_manager_create_data_source(ctx.data_device_manager);
+	if (!source) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
 
 	static WlDataSourceListener listener = {
 		.target = &_data_source_nothing_string_cb,
@@ -823,8 +869,32 @@ fn void? write_clipboard(GfxDataTransfer* data)
 		.cancelled = &_data_source_cancelled_cb
 	};
 
-	wl_data_source_add_listener(win.src.data_source, &listener, null);
-	wl_data_source_offer(win.src.data_source, "text/plain;charset=utf-8");
+	wl_data_source_add_listener(source, &listener, null);
+	wl_data_source_offer(source, "text/plain;charset=utf-8");
+	wl_data_source_offer(source, "text/plain");
+	wl_data_source_offer(source, "UTF8_STRING");
+	wl_data_source_offer(source, string::tformat_zstr(OWN_SELECTION_MIME, posix::getpid()));
+
+	// The old source is destroyed last, or a clipboard manager may restore its content.
+	wl_data_device_set_selection(ctx.data_device, source, ctx.input_serial);
+	if (ctx.selection_source) wl_data_source_destroy(ctx.selection_source);
+	ctx.selection_source = source;
+	_wl_data_offer_destroy_with_data(ctx.selection_offer);
+	ctx.selection_offer = null;
+
+	static WlCallbackListener sync_listener = { .done = &_selection_sync_done_cb };
+	if (ctx.selection_sync) wl_callback_destroy(ctx.selection_sync);
+	ctx.selection_sync = wl_display_sync(ctx.wl_display);
+	wl_callback_add_listener(ctx.selection_sync, &sync_listener, null);
+
+	if (gfx::_gfx.unix_clipboard) free(gfx::_gfx.unix_clipboard);
+	sz length = data.text.len;
+	gfx::_gfx.unix_clipboard = mem::new_with_padding(GfxDataTransfer, length + 1);
+	char* data_ptr = (char*)gfx::_gfx.unix_clipboard + GfxDataTransfer::size;
+	String s = (String)data_ptr[:length];
+	s[..] = data.text[..];
+	gfx::_gfx.unix_clipboard.text = s;
+	gfx::_gfx.unix_clipboard.type = TEXT;
 }
 
 // --- GfxSurface
@@ -897,6 +967,7 @@ fn void init_keycodes_platform()
 
 fn GfxKey physical_to_mapped_key(GfxKey key)
 {
+	if (!ctx.xkb_state) return key;
 	// The api keycode is already an XKB keycode, only the evdev codes of the events need the offset of 8.
 	XkbKeycode kc = key.to_api();
 	// Level 0 is the key without modifiers, in the layout that is active.
@@ -1064,6 +1135,7 @@ fn void _layer_surface_conf_cb(void* data, WlProxy* layer_surface, uint serial, 
 			wl_egl_window_resize((WlEglWindow*)win.src.ctx.egl.egl_window, new_w, new_h, 0, 0);
 		}
 		gfx::_window_resized_callback(win, win.size);
+		if (win.internal.is_collected) return;
 		if (!(win.internal.flags.transparent)) _window_set_opaque(win);
 		gfx::_window_refresh_callback(win, { 0, 0, ...win.size });
 	}
@@ -1238,6 +1310,8 @@ fn void _window_set_opaque(GfxWindow* win) @local
 struct WlDataOfferData
 {
 	GfxDataTransferType type;
+	bool is_own;
+	ZString text_mime;
 }
 
 fn void _wl_data_offer_destroy_with_data(WlProxy* offer) @local
@@ -1261,7 +1335,7 @@ fn void _data_device_data_offer_cb(void* data, WlProxy* device, WlProxy* offer) 
 	wl_data_offer_add_listener(offer, &listener, offer_data);
 }
 
-fn void _data_offer_string_cb(void* data, WlProxy* offer, ZString s) @local
+fn void _data_offer_string_cb(void* data, WlProxy* offer, ZString s) @local => @pool()
 {
 	WlDataOfferData* offer_data = (WlDataOfferData*)data;
 	if (!s || !offer_data) return;
@@ -1273,6 +1347,19 @@ fn void _data_offer_string_cb(void* data, WlProxy* offer, ZString s) @local
 	else if (offer_data.type == NONE && (mime == "text/plain;charset=utf-8" || mime == "text/plain" || mime == "UTF8_STRING"))
 	{
 		offer_data.type = TEXT;
+	}
+	else if (mime == string::tformat(OWN_SELECTION_MIME, posix::getpid()))
+	{
+		offer_data.is_own = true;
+	}
+	switch (mime)
+	{
+		case "text/plain;charset=utf-8":
+			offer_data.text_mime = "text/plain;charset=utf-8";
+		case "text/plain":
+			if (!offer_data.text_mime) offer_data.text_mime = "text/plain";
+		case "UTF8_STRING":
+			if (!offer_data.text_mime) offer_data.text_mime = "UTF8_STRING";
 	}
 }
 
@@ -1327,6 +1414,8 @@ fn void _data_device_leave_cb(void* data, WlProxy* device) @local
 {
 	GfxWindow* win = ctx.dnd_win;
 	WlProxy* offer = ctx.dnd_offer;
+	ctx.dnd_win = null;
+	ctx.dnd_offer = null;
 	if (win && offer)
 	{
 		WlDataOfferData* offer_data = (WlDataOfferData*)wl_proxy_get_user_data(offer);
@@ -1334,8 +1423,6 @@ fn void _data_device_leave_cb(void* data, WlProxy* device) @local
 		gfx::_data_drag_callback(win, type, EXIT, win.internal.last_mouse);
 	}
 	if (offer) _wl_data_offer_destroy_with_data(offer);
-	ctx.dnd_offer = null;
-	ctx.dnd_win = null;
 }
 
 fn void _data_device_drop_cb(void* data, WlProxy* device) @local => @pool()
@@ -1405,16 +1492,23 @@ fn void _shm_format_cb(void* data, WlProxy* shm, uint format) @local {}
 
 fn void _data_source_cancelled_cb(void* data, WlProxy* source) @local
 {
-	if (ctx.kb_owner && ctx.kb_owner.src.data_source == source) ctx.kb_owner.src.data_source = null;
+	if (ctx.selection_source == source) ctx.selection_source = null;
 	wl_data_source_destroy(source);
 }
 
 fn void _data_source_send_cb(void* data, WlProxy* source, ZString mime_type, int fd) @local
 {
-	if (mime_type && mime_type.str_view().contains("text/plain"))
+	if (mime_type && (mime_type.str_view().contains("text/plain") || mime_type.str_view() == "UTF8_STRING"))
 	{
 		String s = gfx::_gfx.unix_clipboard.text;
-		libc::write(fd, s, s.len);
+		Posix_pollfd pfd = { .fd = fd, .events = os::POLLOUT };
+		while (s.len > 0 && os::poll(&pfd, 1, PIPE_TIMEOUT_MS) > 0)
+		{
+			if (pfd.revents != os::POLLOUT) break;
+			sz n = libc::write(fd, s, (usz)min(s.len, MIN_PIPE_BUF));
+			if (n <= 0) break;
+			s = s[n..];
+		}
 	}
 	libc::close(fd);
 }
@@ -1465,8 +1559,10 @@ fn void _global_registry_remove_cb(void* data, WlProxy* registry, uint id) @loca
 	{
 		if (node.id == id)
 		{
-			gfx::_monitor_callback(gfx::_gfx.root, &node.mon, false);
 			gfx::_remove_monitor(node, prev);
+			gfx::_monitor_callback(gfx::_gfx.root, &node.mon, false);
+			node.next = gfx::_gfx.monitors.removed;
+			gfx::_gfx.monitors.removed = node;
 			return;
 		}
 		prev = node;
@@ -1476,26 +1572,28 @@ fn void _global_registry_remove_cb(void* data, WlProxy* registry, uint id) @loca
 
 fn void _keyboard_enter_cb(void* data, WlProxy* keyboard, uint serial, WlProxy* surface, WlArray* keys) @local
 {
+	if (!surface) return;
 	GfxWindow* win = (GfxWindow*)wl_surface_get_user_data(surface);
 	ctx.kb_owner = win;
+	ctx.input_serial = serial;
 
-	if (ctx.data_device && win.src.data_source) wl_data_device_set_selection(ctx.data_device, win.src.data_source, serial);
 	if (win.src.minimized) win.src.minimized = false;
 	gfx::_window_focus_callback(win, true);
 }
 
 fn void _keyboard_key_cb(void* data, WlProxy* keyboard, uint serial, uint time, uint key, uint state) @local
 {
+	ctx.input_serial = serial;
 	GfxWindow* win = ctx.kb_owner;
 	if (!win) return;
 	GfxKey gfx_key = gfx::key_from_api(key + 8);
 
 	gfx::_key_update_key_mods(win, xkb_keymap_mod_get_index(ctx.keymap, "Lock") != 0, xkb_keymap_mod_get_index(ctx.keymap, "Mod2") != 0, xkb_keymap_mod_get_index(ctx.keymap, "ScrollLock") != 0);
-	gfx::_key_callback(win, gfx_key, win.internal.mod, gfx::is_key_down(gfx_key) && state, !!state);
-
 	ctx.last_key = state ? key : 0;
 	ctx.last_key_time = clock::now() + time::ms(ctx.wl_repeat_info_delay);
-	if (state) _send_key_event(ctx.last_key);
+	gfx::_key_callback(win, gfx_key, win.internal.mod, gfx::is_key_down(gfx_key) && state, !!state);
+
+	if (state && ctx.kb_owner == win) _send_key_event(key);
 }
 
 fn void _keyboard_keymap_cb(void* data, WlProxy* keyboard, uint format, int fd, uint size) @local => @pool()
@@ -1513,6 +1611,7 @@ fn void _keyboard_keymap_cb(void* data, WlProxy* keyboard, uint format, int fd, 
 	XkbComposeTable* compose_table = xkb_compose_table_new_from_locale(ctx.xkb_context, (ZString)locale, XKB_COMPOSE_COMPILE_NO_FLAGS);
 	if (compose_table)
 	{
+		if (ctx.compose_state) xkb_compose_state_unref(ctx.compose_state);
 		ctx.compose_state = xkb_compose_state_new(compose_table, XKB_COMPOSE_STATE_NO_FLAGS);
 		xkb_compose_table_unref(compose_table);
 	}
@@ -1520,9 +1619,10 @@ fn void _keyboard_keymap_cb(void* data, WlProxy* keyboard, uint format, int fd, 
 
 fn void _keyboard_leave_cb(void* data, WlProxy* keyboard, uint serial, WlProxy* surface) @local
 {
+	ctx.last_key = 0;
+	if (!surface) return;
 	GfxWindow* win = (GfxWindow*)wl_surface_get_user_data(surface);
 	if (ctx.kb_owner == win) ctx.kb_owner = null;
-	ctx.last_key = 0;
 	gfx::_window_focus_callback(win, false);
 }
 
@@ -1617,6 +1717,7 @@ fn void _pointer_axis_cb(void* data, WlProxy* pointer, uint time, uint axis, WlF
 
 fn void _pointer_button_cb(void* data, WlProxy* pointer, uint serial, uint time, uint button, uint state) @local
 {
+	if (state) ctx.input_serial = serial;
 	GfxWindow* win = ctx.mouse_owner;
 	if (!win) return;
 	uint b = button - 0x110;
@@ -1630,6 +1731,7 @@ fn void _pointer_button_cb(void* data, WlProxy* pointer, uint serial, uint time,
 
 fn void _pointer_enter_cb(void* data, WlProxy* pointer, uint serial, WlProxy* surface, WlFixed surface_x, WlFixed surface_y) @local
 {
+	if (!surface) return;
 	GfxWindow* win = (GfxWindow*)wl_surface_get_user_data(surface);
 	ctx.mouse_enter_serial = serial;
 	win.internal.mouse_inside = true;
@@ -1654,8 +1756,15 @@ fn void _pointer_enter_cb(void* data, WlProxy* pointer, uint serial, WlProxy* su
 
 fn void _pointer_leave_cb(void* data, WlProxy* pointer, uint serial, WlProxy* surface) @local
 {
+	if (!surface) return;
 	GfxWindow* win = (GfxWindow*)wl_surface_get_user_data(surface);
 	if (ctx.mouse_owner == win) ctx.mouse_owner = null;
+	foreach (i, &button : gfx::_gfx.mouse_buttons)
+	{
+		if (!button.current) continue;
+		gfx::_mouse_button_callback(win, (GfxMouseButton)i, false);
+		button.current = false;
+	}
 	gfx::_mouse_notify_callback(win, win.internal.last_mouse, false);
 }
 
@@ -1709,12 +1818,18 @@ fn void _seat_capabilities_cb(void* data, WlProxy* seat, uint capabilities) @loc
 	}
 	if (!(capabilities & WL_SEAT_CAPABILITY_POINTER) && ctx.wl_pointer)
 	{
+		if (ctx.mouse_owner) _pointer_leave_cb(data, ctx.wl_pointer, 0, ctx.mouse_owner.src.surface);
+		foreach (&win : gfx::_gfx.windows)
+		{
+			if (!win.internal.is_collected) window_set_capture_mouse_platform(win, false);
+		}
 		window_set_raw_mouse_mode_platform(null, false);
 		wl_pointer_release(ctx.wl_pointer);
 		ctx.wl_pointer = null;
 	}
 	if (!(capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && ctx.wl_keyboard)
 	{
+		if (ctx.kb_owner) _keyboard_leave_cb(data, ctx.wl_keyboard, 0, ctx.kb_owner.src.surface);
 		wl_keyboard_release(ctx.wl_keyboard);
 		ctx.wl_keyboard = null;
 	}
@@ -1722,6 +1837,7 @@ fn void _seat_capabilities_cb(void* data, WlProxy* seat, uint capabilities) @loc
 
 fn void _surface_enter_cb(void* data, WlProxy* surface, WlProxy* output) @local
 {
+	if (!output) return;
 	GfxWindow* win = (GfxWindow*)data;
 	GfxMonitorNode* node = (GfxMonitorNode*)wl_output_get_user_data(output);
 	if (!node) return;
@@ -1747,11 +1863,13 @@ fn void _xdg_surface_conf_cb(void* data, WlProxy* xdg_surface, uint serial) @loc
 	{
 		win.src.maximized = win.src.pending_maximized;
 		gfx::_window_check_mode(win);
+		if (win.internal.is_collected) return;
 	}
 
 	if (win.src.resizing)
 	{
 		gfx::_window_resized_callback(win, win.size);
+		if (win.internal.is_collected) return;
 		window_resize_platform(win, win.size);
 		if (!(win.internal.flags.transparent)) _window_set_opaque(win);
 		gfx::_window_refresh_callback(win, { 0, 0, ...win.size });
@@ -1822,34 +1940,18 @@ fn void _xdg_output_logical_size_cb(void* data, WlProxy* xdg_output, int width, 
 
 fn void _data_device_selection_cb(void* data, WlProxy* device, WlProxy* offer) @local
 {
-	if (!offer) return;
-	if (offer == ctx.dnd_offer) ctx.dnd_offer = null;
+	_wl_data_offer_destroy_with_data(ctx.selection_offer);
+	ctx.selection_offer = offer;
+	if (!ctx.selection_source || ctx.selection_sync) return;
+	if (offer && ((WlDataOfferData*)wl_proxy_get_user_data(offer)).is_own) return;
+	wl_data_source_destroy(ctx.selection_source);
+	ctx.selection_source = null;
+}
 
-	int[2] pfds;
-	posix::pipe(&pfds);
-	wl_data_offer_receive(offer, "text/plain", pfds[1]);
-	libc::close(pfds[1]);
-	wl_display_roundtrip(ctx.wl_display);
-
-	defer
-	{
-		libc::close(pfds[0]);
-		_wl_data_offer_destroy_with_data(offer);
-	}
-	char[1024] buf;
-	sz n = libc::read(pfds[0], &buf, 1024);
-	if (n <= 0) return;
-
-	sz length = (sz)n;
-	if (buf[n - 1] != 0) length += 1;
-
-	if (gfx::_gfx.unix_clipboard != null) free(gfx::_gfx.unix_clipboard);
-	gfx::_gfx.unix_clipboard = mem::new_with_padding(GfxDataTransfer, length);
-	char* data_ptr = (char*)gfx::_gfx.unix_clipboard + GfxDataTransfer::size - 1;
-	String s = (String)data_ptr[:length - 1];
-	data_ptr[:s.len] = buf[:s.len];
-	gfx::_gfx.unix_clipboard.text = s;
-	gfx::_gfx.unix_clipboard.type = TEXT;
+fn void _selection_sync_done_cb(void* data, WlProxy* callback, uint callback_data) @local
+{
+	wl_callback_destroy(callback);
+	ctx.selection_sync = null;
 }
 
 fn bool _wait_for_configure(GfxWindow* win) @local
@@ -1858,6 +1960,7 @@ fn bool _wait_for_configure(GfxWindow* win) @local
 	{
 		// Maybe handle close
 		if (wl_display_dispatch(ctx.wl_display) < 0) return false;
+		if (win.internal.is_collected) return false;
 	}
 	return true;
 }

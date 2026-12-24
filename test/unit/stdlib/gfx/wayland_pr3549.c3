@@ -1,4 +1,4 @@
-module test::gfx_wayland_pr3549 @test @feat(BSD, LINUX) @feat(WAYLAND) @feat(NO_X11);
+module test::gfx_wayland_pr3549 @test @feat(WAYLAND_ENABLED) @feat(NO_X11);
 import std::gfx;
 
 fn void icon_buffer_must_outlive_its_icon()
@@ -66,7 +66,7 @@ fn void restore_does_not_claim_a_minimized_window_is_restored()
 	assert(win.is_minimized(), "restore() on a minimized Wayland window must not report it as restored");
 }
 
-module test::gfx_wayland_pr3549 @feat(BSD, LINUX) @feat(WAYLAND) @feat(NO_X11);
+module test::gfx_wayland_pr3549 @feat(WAYLAND_ENABLED) @feat(NO_X11);
 
 extern fn void* wl_proxy_get_display(void* proxy) @cname("wl_proxy_get_display");
 extern fn int wl_display_roundtrip(void* display) @cname("wl_display_roundtrip");

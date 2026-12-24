@@ -47,9 +47,9 @@ fn void destroy_platform()
 	if (gfx::_gfx.hidden_mouse != null) free_mouse(gfx::_gfx.hidden_mouse);
 }
 
-fn void poll_events_platform()
+fn void poll_events_platform(bool reset_state = true)
 {
-	gfx::_reset_prev_state();
+	if (reset_state) gfx::_reset_prev_state();
 	Win32_MSG msg;
 	while (win32::peekMessageA(&msg, null, 0, 0, win32::PM_REMOVE))
 	{
@@ -66,6 +66,7 @@ fn void wake()
 <* @require duration > time::DURATION_ZERO *>
 fn void _wait_platform(Duration duration)
 {
+	gfx::_reset_prev_state();
 	long duration_ms = duration.to_ms();
 	Win32_DWORD ms = duration_ms > Win32_DWORD::max ? win32::INFINITE : (uint)duration_ms;
 	Win32_MSG msg;
@@ -73,7 +74,7 @@ fn void _wait_platform(Duration duration)
 	{
 		win32::msgWaitForMultipleObjects(0, null, 0, ms, 0x04FF /* QS_ALLINPUT */);
 	}
-	poll_events_platform();
+	poll_events_platform(reset_state: false);
 }
 
 // --- GfxMonitor functions

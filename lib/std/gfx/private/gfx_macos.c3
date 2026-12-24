@@ -147,6 +147,8 @@ fn GfxRect monitor_get_workarea(GfxMonitor* monitor)
 fn void monitor_node_free(GfxMonitorNode* node)
 {
 	if (node.mon.mode.src) CFType.release(node.mon.mode.src);
+	node.mon.mode.src = null;
+	node.screen = null;
 }
 
 fn void? monitor_request_mode(GfxMonitor* mon, GfxMonitorMode* mode, GfxMonitorModeRequest request)

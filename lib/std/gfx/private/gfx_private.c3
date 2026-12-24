@@ -36,6 +36,7 @@ struct GfxContext
 		GfxMonitorList list;
 		sz count;
 		GfxMonitorNode* primary;
+		GfxMonitorNode* removed;
 	}
 	GfxWindow* current;
 
@@ -339,6 +340,11 @@ fn void _reset_prev_state()
 	}
 	_gfx.dnd_root = null;
 	_gfx.dnd_cur = null;
+	while (GfxMonitorNode* monitor = _gfx.monitors.removed)
+	{
+		_gfx.monitors.removed = monitor.next;
+		free(monitor);
+	}
 }
 
 <*
@@ -394,8 +400,11 @@ fn GfxWindow*? _create_window(String name, int x, int y, int w, int h, GfxWindow
 	assert (win, "A window should always be found");
 	defer catch
 	{
-		win.internal.is_collected = true;
-		_gfx.active_windows--;
+		if (!win.internal.is_collected)
+		{
+			win.internal.is_collected = true;
+			_gfx.active_windows--;
+		}
 	}
 
 	_gfx.active_windows++;
@@ -897,8 +906,8 @@ fn void _remove_monitor(GfxMonitorNode* node, GfxMonitorNode* prev)
 		_gfx.monitors.list.head = node.next;
 	}
 	if (_gfx.monitors.primary == node) _gfx.monitors.primary = null;
+	if (_gfx.monitors.list.cur == node) _gfx.monitors.list.cur = prev;
 	node.next = null;
-	free(node);
 }
 
 fn void _window_show_mouse_flags(GfxWindow* win, bool show)

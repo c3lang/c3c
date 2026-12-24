@@ -121,3 +121,13 @@ fn void test_epoll_level_triggered()
 	libc::close(pipe_fds[1]);
 	libc::close(epoll_fd);
 }
+
+fn void test_ioctl_encoding()
+{
+	assert(EPIOCSPARAMS == 0x40088A01);
+	assert(EPIOCGPARAMS == 0x80088A02);
+	assert(@ioctl_IO(0x8A, 1) == 0x8A01);
+	assert(@ioctl_IOW(0x8A, 1, char[300]) == 0x412C8A01);
+	assert(@ioctl_IOWR(0x8A, 1, EpollParams) == 0xC0088A01);
+	assert(@ioctl_ION(0x8A, 1, 8) == 0xC0088A01);
+}

@@ -116,7 +116,7 @@ fn void? init_platform(String class_name, GfxInitOption flags)
 	int error_base;
 	if (xRRQueryExtension(ctx.display, &ctx.xrandr_event_base, &error_base) != 0)
 	{
-		xRRSelectInput(ctx.display, xRootWindow(ctx.display, xDefaultScreen(ctx.display)), 1 << 4); // RROutputChangeNotifyMask
+		xRRSelectInput(ctx.display, xRootWindow(ctx.display, xDefaultScreen(ctx.display)), 1 << 2); // RROutputChangeNotifyMask
 	}
 
 	ctx.resize_sync_enabled = flags.enable_x11_resize_sync;
@@ -381,20 +381,22 @@ fn void poll_monitors()
 		{
 			if (node.rr_output == res.outputs[i]) break;
 		}
+		GfxXRROutputInfo* info = xRRGetOutputInfo(ctx.display, res, res.outputs[i]);
+		if (!info) continue;
+		defer xRRFreeOutputInfo(info);
 		if (node)
 		{
-			node.disconnected = false;
-			if (node.rr_output == primary) gfx::_gfx.monitors.primary = node;
+			node.disconnected = info.connection == 1; // RR_Disconnected
+			if (!node.disconnected && node.rr_output == primary) gfx::_gfx.monitors.primary = node;
 			continue;
 		}
 
 		GfxMonitor monitor;
-		GfxXRROutputInfo* info = xRRGetOutputInfo(ctx.display, res, res.outputs[i]);
-		if (info == null) continue;
-		if (info.connection != 0 || info.crtc == 0) { xRRFreeOutputInfo(info); continue; }
+		if (info.connection != 0 || info.crtc == 0) continue;
 
 		XRRCrtcInfo* ci = xRRGetCrtcInfo(ctx.display, res, info.crtc);
 		if (ci == null) continue;
+		defer xRRFreeCrtcInfo(ci);
 
 		float phys_w = (float)info.mm_width / 25.4f;
 		float phys_h = (float)info.mm_height / 25.4f;
@@ -421,14 +423,12 @@ fn void poll_monitors()
 		monitor.pixel_ratio = dpi >= 192.0f ? 2.0f : 1.0f;
 
 		void* mi = _get_mode(ci, res, ci.mode, &monitor.mode);
-		if (mi == null) break;
+		if (mi == null) continue;
 
-		xRRFreeCrtcInfo(ci);
 		node = gfx::_monitor_add(&monitor);
 		node.rr_output = res.outputs[i];
 		node.crtc = info.crtc;
 		if (node.rr_output == primary) gfx::_gfx.monitors.primary = node;
-		xRRFreeOutputInfo(info);
 		gfx::_monitor_callback(gfx::_gfx.root, &node.mon, true);
 	}
 
@@ -1215,7 +1215,7 @@ fn void? write_clipboard(GfxDataTransfer* data)
 	}
 
 	gfx::_gfx.unix_clipboard = mem::new_with_padding(GfxDataTransfer, data.text.len);
-	char* data_ptr = (char*)gfx::_gfx.unix_clipboard + GfxDataTransfer::size - 1;
+	char* data_ptr = (char*)gfx::_gfx.unix_clipboard + GfxDataTransfer::size;
 	data_ptr[:data.text.len] = data.text[..];
 	gfx::_gfx.unix_clipboard.text = (String)data_ptr[:data.text.len];
 	gfx::_gfx.unix_clipboard.type = TEXT;
@@ -1556,7 +1556,7 @@ fn void _handle_event() @local
 		delta = {};
 	}
 
-	if (e.type == ctx.xrandr_event_base + 0 /* RRNotify */)
+	if (e.type == ctx.xrandr_event_base + 1 /* RRNotify */)
 	{
 		poll_monitors();
 		return;

@@ -678,7 +678,8 @@ macro float float.nexthigher(float value)
 {
 	if (is_nan(value) || is_inf(value)) return value;
 	if (value == 0) return bitcast(1, float);
-	return bitcast(bitcast(value, uint) + 1, float);
+	uint bits = bitcast(value, uint);
+	return bitcast(value > 0 ? bits + 1 : bits - 1, float);
 }
 macro double double.ceil(double x) => $$ceil(x);
 macro double double.clamp(double x, double lower, double upper) => $$max(lower, $$min(x, upper));
@@ -697,8 +698,9 @@ macro double double.to_radians(double degrees) => degrees * (PI / 180);
 macro double double.nexthigher(double value)
 {
 	if (is_nan(value) || is_inf(value)) return value;
-	if (value == 0) return bitcase(1UL, double);
-	return bitcast(bitcast(value, ulong) + 1, double);
+	if (value == 0) return bitcast(1UL, double);
+	ulong bits = bitcast(value, ulong);
+	return bitcast(value > 0 ? bits + 1 : bits - 1, double);
 }
 
 macro char char.sat_add(char x, char y) => $$sat_add(x, y);
