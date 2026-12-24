@@ -745,6 +745,7 @@ typedef struct Decl_
 	ResolveStatus resolve_status : 3;
 	Visibility visibility : 3;
 	unsigned backend_gen : 16;
+	unsigned is_generic_extension : 1;
 	bool has_tag : 1;
 	bool is_extern : 1;
 	bool is_substruct : 1;
@@ -775,7 +776,6 @@ typedef struct Decl_
 	bool attr_mustinit : 1;
 	bool is_template : 1;
 	bool is_templated : 1;
-	bool is_generic_extension : 1;
 	bool is_method_checked : 1;
 	bool is_used : 1;
 	union
