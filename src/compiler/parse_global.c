@@ -234,6 +234,31 @@ bool parse_attach_generics(ParseContext *c, Decl *generic_decl)
 	return true;
 }
 
+static bool parse_check_is_valid_root_for_generics(ParseContext *c, Decl *func)
+{
+	if (compiler.build.use_old_generics == USE_OLD_GENERICS_ON && !module_is_stdlib(c->unit->module)) return true;
+	FOREACH(Attr *, attr, func->attributes)
+	{
+		if (attr->is_custom) continue;
+		switch (attr->attr_kind)
+		{
+			case ATTRIBUTE_BENCHMARK:
+			case ATTRIBUTE_FINALIZER:
+			case ATTRIBUTE_INIT:
+			case ATTRIBUTE_TEST:
+				RETURN_PRINT_ERROR_AT(false, attr, "A function with '%s' cannot create a generic group, it can only extend an existing one, e.g. '<.Foo>'.", attr->name);
+			default:
+				break;
+		}
+	}
+	if (func->func_decl.attr_test || func->func_decl.attr_benchmark)
+	{
+		RETURN_PRINT_ERROR_AT(false, func, "A function in a '%s' module section cannot create a generic group, it can only extend an existing one, e.g. '<.Foo>'.",
+			func->func_decl.attr_test ? "@test" : "@benchmark");
+	}
+	return true;
+}
+
 /**
  * module ::= MODULE module_path ('{' module_params '}')? (@public|@private|@local|@test|@export|@cname) EOS
  */
@@ -1330,6 +1355,7 @@ static bool parse_attributes_for_global(ParseContext *c, Decl *decl)
 			print_error_at(decl->loc, "This declaration cannot be generic.");
 			return false;
 		}
+		if (decl->decl_kind == DECL_FUNC && !parse_check_is_valid_root_for_generics(c, decl)) return false;
 		if (!parse_attach_generics(c, generics)) return false;
 	}
 	if (!generics && c->unit->default_generic_section && can_be_generic)

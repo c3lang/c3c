@@ -1,0 +1,9 @@
+// #opt: --use-old-generics=yes
+// #file: a.c3
+module test;
+struct Foo <Type> { Type a; }
+fn void a() <Type> @init {}
+fn void main()
+{
+	Foo{int} x;
+}
