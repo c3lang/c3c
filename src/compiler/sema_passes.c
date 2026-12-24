@@ -64,7 +64,7 @@ static Decl *sema_find_with_root(Decl **decls, const char *name, bool same_unit)
 		if (decl_is_fn_macro(decl) && decl->func_decl.type_parent) continue;
 		if (decl->is_feat_cond)
 		{
-			switch (sema_retain_conditional_feat(decl->attributes))
+			switch (sema_retain_conditional_feat(decl->unit, decl->attributes))
 			{
 				case BOOL_ERR: return poisoned_decl;
 				case BOOL_TRUE: break;
@@ -121,7 +121,7 @@ void sema_analyse_generic_groups(Module *module)
 	Decl **sections = NULL;
 	FOREACH(CompilationUnit *, unit, module->units)
 	{
-		if (unit->feat_attributes && sema_retain_conditional_feat(unit->feat_attributes) != BOOL_TRUE)
+		if (unit->feat_attributes && sema_retain_conditional_feat(unit, unit->feat_attributes) != BOOL_TRUE)
 		{
 			vec_resize(unit->generic_extending_decls, 0);
 			continue;
