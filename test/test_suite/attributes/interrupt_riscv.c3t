@@ -1,0 +1,14 @@
+// #target: elf-riscv32
+module test;
+int g;
+fn void timer() @interrupt { g = 1; }
+fn void trap() @interrupt("supervisor") { g = 2; }
+fn void plain() { g = 3; }
+
+/* #expect: test.ll
+
+define dso_local void @test.timer() #0
+define dso_local void @test.trap() #1
+define dso_local void @test.plain() #2
+attributes #0 = { nounwind uwtable "c3-interrupt"="test.timer" "interrupt"="machine"
+attributes #1 = { nounwind uwtable "c3-interrupt"="test.trap" "interrupt"="supervisor"

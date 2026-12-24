@@ -582,11 +582,13 @@ void resolve_libraries(BuildTarget *build_target)
 		JSONObject *json;
 		if (!file_is_dir(lib))
 		{
+			if (build_target->dep_file) vec_add(build_target->input_files, lib);
 			json = resolve_zip_library(build_target, lib, &lib);
 		}
 		else
 		{
 			const char *manifest_path = file_append_path(lib, MANIFEST_FILE);
+			if (build_target->dep_file) vec_add(build_target->input_files, manifest_path);
 			size_t size;
 			json = read_manifest(lib, file_read_all(manifest_path, &size));
 		}

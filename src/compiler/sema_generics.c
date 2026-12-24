@@ -396,6 +396,7 @@ FOUND:;
 		}
 		if (compiler.context.errors_found) return poisoned_decl;
 	}
+	if (compiler.context.dep_context) dep_use_instance(compiler.context.dep_context, context, instance);
 	Decl *symbol = sema_find_generic_instance(context, module, generic, instance, alias->name);
 	if (!symbol)
 	{

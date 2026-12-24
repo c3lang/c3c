@@ -290,7 +290,7 @@ void unit_register_global_decl(CompilationUnit *unit, Decl *decl)
 	ASSERT_SPAN(decl, !decl->unit || decl->is_templated);
 	if (decl->is_feat_cond)
 	{
-		switch (sema_retain_conditional_feat(decl->attributes))
+		switch (sema_retain_conditional_feat(unit, decl->attributes))
 		{
 			case BOOL_FALSE:
 				decl->decl_kind = DECL_ERASED;

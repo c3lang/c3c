@@ -105,6 +105,16 @@ bool dir_make(const char *path)
 #endif
 }
 
+const char *dir_make_numbered(const char *prefix)
+{
+	for (int i = 0; i < 1000; i++)
+	{
+		const char *dir = str_printf("%s%d", prefix, i);
+		if (dir_make(dir)) return dir;
+	}
+	error_exit("Failed to create a temporary directory '%s<number>' in the current directory.", prefix);
+}
+
 #if !PLATFORM_WINDOWS
 const char *find_temp_dir(void)
 {
@@ -671,6 +681,13 @@ bool file_executable_in_path(const char *name)
 	return false;
 }
 
+const char *file_path_relative_to(const char *path, const char *dir)
+{
+	if (!dir || !str_start_with(path, dir)) return NULL;
+	path += strlen(dir);
+	return *path == '/' ? path + 1 : NULL;
+}
+
 bool file_path_is_relative(const char *file_name)
 {
 	assert(file_name);
@@ -986,22 +1003,24 @@ bool execute_cmd_failable(const char *cmd, char **result, const char *stdin_stri
 	char buffer[BUFSIZE];
 	char *output = "";
 	FILE *process = NULL;
-	FILE *stdin_file = NULL;
+	const char *stdin_dir = NULL;
 	if (stdin_string)
 	{
+		stdin_dir = dir_make_numbered("__c3temp");
+		const char *stdin_name = file_append_path(stdin_dir, "stdin");
+		FILE *f = fopen(stdin_name, "w");
+		if (!f) error_exit("Failed to create temporary file '%s' for stdin.", stdin_name);
+		fputs(stdin_string, f);
+		fclose(f);
 		cmd = strdup(cmd);
 		scratch_buffer_clear();
 #if (PLATFORM_WINDOWS)
-		scratch_buffer_printf("%s < __c3temp.bin", cmd);
+		scratch_buffer_printf("%s < %s", cmd, stdin_name);
 #else
-		scratch_buffer_printf("cat __c3temp.bin | %s", cmd);
+		scratch_buffer_printf("cat %s | %s", stdin_name, cmd);
 #endif
 		free((char*)cmd);
 		cmd = scratch_buffer_to_string();
-		FILE *f = fopen("__c3temp.bin", "w");
-		if (!f) error_exit("Failed to create temporary file '__c3temp.bin' for stdin.");
-		fputs(stdin_string, f);
-		fclose(f);
 	}
 #if (PLATFORM_WINDOWS)
 	if (!(process = _wpopen(win_utf8to16(cmd), L"rb"))) return false;
@@ -1027,10 +1046,7 @@ bool execute_cmd_failable(const char *cmd, char **result, const char *stdin_stri
 #else
 	int err = pclose(process);
 #endif
-	if (stdin_string)
-	{
-		file_delete_file("__c3temp.bin");
-	}
+	if (stdin_dir) file_delete_dir(stdin_dir);
 	while (output[0] != 0)
 	{
 		switch (output[0])

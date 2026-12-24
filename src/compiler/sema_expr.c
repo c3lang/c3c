@@ -6270,6 +6270,7 @@ static inline void sema_expr_rewrite_typeid_kind(Expr *expr, Expr *parent)
 {
 	Module *module = global_context_find_module(kw_std__core__types);
 	Decl *type_kind = module ? module_find_symbol(module, kw_typekind) : NULL;
+	if (type_kind && compiler.context.dep_context) dep_use(compiler.context.dep_context, type_kind);
 	Type *type_for_kind = type_kind ? type_kind->type : type_char;
 	expr->expr_kind = EXPR_TYPEID_INFO;
 	expr->typeid_info_expr.parent = exprid(parent);
@@ -6289,6 +6290,7 @@ static inline bool sema_create_const_kind(SemaContext *context, Expr *expr, Type
 		expr_rewrite_const_int(expr, type_char, val);
 		return true;
 	}
+	if (compiler.context.dep_context) dep_use(compiler.context.dep_context, type_kind);
 	if (type_kind->resolve_status == RESOLVE_NOT_DONE && !sema_analyse_decl(context, type_kind)) return false;
 	Decl **values = type_kind->enums.values;
 	ASSERT_SPAN(expr, vec_size(values) > val);
@@ -6576,6 +6578,7 @@ static inline void sema_create_const_membersof(Expr *expr, Type *type, AlignSize
 
 static inline Expr *create_method_copy(Decl *method, SourceLocId loc)
 {
+	if (compiler.context.dep_context) dep_use(compiler.context.dep_context, method);
 	size_t namestr_len = strlen(method->name);
 	const char *namestr = str_copy(method->name, namestr_len);
 	Expr *expr_element = expr_new(EXPR_CONST, loc);
@@ -10895,6 +10898,7 @@ static inline bool sema_expr_analyse_taddr(SemaContext *context, Expr *expr, boo
 			decl->var.init_expr = inner;
 			decl->var.is_addr = true;
 			decl->unit = context->compilation_unit;
+			if (compiler.context.dep_context) dep_use_generated(compiler.context.dep_context, decl);
 			decl->visibility = VISIBLE_LOCAL;
 			decl->resolve_status = RESOLVE_DONE;
 			vec_add(context->compilation_unit->generated_globals, decl);
@@ -11885,6 +11889,7 @@ static inline bool sema_expr_analyse_embed(SemaContext *context, Expr *expr, boo
 		{
 			RETURN_SEMA_ERROR(expr, "Cannot generate an optional result, no IoError.FILE_NOT_FOUND could be located.");
 		}
+		if (compiler.context.dep_context) dep_use(compiler.context.dep_context, compiler.context.io_error_file_not_found);
 		expr->expr_kind = EXPR_OPTIONAL;
 		expr->inner_expr = filename;
 		filename->expr_kind = EXPR_CONST;
@@ -11896,6 +11901,7 @@ static inline bool sema_expr_analyse_embed(SemaContext *context, Expr *expr, boo
 		expr->resolve_status = RESOLVE_DONE;
 		return true;
 	}
+	if (compiler.context.dep_context) dep_use_file(compiler.context.dep_context, realpath(string, NULL));
 	expr->const_expr = (ExprConst){
 			.const_kind = CONST_BYTES,
 			.bytes.ptr = content,
@@ -11975,6 +11981,7 @@ static inline bool sema_expr_analyse_lambda(SemaContext *context, Type *target_t
 		if (decl_cached)
 		{
 			if (!decl_ok(decl_cached)) return false;
+			if (compiler.context.dep_context) dep_use_generated(compiler.context.dep_context, decl_cached);
 			expr->type = type_get_func_ptr(decl_cached->type);
 			expr_rewrite_const_ref(expr, decl_cached);
 			return true;
@@ -12076,6 +12083,8 @@ static inline bool sema_expr_analyse_lambda(SemaContext *context, Type *target_t
 		decl->instance_id = declid(context->generic_instance);
 	}
 
+	if (compiler.context.dep_context) dep_use_generated(compiler.context.dep_context, decl);
+
 	// Before function analysis, lambda evaluation is deferred
 	if (unit->module->stage < ANALYSIS_FUNCTIONS)
 	{
@@ -12140,6 +12149,8 @@ static inline bool sema_expr_analyse_ct_feature(SemaContext *context, Expr *expr
 	if (!inner->unresolved_ident_expr.is_const) goto ERROR;
 
 	const char *name = inner->unresolved_ident_expr.ident;
+	Decl *feature = htable_get(&compiler.context.feature_def_table, (void *)name);
+	if (feature && compiler.context.dep_context) dep_use(compiler.context.dep_context, feature);
 	void *value = htable_get(&compiler.context.features, (void *)name);
 	ASSERT_SPAN(expr, !value || value == name);
 	expr_rewrite_const_bool(expr, type_bool, value != NULL);

@@ -1,0 +1,33 @@
+// #target: elf-x64
+module test;
+struct Frame
+{
+	ulong ip, cs, flags, sp, ss;
+}
+alias Handler = fn void(Frame*);
+extern fn void outer(Frame*) @interrupt;
+ulong g;
+fn void breakpoint(Frame* f) @interrupt { g = f.ip; }
+fn void page_fault(Frame* f, ulong code) @interrupt { g = code; }
+fn void opaque(void* f) @interrupt { g = 1; }
+fn void plain(Frame* f) { g = f.ip; }
+fn Handler get(int i)
+{
+	switch (i)
+	{
+		case 0: return &breakpoint;
+		case 1: return &outer;
+		default: return fn (Frame* f) @interrupt { g = 2; };
+	}
+}
+
+/* #expect: test.ll
+
+declare x86_intrcc void @outer(ptr byval(%Frame))
+define dso_local x86_intrcc void @test.breakpoint(ptr byval(%Frame) %0) #1
+define dso_local x86_intrcc void @test.page_fault(ptr byval(%Frame) %0, i64 %1) #2
+define dso_local x86_intrcc void @test.opaque(ptr byval(i8) %0)
+define dso_local void @test.plain(ptr %0)
+define internal x86_intrcc void @"test.get$lambda1"(ptr byval(%Frame) %0)
+attributes #1 = { noredzone nounwind uwtable "c3-interrupt"="test.breakpoint" "disable-tail-calls"="true"
+attributes #2 = { noredzone nounwind uwtable "c3-interrupt"="test.page_fault" "disable-tail-calls"="true"

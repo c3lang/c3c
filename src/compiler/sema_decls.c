@@ -1685,6 +1685,7 @@ static inline bool sema_analyse_type_alias(SemaContext *context, Decl *decl, boo
 		Decl *fn_decl = decl->type_alias_decl.decl;
 		fn_decl->is_export = is_export;
 		fn_decl->unit = decl->unit;
+		if (compiler.context.dep_context) dep_use(compiler.context.dep_context, fn_decl);
 		fn_decl->type = type_new_func(fn_decl, &fn_decl->fntype_decl.signature);
 		decl->type->canonical = type_get_func_ptr(fn_decl->type);
 		return true;
@@ -2501,7 +2502,10 @@ bool sema_decl_if_cond(SemaContext *context, Decl *decl)
 	}
 	Expr *expr = attr->exprs[0];
 	context->call_env.in_if_resolution = attr->loc;
+	DepContext *dep_context = compiler.context.dep_context;
+	DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_unit(dep_context, context->unit)) : NULL;
 	bool success = sema_analyse_ct_expr(context, expr);
+	if (dep_context) dep_end(dep_context, previous_user);
 	context->call_env.in_if_resolution = 0;
 	if (!success) return false;
 	if (expr->type->canonical != type_bool)
@@ -4459,8 +4463,10 @@ static inline BoolErr sema_evaluate_feature(Expr *expr)
 	}
 	const char *name = expr->unresolved_ident_expr.ident;
 
+	Decl *feature = htable_get(&compiler.context.feature_def_table, (void *)name);
+	if (feature && compiler.context.dep_context) dep_use(compiler.context.dep_context, feature);
 	if (htable_get(&compiler.context.features, (void *)name)) return BOOL_TRUE;
-	if (htable_get(&compiler.context.feature_def_table, (void *)name) == NULL)
+	if (!feature)
 	{
 		htable_set(&compiler.context.feature_def_table, (void *)name, poisoned_decl);
 		switch (compiler.build.warnings.deprecation)
@@ -4538,15 +4544,19 @@ BoolErr sema_retain_feat(Attr *attr)
 	return sema_evaluate_feature_expr_list(attr->exprs);
 }
 
-BoolErr sema_retain_conditional_feat(Attr **attrs)
+BoolErr sema_retain_conditional_feat(CompilationUnit *unit, Attr **attrs)
 {
+	DepContext *dep_context = compiler.context.dep_context;
+	DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_unit(dep_context, unit)) : NULL;
+	BoolErr result = BOOL_TRUE;
 	FOREACH(Attr *, attr, attrs)
 	{
 		if (attr->attr_kind != ATTRIBUTE_FEAT) continue;
-		BoolErr result = sema_retain_feat(attr);
-		if (result != BOOL_TRUE) return result;
+		result = sema_retain_feat(attr);
+		if (result != BOOL_TRUE) break;
 	}
-	return BOOL_TRUE;
+	if (dep_context) dep_end(dep_context, previous_user);
+	return result;
 }
 
 Decl *sema_create_runner_main(SemaContext *context, Decl *decl)
@@ -5854,6 +5864,8 @@ bool sema_analyse_method_register(SemaContext *context, Decl *method)
 		}
 		return false;
 	}
+	DepContext *dep_context = compiler.context.dep_context;
+	DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_decl(dep_context, method)) : NULL;
 	if (!sema_resolve_type_info(context, parent_type_info, method->decl_kind == DECL_MACRO ? RESOLVE_TYPE_MACRO_METHOD : RESOLVE_TYPE_FUNC_METHOD)) return false;
 
 	// Can the type have methods?
@@ -5863,8 +5875,9 @@ bool sema_analyse_method_register(SemaContext *context, Decl *method)
 		RETURN_SEMA_ERROR(parent_type_info, "Methods can not be associated with '%s'", type_to_error_string(parent_type));
 	}
 
-	if (!type_add_method(context, parent_type->canonical, method)) return false;
-	return method->decl_kind != DECL_ERASED;
+	bool success = type_add_method(context, parent_type->canonical, method);
+	if (dep_context) dep_end(dep_context, previous_user);
+	return success && method->decl_kind != DECL_ERASED;
 }
 
 bool sema_compare_weak_decl(SemaContext *context, Decl *replaced, Decl *replacement)
@@ -5922,6 +5935,8 @@ bool sema_analyse_local(SemaContext *context, Decl *decl, bool *failed_ref)
 
 bool sema_analyse_decl(SemaContext *context, Decl *decl)
 {
+	DepContext *dep_context = compiler.context.dep_context;
+	if (dep_context) dep_use(dep_context, decl);
 	if (decl->resolve_status == RESOLVE_DONE) return decl_ok(decl);
 	DEBUG_LOG(">>> Analyse declaration [%s] in %s, row %u.", decl_safe_name(decl), context_filename(context), decl->loc ? sourcelocptr(decl->loc)->row : 0);
 
@@ -5939,6 +5954,7 @@ bool sema_analyse_decl(SemaContext *context, Decl *decl)
 	}
 	decl->resolve_status = RESOLVE_RUNNING;
 	ASSERT_SPAN(decl, decl->unit);
+	DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_decl(dep_context, decl)) : NULL;
 	bool erase_decl = false;
 	switch (decl->decl_kind)
 	{
@@ -6010,6 +6026,7 @@ bool sema_analyse_decl(SemaContext *context, Decl *decl)
 		decl->decl_kind = DECL_ERASED;
 	}
 	decl->resolve_status = RESOLVE_DONE;
+	if (dep_context) dep_end(dep_context, previous_user);
 	sema_context_destroy(&temp_context);
 
 	DEBUG_LOG("<<< Analysis of [%s] successful.", decl_safe_name(decl));

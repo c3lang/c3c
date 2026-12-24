@@ -746,6 +746,7 @@ BUILD:
 	}
 	target->print_output = options->print_output;
 	target->print_input = options->print_input;
+	target->dep_file = options->dep_file;
 	target->emit_llvm = options->emit_llvm;
 	target->build_threads = options->build_threads;
 	target->emit_asm = options->emit_asm;
@@ -932,6 +933,12 @@ BUILD:
 	{
 		target->emit_object_files = false;
 	}
+	if (target->dep_file
+		&& (options->compile_option != COMPILE_NORMAL || !target->emit_object_files || target->docgen
+			|| target->type == TARGET_TYPE_SOURCE_LIB || target->type == TARGET_TYPE_PREPARE))
+	{
+		error_exit("'-M' can only be used when building an executable, a library or object files.");
+	}
 	if (target->arch_os_target == ANDROID_ARM && target->backend != BACKEND_C)
 	{
 		error_exit("'android-arm' is only supported by the C backend, use '--backend=c' or set \"backend\" to \"c\" in project.json.");
@@ -974,7 +981,8 @@ BUILD:
 	}
 	if (target->optsetting == OPT_SETTING_NOT_SET) target->optsetting = OPT_SETTING_O0;
 	update_build_target_with_opt_level(target, target->optsetting);
-	if (target->backend == BACKEND_C || target->single_module == SINGLE_MODULE_ON || target->type == TARGET_TYPE_STATIC_LIB)
+	if (target->backend == BACKEND_C || target->single_module == SINGLE_MODULE_ON || target->type == TARGET_TYPE_STATIC_LIB
+		|| (target->dep_file && target->type == TARGET_TYPE_OBJECT_FILES))
 	{
 		target->split_modules = SPLIT_MODULES_OFF;
 	}
@@ -1038,6 +1046,7 @@ void init_build_target(BuildTarget *target, BuildOptions *options)
 	target->depends_on = build_dependencies ? project_dependency_order(filename, project, selected) : NULL;
 
 	if (project_path) target->project_dir = str_dup(project_path);
+	if (options->dep_file) vec_add(target->input_files, filename);
 	update_build_target_from_options(target, options);
 	if (target->build_dir && !file_exists(target->build_dir))
 	{

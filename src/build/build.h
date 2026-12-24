@@ -354,6 +354,7 @@ typedef struct BuildOptions_
 	const char *exec_dir;
 	const char *script_dir;
 	const char **emit_only;
+	const char *dep_file;
 	RelocModel reloc_model;
 	X86VectorCapability x86_vector_capability;
 	X86CpuSet x86_cpu_set;
@@ -469,6 +470,7 @@ typedef struct
 	const char *exec_dir;
 	const char *run_dir;
 	const char **emit_only;
+	const char *dep_file;
 	bool is_non_project;
 	bool run_after_compile;
 	bool delete_after_run;
@@ -497,6 +499,7 @@ typedef struct
 	bool read_stdin;
 	bool print_output;
 	bool print_input;
+	const char **input_files;
 	bool print_linking;
 	bool no_entry;
 	bool kernel_build;
