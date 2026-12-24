@@ -1,16 +1,13 @@
-module std::gfx @feat(LINUX, BSD, MACOS, WASM, WIN32) @feat(!(BSD | LINUX) | WAYLAND | !NO_X11) @private;
+module std::gfx @feat(GFX_ENABLED) @private;
 import libc, std::math, std::collections::list, std::os, std::gfx::win32 @public, std::gfx::x11 @public;
 import std::gfx::egl @public, std::time, std::net::url, std::gfx::wl @public;
 
 const MAX_EVENTS = 32;
 const PREALLOCATED_MONITORS = 0;
 
-const X11 = ($feat(BSD) || $feat(LINUX)) && !$feat(NO_X11);
-const WAYLAND = ($feat(BSD) || $feat(LINUX)) && $feat(WAYLAND);
-const WAYLAND_ONLY = WAYLAND && !X11;
-const X11_ONLY = !WAYLAND && X11;
-const X11_OR_WAYLAND = WAYLAND && X11;
-const NO_GFX_UNIX = !WAYLAND && !X11;
+const WAYLAND_ONLY = $feat(WAYLAND_ENABLED) && !$feat(X11_ENABLED);
+const X11_ONLY = !$feat(WAYLAND_ENABLED) && $feat(X11_ENABLED);
+const X11_OR_WAYLAND = $feat(WAYLAND_ENABLED) && $feat(X11_ENABLED);
 
 struct GfxContext
 {
@@ -70,7 +67,7 @@ struct GfxContext
 
 	GfxDataTransfer* unix_clipboard @feat(LINUX, BSD);
 
-	bool use_wayland @feat(WAYLAND & !NO_X11);
+	bool use_wayland @feat(WAYLAND_ENABLED & X11_ENABLED);
 	bool raw_mouse;
 	struct window_state
 	{
@@ -143,7 +140,7 @@ struct GfxMonitorNode
 	GfxMonitor mon;
 	bool disconnected;
 	GfxMonitorNode* next;
-	struct @feat(WAYLAND)
+	struct @feat(WAYLAND_ENABLED)
 	{
 		uint id;
 		WlProxy* output;
@@ -151,7 +148,7 @@ struct GfxMonitorNode
 		GfxMonitorMode* modes;
 		sz mode_count;
 	}
-	struct @feat(BSD, LINUX) @feat(!NO_X11)
+	struct @feat(X11_ENABLED)
 	{
 		RROutput rr_output;
 		RRCrtc crtc;

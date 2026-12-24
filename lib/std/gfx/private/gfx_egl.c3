@@ -1,4 +1,4 @@
-module std::gfx::egl @feat(MACOS, BSD, LINUX, WASM, WIN32) @feat(!(BSD | LINUX) | WAYLAND | !NO_X11) @private;
+module std::gfx::egl @feat(GFX_ENABLED) @private;
 import libc, std::os, std::gfx @public;
 import std::gfx::wl @public;
 import std::collections::fixedlist;
@@ -83,7 +83,7 @@ fn void destroy_context_in_window(GfxEglContext* ctx, GfxWindow* win)
 		if (ctx.surface) egl::destroy_surface_fn(gfx::_gfx.egl.display, ctx.surface);
 		if (ctx.ctx) egl::destroy_context_fn(gfx::_gfx.egl.display, ctx.ctx);
 
-		$if (gfx::WAYLAND):
+		$if $feat(WAYLAND_ENABLED):
 			if (ctx.egl_window) wl::wl_egl_window_destroy(ctx.egl_window);
 			ctx.egl_window = null;
 		$endif
@@ -103,10 +103,10 @@ fn GfxEglContext*? create_context(GfxWindow* win, GfxGlHints* hints)
 	$if $feat(WASM) || gfx::X11_ONLY:
 		return gfx::EGL_NOT_SUPPORTED~;
 	$else
-		$if gfx::WAYLAND || $feat(MACOS):
+		$if $feat(WAYLAND_ENABLED) || $feat(MACOS):
 			GfxEglContext* context = mem::new(GfxEglContext);
 			defer catch free(context);
-			init_window_context(win, context, hints, gfx::WAYLAND ??? wl::ctx.wl_display : null)!;
+			init_window_context(win, context, hints, $feat(WAYLAND_ENABLED) ??? wl::ctx.wl_display : null)!;
 			win.src.backing.owned = true;
 			return context;
 		$else
@@ -173,9 +173,9 @@ fn void? set_swap_interval(GfxWindow* win, int swap_interval)
 	$endif
 }
 
-fn void? init_window_context(GfxWindow* win, GfxEglContext* ctx, GfxGlHints* hints, void* display) @feat(WAYLAND, MACOS) @feat(MACOS, BSD, LINUX)
+fn void? init_window_context(GfxWindow* win, GfxEglContext* ctx, GfxGlHints* hints, void* display) @feat(WAYLAND_ENABLED, MACOS)
 {
-	$if $feat(WAYLAND) && !$feat(NO_X11):
+	$if gfx::X11_OR_WAYLAND:
 		if (!gfx::_gfx.use_wayland) return gfx::EGL_NOT_SUPPORTED~;
 	$endif
 	load_lib()!;
@@ -224,7 +224,7 @@ fn void? init_window_context(GfxWindow* win, GfxEglContext* ctx, GfxGlHints* hin
 			if (win.src.view) native_window = macos::_get_layer_macos();
 			ctx.surface = create_window_surface_fn((EglDisplay)gfx::_gfx.egl.display, config, (void*)native_window, null);
 			if (!ctx.surface) return gfx::EGL_SURFACE_CREATION_FAILED~;
-		$case gfx::WAYLAND:
+		$case $feat(WAYLAND_ENABLED):
 			WlEglWindow* egl_window = wl::wl_egl_window_create(win.src.surface, win.width, win.height);
 			ctx.egl_window = egl_window;
 			ctx.surface = create_window_surface_fn(gfx::_gfx.egl.display, config, egl_window, null);

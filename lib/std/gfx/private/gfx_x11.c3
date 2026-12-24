@@ -1,4 +1,4 @@
-module std::gfx::x11 @feat(LINUX, BSD) @feat(!NO_X11) @private;
+module std::gfx::x11 @feat(X11_ENABLED) @private;
 import std::math, std::collections, std::os, libc, std::time, std::time::clock, std::net;
 import std::gfx::egl, std::gfx @public;
 import std::gfx::gl @public;

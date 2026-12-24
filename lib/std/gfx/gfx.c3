@@ -12,11 +12,17 @@ $featdef WAYLAND;
 <* Disables X11 (on BSD / Linux) *>
 $featdef NO_X11;
 
+<* Set when Wayland support is compiled in *>
+$featdef WAYLAND_ENABLED = (LINUX | BSD) & WAYLAND;
+
+<* Set when X11 support is compiled in *>
+$featdef X11_ENABLED = (LINUX | BSD) & !NO_X11;
+
 <* Compile with WGPU support *>
 $featdef WGPU;
 
 <* Enable graphics *>
-$featdef GFX_ENABLED = (MACOS | WIN32 | WASM) | ((LINUX | BSD) & (WAYLAND | !NO_X11));
+$featdef GFX_ENABLED = (MACOS | WIN32 | WASM) | WAYLAND_ENABLED | X11_ENABLED;
 
 
 // The GFX module provides basic window handling across multiple platforms.
@@ -199,7 +205,7 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 	inline GfxRect bounds;
 	GfxBackingContext ctx;
 	GfxBacking backing;
-	struct @feat(!NO_X11)
+	struct @feat(X11_ENABLED)
 	{
 		XWindow window;
 		XWindow parent;
@@ -210,7 +216,7 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 		XSyncValue resize_id;
 		bool resize_in_progress;
 	}
-	struct @feat(WAYLAND)
+	struct @feat(WAYLAND_ENABLED)
 	{
 		WlProxy* surface;
 		WlProxy* layer_surface;
@@ -237,11 +243,11 @@ struct GfxNativeImage
 {
 	GfxFormat format;
 	char* buffer;
-	struct @feat(BSD, LINUX) @feat(!NO_X11) // X11
+	struct @feat(X11_ENABLED)
 	{
 		void* bitmap ;   // XImage*
 	}
-	struct @feat(WAYLAND)
+	struct @feat(WAYLAND_ENABLED)
 	{
 		void* pool;      // wl_shm_pool* (Wayland)
 		int fd;          // Wayland
@@ -357,7 +363,7 @@ struct GfxGlContext
 		void* window @feat(!(WIN32 | WASM));
 		void* format @feat(WASM);
 	}
-	struct @feat(WAYLAND)
+	struct @feat(WAYLAND_ENABLED)
 	{
 		GfxEglContext egl;
 	}

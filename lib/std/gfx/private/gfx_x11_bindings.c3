@@ -1,4 +1,4 @@
-module std::gfx::x11 @private @feat(LINUX, BSD) @feat(!NO_X11) @link("X11", "Xext", "Xrandr", "GL", "xkbcommon");
+module std::gfx::x11 @private @feat(X11_ENABLED) @link("X11", "Xext", "Xrandr", "GL", "xkbcommon");
 import libc;
 
 alias XcursorImageCreateFn = fn XcursorImage*(int, int);

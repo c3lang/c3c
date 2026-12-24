@@ -1,4 +1,4 @@
-module std::gfx::wl @feat(BSD, LINUX) @feat(WAYLAND) @private;
+module std::gfx::wl @feat(WAYLAND_ENABLED) @private;
 import std::math, std::collections, libc, std::os::posix, std::net::os, std::net::url, std::os::env, std::time::clock, std::time;
 import std::gfx::egl, std::gfx @public, std::io;
 
@@ -607,7 +607,7 @@ fn void window_set_capture_mouse_platform(GfxWindow* win, bool capture)
 		return;
 	}
 
-	if (win.src.locked_pointer) return;
+	if (win.src.locked_pointer || !ctx.wl_pointer) return;
 
 	win.src.locked_pointer = zwp_pointer_constraints_v1_lock_pointer(ctx.constraint_manager, win.src.surface, ctx.wl_pointer, null, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
 	static ZwpLockedPointerV1Listener listener = { .locked = &_pointer_locked_cb, .unlocked = &_unlocked_noop_cb };
@@ -696,7 +696,7 @@ fn void window_set_raw_mouse_mode_platform(GfxWindow* win, bool state)
 		ctx.relative_pointer = null;
 		return;
 	}
-	if (ctx.relative_pointer) return;
+	if (ctx.relative_pointer || !ctx.wl_pointer) return;
 
 	ctx.relative_pointer = zwp_relative_pointer_manager_v1_get_relative_pointer(ctx.relative_pointer_manager, ctx.wl_pointer);
 	static ZwpRelativePointerV1Listener listener = { .relative_motion = &_rel_pointer_motion_cb };
@@ -1635,6 +1635,8 @@ fn void _pointer_enter_cb(void* data, WlProxy* pointer, uint serial, WlProxy* su
 	win.internal.mouse_inside = true;
 	gfx::_gfx.window_state.mouse_enter = true;
 	ctx.mouse_owner = win;
+	window_set_raw_mouse_mode_platform(win, win.internal.raw_mouse || gfx::_gfx.raw_mouse);
+	if (win.internal.capture_mouse && win.internal.in_focus) window_set_capture_mouse_platform(win, true);
 
 	if (win.src.using_custom_cursor)
 	{
@@ -1705,8 +1707,17 @@ fn void _seat_capabilities_cb(void* data, WlProxy* seat, uint capabilities) @loc
 		};
 		wl_keyboard_add_listener(ctx.wl_keyboard, &listener, data);
 	}
-	if (!(capabilities & WL_SEAT_CAPABILITY_POINTER) && ctx.wl_pointer) wl_pointer_release(ctx.wl_pointer);
-	if (!(capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && ctx.wl_keyboard) wl_keyboard_release(ctx.wl_keyboard);
+	if (!(capabilities & WL_SEAT_CAPABILITY_POINTER) && ctx.wl_pointer)
+	{
+		window_set_raw_mouse_mode_platform(null, false);
+		wl_pointer_release(ctx.wl_pointer);
+		ctx.wl_pointer = null;
+	}
+	if (!(capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && ctx.wl_keyboard)
+	{
+		wl_keyboard_release(ctx.wl_keyboard);
+		ctx.wl_keyboard = null;
+	}
 }
 
 fn void _surface_enter_cb(void* data, WlProxy* surface, WlProxy* output) @local
