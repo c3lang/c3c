@@ -395,6 +395,7 @@ c3c_sources = files(
   '../../src/compiler/float.c',
   '../../src/compiler/headers.c',
   '../../src/compiler/json_output.c',
+  '../../src/compiler/dependence.c',
   '../../src/compiler/docgen.c',
   '../../src/compiler/lexer.c',
   '../../src/compiler/linker.c',

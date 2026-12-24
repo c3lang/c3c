@@ -48,35 +48,36 @@ else
     echo "Warning: Neither curl nor wget found, MANUAL.md will be missing"
 fi
 
-# Download c3fmt
-C3FMT_URL=""
-C3FMT_NAME=""
-if [[ "$OUT_NAME" == *windows* || "$C3C_BIN" == *.exe ]]; then
-    if [[ "$OUT_NAME" == *windows-aarch64* ]]; then
-        C3FMT_URL="https://github.com/lmichaudel/c3fmt/releases/latest/download/c3fmt-windows-aarch64.exe"
-    else
-        C3FMT_URL="https://github.com/lmichaudel/c3fmt/releases/latest/download/c3fmt-windows.exe"
-    fi
-    C3FMT_NAME="c3fmt.exe"
+# Download c3ls (language server and formatter)
+C3LS_FILE=""
+if [[ "$OUT_NAME" == *windows-aarch64* ]]; then
+    C3LS_FILE="c3ls-windows-aarch64.zip"
+elif [[ "$OUT_NAME" == *windows* || "$C3C_BIN" == *.exe ]]; then
+    C3LS_FILE="c3ls-windows-x86_64.zip"
 elif [[ "$OUT_NAME" == *linux* ]]; then
-    C3FMT_URL="https://github.com/lmichaudel/c3fmt/releases/latest/download/c3fmt-linux"
-    C3FMT_NAME="c3fmt"
-elif [[ "$OUT_NAME" == *macos* || "$OUT_NAME" == *mac* ]]; then
-    C3FMT_URL="https://github.com/lmichaudel/c3fmt/releases/latest/download/c3fmt-macos"
-    C3FMT_NAME="c3fmt"
+    C3LS_FILE="c3ls-linux-x86_64.tar.gz"
+elif [[ "$OUT_NAME" == *mac* ]]; then
+    C3LS_FILE="c3ls-macos-aarch64.tar.gz"
 fi
 
-if [[ -n "$C3FMT_URL" ]]; then
-    echo ">>> Downloading c3fmt from $C3FMT_URL"
+if [[ -n "$C3LS_FILE" ]]; then
+    C3LS_URL="https://github.com/c3lang/c3ls/releases/latest/download/$C3LS_FILE"
+    echo ">>> Downloading c3ls from $C3LS_URL"
     if command -v curl &> /dev/null; then
-        curl -sSfL -o "c3/$C3FMT_NAME" "$C3FMT_URL" || echo "Warning: failed to download c3fmt"
+        curl -sSfL -o "$C3LS_FILE" "$C3LS_URL" || echo "Warning: failed to download c3ls"
     elif command -v wget &> /dev/null; then
-        wget -qO "c3/$C3FMT_NAME" "$C3FMT_URL" || echo "Warning: failed to download c3fmt"
+        wget -qO "$C3LS_FILE" "$C3LS_URL" || { rm -f "$C3LS_FILE"; echo "Warning: failed to download c3ls"; }
     else
-        echo "Warning: Neither curl nor wget found, c3fmt will be missing"
+        echo "Warning: Neither curl nor wget found, c3ls will be missing"
     fi
-    if [[ -f "c3/$C3FMT_NAME" && "$C3FMT_NAME" == "c3fmt" ]]; then
-        chmod +x "c3/$C3FMT_NAME"
+    if [[ -f "$C3LS_FILE" ]]; then
+        if [[ "$C3LS_FILE" == *.tar.gz ]]; then
+            tar -xzf "$C3LS_FILE" -C c3
+        elif command -v 7z &> /dev/null; then
+            7z x "$C3LS_FILE" -oc3 -y
+        else
+            unzip -o "$C3LS_FILE" -d c3
+        fi
     fi
 fi
 

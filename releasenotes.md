@@ -35,6 +35,7 @@
 - Enum, bool and pointer values splat when compared or combined with a vector, e.g. `enum_vec == Colour.BLUE`.
 - Default arguments are now checked.
 - Add `@interrupt` for interrupt handlers on x86/x64, RISC-V and AVR, working similar to the GCC extension. #253
+- Add first implementation of `-M <file>` to write a dependency map as Makefile rules: the files each output depends on, based on the live code. For make, ninja and similar. Known limitations: rebuilding may change lambda names and so dependencies are not exact #1926
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -85,6 +86,7 @@
 - `countingsort` sorted negative values last when used without a key function, and did not compile with `char` or `ushort` keys.
 - `is_sorted` did not compile with a context and a comparison function taking values.
 - The sort functions and `binarysearch` silently ignored a context without a comparison function, this is now an error.
+- Simultaneous compilations using `$exec` or `exec` in the same directory could fail, or use each other's script or stdin.
 - `File.size`, `File.cursor` and `File.seek` failed or used the wrong position beyond 2 GB on Windows.
 
 ### Stdlib changes

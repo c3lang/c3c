@@ -283,6 +283,7 @@ static void usage(bool full)
 	PRINTF("");
 	print_opt("--print-output", "Print the object files created to stdout.");
 	print_opt("--print-input", "Print inputted C3 files to stdout.");
+	print_opt("-M <file>", "Write Makefile dependency rules to <file>.");
 	PRINTF("");
 	print_opt("--win-sdk <dir>", "Set the directory for Windows system library files for cross compilation.");
 	print_opt("--wincrt=<option>", "Windows CRT linking: none, static-debug, static, dynamic-debug (default if debug info enabled), dynamic (default).");
@@ -1096,6 +1097,14 @@ static void parse_option(BuildOptions *options) // NOLINT
 					FAIL_WITH_ERR("Illegal combination of compile options.");
 				}
 				options->compile_option = COMPILE_LEX_PARSE_ONLY;
+				return;
+			}
+			break;
+		case 'M':
+			if (match_shortopt("M"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: -M needs a file name.");
+				options->dep_file = next_arg();
 				return;
 			}
 			break;
@@ -2102,8 +2111,8 @@ static void parse_option(BuildOptions *options) // NOLINT
 static bool is_target_specific_option(const char *arg)
 {
 	return str_eq(arg, "-o") || str_eq(arg, "--path") || str_eq(arg, "--sources") || str_eq(arg, "--build-env")
-	       || str_eq(arg, "--run-dir") || str_eq(arg, "--run-once") || str_eq(arg, "--suppress-run")
-	       || str_start_with(arg, "--test-") || str_start_with(arg, "--benchmark-");
+		|| str_eq(arg, "--run-dir") || str_eq(arg, "--run-once") || str_eq(arg, "--suppress-run")
+		|| str_eq(arg, "-M") || str_start_with(arg, "--test-") || str_start_with(arg, "--benchmark-");
 }
 
 BuildOptions parse_arguments(int argc, const char *argv[])

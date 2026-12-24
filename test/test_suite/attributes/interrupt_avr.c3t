@@ -1,0 +1,13 @@
+// #target: elf-avr
+// #opt: --use-stdlib=no
+module test;
+char g;
+fn void timer() @interrupt { g = 1; }
+fn void trap() @interrupt("nested") { g = 2; }
+
+/* #expect: test.ll
+
+define dso_local void @test.timer() addrspace(1) #0
+define dso_local void @test.trap() addrspace(1) #1
+attributes #0 = { nounwind uwtable "c3-interrupt"="test.timer" "no-trapping-math"="true" "signal"
+attributes #1 = { nounwind uwtable "c3-interrupt"="test.trap" "interrupt"

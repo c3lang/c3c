@@ -11,21 +11,30 @@ on:
     branches: [ master, dev ]
   workflow_dispatch:
 
+# A new push to a PR cancels its previous run. Other runs are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 env:
-  LLVM_RELEASE_VERSION: 22.x
   LLVM_RELEASE_VERSION_LINUX_MUSL: 22
   LLVM_RELEASE_VERSION_OPENBSD: 21
   LLVM_RELEASE_VERSION_NETBSD: 21
-  LLVM_DEV_VERSION: 22
   # CACHE_INVALIDATION_SEED: '%Y-%m-%d' # Daily
   CACHE_INVALIDATION_SEED: '%G-%V-1'   # Weekly
 
+# The tests run with a Debug c3c, Release drops many compiler and LLVM asserts.
+# Only the LLVM 23 job tests a Release one.
 jobs:
 
-  # Gate job: checks only the files changed in the LATEST push (not the whole
-  # PR diff). This prevents CI from re-running when only docs/notes are updated.
+  # Gate job: skips the builds of PRs that only change docs/notes. It checks the
+  # whole PR diff, as the run of an earlier push may have been cancelled.
   changes:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       src: ${{ steps.filter.outputs.src }}
     steps:
@@ -34,7 +43,7 @@ jobs:
         id: filter
         with:
           token: ''
-          base: ${{ github.event.before }}
+          base: ${{ github.event_name == 'push' && github.event.before || '' }}
           predicate-quantifier: 'some-with-excludes'
           filters: |
             src:
@@ -56,16 +65,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Get current date context
-        id: date
-        run: echo "date=$(date +'${{ env.CACHE_INVALIDATION_SEED }}')" >> $GITHUB_OUTPUT
-  
+      - name: Get latest LLVM release
+        id: llvm
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release view -R c3lang/llvm-for-c3 --json tagName --jq .tagName)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - uses: actions/cache@v6
         with:
           path: |
             build-release/_deps
             build-debug/_deps
-          key: ${{ runner.os }}-${{ github.workspace }}-llvm-${{ env.LLVM_RELEASE_VERSION }}-Release-Debug-${{ steps.date.outputs.date }}-${{ hashFiles('CMakeLists.txt', '.github/workflows/main.yml') }}
+          key: ${{ runner.os }}-${{ github.workspace }}-${{ steps.llvm.outputs.tag }}-Release-Debug-${{ hashFiles('CMakeLists.txt') }}
 
       # set up the environment for Ninja
       - uses: TheMrMilchmann/setup-msvc-dev@v4
@@ -74,7 +88,7 @@ jobs:
 
       - name: CMake Build (Release)
         run: |
-          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DC3_FETCH_LLVM=ON
+          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DC3_FETCH_LLVM=ON -DC3_LLVM_TAG=${{ steps.llvm.outputs.tag }}
           cmake --build build-release --config Release
 
       - name: Bundle (Windows Release)
@@ -88,8 +102,13 @@ jobs:
 
       - name: CMake Build (Debug)
         run: |
-          cmake -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DC3_FETCH_LLVM=ON
+          cmake -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DC3_FETCH_LLVM=ON -DC3_LLVM_TAG=${{ steps.llvm.outputs.tag }}
           cmake --build build-debug --config Debug
+
+      # Already extracted, no need to cache it
+      - name: Remove LLVM archives
+        shell: bash
+        run: rm -f build-*/_deps/llvm_artifact-subbuild/llvm_artifact-populate-prefix/src/*.tar.xz
 
       # We remove the GNU link tool so C3C picks up the MSVC link.exe
       - name: Remove GNU Link
@@ -100,7 +119,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache
-          key: ${{ runner.os }}-freebsd-sysroot-15.0
+          key: ${{ runner.os }}-freebsd-sysroot-15.0-extracted
 
       - name: Run Unified Tests
         shell: bash
@@ -117,12 +136,14 @@ jobs:
 
       - name: Cache NSIS
         id: cache-nsis
+        if: github.event_name != 'pull_request'
         uses: actions/cache@v6
         with:
           path: C:\Program Files (x86)\NSIS
           key: ${{ runner.os }}-nsis-3.12
 
       - name: Setup NSIS & Compile Installers
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           if [ "${{ steps.cache-nsis.outputs.cache-hit }}" != "true" ]; then
@@ -131,17 +152,20 @@ jobs:
             7z x EnVar-Plugin.zip -o"C:\Program Files (x86)\NSIS" -y
           fi
           curl -sSfL -o MANUAL.md https://c3-lang.org/all.md
-          curl -sSfL -o c3fmt.exe https://github.com/lmichaudel/c3fmt/releases/latest/download/c3fmt-windows.exe
+          curl -sSfL -o c3ls.zip https://github.com/c3lang/c3ls/releases/latest/download/c3ls-windows-x86_64.zip
+          7z x c3ls.zip -y
           export PATH="/c/Program Files (x86)/NSIS/Bin:/c/Program Files (x86)/NSIS:$PATH"
           MSYS_NO_PATHCONV=1 makensis /DINSTALLER_NAME="c3-windows-setup-Release.exe" /DBUILD_DIR=build-release resources/nsis/installer.nsi
           MSYS_NO_PATHCONV=1 makensis /DINSTALLER_NAME="c3-windows-setup-Debug.exe" /DBUILD_DIR=build-debug resources/nsis/installer.nsi
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
         with:
           name: c3-windows-setup-Release
           path: resources/nsis/c3-windows-setup-Release.exe
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
         with:
           name: c3-windows-setup-Debug
           path: resources/nsis/c3-windows-setup-Debug.exe
@@ -158,16 +182,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Get current date context
-        id: date
-        run: echo "date=$(date +'${{ env.CACHE_INVALIDATION_SEED }}')" >> $GITHUB_OUTPUT
-  
+      - name: Get latest LLVM release
+        id: llvm
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release view -R c3lang/llvm-for-c3 --json tagName --jq .tagName)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - uses: actions/cache@v6
         with:
           path: |
             build-release/_deps
             build-debug/_deps
-          key: ${{ runner.os }}-aarch64-${{ github.workspace }}-llvm-${{ env.LLVM_RELEASE_VERSION }}-Release-Debug-${{ steps.date.outputs.date }}-${{ hashFiles('CMakeLists.txt', '.github/workflows/main.yml') }}
+          key: ${{ runner.os }}-aarch64-${{ github.workspace }}-${{ steps.llvm.outputs.tag }}-Release-Debug-${{ hashFiles('CMakeLists.txt') }}
           
       # set up the environment for Ninja
       - uses: TheMrMilchmann/setup-msvc-dev@v4
@@ -176,7 +205,7 @@ jobs:
 
       - name: CMake Build (Release)
         run: |
-          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DC3_FETCH_LLVM=ON
+          cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DC3_FETCH_LLVM=ON -DC3_LLVM_TAG=${{ steps.llvm.outputs.tag }}
           cmake --build build-release --config Release
 
       - name: Bundle (Windows Release)
@@ -190,8 +219,13 @@ jobs:
 
       - name: CMake Build (Debug)
         run: |
-          cmake -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DC3_FETCH_LLVM=ON
+          cmake -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DC3_FETCH_LLVM=ON -DC3_LLVM_TAG=${{ steps.llvm.outputs.tag }}
           cmake --build build-debug --config Debug
+
+      # Already extracted, no need to cache it
+      - name: Remove LLVM archives
+        shell: bash
+        run: rm -f build-*/_deps/llvm_artifact-subbuild/llvm_artifact-populate-prefix/src/*.tar.xz
 
       # We remove the GNU link tool so C3C picks up the MSVC link.exe
       - name: Remove GNU Link
@@ -202,7 +236,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache
-          key: ${{ runner.os }}-aarch64-freebsd-sysroot-15.0
+          key: ${{ runner.os }}-freebsd-sysroot-15.0-extracted
 
       - name: Run Unified Tests
         shell: bash
@@ -219,12 +253,14 @@ jobs:
 
       - name: Cache NSIS
         id: cache-nsis
+        if: github.event_name != 'pull_request'
         uses: actions/cache@v6
         with:
           path: C:\Program Files (x86)\NSIS
           key: ${{ runner.os }}-aarch64-nsis-3.12
 
       - name: Setup NSIS & Compile Installers
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           if [ "${{ steps.cache-nsis.outputs.cache-hit }}" != "true" ]; then
@@ -233,17 +269,20 @@ jobs:
             7z x EnVar-Plugin.zip -o"C:\Program Files (x86)\NSIS" -y
           fi
           curl -sSfL -o MANUAL.md https://c3-lang.org/all.md
-          curl -sSfL -o c3fmt.exe https://github.com/lmichaudel/c3fmt/releases/latest/download/c3fmt-windows-aarch64.exe
+          curl -sSfL -o c3ls.zip https://github.com/c3lang/c3ls/releases/latest/download/c3ls-windows-aarch64.zip
+          7z x c3ls.zip -y
           export PATH="/c/Program Files (x86)/NSIS/Bin:/c/Program Files (x86)/NSIS:$PATH"
           MSYS_NO_PATHCONV=1 makensis /DINSTALLER_NAME="c3-windows-setup-aarch64-Release.exe" /DBUILD_DIR=build-release resources/nsis/installer.nsi
           MSYS_NO_PATHCONV=1 makensis /DINSTALLER_NAME="c3-windows-setup-aarch64-Debug.exe" /DBUILD_DIR=build-debug resources/nsis/installer.nsi
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
         with:
           name: c3-windows-setup-aarch64-Release
           path: resources/nsis/c3-windows-setup-aarch64-Release.exe
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
         with:
           name: c3-windows-setup-aarch64-Debug
           path: resources/nsis/c3-windows-setup-aarch64-Debug.exe
@@ -293,7 +332,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache
-          key: ${{ runner.os }}-${{ matrix.arch }}-freebsd-sysroot-15.0
+          key: ${{ runner.os }}-freebsd-sysroot-15.0-extracted
       - name: Run Unified Tests
         run: ./scripts/tools/ci_tests.sh "./build/c3c"
 
@@ -303,6 +342,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: Get current date context
@@ -338,6 +378,7 @@ jobs:
     name: Emscripten & QEMU
     needs: build-linux-musl-static
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -394,6 +435,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     container:
       image: alpine:3.24
     steps:
@@ -408,7 +450,7 @@ jobs:
         run: |
           apk update
           apk add \
-            build-base bash cmake ninja python3 linux-headers \
+            build-base bash curl cmake ninja python3 linux-headers \
             zlib-dev zlib-static zstd-dev zstd-static curl-dev curl-static \
             openssl-libs-static brotli-static nghttp2-static libpsl-static \
             libidn2-static libunistring-static nghttp3-static c-ares-dev \
@@ -465,6 +507,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     container:
       image: alpine:3.24
     steps:
@@ -488,9 +531,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /var/cache/apk
-          key: apk-pkgs-${{ runner.os }}-alpine-3.23-${{ steps.date.outputs.date }}
+          key: apk-pkgs-${{ runner.os }}-alpine-3.24-${{ steps.date.outputs.date }}
           restore-keys: |
-            apk-pkgs-${{ runner.os }}-alpine-3.23-
+            apk-pkgs-${{ runner.os }}-alpine-3.24-
 
       - name: Install dependencies
         run: |
@@ -527,10 +570,11 @@ jobs:
           cmake --build build-debug
 
   build-mac:
-    name: macOS (aarch64)
+    name: macOS & iOS (aarch64)
     needs: changes
     if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: CMake Build (Release)
@@ -554,7 +598,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache
-          key: ${{ runner.os }}-freebsd-sysroot-15.0
+          key: ${{ runner.os }}-freebsd-sysroot-15.0-extracted
       - name: Run Unified Tests
         run: ./scripts/tools/ci_tests.sh "./build-debug/c3c"
 
@@ -570,11 +614,27 @@ jobs:
           name: c3-macos-Debug
           path: c3-macos-Debug.zip
 
+      - name: Setup and Boot iOS Simulator
+        uses: futureware-tech/simulator-action@v5
+        with:
+          os: 'iOS'
+          os_version: ">=14.0"
+
+      - name: Run Unified Tests (iOS)
+        run: ./scripts/tools/ci_tests.sh "./build-debug/c3c" "ios"
+
+      - name: Compile and Inspect Device Binary
+        run: |
+          ./build-debug/c3c compile resources/examples/hello_world_many.c3 -vv --target ios-aarch64 -o helloworld
+          echo "--- Binary Details ---"
+          file helloworld && echo "---" && otool -hv helloworld
+
   build-openbsd:
     name: OpenBSD (x64) ${{ matrix.version }}
     needs: changes
     if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -583,7 +643,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup OpenBSD VM
-        uses: cross-platform-actions/action@master
+        uses: cross-platform-actions/action@v1
         with:
           operating_system: openbsd
           version: ${{ matrix.version }}
@@ -648,6 +708,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -656,7 +717,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup NetBSD VM
-        uses: cross-platform-actions/action@master
+        uses: cross-platform-actions/action@v1
         with:
           operating_system: netbsd
           version: ${{ matrix.version }}
@@ -743,6 +804,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -834,7 +896,7 @@ jobs:
       - name: CMake Build
         run: |
           cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug
+            -DCMAKE_BUILD_TYPE=Release
           cmake --build build
 
       - name: Run Unified Tests
@@ -845,6 +907,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -877,6 +940,7 @@ jobs:
           - architecture: x86_64
             runner: ubuntu-24.04
     runs-on: ${{matrix.runner}}
+    timeout-minutes: 45
     container:
       image: termux/termux-docker:${{matrix.architecture}}
       volumes:
@@ -989,41 +1053,9 @@ jobs:
           name: c3-android-${{matrix.architecture}}-Debug
           path: c3-android-${{matrix.architecture}}-Debug.tar.gz
 
-  test-ios:
-    name: iOS (aarch64)
-    needs: changes
-    if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      
-      - name: CMake Build (Host)
-        run: |
-          cmake -B build-debug -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DC3_FETCH_LLVM=ON
-          cmake --build build-debug
-
-      - name: Setup and Boot iOS Simulator
-        uses: futureware-tech/simulator-action@v5
-        with:
-          os: 'iOS'
-          os_version: ">=14.0"
-
-      - name: Run Unified Tests (iOS)
-        run: |
-          chmod +x ./scripts/tools/ci_tests.sh
-          ./scripts/tools/ci_tests.sh ./build-debug/c3c "ios"
-
-      - name: Compile and Inspect Device Binary
-        if: always()
-        run: |
-          ./build-debug/c3c compile resources/examples/hello_world_many.c3 -vv --target ios-aarch64 -o helloworld
-          echo "--- Binary Details ---"
-          file helloworld && echo "---" && otool -hv helloworld
-
   release:
     runs-on: ubuntu-slim
+    timeout-minutes: 15
     needs: [build-msvc, build-msvc-arm64, build-linux, build-mac, build-linux-alpine, build-openbsd, build-netbsd, build-android, build-linux-musl-static]
     if: github.ref == 'refs/heads/master' || endsWith(github.ref, '.x')
     permissions:

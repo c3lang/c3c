@@ -73,6 +73,7 @@ uint16_t *win_utf8to16(const char *name);
 char *win_utf16to8(const uint16_t *name);
 // Use as if it was mkdir(..., 0755) == 0
 bool dir_make(const char *path);
+const char *dir_make_numbered(const char *prefix);
 bool dir_make_recursive(char *path);
 const char *dir_make_temp_dir(void);
 // Same, but creates the directory inside `base`.
@@ -98,7 +99,9 @@ bool file_is_dir(const char *file);
 bool file_exists(const char *path);
 bool file_executable_in_path(const char *name);
 bool file_path_is_relative(const char *file_name);
+const char *file_path_relative_to(const char *path, const char *dir);
 FILE *file_open_read(const char *path);
+FILE *file_open_write(const char *path);
 bool file_touch(const char *path);
 char *file_read_binary(const char *path, size_t *size);
 char *file_read_all(const char *path, size_t *return_size);

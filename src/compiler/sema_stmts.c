@@ -3611,6 +3611,8 @@ bool sema_analyse_function_body(SemaContext *context, Decl *func, int macro_dept
 	ASSERT_SPAN(func, func->resolve_status == RESOLVE_DONE);
 	if (func->is_body_checked) return true;
 	func->is_body_checked = true;
+	DepContext *dep_context = compiler.context.dep_context;
+	DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_body(dep_context, func)) : NULL;
 	context->generic_instance = func->is_templated ? declptr(func->instance_id) : NULL;
 	// Check the signature here we test for variadic raw, since we don't support it.
 	Signature *signature = &func->func_decl.signature;
@@ -3761,6 +3763,7 @@ NEXT:
 			func->func_decl.lambda_ct_parameters[i]->is_used = ct_param->is_used;
 		}
 	}
+	if (dep_context) dep_end(dep_context, previous_user);
 	return true;
 }
 

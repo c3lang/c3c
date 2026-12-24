@@ -351,9 +351,9 @@ run_bsd_cross_compile() {
         if [ ! -f "$CACHE_TXZ" ]; then
             echo "Downloading FreeBSD base.txz..."
             if command -v wget &> /dev/null; then
-                wget -q -O "$CACHE_TXZ" https://download.freebsd.org/releases/amd64/15.0-RELEASE/base.txz
+                wget -q -O "$CACHE_TXZ" https://archive.freebsd.org/old-releases/amd64/15.0-RELEASE/base.txz
             else
-                curl -sSL -o "$CACHE_TXZ" https://download.freebsd.org/releases/amd64/15.0-RELEASE/base.txz
+                curl -fsSL -o "$CACHE_TXZ" https://archive.freebsd.org/old-releases/amd64/15.0-RELEASE/base.txz
             fi
         fi
         echo "Extracting sysroot files to .cache/freebsd-sysroot..."
@@ -371,6 +371,7 @@ run_bsd_cross_compile() {
             echo "ERROR: FreeBSD sysroot extraction failed - libc.a or crt1.o missing from $SYSROOT_DIR"
             exit 1
         fi
+        rm -f "$CACHE_TXZ"
     fi
 
     cd "$MY_WORK_DIR"
