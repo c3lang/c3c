@@ -1053,8 +1053,12 @@ static GenContext *c_gen_module(Module *module, int num)
 	}
 	else
 	{
-		base_name       = filename(build_base_name());
+		base_name = filename(build_base_name());
 		object_filename = file_append_path(compiler.build.object_file_dir ? compiler.build.object_file_dir : ".", str_printf("%s%s", base_name, get_object_extension()));
+		if (compiler.context.dep_context)
+		{
+			FOREACH(Module *, m, compiler.context.module_list) dep_add_object(compiler.context.dep_context, m, object_filename);
+		}
 	}
 
 	const char *c_filename = file_append_path(compiler.build.object_file_dir ? compiler.build.object_file_dir : ".", str_printf("%s.c", base_name));

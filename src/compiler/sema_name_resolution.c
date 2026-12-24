@@ -23,6 +23,7 @@ Decl *sema_find_generic_instance(SemaContext *context, Module *module, Decl *gen
 			{
 				if (decl->name != full_name) continue;
 				if (decl->visibility == VISIBLE_LOCAL && decl->unit != context->unit) continue;
+				if (compiler.context.dep_context) dep_use(compiler.context.dep_context, decl);
 				return decl;
 			}
 		}
@@ -883,6 +884,7 @@ INLINE bool sema_resolve_symbol_common(SemaContext *context, NameResolve *name_r
 		sema_report_error_on_decl(context, name_resolve);
 		return false;
 	}
+	if (compiler.context.dep_context) dep_use(compiler.context.dep_context, found);
 	if (found->is_if && context->call_env.in_if_resolution)
 	{
 		sema_error_at(context, context->call_env.in_if_resolution, "This @if expression is dependent on '%s' which is also conditional.", found->name);

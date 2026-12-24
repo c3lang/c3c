@@ -999,11 +999,8 @@ static void emit_decl_json(JsonEmitter *e, Module *module, Decl *decl, Decl **ge
 				if (cwd)
 				{
 					for (char *p = cwd_buf; *p; p++) if (*p == '\\') *p = '/';
-					size_t cwd_len = strlen(cwd);
-					if (strncmp(path, cwd, cwd_len) == 0 && path[cwd_len] == '/')
-					{
-						path = path + cwd_len + 1;
-					}
+					const char *relative = file_path_relative_to(path, cwd);
+					if (relative) path = relative;
 				}
 				scratch_buffer_printf("%s:%u:%u", path, loc_info->row, loc_info->col);
 				json_write_prop_string(e, "file", scratch_buffer_to_string());

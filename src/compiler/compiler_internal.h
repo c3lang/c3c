@@ -110,6 +110,8 @@ typedef unsigned DeclId;
 typedef unsigned TypeInfoId;
 typedef unsigned SourceLocId;
 typedef struct SemaContext_ SemaContext;
+typedef struct DependenceNode_ DependenceNode;
+typedef struct DepContext_ DepContext;
 
 typedef struct Int128_
 {
@@ -2181,6 +2183,7 @@ typedef struct
 	Decl **decl_stack_top;
 	uint32_t no_codegen_cost;
 	uint32_t *currently_traced_cost;
+	DepContext *dep_context;
 } GlobalContext;
 
 typedef struct
@@ -2757,7 +2760,7 @@ void sema_decl_stack_restore(Decl **state);
 void sema_decl_stack_push(Decl *decl);
 Decl *sema_find_generic_instance(SemaContext *context, Module *module, Decl *generic, Decl *instance, const char *name);
 
-BoolErr sema_retain_conditional_feat(Attr **attrs);
+BoolErr sema_retain_conditional_feat(CompilationUnit *unit, Attr **attrs);
 BoolErr sema_retain_feat(Attr *attr);
 BoolErr sema_evaluate_feature_expr_list(Expr** exprs);
 bool sema_error_failed_cast(SemaContext *context, Expr *expr, Type *from, Type *to);
@@ -2840,6 +2843,20 @@ void sema_warning_at(SourceLocId loc, const char *message, ...);
 void sema_shadow_error(SemaContext *context, Decl *decl, Decl *old);
 
 bool sema_type_error_on_binop(SemaContext *context, Expr *expr);
+
+DepContext *dep_context_new(void);
+DependenceNode *dep_add_unit(DepContext *context, CompilationUnit *unit);
+DependenceNode *dep_add_decl(DepContext *context, Decl *decl);
+DependenceNode *dep_add_body(DepContext *context, Decl *func);
+DependenceNode *dep_begin(DepContext *context, DependenceNode *user);
+void dep_end(DepContext *context, DependenceNode *previous);
+void dep_use(DepContext *context, Decl *decl);
+void dep_use_generated(DepContext *context, Decl *decl);
+void dep_use_instance(DepContext *context, SemaContext *sema_context, Decl *instance);
+void dep_use_file(DepContext *context, const char *path);
+void dep_add_live(DepContext *context, Module *module, Decl *decl);
+void dep_add_object(DepContext *context, Module *module, const char *name);
+void dep_file_write(DepContext *context, const char *linked, const char **objects, int object_count);
 
 File *source_file_by_id(FileId file);
 File *source_file_load(const char *filename, bool *already_loaded, const char **error);
@@ -3138,7 +3155,6 @@ INLINE bool type_len_is_inferred(Type *type)
 			default:
 				return false;
 		}
-		UNREACHABLE;
 	}
 }
 
@@ -3621,7 +3637,7 @@ static inline Type *type_flat_distinct_enum_inline(Type *type)
 		{
 			case TYPE_TYPEDEF:
 				decl = type->decl;
-				if (!decl->is_substruct) return type;;
+				if (!decl->is_substruct) return type;
 				type = decl->distinct->type;
 				continue;
 			case TYPE_CONSTSET:
@@ -4771,7 +4787,7 @@ INLINE void expr_rewrite_const_int(Expr *expr, Type *type, uint64_t v)
 	expr->const_expr.ixx.i.high = 0;
 	if (type_kind_is_signed(kind))
 	{
-		if (v > (uint64_t)INT64_MAX) (&expr->const_expr)->ixx.i.high = UINT64_MAX;
+		if (v > (uint64_t)INT64_MAX) expr->const_expr.ixx.i.high = UINT64_MAX;
 	}
 	else
 	{
@@ -4852,7 +4868,7 @@ INLINE void expr_rewrite_const_float(Expr *expr, Type *type, Real d)
 			break;
 	}
 	expr->const_expr = (ExprConst) {
-			.fxx = (Float){ real, kind },
+			.fxx = (Float){ .f = real, .type = kind },
 			.const_kind = CONST_FLOAT,
 		};
 	expr->resolve_status = RESOLVE_DONE;
