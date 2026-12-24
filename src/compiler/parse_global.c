@@ -1319,7 +1319,7 @@ static bool parse_attributes_for_global(ParseContext *c, Decl *decl)
 		decl->is_generic_extension = true;
 		decl->is_template = true;
 	}
-	if (decl->is_generic_extension && c->contracts.requires && !decl_is_fn_macro(decl))
+	if (decl->is_generic_extension && c->contracts.requires && !decl_inherits_module_generic(decl))
 	{
 		RETURN_PRINT_ERROR_AT(false, c->contracts.requires[0], "Generic constraints must be placed on the first declaration of the generic group, not on an extension.");
 	}
