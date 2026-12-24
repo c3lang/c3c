@@ -544,3 +544,14 @@ fn void model_based_random_stress()
 	}
 	assert(count == expected_len);
 }
+
+fn void onheap_init_on_add()
+{
+	TreeSet{int} tree = set::TREEONHEAP{int};
+	assert(!tree.is_initialized());
+	tree.add(3);
+	assert(tree.is_initialized());
+	assert(tree.contains(3));
+	assert(tree.allocator == mem);
+	tree.free();
+}

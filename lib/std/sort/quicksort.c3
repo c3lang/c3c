@@ -60,7 +60,7 @@ macro quickselect(list, sz k, cmp = ..., context = ...) @builtin @deprecated("Us
 }
 
 
-module std::sort <Type, CmpFn, Context> @private;
+module std::sort <.ListType> @private;
 
 struct StackElementItem @private
 {

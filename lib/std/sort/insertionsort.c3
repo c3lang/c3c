@@ -19,7 +19,7 @@ macro void insertionsort(list, cmp = ..., context = ...) @builtin @safemacro
 	$endif
 }
 
-module std::sort <Type, CmpFn, Context> @private;
+module std::sort <.ListType> @private;
 
 fn void isort(ListType list, sz low, sz high, CmpFn comp, Context context) @noinline @private
 {

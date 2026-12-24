@@ -6003,22 +6003,13 @@ bool sema_analyse_decl(SemaContext *context, Decl *decl)
 		case DECL_ALIAS:
 			if (!sema_analyse_alias(context, decl, &erase_decl)) goto FAILED;
 			break;
-		case DECL_ALIAS_PATH:
-		case DECL_BODYPARAM:
 		case DECL_CT_ASSERT:
 		case DECL_CT_ECHO:
 		case DECL_CT_EXEC:
 		case DECL_CT_EXPAND:
 		case DECL_CT_INCLUDE:
 		case DECL_DECLARRAY:
-		case DECL_ENUM_CONSTANT:
-		case DECL_GROUP:
-		case DECL_IMPORT:
-		case DECL_LABEL:
-		case DECL_POISONED:
-		case DECL_GENERIC:
-		case DECL_GENERIC_INSTANCE:
-		case DECL_CONTRACT:
+		case SECONDARY_DECLS:
 			UNREACHABLE
 	}
 	if (erase_decl)

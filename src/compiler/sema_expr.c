@@ -1097,6 +1097,7 @@ static inline bool sema_cast_ident_rvalue(SemaContext *context, Expr *expr)
 		case DECL_IMPORT:
 		case DECL_TYPE_ALIAS:
 		case DECL_GENERIC:
+		case DECL_GENERIC_EXTEND:
 		case DECL_GENERIC_INSTANCE:
 		case DECL_CONTRACT:
 			UNREACHABLE
@@ -5834,9 +5835,7 @@ static inline bool sema_expr_analyse_reflection_cname(SemaContext *context UNUSE
 			}
 			FALLTHROUGH;
 		case DECL_ALIAS:
-		case DECL_ALIAS_PATH:
 		case DECL_ATTRIBUTE:
-		case DECL_BODYPARAM:
 		case DECL_CT_ASSERT:
 		case DECL_CT_ECHO:
 		case DECL_CT_EXEC:
@@ -5844,14 +5843,8 @@ static inline bool sema_expr_analyse_reflection_cname(SemaContext *context UNUSE
 		case DECL_CT_INCLUDE:
 		case DECL_DECLARRAY:
 		case DECL_ERASED:
-		case DECL_GROUP:
-		case DECL_IMPORT:
-		case DECL_LABEL:
 		case DECL_MACRO:
-		case DECL_POISONED:
-		case DECL_GENERIC:
-		case DECL_GENERIC_INSTANCE:
-		case DECL_CONTRACT:
+		case SECONDARY_DECLS:
 			return false;
 		case DECL_FAULT:
 			goto RETURN_CT;
@@ -5859,7 +5852,6 @@ static inline bool sema_expr_analyse_reflection_cname(SemaContext *context UNUSE
 		case DECL_TYPEDEF:
 		case DECL_ENUM:
 		case DECL_CONSTSET:
-		case DECL_ENUM_CONSTANT:
 		case DECL_FNTYPE:
 		case DECL_FUNC:
 		case DECL_INTERFACE:

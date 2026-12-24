@@ -234,6 +234,7 @@ static void usage(bool full)
 	print_opt("--link-libc=<yes|no>", "Link libc other default libraries (default: yes).");
 	print_opt("--custom-libc=<yes|no>", "Set to true if a custom libc implementation is provided (default: no).");
 	print_opt("--emit-stdlib=<yes|no>", "Output files for the standard library. (default: yes)");
+	print_opt("--use-old-generics=<yes|no>", "Group generics outside of the stdlib by matching parameter names (default: no).");
 	print_opt("--emit-only <file>", "Output only the file matching <file>.");
 	print_opt("--panicfn <name>", "Override the panic function name.");
 	print_opt("--testfn <name>", "Override the test runner function name.");
@@ -1436,6 +1437,11 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->strip_unused = parse_opt_select(StripUnused, argopt, on_off);
 				return;
 			}
+			if ((argopt = match_argopt("use-old-generics"))) // NOLINT
+			{
+				options->use_old_generics = parse_opt_select(UseOldGenerics, argopt, on_off);
+				return;
+			}
 			if ((argopt = match_argopt("emit-stdlib"))) // NOLINT
 			{
 				options->emit_stdlib = parse_opt_select(EmitStdlib, argopt, on_off);
@@ -2155,6 +2161,7 @@ BuildOptions parse_arguments(int argc, const char *argv[])
 		.win.crt_linking = WIN_CRT_DEFAULT,
 		.win.subsystem = WIN_SUBSYSTEM_DEFAULT,
 		.emit_stdlib = EMIT_STDLIB_NOT_SET,
+		.use_old_generics = USE_OLD_GENERICS_NOT_SET,
 		.link_libc = LINK_LIBC_NOT_SET,
 		.custom_libc = CUSTOM_LIBC_NOT_SET,
 		.use_stdlib = USE_STDLIB_NOT_SET,

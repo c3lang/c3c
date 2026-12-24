@@ -137,6 +137,7 @@ const char *decl_to_a_name(Decl *decl)
 		case DECL_FUNC: return "a function";
 		case DECL_GROUP: return "group";
 		case DECL_GENERIC: return "a generic declaration";
+		case DECL_GENERIC_EXTEND: return "a generic extension";
 		case DECL_GENERIC_INSTANCE: return "a generic instance";
 		case DECL_IMPORT: return "an import";
 		case DECL_LABEL: return "a label";
@@ -343,23 +344,14 @@ bool decl_inherits_module_generic(Decl *decl)
 {
 	switch (decl->decl_kind)
 	{
-		case DECL_POISONED:
-		case DECL_BODYPARAM:
 		case DECL_CT_ASSERT:
 		case DECL_CT_ECHO:
 		case DECL_CT_EXEC:
 		case DECL_CT_INCLUDE:
-		case DECL_ALIAS_PATH:
-		case DECL_ENUM_CONSTANT:
 		case DECL_ERASED:
 		case DECL_FAULT:
-		case DECL_GROUP:
-		case DECL_GENERIC:
-		case DECL_GENERIC_INSTANCE:
-		case DECL_IMPORT:
-		case DECL_LABEL:
-		case DECL_CONTRACT:
 		case DECL_CT_EXPAND:
+		case SECONDARY_DECLS:
 			return false;
 		case DECL_ATTRIBUTE:
 		case DECL_BITSTRUCT:

@@ -24,7 +24,7 @@ macro void mergesort(list, cmp = ..., context = ..., buffer_allocator = tmem) @b
 	$endif
 }
 
-module std::sort <Type, CmpFn, Context> @private;
+module std::sort <.ListType> @private;
 
 fn void msort(ListType list, CmpFn cmp, Context context, Allocator allocator)
 {

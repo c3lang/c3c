@@ -36,6 +36,7 @@
 - Default arguments are now checked.
 - Add `@interrupt` for interrupt handlers on x86/x64, RISC-V and AVR, working similar to the GCC extension. #253
 - Add first implementation of `-M <file>` to write a dependency map as Makefile rules: the files each output depends on, based on the live code. For make, ninja and similar. Known limitations: rebuilding may change lambda names and so dependencies are not exact #1926
+- Introduce `<.FOO>` and make generics de-grouped. `--use-old-generics=yes` re-enables the old behaviour on non-stdlib code.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721

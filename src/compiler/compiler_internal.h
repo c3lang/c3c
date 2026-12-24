@@ -628,13 +628,19 @@ typedef struct
 {
 	Decl **parameters;
 	int id;
-	bool is_typed;
 	Expr **requires;
 	Decl **instances;
 	Decl *owner;
 	Decl **decls;
 	Decl **conditional_decls;
 } GenericDecl;
+
+typedef struct
+{
+	TokenType type;
+	SourceLocId name_loc;
+	const char *name;
+} GenericExtendDecl;
 
 typedef struct
 {
@@ -739,6 +745,7 @@ typedef struct Decl_
 	ResolveStatus resolve_status : 3;
 	Visibility visibility : 3;
 	unsigned backend_gen : 16;
+	unsigned is_generic_extension : 1;
 	bool has_tag : 1;
 	bool is_extern : 1;
 	bool is_substruct : 1;
@@ -790,6 +797,7 @@ typedef struct Decl_
 	{
 		DeclId generic_id;
 		DeclId instance_id;
+		DeclId generic_ref;
 	};
 	DeclId docs;
 	struct CompilationUnit_ *unit;
@@ -840,6 +848,7 @@ typedef struct Decl_
 		TypeAliasDecl type_alias_decl;
 		VarDecl var;
 		GenericDecl generic_decl;
+		GenericExtendDecl generic_extend_decl;
 		GenericInstanceDecl instance_decl;
 	};
 } Decl;
@@ -1790,6 +1799,8 @@ struct CompilationUnit_
 	Attr **feat_attributes;
 	Decl *default_generic_section;
 	Decl **generic_decls;
+	Decl **generic_extending_decls;
+	Decl *extend_ref;
 	Decl **weak_symbols_skipped;
 	bool export_by_default;
 	bool is_interface_file;

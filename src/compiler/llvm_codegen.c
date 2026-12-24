@@ -1646,32 +1646,23 @@ LLVMValueRef llvm_get_ref(GenContext *c, Decl *decl)
 			return llvm_get_ref(c, decl->define_decl.alias);
 		case DECL_FAULT:
 			return llvm_create_fault(c, decl);
-		case DECL_POISONED:
 		case DECL_ATTRIBUTE:
 		case DECL_BITSTRUCT:
 		case DECL_CT_ASSERT:
 		case DECL_TYPEDEF:
 		case DECL_ENUM:
 		case DECL_CONSTSET:
-		case DECL_ENUM_CONSTANT:
-		case DECL_IMPORT:
-		case DECL_ALIAS_PATH:
-		case DECL_LABEL:
 		case DECL_MACRO:
 		case DECL_STRUCT:
 		case DECL_TYPE_ALIAS:
 		case DECL_UNION:
 		case DECL_DECLARRAY:
-		case DECL_BODYPARAM:
 		case DECL_CT_ECHO:
 		case DECL_CT_EXEC:
 		case DECL_CT_EXPAND:
 		case DECL_CT_INCLUDE:
-		case DECL_GROUP:
 		case DECL_INTERFACE:
-		case DECL_GENERIC:
-		case DECL_GENERIC_INSTANCE:
-		case DECL_CONTRACT:
+		case SECONDARY_DECLS:
 			UNREACHABLE;
 	}
 	UNREACHABLE

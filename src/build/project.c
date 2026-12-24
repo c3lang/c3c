@@ -88,6 +88,7 @@ const char *project_default_keys[][2] = {
 		{"testfn", "Override the test function."},
 		{"trap-on-wrap", "Make signed and unsigned integer overflow generate a panic rather than wrapping."},
 		{"unroll-loops", "Force enable/disable loop unrolling optimization."},
+		{"use-old-generics", "Group generics outside of the stdlib by matching parameter names (default: false)."},
 		{"use-stdlib", "Include the standard library (default: true)."},
 		{"vendor", "Vendor specific extensions, ignored by c3c."},
 		{"version", "Version using semantic versioning."},
@@ -201,6 +202,7 @@ const char* project_target_keys[][2] = {
 		{"trap-on-wrap", "Make signed and unsigned integer overflow generate a panic rather than wrapping."},
 		{"type", "Type of output, one of 'executable', 'static-lib', 'dynamic-lib', 'benchmark', 'test', 'object-files', 'prepare' and 'source-lib'." },
 		{"unroll-loops", "Force enable/disable loop unrolling optimization."},
+		{"use-old-generics", "Group generics outside of the stdlib by matching parameter names (default: false)."},
 		{"use-stdlib", "Include the standard library (default: true)."},
 		{"vendor", "Vendor specific extensions, ignored by c3c."},
 		{"version", "Version using semantic versioning."},
@@ -708,6 +710,9 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 
 	// static-analysis
 	target->static_analysis = (StaticAnalysis) get_valid_bool(context, json, "static-analysis", target->static_analysis);
+
+	// use-old-generics
+	target->use_old_generics = (UseOldGenerics) get_valid_bool(context, json, "use-old-generics", target->use_old_generics);
 
 	// emit-stdlib
 	target->emit_stdlib = (EmitStdlib) get_valid_bool(context, json, "emit-stdlib", target->emit_stdlib);

@@ -107,7 +107,8 @@ fn void ReducedLinearSystem.free(&self)
  @require b.len > 0 : "Right hand side may not be empty"
  @require a.len == (sz)b.len * cols : "The array must be the size of the rhs times the columns."
 *>
-fn LinearSystemSolution{Rhs}? solve(Allocator allocator, double[] a, int cols, Rhs[] b, bool calculate_residual = false, double tol = -1, bool strict = false) <Rhs>
+fn LinearSystemSolution{Rhs}? solve(Allocator allocator, double[] a, int cols, Rhs[] b,
+	bool calculate_residual = false, double tol = -1, bool strict = false) <.LinearSystem>
 {
 	LinearSystem s;
 	s.init_with_array(tmem, a, cols, b);
@@ -228,7 +229,7 @@ fn bool ReducedLinearSystem.is_determined(&self, int col)
 // In-place column-pivoted Householder QR on a column major matrix (element (i, j) is r[j * m + i]).
 // Applies Q^T to c. Returns the rank.
 // On return the upper triangle of the first `rank` columns holds R.
-fn int factor_qr(double[] r, int m, int n, Rhs[] c, int[] perm, double[] v, double tol) <Rhs> @local
+fn int factor_qr(double[] r, int m, int n, Rhs[] c, int[] perm, double[] v, double tol) <.LinearSystem> @local
 {
 	int steps = m < n ? m : n;
 	double cutoff = tol;
@@ -294,7 +295,8 @@ fn int factor_qr(double[] r, int m, int n, Rhs[] c, int[] perm, double[] v, doub
 // Householder reflectors from the right, zeroing R12 row by row (bottom to top).
 // Reflector i acts on indices {i, rank..n}. Its tail is kept in row i of r (columns rank..n),
 // its head in heads[i], and 2 / (v.v) in taus[i]. tmp needs room for `rank` entries.
-fn void reduce_to_triangular(double[] r, int m, int n, int rank, double[] taus, double[] heads, double[] tmp) <Rhs> @local
+fn void reduce_to_triangular(double[] r, int m, int n, int rank,
+	double[] taus, double[] heads, double[] tmp) <.LinearSystem> @local
 {
 	if (rank == n) return;
 	for (int i = rank - 1; i >= 0; i--)
@@ -336,7 +338,8 @@ fn void reduce_to_triangular(double[] r, int m, int n, int rank, double[] taus, 
 }
 
 // y = H_{rank-1} ... H_0 y, where only y[0..rank] is nonzero on entry.
-fn void apply_z(double[] r, int m, int rank, int n, double[] taus, double[] heads, Rhs[] y) <Rhs> @local
+fn void apply_z(double[] r, int m, int rank, int n, double[] taus,
+	double[] heads, Rhs[] y) <.LinearSystem> @local
 {
 	for (int i = 0; i < rank; i++)
 	{

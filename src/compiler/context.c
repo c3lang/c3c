@@ -240,22 +240,13 @@ WEAK_MODULE:
 		switch (decl->decl_kind)
 		{
 			case DECL_ERASED:
-			case DECL_ALIAS_PATH:
-			case DECL_BODYPARAM:
 			case DECL_CT_ASSERT:
 			case DECL_CT_ECHO:
 			case DECL_CT_EXEC:
 			case DECL_CT_EXPAND:
 			case DECL_CT_INCLUDE:
 			case DECL_DECLARRAY:
-			case DECL_ENUM_CONSTANT:
-			case DECL_GROUP:
-			case DECL_GENERIC:
-			case DECL_GENERIC_INSTANCE:
-			case DECL_IMPORT:
-			case DECL_LABEL:
-			case DECL_POISONED:
-			case DECL_CONTRACT:
+			case SECONDARY_DECLS:
 				UNREACHABLE_VOID
 			case DECL_ATTRIBUTE:
 			case DECL_BITSTRUCT:
@@ -307,8 +298,6 @@ void unit_register_global_decl(CompilationUnit *unit, Decl *decl)
 	{
 		case DECL_ERASED:
 			return;
-		case DECL_POISONED:
-			break;
 		case DECL_MACRO:
 			ASSERT(decl->name);
 			TypeInfo *parent = decl_find_target_if_method(decl);
@@ -365,17 +354,9 @@ void unit_register_global_decl(CompilationUnit *unit, Decl *decl)
 			vec_add(unit->attributes, decl);
 			decl_register(unit, decl);
 			return;
-		case DECL_ALIAS_PATH:
-		case DECL_BODYPARAM:
 		case DECL_DECLARRAY:
-		case DECL_ENUM_CONSTANT:
 		case DECL_FNTYPE:
-		case DECL_GROUP:
-		case DECL_GENERIC:
-		case DECL_GENERIC_INSTANCE:
-		case DECL_IMPORT:
-		case DECL_LABEL:
-		case DECL_CONTRACT:
+		case SECONDARY_DECLS:
 			UNREACHABLE_VOID
 		case DECL_CT_EXEC:
 		case DECL_CT_INCLUDE:

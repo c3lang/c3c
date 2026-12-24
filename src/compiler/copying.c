@@ -1099,6 +1099,7 @@ Decl *copy_decl(CopyStruct *c, Decl *decl)
 		case DECL_ERASED:
 			break;
 		case DECL_GENERIC:
+		case DECL_GENERIC_EXTEND:
 		case DECL_GENERIC_INSTANCE:
 			UNREACHABLE;
 		case DECL_CONTRACT:

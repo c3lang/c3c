@@ -596,6 +596,7 @@ BUILD:
 	set_if_updated(target->link_libc, options->link_libc);
 	set_if_updated(target->custom_libc, options->custom_libc);
 	set_if_updated(target->emit_stdlib, options->emit_stdlib);
+	set_if_updated(target->use_old_generics, options->use_old_generics);
 	set_if_updated(target->win.crt_linking, options->win.crt_linking);
 	set_if_updated(target->win.subsystem, options->win.subsystem);
 	set_if_updated(target->feature.implicit_float, options->implicit_float);

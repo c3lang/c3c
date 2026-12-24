@@ -682,6 +682,7 @@ static void sema_trace_decl_internal(Module *m, Decl *decl)
 		case DECL_LABEL:
 		case DECL_MACRO:
 		case DECL_GENERIC:
+		case DECL_GENERIC_EXTEND:
 		case DECL_GENERIC_INSTANCE:
 		case DECL_CONTRACT:
 			UNREACHABLE_VOID;

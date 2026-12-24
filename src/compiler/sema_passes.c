@@ -49,6 +49,127 @@ void sema_analyse_pass_module_hierarchy(Module *module)
 }
 
 
+static Decl *sema_find_with_root(Decl **decls, const char *name, bool same_unit)
+{
+	FOREACH(Decl *, decl, decls)
+	{
+		if (decl->decl_kind == DECL_GROUP)
+		{
+			Decl *found = sema_find_with_root(decl->decls, name, same_unit);
+			if (found) return found;
+			continue;
+		}
+		if (decl->visibility == VISIBLE_LOCAL && !same_unit) continue;
+		if (decl->name != name || decl->is_generic_extension) continue;
+		if (decl_is_fn_macro(decl) && decl->func_decl.type_parent) continue;
+		if (decl->is_feat_cond)
+		{
+			switch (sema_retain_conditional_feat(decl->unit, decl->attributes))
+			{
+				case BOOL_ERR: return poisoned_decl;
+				case BOOL_TRUE: break;
+				case BOOL_FALSE: continue;
+			}
+		}
+		return decl;
+	}
+	return NULL;
+}
+
+static Decl *sema_find_with_section(Module *module, CompilationUnit *unit, Decl **sections, Decl *ref, Decl **generic_base_ref)
+{
+	const char *name = ref->generic_extend_decl.name;
+	Decl *found_section = NULL;
+	FOREACH(Decl *, section, sections)
+	{
+		bool same_unit = section->unit == unit;
+		Decl *root = sema_find_with_root(section->generic_decl.decls, name, same_unit);
+		if (!decl_ok(root)) return NULL;
+		if (!root) root = sema_find_with_root(section->generic_decl.conditional_decls, name, same_unit);
+		if (!decl_ok(root)) return NULL;
+		if (!root) continue;
+		if (found_section && found_section->generic_decl.id != section->generic_decl.id)
+		{
+			print_error_at(ref->generic_extend_decl.name_loc, "'%s' is ambiguous, it is declared in more than one generic group.", name);
+			sema_note_prev_at(root->loc, "One declaration is here.");
+			sema_note_prev_at((*generic_base_ref)->loc, "Another declaration is here.");
+			return NULL;
+		}
+		if (!found_section)
+		{
+			found_section = section;
+			*generic_base_ref = root;
+		}
+	}
+	if (found_section) return found_section;
+
+	// Figure out the error
+	FOREACH(CompilationUnit *, u, module->units)
+	{
+		FOREACH(Decl *, d, u->generic_extending_decls)
+		{
+			Decl *first = d->decl_kind == DECL_GROUP ? VECLAST(d->decls) : d;
+			if (first->name != name) continue;
+			RETURN_PRINT_ERROR_AT(NULL, ref, "'%s' is a generic extension itself, refer to the generic declaration it is grouped with instead.", name);
+		}
+	}
+	RETURN_PRINT_ERROR_AT(NULL, ref, "'%s' is not a generic declaration in this module.", name);
+}
+
+void sema_analyse_generic_groups(Module *module)
+{
+	Decl **sections = NULL;
+	FOREACH(CompilationUnit *, unit, module->units)
+	{
+		if (unit->feat_attributes && sema_retain_conditional_feat(unit, unit->feat_attributes) != BOOL_TRUE)
+		{
+			vec_resize(unit->generic_extending_decls, 0);
+			continue;
+		}
+		FOREACH(Decl *, section, unit->generic_decls) vec_add(sections, section);
+	}
+	Decl **with_sections = NULL;
+	FOREACH(CompilationUnit *, unit, module->units)
+	{
+		FOREACH(Decl *, decl, unit->generic_extending_decls)
+		{
+			Decl *first = decl->decl_kind == DECL_GROUP ? VECLAST(decl->decls) : decl;
+			Decl *root = NULL;
+			Decl *section = sema_find_with_section(module, unit, sections, declptr(first->generic_ref), &root);
+			if (section && root && first->visibility < root->visibility)
+			{
+				PRINT_ERROR_AT(first, "'%s' cannot have a higher visibility than '%s', which it is grouped with.", first->name, root->name);
+				section = NULL;
+			}
+			vec_add(with_sections, section);
+		}
+	}
+	int with_index = 0;
+	FOREACH(CompilationUnit *, unit, module->units)
+	{
+		FOREACH(Decl *, decl, unit->generic_extending_decls)
+		{
+			Decl *section = with_sections[with_index++];
+			if (!section) continue;
+			Decl *first = decl->decl_kind == DECL_GROUP ? VECLAST(decl->decls) : decl;
+			Decl ***list = first->is_cond ? &section->generic_decl.conditional_decls : &section->generic_decl.decls;
+			if (decl->decl_kind != DECL_GROUP)
+			{
+				decl->unit = unit;
+				decl->generic_id = declid(section);
+				vec_add(*list, decl);
+				continue;
+			}
+			FOREACH(Decl *, d, decl->decls)
+			{
+				d->unit = unit;
+				d->generic_id = declid(section);
+				vec_add(*list, d);
+			}
+		}
+	}
+}
+
 void sema_analyse_pass_remove_feat_conditionals(Module *module)
 {
 	FOREACH(CompilationUnit *, unit, module->units)
@@ -75,18 +196,6 @@ void sema_analyse_pass_remove_feat_conditionals(Module *module)
 				}
 			}
 			vec_resize(unit->ct_includes, 0);
-		}
-	}
-	FOREACH_IDX(i, Decl *, decl, module->generic_sections)
-	{
-		if (!decl->generic_decl.is_typed) continue;
-		for (int j = 0; j < i; j++)
-		{
-			Decl *other = module->generic_sections[j];
-			if (other->generic_decl.id != decl->generic_decl.id || !other->generic_decl.is_typed) continue;
-			print_error_at(decl->loc, "The generic parameter types may only be declared in one place.");
-			sema_note_prev_at(other->loc, "They were already declared here.");
-			break;
 		}
 	}
 }

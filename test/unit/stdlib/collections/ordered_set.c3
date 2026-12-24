@@ -298,3 +298,14 @@ fn void ordered_set_is_initialized()
 	assert(test.is_initialized());
 	test.free();
 }
+
+fn void onheap_init_on_add()
+{
+	OrderedSet{int} test = set::ORDEREDONHEAP{int};
+	assert(!test.is_initialized());
+	test.add(3);
+	assert(test.is_initialized());
+	assert(test.contains(3));
+	assert(test.allocator == mem);
+	test.free();
+}

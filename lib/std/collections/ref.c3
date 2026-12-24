@@ -28,7 +28,7 @@ import std::io;
 typedef NonNull <Type> = inline Type*;
 
 <* A reference that may be null, and that cannot be read without checking *>
-typedef Nullable <Type> = Type*;
+typedef Nullable <.NonNull> = Type*;
 
 <* Returned when a null pointer is used where a value was required *>
 excuse NULL;

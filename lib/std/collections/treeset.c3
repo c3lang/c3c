@@ -4,10 +4,8 @@
 module std::collections::set <TreeValue>;
 import std::io @norecurse;
 
-const Allocator TREE_HEAP_ALLOCATOR = (Allocator)&dummy;
-
 <* Copy the ONHEAP allocator to initialize to a set that is heap allocated *>
-const TreeSet TREEONHEAP = { .allocator = TREE_HEAP_ALLOCATOR };
+const TreeSet TREEONHEAP = { .allocator = SET_HEAP_ALLOCATOR };
 
 enum NodeColor @private
 {
@@ -114,7 +112,7 @@ fn TreeSet* TreeSet.tinit_from_tree(&self, TreeSet* other_tree) @inline => self.
  @param [&in] self : "The tree to check"
  @return "true if the tree has been initialized, false otherwise"
 *>
-fn bool TreeSet.is_initialized(&self) @inline => self.allocator != null;
+fn bool TreeSet.is_initialized(&self) @inline => self.allocator && self.allocator != SET_HEAP_ALLOCATOR;
 
 <*
  Add all values from a slice to the tree.
@@ -305,7 +303,7 @@ macro Node* tree_alloc_node(TreeSet* self, TreeValue value) @private
 	// Initialize tree with defaults if not yet initialized.
 	switch (self.allocator.ptr)
 	{
-		case &dummy:
+		case SET_HEAP_ALLOCATOR.ptr:
 			self.init(mem);
 		case null:
 			self.tinit();
@@ -642,5 +640,3 @@ fn bool TreeSetIterator.next(&self)
 }
 
 fn sz TreeSetIterator.len(&self) @operator(len) => self.tree.count;
-
-int dummy @local;
