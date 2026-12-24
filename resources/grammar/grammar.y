@@ -267,7 +267,7 @@ struct_declaration_list
 	;
 
 struct_member_decl
-	: type member_list ';'
+	: type member_list opt_attributes ';'
 	| struct_or_union IDENT opt_attributes struct_body
 	| struct_or_union opt_attributes struct_body
 	| BITSTRUCT IDENT ':' type_no_generics opt_attributes bitstruct_body
@@ -276,8 +276,8 @@ struct_member_decl
 	;
 
 member_list
-	: IDENT opt_attributes
-	| member_list ',' IDENT opt_attributes
+	: IDENT
+	| member_list ',' IDENT
 	;
 
 bitstruct_declaration

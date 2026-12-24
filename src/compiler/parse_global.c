@@ -1608,7 +1608,7 @@ bool parse_attributes(ParseContext *c, Attr ***attributes_ref, Visibility *visib
  *
  * @return true if parsing succeeded
  */
-static inline Decl *parse_global_declaration(ParseContext *c)
+static inline Decl *parse_global_declaration(ParseContext *c, bool is_extern)
 {
 	bool threadlocal = try_consume(c, TOKEN_TLOCAL);
 
@@ -1654,6 +1654,7 @@ static inline Decl *parse_global_declaration(ParseContext *c)
 	if (decls) vec_add(decls, decl);
 
 	if (!parse_attributes_for_global(c, decl)) return poisoned_decl;
+	decl->is_extern = is_extern;
 
 	// If we get '=' we can't have multiple idents.
 	if (try_consume(c, TOKEN_EQ))
@@ -1682,43 +1683,29 @@ static inline Decl *parse_global_declaration(ParseContext *c)
 		}
 	}
 	CONSUME_EOS_OR_RET(poisoned_decl);
-	Attr **attributes = decl->attributes;
-	// Copy the attributes to the other variables.
+	if (!decls) return decl;
 
-	if (attributes)
+	// Copy the attributes and everything they set to the other variables.
+	FOREACH(Decl *, d, decls)
 	{
-		FOREACH(Decl *, d, decls)
-		{
-			if (d == decl) continue;
-			d->attributes = copy_attributes_single(attributes);
-		}
+		if (d == decl) continue;
+		Decl copy = *decl;
+		copy.name = d->name;
+		copy.loc = d->loc;
+		copy.docs = d->docs;
+		copy.attributes = copy_attributes_single(decl->attributes);
+		*d = copy;
 	}
-	int generics_id = decl->is_template ? (int)decl->generic_id : -1;
-	if (generics_id > -1)
-	{
-		FOREACH(Decl *, d, decls)
-		{
-			if (d == decl) continue;
-			d->generic_id = generics_id;
-			d->is_template = true;
-			d->is_generic_extension = decl->is_generic_extension;
-		}
-	}
+
 	// If we have multiple decls, then we return that as a bundled decl_globals
-	if (decls)
-	{
-		decl = decl_calloc();
-		decl->decl_kind = DECL_GROUP;
-		decl->decls = decls;
-		if (generics_id > -1)
-		{
-			decl->generic_id = generics_id;
-			decl->is_template = true;
-			decl->is_generic_extension = VECLAST(decls)->is_generic_extension;
-		}
-		return decl;
-	}
-	return decl;
+	Decl *group = decl_calloc();
+	group->decl_kind = DECL_GROUP;
+	group->decls = decls;
+	group->is_cond = decl->is_cond;
+	group->generic_id = decl->generic_id;
+	group->is_template = decl->is_template;
+	group->is_generic_extension = decl->is_generic_extension;
+	return group;
 }
 
 
@@ -2186,6 +2173,10 @@ static bool parse_struct_body(ParseContext *c, Decl *parent)
 			if (token_is_any_type(c->tok))
 			{
 				RETURN_PRINT_ERROR_LAST("Did you accidentally use ',' rather than ';' between your declarations?");
+			}
+			if (member->attributes)
+			{
+				RETURN_PRINT_ERROR_AT(false, VECLAST(member->attributes), "Multiple member declarations must have attributes at the end.");
 			}
 		}
 		Decl **members = parent->strukt.members;
@@ -3735,7 +3726,7 @@ Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
 				case TOKEN_IDENT:
 				case TOKEN_TLOCAL:
 				case TYPELIKE_TOKENS:
-					decl = parse_global_declaration(c);
+					decl = parse_global_declaration(c, true);
 					attach_contracts = true;
 					break;
 				default:
@@ -3894,7 +3885,7 @@ Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
 				attach_contracts = true;
 				break;
 			}
-			decl = parse_global_declaration(c);
+			decl = parse_global_declaration(c, false);
 			attach_contracts = true;
 			break;
 		case TOKEN_EOF:
@@ -3915,7 +3906,7 @@ Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
 			return poisoned_decl;
 		case TOKEN_TLOCAL:
 		case TYPELIKE_TOKENS:
-			decl = parse_global_declaration(c);
+			decl = parse_global_declaration(c, false);
 			attach_contracts = true;
 			break;
 		case TOKEN_EOS:

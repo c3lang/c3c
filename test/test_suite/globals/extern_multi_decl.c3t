@@ -1,0 +1,20 @@
+// #target: macos-aarch64
+module test;
+extern int a, b, c;
+extern tlocal int d, e;
+extern int f, g @weak;
+extern int h, i @private;
+
+fn int use() => a + b + c + d + e + f + g + h + i;
+
+/* #expect: test.ll
+
+@a = external local_unnamed_addr global i32, align 4
+@b = external local_unnamed_addr global i32, align 4
+@c = external local_unnamed_addr global i32, align 4
+@d = external thread_local local_unnamed_addr global i32, align 4
+@e = external thread_local local_unnamed_addr global i32, align 4
+@f = extern_weak local_unnamed_addr global i32, align 4
+@g = extern_weak local_unnamed_addr global i32, align 4
+@h = external unnamed_addr global i32, align 4
+@i = external unnamed_addr global i32, align 4

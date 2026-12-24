@@ -1,0 +1,42 @@
+// #target: macos-aarch64
+module test;
+$featdef MULTI_DECL_OFF;
+
+int weak1, weak2 @weak;
+int builtin1, builtin2 @builtin;
+int feat1, feat2 @feat(MULTI_DECL_OFF);
+long feat1, feat2 @feat(!MULTI_DECL_OFF);
+
+module test_generic <Type>;
+int if1, if2 @if(Type::size == 1);
+long if1, if2 @if(Type::size == 4);
+
+module test_weak @weak;
+int modweak1, modweak2;
+
+module test_export @export;
+int export1, export2;
+
+module test_use;
+import test, test_generic;
+fn int use_builtin() => builtin1 + builtin2;
+fn long use_if() => test_generic::if1{int} + test_generic::if2{int};
+
+/* #expect: test.ll
+
+@test.weak1 = weak local_unnamed_addr global i32 0, align 4
+@test.weak2 = weak local_unnamed_addr global i32 0, align 4
+@test.builtin1 = local_unnamed_addr global i32 0, align 4
+@test.builtin2 = local_unnamed_addr global i32 0, align 4
+@test.feat1 = local_unnamed_addr global i64 0, align 8
+@test.feat2 = local_unnamed_addr global i64 0, align 8
+
+// #expect: test_weak.ll
+
+@test_weak.modweak1 = weak local_unnamed_addr global i32 0, align 4
+@test_weak.modweak2 = weak local_unnamed_addr global i32 0, align 4
+
+// #expect: test_export.ll
+
+@test_export__export1 = local_unnamed_addr global i32 0, align 4
+@test_export__export2 = local_unnamed_addr global i32 0, align 4

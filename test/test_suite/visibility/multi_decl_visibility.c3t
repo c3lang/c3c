@@ -1,0 +1,24 @@
+// #target: macos-aarch64
+module test;
+int pub1, pub2;
+int priv1, priv2, priv3 @private;
+
+module test_private @private;
+int a1, a2, a3;
+int b1, b2 @public;
+
+/* #expect: test.ll
+
+@test.pub1 = local_unnamed_addr global i32 0, align 4
+@test.pub2 = local_unnamed_addr global i32 0, align 4
+@test.priv1 = internal unnamed_addr global i32 0, align 4
+@test.priv2 = internal unnamed_addr global i32 0, align 4
+@test.priv3 = internal unnamed_addr global i32 0, align 4
+
+// #expect: test_private.ll
+
+@test_private.a1 = internal unnamed_addr global i32 0, align 4
+@test_private.a2 = internal unnamed_addr global i32 0, align 4
+@test_private.a3 = internal unnamed_addr global i32 0, align 4
+@test_private.b1 = local_unnamed_addr global i32 0, align 4
+@test_private.b2 = local_unnamed_addr global i32 0, align 4
