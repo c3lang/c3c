@@ -1,4 +1,4 @@
-module std::gfx::wl @feat(BSD, LINUX) @feat(WAYLAND) @link("wayland-client", "wayland-cursor", "wayland-egl", "xkbcommon") @private;
+module std::gfx::wl @feat(WAYLAND_ENABLED) @link("wayland-client", "wayland-cursor", "wayland-egl", "xkbcommon") @private;
 
 const uint WL_MARSHAL_FLAG_DESTROY = 1;
 const uint WL_SEAT_CAPABILITY_POINTER = 1;

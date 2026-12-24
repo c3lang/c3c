@@ -1,4 +1,4 @@
-module std::gfx  @feat(BSD, LINUX) @feat(WAYLAND);
+module std::gfx @feat(WAYLAND_ENABLED);
 import std::gfx::wl @public;
 
 enum WlLayer : char

@@ -77,6 +77,8 @@
 - `$$FILE` in a macro called from another macro in a global initializer gave the outer macro's file.
 - Inline implementation would not count towards satisfying an interface. #3765
 - Method visibility was still used in parts of the compiler.
+- Enabling the `WAYLAND` feature broke `std::gfx` on targets other than Linux and BSD.
+- `std::gfx` raw mouse and mouse capture on Wayland failed without a mouse connected, and raw mouse stopped after reconnecting it.
 - Using test for a list would evaluate the filter function twice.
 - Several fixes to `InterfaceList`, for example `pop_first_retained` and `add_all`.
 - `FixedList.pop_first` on an empty list failed a contract instead of returning `NO_MORE_ELEMENT`.

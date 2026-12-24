@@ -57,8 +57,8 @@ macro String[] _get_required_vulkan_extensions()
 	String[1] $ext = { "VK_KHR_surface" };
 	$switch:
 		$case $feat(LINUX) || $feat(BSD):
-			$if !$feat(NO_X11): $ext +++= "VK_KHR_xlib_surface"; $endif
-			$if $feat(WAYLAND): $ext +++= "VK_KHR_wayland_surface"; $endif
+			$if $feat(X11_ENABLED): $ext +++= "VK_KHR_xlib_surface"; $endif
+			$if $feat(WAYLAND_ENABLED): $ext +++= "VK_KHR_wayland_surface"; $endif
 		$case $feat(MACOS):
 			$ext +++= "VK_EXT_metal_surface";
 		$case $feat(WIN32):
