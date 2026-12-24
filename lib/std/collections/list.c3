@@ -25,8 +25,15 @@ struct List (Printable)
 }
 
 <*
- @param initial_capacity : "The initial capacity to reserve"
+ Initialize the list with the given allocator.
+
+ @param [&init] self : "The list"
  @param [&inout] allocator : "The allocator to use"
+ @param initial_capacity : "The initial capacity to reserve"
+ @return "The list itself"
+
+ @require initial_capacity >= 0 : "The initial capacity may not be negative"
+ @require initial_capacity < sz::max / ELEMENT_SIZE / 2 : "The initial capacity is too large"
 *>
 fn List* List.init(&self, Allocator allocator, sz initial_capacity = 16)
 {
@@ -42,7 +49,12 @@ fn List* List.init(&self, Allocator allocator, sz initial_capacity = 16)
 <*
  Initialize the list using the temp allocator.
 
+ @param [&init] self : "The list"
  @param initial_capacity : "The initial capacity to reserve"
+ @return "The list itself"
+
+ @require initial_capacity >= 0 : "The initial capacity may not be negative"
+ @require initial_capacity < sz::max / ELEMENT_SIZE / 2 : "The initial capacity is too large"
 *>
 fn List* List.tinit(&self, sz initial_capacity = 16)
 {
@@ -52,7 +64,11 @@ fn List* List.tinit(&self, sz initial_capacity = 16)
 <*
  Initialize a new list with an array.
 
- @param [in] values : `The values to initialize the list with.`
+ @param [&init] self : "The list"
+ @param [&inout] allocator : "The allocator to use"
+ @param [in] values : "The values to initialize the list with"
+ @return "The list itself"
+
  @require self.size == 0 : "The List must be empty"
 *>
 fn List* List.init_with_array(&self, Allocator allocator, Type[] values)
@@ -65,7 +81,10 @@ fn List* List.init_with_array(&self, Allocator allocator, Type[] values)
 <*
  Initialize a temporary list with an array.
 
- @param [in] values : `The values to initialize the list with.`
+ @param [&init] self : "The list"
+ @param [in] values : "The values to initialize the list with"
+ @return "The list itself"
+
  @require self.size == 0 : "The List must be empty"
 *>
 fn List* List.tinit_with_array(&self, Type[] values)
@@ -76,6 +95,14 @@ fn List* List.tinit_with_array(&self, Type[] values)
 }
 
 <*
+ Initialize the list with the elements of an existing array, using the array as its storage
+ rather than copying it. The array must have been allocated by the allocator if the list is
+ to grow or be freed.
+
+ @param [&init] self : "The list"
+ @param [&inout] allocator : "The allocator to use"
+ @param [inout] types : "The array to wrap"
+
  @require !self.is_initialized() : "The List must not be allocated"
 *>
 fn void List.init_wrapping_array(&self, Allocator allocator, Type[] types)
@@ -86,6 +113,10 @@ fn void List.init_wrapping_array(&self, Allocator allocator, Type[] types)
 	@list_set_size(self, types.len);
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "True if the list has been initialized, false if it is zeroed or ONHEAP and still unused"
+*>
 fn bool List.is_initialized(&self) @inline => self.allocator != null && self.allocator != (Allocator)&dummy;
 
 
@@ -94,12 +125,25 @@ fn sz? List.to_format(&self, Formatter* formatter) @dynamic
 	return formatter.printf("%s", self.entries[:self.size]);
 }
 
+<*
+ Add an element last in the list.
+
+ @param [&inout] self : "The list"
+ @param element : "The element to add"
+*>
 fn void List.push(&self, Type element) @inline
 {
 	if (self.size >= self.capacity) self.reserve(1);
 	self.entries[@list_set_size(self, self.size + 1)] = element;
 }
 
+<*
+ Remove the last element and return it.
+
+ @param [&inout] self : "The list"
+ @return "The removed element"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+*>
 fn Type? List.pop(&self)
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
@@ -107,11 +151,23 @@ fn Type? List.pop(&self)
 	return self.entries[self.size - 1];
 }
 
+<*
+ Remove all elements, keeping the capacity.
+
+ @param [&inout] self : "The list"
+*>
 fn void List.clear(&self)
 {
 	@list_set_size(self, 0);
 }
 
+<*
+ Remove the first element and return it.
+
+ @param [&inout] self : "The list"
+ @return "The removed element"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+*>
 fn Type? List.pop_first(&self)
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
@@ -120,6 +176,11 @@ fn Type? List.pop_first(&self)
 }
 
 <*
+ Remove the element at "index", preserving the order of the rest.
+
+ @param [&inout] self : "The list"
+ @param index : "The index of the element to remove"
+
  @require index < self.size && index >= 0 : "Index out of bounds"
 *>
 fn void List.remove_at(&self, sz index) @inline
@@ -131,6 +192,9 @@ fn void List.remove_at(&self, sz index) @inline
  Removes an element at "index" by copying the last element to this slot and reducing
  the length by 1.
 
+ @param [&inout] self : "The list"
+ @param index : "The index of the element to remove"
+
  @require index < self.size && index >= 0 : "Index out of bounds"
 *>
 fn void List.remove_unordered_at(&self, sz index)
@@ -141,6 +205,12 @@ fn void List.remove_unordered_at(&self, sz index)
 	self.entries[index] = self.entries[new_size];
 }
 
+<*
+ Add all elements of another list last in this list.
+
+ @param [&inout] self : "The list"
+ @param [&in] other_list : "The list to add the elements from, which may not share elements with this list"
+*>
 fn void List.add_all(&self, List* other_list)
 {
 	if (!other_list.size) return;
@@ -154,7 +224,13 @@ fn void List.add_all(&self, List* other_list)
 
 
 <*
+ Copy the elements to a new array.
+
  IMPORTANT The returned array must be freed using free_aligned.
+
+ @param [&in] self : "The list"
+ @param [&inout] allocator : "The allocator to use for the array"
+ @return "The new array"
 *>
 fn Type[] List.to_aligned_array(&self, Allocator allocator)
 {
@@ -162,6 +238,12 @@ fn Type[] List.to_aligned_array(&self, Allocator allocator)
 }
 
 <*
+ Copy the elements to a new array.
+
+ @param [&in] self : "The list"
+ @param [&inout] allocator : "The allocator to use for the array"
+ @return "The new array"
+
  @require !type_is_overaligned() : "This function is not available on overaligned types"
 *>
 macro Type[] List.to_array(&self, Allocator allocator)
@@ -169,6 +251,12 @@ macro Type[] List.to_array(&self, Allocator allocator)
 	return list_common::list_to_array(Type, self, allocator);
 }
 
+<*
+ Copy the elements to a new array allocated with the temp allocator.
+
+ @param [&in] self : "The list"
+ @return "The new array"
+*>
 fn Type[] List.to_tarray(&self)
 {
 	return type_is_overaligned() ??? self.to_aligned_array(tmem) : self.to_array(tmem);
@@ -176,12 +264,22 @@ fn Type[] List.to_tarray(&self)
 
 <*
  Reverse the elements in a list.
+
+ @param [&inout] self : "The list"
 *>
 fn void List.reverse(&self)
 {
 	list_common::list_reverse(self);
 }
 
+<*
+ Get the elements as a slice, which is only valid until the list is modified.
+
+ @param [&in] self : "The list"
+ @return "A slice of the elements in the list"
+
+ @pure
+*>
 fn Type[] List.array_view(&self)
 {
 	return self.entries[:self.size];
@@ -191,7 +289,9 @@ fn Type[] List.array_view(&self)
 <*
  Add the values of an array to this list.
 
- @param [in] array
+ @param [&inout] self : "The list"
+ @param [in] array : "The values to add, which may not overlap the elements of this list"
+
  @ensure self.size >= array.len
 *>
 fn void List.push_all(&self, Type[] array)
@@ -202,13 +302,25 @@ fn void List.push_all(&self, Type[] array)
 	self.entries[index : array.len] = array[..];
 }
 
+<*
+ Insert an element first in the list.
+
+ @param [&inout] self : "The list"
+ @param type : "The element to insert"
+*>
 fn void List.push_front(&self, Type type) @inline
 {
 	self.insert_at(0, type);
 }
 
 <*
- @require index <= self.size && index >= 0: `Insert was out of bounds`
+ Insert an element at "index", moving the elements from that index one step towards the end.
+
+ @param [&inout] self : "The list"
+ @param index : "The index the element will have"
+ @param type : "The element to insert"
+
+ @require index <= self.size && index >= 0 : "Insert was out of bounds"
 *>
 fn void List.insert_at(&self, sz index, Type type)
 {
@@ -219,6 +331,10 @@ fn void List.insert_at(&self, sz index, Type type)
 }
 
 <*
+ @param [&inout] self : "The list"
+ @param index : "The index of the element to set"
+ @param type : "The new value"
+
  @require index < self.size && index >= 0 : "Index out of bounds"
 *>
 fn void List.set_at(&self, sz index, Type type)
@@ -226,60 +342,116 @@ fn void List.set_at(&self, sz index, Type type)
 	self.entries[index] = type;
 }
 
+<*
+ Remove the last element.
+
+ @param [&inout] self : "The list"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+*>
 fn void? List.remove_last(&self) @maydiscard
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
 	@list_set_size(self, self.size - 1);
 }
 
+<*
+ Remove the first element, preserving the order of the rest.
+
+ @param [&inout] self : "The list"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+*>
 fn void? List.remove_first(&self) @maydiscard
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
 	self.remove_at(0);
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "The first element"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+ @pure
+*>
 fn Type? List.first(&self)
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
 	return self.entries[0];
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "The last element"
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+ @pure
+*>
 fn Type? List.last(&self)
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
 	return self.entries[self.size - 1];
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "True if the list is empty"
+ @pure
+*>
 fn bool List.is_empty(&self) @inline
 {
 	return !self.size;
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "The size in bytes of the elements in the list"
+ @pure
+*>
 fn sz List.byte_size(&self) @inline
 {
 	return ELEMENT_SIZE * self.size;
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "The number of elements in the list"
+ @pure
+*>
 fn sz List.len(&self) @operator(len) @inline
 {
 	return self.size;
 }
 
 <*
- @require index < self.size && index >= 0 : `Access out of bounds`
+ @param [&in] self : "The list"
+ @param index : "The index of the element to retrieve"
+ @return "The element at the index"
+
+ @require index < self.size && index >= 0 : "Access out of bounds"
+ @pure
 *>
 fn Type List.get(&self, sz index) @inline
 {
 	return self.entries[index];
 }
 
+<*
+ Free the memory held by the list. It remains initialized, and may be used again with the same allocator.
+
+ @param [&inout] self : "The list"
+*>
 fn void List.free(&self)
 {
 	list_free((ListPrivate*)self, ELEMENT_SIZE, Type::alignment);
 }
 
 <*
- @require i < self.size && i >= 0 && j < self.size && j >= 0 : `Access out of bounds`
+ Swap two elements.
+
+ @param [&inout] self : "The list"
+ @param i : "The index of one of the elements"
+ @param j : "The index of the other element"
+
+ @require i < self.size && i >= 0 : "The first index is out of bounds"
+ @require j < self.size && j >= 0 : "The second index is out of bounds"
 *>
 fn void List.swap(&self, sz i, sz j)
 {
@@ -287,8 +459,11 @@ fn void List.swap(&self, sz i, sz j)
 }
 
 <*
- @param filter : "The function to determine if it should be removed or not"
- @return "the number of deleted elements"
+ @param [&inout] self : "The list"
+ @param filter : "The function to determine if it should be removed or not, it may not access the list"
+ @return "The number of deleted elements"
+
+ @require filter != null : "The function may not be null"
 *>
 fn sz List.remove_if(&self, ElementPredicate filter)
 {
@@ -298,8 +473,11 @@ fn sz List.remove_if(&self, ElementPredicate filter)
 }
 
 <*
- @param selection : "The function to determine if it should be kept or not"
- @return "the number of deleted elements"
+ @param [&inout] self : "The list"
+ @param selection : "The function to determine if it should be kept or not, it may not access the list"
+ @return "The number of deleted elements"
+
+ @require selection != null : "The function may not be null"
 *>
 fn sz List.retain_if(&self, ElementPredicate selection)
 {
@@ -308,22 +486,43 @@ fn sz List.retain_if(&self, ElementPredicate selection)
 	return list_common::list_remove_if(self, selection, true);
 }
 
+<*
+ @param [&inout] self : "The list"
+ @param filter : "The function to determine if it should be removed or not, it may not access the list"
+ @param context : "The context to pass to the function"
+ @return "The number of deleted elements"
+
+ @require filter != null : "The function may not be null"
+*>
 fn sz List.remove_using_test(&self, ElementTest filter, any context)
 {
 	sz old_size = self.size;
 	defer @list_update_size_change(self, old_size, self.size);
-	return list_common::list_remove_using_test(self, filter, false, context);
+	return list_common::list_remove_if(self, filter, false, context);
 }
 
+<*
+ @param [&inout] self : "The list"
+ @param filter : "The function to determine if it should be kept or not, it may not access the list"
+ @param context : "The context to pass to the function"
+ @return "The number of deleted elements"
+
+ @require filter != null : "The function may not be null"
+*>
 fn sz List.retain_using_test(&self, ElementTest filter, any context)
 {
 	sz old_size = self.size;
 	defer @list_update_size_change(self, old_size, self.size);
-	return list_common::list_remove_using_test(self, filter, true, context);
+	return list_common::list_remove_if(self, filter, true, context);
 }
 
 <*
- @require index < self.size && index >= 0 : `Access out of bounds`
+ @param [&in] self : "The list"
+ @param index : "The index of the element to retrieve"
+ @return "The element at the index"
+
+ @require index < self.size && index >= 0 : "Access out of bounds"
+ @pure
 *>
 macro Type List.@item_at(&self, sz index) @operator([])
 {
@@ -331,7 +530,12 @@ macro Type List.@item_at(&self, sz index) @operator([])
 }
 
 <*
- @require index < self.size && index >= 0 : `Access out of bounds`
+ @param [&in] self : "The list"
+ @param index : "The index of the element"
+ @return "A pointer to the element, only valid until the list is modified"
+
+ @require index < self.size && index >= 0 : "Access out of bounds"
+ @pure
 *>
 fn Type* List.get_ref(&self, sz index) @operator(&[]) @inline
 {
@@ -339,13 +543,26 @@ fn Type* List.get_ref(&self, sz index) @operator(&[]) @inline
 }
 
 <*
- @require index < self.size && index >= 0 : `Access out of bounds`
+ @param [&inout] self : "The list"
+ @param index : "The index of the element to set"
+ @param value : "The new value"
+
+ @require index < self.size && index >= 0 : "Access out of bounds"
 *>
 fn void List.set(&self, sz index, Type value) @operator([]=)
 {
 	self.entries[index] = value;
 }
 
+<*
+ Make sure that there is capacity for more elements without a reallocation.
+
+ @param [&inout] self : "The list"
+ @param added : "The number of elements to make room for"
+
+ @require added >= 0 : "The number of elements may not be negative"
+ @require added < sz::max / ELEMENT_SIZE / 2 - self.size : "The resulting size is too large"
+*>
 fn void List.reserve(&self, sz added)
 {
 	list_reserve((ListPrivate*)self, added, ELEMENT_SIZE, Type::alignment);
@@ -358,7 +575,7 @@ fn void List.reserve(&self, sz added)
  @param new_len : "The new length"
 
  @require new_len >= 0 : "The length may not be negative"
- @require new_len < sz::max / ELEMENT_SIZE : "The resulting size may not exceed sz::max"
+ @require new_len < sz::max / ELEMENT_SIZE / 2 : "The resulting size is too large"
 *>
 fn void List.resize(&self, sz new_len)
 {
@@ -382,6 +599,12 @@ fn void List.resize(&self, sz new_len)
 }
 
 // Functions for equatable types
+<*
+ @param [&in] self : "The list"
+ @param type : "The value to search for"
+ @return "The index of the first element equal to the value"
+ @return? NOT_FOUND : "If the value is not in the list"
+*>
 fn sz? List.index_of(&self, Type type) @if (ELEMENT_IS_EQUATABLE)
 {
 	foreach (i, v : self)
@@ -391,6 +614,12 @@ fn sz? List.index_of(&self, Type type) @if (ELEMENT_IS_EQUATABLE)
 	return NOT_FOUND~;
 }
 
+<*
+ @param [&in] self : "The list"
+ @param type : "The value to search for"
+ @return "The index of the last element equal to the value"
+ @return? NOT_FOUND : "If the value is not in the list"
+*>
 fn sz? List.rindex_of(&self, Type type) @if (ELEMENT_IS_EQUATABLE)
 {
 	foreach_r (i, v : self)
@@ -400,6 +629,11 @@ fn sz? List.rindex_of(&self, Type type) @if (ELEMENT_IS_EQUATABLE)
 	return NOT_FOUND~;
 }
 
+<*
+ @param [&in] self : "The list"
+ @param other_list : "The list to compare with"
+ @return "True if the lists have the same length and equal elements"
+*>
 fn bool List.equals(&self, List other_list) @if(ELEMENT_IS_EQUATABLE)
 {
 	if (self.size != other_list.size) return false;
@@ -459,6 +693,14 @@ fn sz List.remove_item(&self, Type value) @if(ELEMENT_IS_EQUATABLE)
 	return list_common::list_remove_item(self, value);
 }
 
+<*
+ Remove all elements equal to any element in another list.
+
+ @param [&inout] self : "The list"
+ @param [&in] other_list : "The list with the values to remove"
+
+ @require other_list != self : "A list may not be removed from itself"
+*>
 fn void List.remove_all_from(&self, List* other_list) @if(ELEMENT_IS_EQUATABLE)
 {
 	if (!other_list.size) return;
@@ -468,8 +710,9 @@ fn void List.remove_all_from(&self, List* other_list) @if(ELEMENT_IS_EQUATABLE)
 }
 
 <*
- @param [&in] self
- @return "The number non-null values in the list"
+ @param [&in] self : "The list"
+ @return "The number of non-null values in the list"
+ @pure
 *>
 fn sz List.compact_count(&self) @if(ELEMENT_IS_POINTER)
 {
@@ -478,6 +721,12 @@ fn sz List.compact_count(&self) @if(ELEMENT_IS_POINTER)
 	return vals;
 }
 
+<*
+ Remove all null elements, preserving the order of the rest.
+
+ @param [&inout] self : "The list"
+ @return "The number of removed elements"
+*>
 fn sz List.compact(&self) @if(ELEMENT_IS_POINTER)
 {
 	sz old_size = self.size;

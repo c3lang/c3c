@@ -87,3 +87,27 @@ fn void mergesort_list()
 	sort::mergesort(&list, &sort::cmp_int_value);
 	assert(check::int_sort(list.array_view()));
 }
+
+struct StableElement
+{
+	int key;
+	int order;
+}
+
+fn void mergesort_is_stable()
+{
+	// Lengths around the insertion sort limit and uneven splits.
+	foreach (len : (sz[]){ 2, 16, 17, 33, 100, 1001 })
+	{
+		StableElement[] list = mem::new_array(StableElement, len);
+		defer mem::free(list);
+		foreach (i, &e : list) *e = { (int)(i * 7919 % 13), (int)i };
+		sort::mergesort(list, fn int(StableElement* a, StableElement* b) => a.key - b.key);
+		for (sz i = 1; i < len; i++)
+		{
+			StableElement a = list[i - 1];
+			StableElement b = list[i];
+			assert(a.key < b.key || (a.key == b.key && a.order < b.order));
+		}
+	}
+}

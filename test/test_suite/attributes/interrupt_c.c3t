@@ -1,0 +1,13 @@
+// #target: elf-x64
+module fa;
+struct Frame
+{
+	ulong ip, cs, flags, sp, ss;
+}
+ulong g;
+fn void page_fault(Frame* f, ulong code) @interrupt @export("page_fault") { g = code; }
+
+/* #expect: fa.c
+
+__C3_INTERRUPT(interrupt) extern void page_fault(fa__Frame*, uint64_t);
+__C3_INTERRUPT(interrupt) void page_fault(fa__Frame* f_, uint64_t code_) {

@@ -53,7 +53,7 @@ void sema_analyse_pass_remove_feat_conditionals(Module *module)
 {
 	FOREACH(CompilationUnit *, unit, module->units)
 	{
-		if (unit->feat_attributes && sema_retain_conditional_feat(unit->feat_attributes) != BOOL_TRUE)
+		if (unit->feat_attributes && sema_retain_conditional_feat(unit, unit->feat_attributes) != BOOL_TRUE)
 		{
 			vec_resize(unit->module_aliases, 0);
 			vec_resize(unit->imports, 0);
@@ -271,6 +271,7 @@ INLINE File *sema_load_file(CompilationUnit *unit, Expr *filename)
 		return NULL;
 	}
 	if (compiler.context.errors_found) return NULL;
+	if (compiler.context.dep_context) dep_use_file(compiler.context.dep_context, file->full_path);
 	return file;
 }
 
@@ -422,8 +423,11 @@ static Decl **sema_run_exec(CompilationUnit *unit, Decl *decl)
 	else
 	{
 		dir_change(exec_dir);
-		char *output = execute_cmd(scratch_buffer_to_string(), false, stdin_string, 0);
-		file = source_file_text_load(scratch_buffer_to_string(), output);
+		const char *command = scratch_buffer_to_string();
+		scratch_buffer_push();
+		char *output = execute_cmd(command, false, stdin_string, 0);
+		file = source_file_text_load(command, output);
+		scratch_buffer_pop();
 	}
 	success = dir_change(old_dir);
 	if (!success)
@@ -470,6 +474,8 @@ static Decl **sema_interpret_expand(CompilationUnit *unit, Decl *decl)
 
 INLINE void register_includes(CompilationUnit *unit, Decl **decls)
 {
+	DepContext *dep_context = compiler.context.dep_context;
+	DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_unit(dep_context, unit)) : NULL;
 	FOREACH(Decl *, include, decls)
 	{
 		Decl **include_decls;
@@ -499,6 +505,7 @@ INLINE void register_includes(CompilationUnit *unit, Decl **decls)
 			}
 		}
 	}
+	if (dep_context) dep_end(dep_context, previous_user);
 }
 
 static void sema_process_includes(CompilationUnit *unit)
@@ -663,7 +670,10 @@ void sema_analysis_pass_register_conditional_units_and_decls(Module *module)
 			goto FAIL_CONTEXT;
 		}
 		Expr *expr = if_attr->exprs[0];
+		DepContext *dep_context = compiler.context.dep_context;
+		DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_unit(dep_context, unit)) : NULL;
 		if (!sema_analyse_ct_expr(&context, expr)) goto FAIL_CONTEXT;
+		if (dep_context) dep_end(dep_context, previous_user);
 		if (!sema_cast_const(expr) || expr->type->canonical != type_bool)
 		{
 			PRINT_ERROR_AT(expr, "Expected a constant boolean expression.");
@@ -768,6 +778,8 @@ void sema_analysis_pass_ct_assert(Module *module)
 	{
 		SemaContext context;
 		sema_context_init(&context, unit);
+		DepContext *dep_context = compiler.context.dep_context;
+		DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_unit(dep_context, unit)) : NULL;
 		bool success = true;
 		FOREACH(Decl *, assert, context.unit->ct_asserts)
 		{
@@ -777,6 +789,7 @@ void sema_analysis_pass_ct_assert(Module *module)
 				break;
 			}
 		}
+		if (dep_context) dep_end(dep_context, previous_user);
 		sema_context_destroy(&context);
 		if (!success) break;
 	}
@@ -790,6 +803,8 @@ void sema_analysis_pass_ct_echo(Module *module)
 	{
 		SemaContext context;
 		sema_context_init(&context, unit);
+		DepContext *dep_context = compiler.context.dep_context;
+		DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_unit(dep_context, unit)) : NULL;
 		bool success = true;
 		FOREACH(Decl *, echo, context.unit->ct_echos)
 		{
@@ -799,6 +814,7 @@ void sema_analysis_pass_ct_echo(Module *module)
 				break;
 			}
 		}
+		if (dep_context) dep_end(dep_context, previous_user);
 		sema_context_destroy(&context);
 		if (!success) break;
 	}

@@ -34,40 +34,52 @@ struct InterfaceList (Printable)
  Initialize the list. If not initialized then it will use the temp allocator
  when something is pushed to it.
 
+ @param [&init] self : "The list"
  @param [&inout] allocator : "The allocator to use"
  @param initial_capacity : "The initial capacity to reserve, defaults to 16"
+ @return "The list itself"
+
+ @require initial_capacity >= 0 : "The initial capacity may not be negative"
+ @require initial_capacity < sz::max / Type::size / 2 : "The initial capacity is too large"
 *>
 fn InterfaceList* InterfaceList.init(&self, Allocator allocator, sz initial_capacity = 16)
 {
 	self.allocator = allocator;
 	self.size = 0;
-	if (initial_capacity > 0)
-	{
-		initial_capacity = math::next_power_of_2(initial_capacity);
-		self.entries = alloc::alloc_array(allocator, Type, initial_capacity);
-	}
-	else
-	{
-		self.entries = null;
-	}
-	self.capacity = initial_capacity;
+	self.capacity = 0;
+	self.entries = null;
+	self.reserve(initial_capacity);
 	return self;
 }
 
 <*
  Initialize the list using the temp allocator.
 
+ @param [&init] self : "The list"
  @param initial_capacity : "The initial capacity to reserve"
+ @return "The list itself"
+
+ @require initial_capacity >= 0 : "The initial capacity may not be negative"
+ @require initial_capacity < sz::max / Type::size / 2 : "The initial capacity is too large"
 *>
 fn InterfaceList* InterfaceList.tinit(&self, sz initial_capacity = 16)
 {
 	return self.init(tmem, initial_capacity) @inline;
 }
 
+<*
+ @param [&in] self : "The list"
+ @return "True if the list has an allocator, false otherwise"
+ @pure
+*>
 fn bool InterfaceList.is_initialized(&self) @inline => self.allocator != null;
 
 <*
  Push an element on the list by cloning it.
+
+ @param [&inout] self : "The list"
+ @param element : "The element to clone"
+
  @require $defined(Type t = &element) : "Element must implement the interface"
 *>
 macro void InterfaceList.push(&self, element)
@@ -78,6 +90,11 @@ macro void InterfaceList.push(&self, element)
 
 <*
  Free a retained element removed using *_retained.
+
+ @param [&in] self : "The list"
+ @param element : "The element to free, which must have been allocated by this list"
+
+ @require self.is_initialized() : "The list has no allocator"
 *>
 fn void InterfaceList.free_element(&self, Type element) @inline
 {
@@ -87,9 +104,10 @@ fn void InterfaceList.free_element(&self, Type element) @inline
 <*
  Copy the last value, pop it and return the copy of it.
 
+ @param [&inout] self : "The list"
  @param [&inout] allocator : "The allocator to use for copying"
  @return "A copy of the last value if it exists"
- @return? NO_MORE_ELEMENT
+ @return? NO_MORE_ELEMENT : "If the list is empty"
 *>
 fn Type? InterfaceList.copy_pop(&self, Allocator allocator)
 {
@@ -101,16 +119,18 @@ fn Type? InterfaceList.copy_pop(&self, Allocator allocator)
 <*
  Copy the last value, pop it and return the copy of it.
 
+ @param [&inout] self : "The list"
  @return "A temp copy of the last value if it exists"
- @return? NO_MORE_ELEMENT
+ @return? NO_MORE_ELEMENT : "If the list is empty"
 *>
 fn Type? InterfaceList.tcopy_pop(&self) => self.copy_pop(tmem);
 
 <*
  Pop the last value. It must later be released using `list.free_element()`.
 
+ @param [&inout] self : "The list"
  @return "The last value if it exists"
- @return? NO_MORE_ELEMENT
+ @return? NO_MORE_ELEMENT : "If the list is empty"
 *>
 fn Type? InterfaceList.pop_retained(&self)
 {
@@ -120,6 +140,8 @@ fn Type? InterfaceList.pop_retained(&self)
 
 <*
  Remove all elements in the list.
+
+ @param [&inout] self : "The list"
 *>
 fn void InterfaceList.clear(&self)
 {
@@ -133,22 +155,26 @@ fn void InterfaceList.clear(&self)
 <*
  Pop the first value. It must later be released using `list.free_element()`.
 
+ @param [&inout] self : "The list"
  @return "The first value if it exists"
- @return? NO_MORE_ELEMENT
+ @return? NO_MORE_ELEMENT : "If the list is empty"
 *>
 fn Type? InterfaceList.pop_first_retained(&self)
 {
 	if (!self.size) return NO_MORE_ELEMENT~;
-	defer self.remove_at(0);
-	return self.entries[0];
+	Type first = self.entries[0];
+	sz new_size = --self.size;
+	self.entries[0:new_size] = self.entries[1:new_size];
+	return first;
 }
 
 <*
  Copy the first value, pop it and return the copy of it.
 
+ @param [&inout] self : "The list"
  @param [&inout] allocator : "The allocator to use for copying"
  @return "A copy of the first value if it exists"
- @return? NO_MORE_ELEMENT
+ @return? NO_MORE_ELEMENT : "If the list is empty"
 *>
 fn Type? InterfaceList.copy_pop_first(&self, Allocator allocator)
 {
@@ -160,16 +186,19 @@ fn Type? InterfaceList.copy_pop_first(&self, Allocator allocator)
 <*
  Copy the first value, pop it and return the temp copy of it.
 
+ @param [&inout] self : "The list"
  @return "A temp copy of the first value if it exists"
- @return? NO_MORE_ELEMENT
+ @return? NO_MORE_ELEMENT : "If the list is empty"
 *>
 fn Type? InterfaceList.tcopy_pop_first(&self) => self.copy_pop_first(tmem);
 
 <*
  Remove the element at the particular index.
 
+ @param [&inout] self : "The list"
  @param index : "The index of the element to remove"
- @require index <= self.size && index >= 0 : "The index is out of bounds"
+
+ @require index < self.size && index >= 0 : "The index is out of bounds"
 *>
 fn void InterfaceList.remove_at(&self, sz index)
 {
@@ -181,12 +210,13 @@ fn void InterfaceList.remove_at(&self, sz index)
 <*
  Add all the elements in another InterfaceList.
 
+ @param [&inout] self : "The list"
  @param [&in] other_list : "The list to add"
 *>
 fn void InterfaceList.add_all(&self, InterfaceList* other_list)
 {
 	if (!other_list.size) return;
-	self.reserve(other_list.size);
+	interfacelist_ensure_capacity(self, other_list.size);
 	foreach (value : other_list)
 	{
 		self.entries[self.size++] = (Type)alloc::clone_any(self.allocator, value);
@@ -195,6 +225,8 @@ fn void InterfaceList.add_all(&self, InterfaceList* other_list)
 
 <*
  Reverse the order of the elements in the list.
+
+ @param [&inout] self : "The list"
 *>
 fn void InterfaceList.reverse(&self)
 {
@@ -210,7 +242,10 @@ fn void InterfaceList.reverse(&self)
 <*
  Return a view of the data as a slice.
 
+ @param [&in] self : "The list"
  @return "The slice view"
+
+ @pure
 *>
 fn Type[] InterfaceList.array_view(&self)
 {
@@ -220,7 +255,9 @@ fn Type[] InterfaceList.array_view(&self)
 <*
  Push an element to the front of the list.
 
+ @param [&inout] self : "The list"
  @param value : "The value to push to the list"
+
  @require $defined(Type t = &value) : "Value must implement the interface"
 *>
 macro void InterfaceList.push_front(&self, value)
@@ -231,8 +268,10 @@ macro void InterfaceList.push_front(&self, value)
 <*
  Insert an element at a particular index.
 
+ @param [&inout] self : "The list"
  @param index : "the index where the element should be inserted"
  @param type : "the value to insert"
+
  @require index <= self.size && index >= 0 : "The index is out of bounds"
  @require $defined(Type t = &type) : "Type must implement the interface"
 *>
@@ -244,11 +283,13 @@ macro void InterfaceList.insert_at(&self, sz index, type)
 		return;
 	}
 	Type value = alloc::clone(self.allocator, type);
-	self._insert_at(self, index, value);
+	interfacelist_insert_at(self, index, value);
 }
 
 <*
  Remove the last element in the list. The list may not be empty.
+
+ @param [&inout] self : "The list"
 
  @require self.size > 0 : "The list was already empty"
 *>
@@ -260,7 +301,9 @@ fn void InterfaceList.remove_last(&self)
 <*
  Remove the first element in the list, the list may not be empty.
 
- @require self.size > 0
+ @param [&inout] self : "The list"
+
+ @require self.size > 0 : "The list was already empty"
 *>
 fn void InterfaceList.remove_first(&self)
 {
@@ -270,8 +313,11 @@ fn void InterfaceList.remove_first(&self)
 <*
  Return the first element
 
+ @param [&in] self : "The list"
  @return "The first element"
- @return? NO_MORE_ELEMENT
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+
+ @pure
 *>
 fn Type? InterfaceList.first(&self) @inline
 {
@@ -281,8 +327,11 @@ fn Type? InterfaceList.first(&self) @inline
 <*
  Return the last element
 
+ @param [&in] self : "The list"
  @return "The last element"
- @return? NO_MORE_ELEMENT
+ @return? NO_MORE_ELEMENT : "If the list is empty"
+
+ @pure
 *>
 fn Type? InterfaceList.last(&self) @inline
 {
@@ -292,7 +341,10 @@ fn Type? InterfaceList.last(&self) @inline
 <*
  Return whether the list is empty.
 
+ @param [&in] self : "The list"
  @return "True if the list is empty"
+
+ @pure
 *>
 fn bool InterfaceList.is_empty(&self) @inline
 {
@@ -302,7 +354,10 @@ fn bool InterfaceList.is_empty(&self) @inline
 <*
  Return the length of the list.
 
+ @param [&in] self : "The list"
  @return "The number of elements in the list"
+
+ @pure
 *>
 fn sz InterfaceList.len(&self) @operator(len) @inline
 {
@@ -312,10 +367,12 @@ fn sz InterfaceList.len(&self) @operator(len) @inline
 <*
  Return an element in the list.
 
+ @param [&in] self : "The list"
  @param index : "The index of the element to retrieve"
  @return "The element at the index"
- @return? TYPE_MISMATCH, NO_MORE_ELEMENT
- @require index <= self.size && index >= 0 : "The index is out of bounds"
+
+ @require index < self.size && index >= 0 : "The index is out of bounds"
+ @pure
 *>
 fn Type InterfaceList.get(&self, sz index) @inline @operator([])
 {
@@ -324,6 +381,8 @@ fn Type InterfaceList.get(&self, sz index) @inline @operator([])
 
 <*
  Completely free and clear a list.
+
+ @param [&inout] self : "The list"
 *>
 fn void InterfaceList.free(&self)
 {
@@ -337,10 +396,12 @@ fn void InterfaceList.free(&self)
 <*
  Swap two elements in a list.
 
+ @param [&inout] self : "The list"
  @param i : "Index of one of the elements"
  @param j : "Index of the other element"
- @require i <= self.size && i >= 0 : "The first index is out of bounds"
- @require j <= self.size && j >= 0 : "The second index is out of bounds"
+
+ @require i < self.size && i >= 0 : "The first index is out of bounds"
+ @require j < self.size && j >= 0 : "The second index is out of bounds"
 *>
 fn void InterfaceList.swap(&self, sz i, sz j)
 {
@@ -351,6 +412,8 @@ fn void InterfaceList.swap(&self, sz i, sz j)
 
 <*
  Print the list to a formatter.
+
+ @param [&in] self : "The list"
 *>
 fn sz? InterfaceList.to_format(&self, Formatter* formatter) @dynamic
 {
@@ -375,8 +438,11 @@ fn sz? InterfaceList.to_format(&self, Formatter* formatter) @dynamic
 <*
  Remove Type elements matching the predicate.
 
- @param filter : "The function to determine if it should be removed or not"
- @return "the number of deleted elements"
+ @param [&inout] self : "The list"
+ @param filter : "The function to determine if it should be removed or not, it may not modify the list"
+ @return "The number of deleted elements"
+
+ @require filter != null : "The function may not be null"
 *>
 fn sz InterfaceList.remove_if(&self, InterfacePredicate filter)
 {
@@ -386,8 +452,11 @@ fn sz InterfaceList.remove_if(&self, InterfacePredicate filter)
 <*
  Retain the elements matching the predicate.
 
- @param selection : "The function to determine if it should be kept or not"
- @return "the number of deleted elements"
+ @param [&inout] self : "The list"
+ @param selection : "The function to determine if it should be kept or not, it may not modify the list"
+ @return "The number of deleted elements"
+
+ @require selection != null : "The function may not be null"
 *>
 fn sz InterfaceList.retain_if(&self, InterfacePredicate selection)
 {
@@ -397,32 +466,41 @@ fn sz InterfaceList.retain_if(&self, InterfacePredicate selection)
 <*
  Remove Type elements matching the predicate.
 
- @param filter : "The function to determine if it should be removed or not"
+ @param [&inout] self : "The list"
+ @param filter : "The function to determine if it should be removed or not, it may not modify the list"
  @param context : "The context to the function"
- @return "the number of deleted elements"
+ @return "The number of deleted elements"
+
+ @require filter != null : "The function may not be null"
 *>
 fn sz InterfaceList.remove_using_test(&self, InterfaceTest filter, Type context)
 {
-	return interfacelist_remove_using_test(self, filter, false, context);
+	return interfacelist_remove_if(self, filter, false, context);
 }
 
 <*
  Retain Type elements matching the predicate.
 
- @param selection : "The function to determine if it should be retained or not"
+ @param [&inout] self : "The list"
+ @param selection : "The function to determine if it should be retained or not, it may not modify the list"
  @param context : "The context to the function"
- @return "the number of deleted elements"
+ @return "The number of deleted elements"
+
+ @require selection != null : "The function may not be null"
 *>
 fn sz InterfaceList.retain_using_test(&self, InterfaceTest selection, Type context)
 {
-	return interfacelist_remove_using_test(self, selection, true, context);
+	return interfacelist_remove_if(self, selection, true, context);
 }
 
 <*
- Reserve memory so that at least the `min_capacity` exists.
+ Reserve memory so that the capacity is at least `min_capacity`. Note that this is the total
+ capacity, and not the number of elements to make room for.
 
+ @param [&inout] self : "The list"
  @param min_capacity : "The min capacity to hold"
 
+ @require min_capacity < sz::max / Type::size / 2 : "The capacity is too large"
 *>
 fn void InterfaceList.reserve(&self, sz min_capacity)
 {
@@ -435,10 +513,13 @@ fn void InterfaceList.reserve(&self, sz min_capacity)
 }
 
 <*
- Set the element at Type index.
+ Set the element at an index, freeing the previous element. Setting the element at the index
+ just after the last one will push it.
 
+ @param [&inout] self : "The list"
  @param index : "The index where to set the value."
  @param value : "The value to set"
+
  @require index <= self.size && index >= 0 : "Index out of range"
  @require $defined(Type t = &value) : "Value must implement the interface"
 *>
@@ -487,53 +568,24 @@ fn void interfacelist_insert_at(InterfaceList* self, sz index, Type value) @loca
 	self.entries[index] = value;
 }
 
-macro sz interfacelist_remove_using_test(InterfaceList* self, InterfaceTest filter, bool $invert, ctx) @local
-{
-	sz size = self.size;
-	for (sz i = size, sz k = size; k > 0; k = i)
-	{
-		// Find last index of item to be deleted.
-		$if $invert:
-			while (i > 0 && !filter(self.entries[i - 1], ctx)) i--;
-		$else
-			while (i > 0 && filter(self.entries[i - 1], ctx)) i--;
-		$endif
-		// Remove the items from this index up to the one not to be deleted.
-		sz n = self.size - k;
-		for (sz j = i; j < k; j++) self.free_element(self.entries[j]);
-		self.entries[i:n] = self.entries[k:n];
-		self.size -= k - i;
-		// Find last index of item not to be deleted.
-		$if $invert:
-			while (i > 0 && filter(self.entries[i - 1], ctx)) i--;
-		$else
-			while (i > 0 && !filter(self.entries[i - 1], ctx)) i--;
-		$endif
-	}
-	return size - self.size;
-}
-
-macro sz interfacelist_remove_if(InterfaceList* self, InterfacePredicate filter, bool $invert) @local
+macro sz interfacelist_remove_if(InterfaceList* self, filter, bool $invert, ctx = ...) @local
 {
 	sz size = self.size;
 	sz write = 0;
 	for (sz read = 0; read < size; read++)
 	{
 		$if $invert:
-			bool keep = filter(self.entries[read]);
+			bool keep = filter(self.entries[read], ...ctx);
 		$else
-			bool keep = !filter(self.entries[read]);
+			bool keep = !filter(self.entries[read], ...ctx);
 		$endif
 		if (keep)
 		{
-			if (write != read) self.entries[write] = self.entries[read];
+			@swap(self.entries[write], self.entries[read]);
 			write++;
 		}
-		else
-		{
-			self.free_element(self.entries[read]);
-		}
 	}
+	foreach (element : self.entries[write:size - write]) self.free_element(element);
 	self.size = write;
 	return size - write;
 }

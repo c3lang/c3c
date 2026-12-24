@@ -18,6 +18,10 @@ macro void countingsort(list, key_fn = ...) @builtin
 	$endif
 }
 
+<*
+ @require @is_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...context) : "Expected a comparison function which compares values"
+ @require @is_valid_context(#cmp: ...cmp, #context: ...context) : "Expected a valid context"
+*>
 macro void insertionsort_indexed(list, start, end, cmp = ..., context = ...) @builtin
 {
 	var used_cmp = $defined(cmp) ??? cmp : (TypeNotSet)null;
@@ -30,6 +34,10 @@ macro void insertionsort_indexed(list, start, end, cmp = ..., context = ...) @bu
 
 }
 
+<*
+ @require @is_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...context) : "Expected a comparison function which compares values"
+ @require @is_valid_context(#cmp: ...cmp, #context: ...context) : "Expected a valid context"
+*>
 macro void quicksort_indexed(list, start, end, cmp = ..., context = ...) @builtin
 {
 	var used_cmp = $defined(cmp) ??? cmp : (TypeNotSet)null;
@@ -56,8 +64,8 @@ alias KeyFnReturnType @if(!NO_KEY_FN) = KeyFn::returns ;
 alias KeyFnReturnType @if(NO_KEY_FN) = ElementType;
 alias CmpCallback @if(KEY_BY_VALUE && NO_KEY_FN) = fn int(ElementType, ElementType) ;
 alias CmpCallback @if(!KEY_BY_VALUE && NO_KEY_FN) = fn int(ElementType*, ElementType*);
-alias CmpCallback @if(KEY_BY_VALUE && !NO_KEY_FN) = fn int(ElementType, ElementType, KeyFn);
-alias CmpCallback @if(!KEY_BY_VALUE && !NO_KEY_FN) = fn int(ElementType*, ElementType*, KeyFn);
+alias CmpCallback @if((KEY_BY_VALUE || !LIST_HAS_REF) && !NO_KEY_FN) = fn int(ElementType, ElementType, KeyFn);
+alias CmpCallback @if(!KEY_BY_VALUE && LIST_HAS_REF && !NO_KEY_FN) = fn int(ElementType*, ElementType*, KeyFn);
 
 const bool IS_SLICE = Type::kind == SLICE;
 alias ListType = IS_SLICE ??? Type : Type*;
@@ -88,11 +96,14 @@ fn void csort(ListType list, sz low, sz high, sz byte_idx) @if (NO_KEY_FN) @priv
 macro void _csort(ListType list, sz low, sz high, sz byte_idx, KeyFn key_fn = ...)
 {
 	if (high <= low) return;
-	$if NO_KEY_FN:
-		CmpCallback compare_fn = fn (lhs, rhs) => compare_to(lhs, rhs);
-	$else
-		CmpCallback compare_fn = fn (lhs, rhs, key_fn) => compare_to(key_fn(lhs), key_fn(rhs));
-	$endif;
+	$switch:
+		$case NO_KEY_FN:
+			CmpCallback compare_fn = fn (lhs, rhs) => compare_to(lhs, rhs);
+		$case !KEY_BY_VALUE && !LIST_HAS_REF:
+			CmpCallback compare_fn = fn (lhs, rhs, key_fn) => compare_to(key_fn(&lhs), key_fn(&rhs));
+		$default:
+			CmpCallback compare_fn = fn (lhs, rhs, key_fn) => compare_to(key_fn(lhs), key_fn(rhs));
+	$endswitch
 
 	byte_idx = byte_idx >= KeyFnReturnType::size ? KeyFnReturnType::size - 1 : byte_idx;
 
@@ -100,8 +111,8 @@ macro void _csort(ListType list, sz low, sz high, sz byte_idx, KeyFn key_fn = ..
 	Ranges ranges;
 	Indexs indexs;
 
-	KeyFnReturnType mn = ~(KeyFnReturnType)0;
-	KeyFnReturnType mx = 0;
+	KeyFnReturnType mn = KeyFnReturnType::max;
+	KeyFnReturnType mx = KeyFnReturnType::min;
 
 	char last_key = 0;
 	char keys_ordered = 1;
@@ -110,7 +121,7 @@ macro void _csort(ListType list, sz low, sz high, sz byte_idx, KeyFn key_fn = ..
 	{
 		$switch:
 			$case NO_KEY_FN:
-				KeyFnReturnType k = list_get(list, i);
+				KeyFnReturnType k = list_get(list, i) ^ KeyFnReturnType::min;
 			$case KEY_BY_VALUE:
 				KeyFnReturnType k = key_fn(list_get(list, i));
 			$case LIST_HAS_REF:
@@ -175,7 +186,7 @@ macro void _csort(ListType list, sz low, sz high, sz byte_idx, KeyFn key_fn = ..
 				{
 					$switch:
 					$case NO_KEY_FN:
-						KeyFnReturnType k = list_get(list, low + s);
+						KeyFnReturnType k = list_get(list, low + s) ^ KeyFnReturnType::min;
 					$case KEY_BY_VALUE:
 						KeyFnReturnType k = key_fn(list_get(list, low + s));
 					$case LIST_HAS_REF:

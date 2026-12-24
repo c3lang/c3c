@@ -30,31 +30,6 @@ macro void list_reverse(self)
 	}
 }
 
-macro sz list_remove_using_test(self, filter, bool $invert, ctx)
-{
-	sz size = self.size;
-	for (sz i = size, sz k = size; k > 0; k = i)
-	{
-		// Find last index of item to be deleted.
-		$if $invert:
-			while (i > 0 && !filter(&self.entries[i - 1], ctx)) i--;
-		$else
-			while (i > 0 && filter(&self.entries[i - 1], ctx)) i--;
-		$endif
-		// Remove the items from this index up to the one not to be deleted.
-		sz n = self.size - k;
-		self.entries[i:n] = self.entries[k:n];
-		self.size -= k - i;
-		// Find last index of item not to be deleted.
-		$if $invert:
-			while (i > 0 && filter(&self.entries[i - 1], ctx)) i--;
-		$else
-			while (i > 0 && !filter(&self.entries[i - 1], ctx)) i--;
-		$endif
-	}
-	return size - self.size;
-}
-
 <*
  Single pass, stable compaction: removes all null entries.
 *>
@@ -90,16 +65,16 @@ macro sz list_remove_item(self, value)
 }
 
 
-macro sz list_remove_if(self, filter, bool $invert)
+macro sz list_remove_if(self, filter, bool $invert, ctx = ...)
 {
 	sz size = self.size;
 	sz write = 0;
 	for (sz read = 0; read < size; read++)
 	{
 		$if $invert:
-			bool keep = filter(&self.entries[read]);
+			bool keep = filter(&self.entries[read], ...ctx);
 		$else
-			bool keep = !filter(&self.entries[read]);
+			bool keep = !filter(&self.entries[read], ...ctx);
 		$endif
 		if (keep)
 		{

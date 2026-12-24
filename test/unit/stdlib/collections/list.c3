@@ -382,6 +382,28 @@ fn void retain_using_test()
 	assert(test.array_view() == {11, 10, 20});
 }
 
+fn void remove_using_test_calls_filter_once()
+{
+	IntList test;
+	int calls;
+
+	test.push_all({ 1, 2, 3, 4, 5, 6, 7 });
+	test::eq(test.remove_using_test(&counting_test, &calls), 4);
+	test::eq(test.array_view(), (int[]){ 2, 4, 6 });
+	test::eq(calls, 7);
+}
+
+fn void retain_using_test_calls_filter_once()
+{
+	IntList test;
+	int calls;
+
+	test.push_all({ 1, 2, 3, 4, 5, 6, 7 });
+	test::eq(test.retain_using_test(&counting_test, &calls), 3);
+	test::eq(test.array_view(), (int[]){ 1, 3, 5, 7 });
+	test::eq(calls, 7);
+}
+
 fn void is_initialized()
 {
 	IntList test;
@@ -671,5 +693,11 @@ int call_count;
 fn bool counting_filter(int* i)
 {
 	call_count++;
+	return (*i % 2) != 0;
+}
+
+fn bool counting_test(int* i, any calls)
+{
+	(*(int*)calls)++;
 	return (*i % 2) != 0;
 }

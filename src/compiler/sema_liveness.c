@@ -776,6 +776,8 @@ static void sema_trace_decl_liveness(Module *m, Decl *decl)
 		sema_trace_decl_used_externally(m, decl);
 	}
 	if (decl->is_live) return;
+	if (module && compiler.context.dep_context) dep_add_live(compiler.context.dep_context, module, decl);
+
 	decl->is_live = true;
 	sema_trace_decl_internal(module, decl);
 }

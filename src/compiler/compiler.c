@@ -992,9 +992,18 @@ static void compiler_compile(void)
 	// No output if we have some "emitted only"
 	if (vec_size(compiler.build.emit_only)) output_exe = output_static = output_dynamic = NULL;
 
+	if (output_exe) output_exe = expand_and_create_build_output_path(output_exe);
+	if (output_static) output_static = expand_and_create_build_output_path(output_static);
+	if (output_dynamic) output_dynamic = expand_and_create_build_output_path(output_dynamic);
+
+	if (compiler.context.dep_context)
+	{
+		const char *linked = output_exe ? output_exe : (output_static ? output_static : output_dynamic);
+		dep_file_write(compiler.context.dep_context, linked, obj_files, objfile_delete_count);
+	}
+
 	if (output_exe)
 	{
-		output_exe = expand_and_create_build_output_path(output_exe);
 		should_delete_object_files = false;
 		if (compiler_link_exe(output_exe, obj_files, output_file_count))
 		{
@@ -1014,7 +1023,6 @@ static void compiler_compile(void)
 	}
 	else if (output_static)
 	{
-		output_static = expand_and_create_build_output_path(output_static);
 		if (!static_lib_linker(output_static, obj_files, output_file_count))
 		{
 			delete_object_files(obj_files, objfile_delete_count);
@@ -1026,7 +1034,6 @@ static void compiler_compile(void)
 	}
 	else if (output_dynamic)
 	{
-		output_dynamic = expand_and_create_build_output_path(output_dynamic);
 		if (!dynamic_lib_linker(output_dynamic, obj_files, output_file_count))
 		{
 			delete_object_files(obj_files, objfile_delete_count);
@@ -1925,6 +1932,7 @@ static BoolErr feature_def_eval_expr(Expr *expr)
 			{
 				RETURN_PRINT_ERROR_AT(BOOL_ERR, expr, "'%s' is not a defined feature.", name);
 			}
+			if (compiler.context.dep_context) dep_use(compiler.context.dep_context, dep);
 			if (dep != feature_builtin_decl && !feature_def_resolve(dep)) return BOOL_ERR;
 			return htable_get(&compiler.context.features, (void *)name) ? BOOL_TRUE : BOOL_FALSE;
 		}
@@ -1949,7 +1957,10 @@ static bool feature_def_resolve(Decl *decl)
 	}
 	decl->resolve_status = RESOLVE_RUNNING;
 	Expr *expr = decl->var.init_expr;
+	DepContext *dep_context = compiler.context.dep_context;
+	DependenceNode *previous_user = dep_context ? dep_begin(dep_context, dep_add_decl(dep_context, decl)) : NULL;
 	BoolErr value = expr ? feature_def_eval_expr(expr) : BOOL_FALSE;
+	if (dep_context) dep_end(dep_context, previous_user);
 	if (value == BOOL_ERR) return decl_poison(decl);
 	decl->resolve_status = RESOLVE_DONE;
 	if (value != BOOL_TRUE) return true;
@@ -2206,6 +2217,7 @@ void compile(void)
 		return;
 	}
 	symtab_init(compiler.build.symtab_size);
+	if (compiler.build.dep_file) compiler.context.dep_context = dep_context_new();
 	compiler.build.sources = target_expand_source_names(NULL, compiler.build.source_dirs, c3_suffix_list, &compiler.build.object_files, &compiler.build.llvm_ir_files, 3, true);
 	if (compiler.build.build_test && compiler.build.test_source_dirs)
 	{
@@ -2437,18 +2449,21 @@ File *compile_and_invoke(const char *file, const char *args, const char *stdin_d
 	}
 	const char *compiler_path = file_append_path(find_executable_path(), name);
 
+	const char *output_dir = dir_make_numbered("__c3exec__");
+	const char *output = file_append_path(output_dir, "script");
+
 	scratch_buffer_clear();
 #if PLATFORM_WINDOWS
 	scratch_buffer_append_char('"');
 #endif
 	scratch_buffer_append_native_safe_path(compiler_path, (int)strlen(compiler_path));
-	const char *output = "__c3exec__";
 	scratch_buffer_append(" compile -g0 --single-module=yes");
 	StringSlice slice = slice_from_string(file);
 	while (slice.len > 0)
 	{
 		StringSlice file_name = slice_next_token(&slice, ';');
 		if (!file_name.len) continue;
+		if (compiler.context.dep_context) dep_use_file(compiler.context.dep_context, realpath(str_copy(file_name.ptr, file_name.len), NULL));
 		scratch_buffer_append(" ");
 		scratch_buffer_append_native_safe_path(file_name.ptr, (int)file_name.len);
 	}
@@ -2459,6 +2474,7 @@ File *compile_and_invoke(const char *file, const char *args, const char *stdin_d
 #endif
 	if (!execute_cmd_failable(scratch_buffer_to_string(), &out, NULL, limit))
 	{
+		file_delete_dir(output_dir);
 		if (strlen(out))
 		{
 			eprintf("+-- Script compilation output ---------+\n");
@@ -2475,7 +2491,9 @@ File *compile_and_invoke(const char *file, const char *args, const char *stdin_d
 	scratch_buffer_append(output);
 	scratch_buffer_append(" ");
 	scratch_buffer_append(args);
-	if (!execute_cmd_failable(scratch_buffer_to_string(), &out, stdin_data, limit))
+	bool success = execute_cmd_failable(scratch_buffer_to_string(), &out, stdin_data, limit);
+	file_delete_dir(output_dir);
+	if (!success)
 	{
 		if (strlen(out))
 		{
@@ -2485,7 +2503,6 @@ File *compile_and_invoke(const char *file, const char *args, const char *stdin_d
 		}
 		error_exit("Error invoking script '%s' with arguments %s.", file, args);
 	}
-	file_delete_file(output);
 	return source_file_text_load(file, out);
 }
 

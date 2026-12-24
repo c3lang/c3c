@@ -60,20 +60,22 @@ macro bool @is_valid_cmp_fn(#cmp = ..., #list = ..., #context = ...) @const
 		var $no_context = !$defined(#context);
 		$switch:
 			$case $Type::kind != FUNC ||| $Type::returns.kind != SIGNED_INT: return false;
+			$case $no_context && $Type::params.len != 2: return false;
 			$default:
 				$if @kindof(#list) == SLICE:
 					$switch:
-						$case $defined(#cmp((#list)[0], (#list)[0], #context)): return true;
+						$case !$no_context &&& $defined(#cmp((#list)[0], (#list)[0], #context)): return true;
 						$case $defined(#cmp((#list)[0], (#list)[0])): return $no_context;
-						$case $defined(#cmp(&(#list)[0], &(#list)[0], #context)): return true;
+						$case !$no_context &&& $defined(#cmp(&(#list)[0], &(#list)[0], #context)): return true;
 						$case $defined(#cmp(&(#list)[0], &(#list)[0])): return  $no_context;
 						$default: return false;
 					$endswitch
 				$else
 					$switch:
-						$case $defined(#cmp((*#list)[0], (*#list)[0], #context)): return true;
+						$case !$no_context &&& $defined(#cmp((*#list)[0], (*#list)[0], #context)): return true;
 						$case $defined(#cmp((*#list)[0], (*#list)[0])): return $no_context;
-						$case $defined(#cmp(&(*#list)[0], &(*#list)[0], #context)): return true;
+						$case !$defined(&(*#list)[0]): return false;
+						$case !$no_context &&& $defined(#cmp(&(*#list)[0], &(*#list)[0], #context)): return true;
 						$case $defined(#cmp(&(*#list)[0], &(*#list)[0])): return  $no_context;
 						$default: return false;
 					$endswitch
@@ -94,18 +96,18 @@ macro bool @is_any_valid_cmp_fn(#cmp = ..., #list = ..., #context = ...) @const
 			$default:
 				$if @kindof(#list) != POINTER:
 					$switch:
-						$case $defined(#cmp((#list)[0], (#list)[0], #context)): return true;
+						$case !$no_context &&& $defined(#cmp((#list)[0], (#list)[0], #context)): return true;
 						$case $defined(#cmp((#list)[0], (#list)[0])): return $no_context;
-						$case $defined(#cmp(&(#list)[0], &(#list)[0], #context)): return true;
-						$case $defined(#cmp(&(#list)[0], &(#list)[0])): return  $no_context;
+						$case !$no_context &&& $defined(#cmp(&&(#list)[0], &&(#list)[0], #context)): return true;
+						$case $defined(#cmp(&&(#list)[0], &&(#list)[0])): return  $no_context;
 						$default: return false;
 					$endswitch
 				$else
 					$switch:
-						$case $defined(#cmp((*#list)[0], (*#list)[0], #context)): return true;
+						$case !$no_context &&& $defined(#cmp((*#list)[0], (*#list)[0], #context)): return true;
 						$case $defined(#cmp((*#list)[0], (*#list)[0])): return $no_context;
-						$case $defined(#cmp(&(*#list)[0], &(*#list)[0], #context)): return true;
-						$case $defined(#cmp(&(*#list)[0], &(*#list)[0])): return  $no_context;
+						$case !$no_context &&& $defined(#cmp(&&(*#list)[0], &&(*#list)[0], #context)): return true;
+						$case $defined(#cmp(&&(*#list)[0], &&(*#list)[0])): return  $no_context;
 						$default: return false;
 					$endswitch
 				$endif

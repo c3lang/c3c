@@ -477,6 +477,20 @@ static const char *c_function_attrs(Decl *fn, bool is_definition)
 	if (fn->func_decl.attr_noinline) attrs = str_printf("%s__C3_NOINLINE ", attrs);
 	if (fn->func_decl.signature.attrs.noreturn) attrs = str_printf("%s__C3_NORETURN ", attrs);
 	if (fn->func_decl.attr_naked) attrs = str_printf("%s__C3_NAKED ", attrs);
+	switch (fn->func_decl.interrupt)
+	{
+		case INTERRUPT_NONE:
+			break;
+		case INTERRUPT_DEFAULT:
+			attrs = str_printf("%s__C3_INTERRUPT(%s) ", attrs, compiler.platform.arch == ARCH_TYPE_AVR ? "signal" : "interrupt");
+			break;
+		case INTERRUPT_SUPERVISOR:
+			attrs = str_printf("%s__C3_INTERRUPT(interrupt(\"supervisor\")) ", attrs);
+			break;
+		case INTERRUPT_NESTED:
+			attrs = str_printf("%s__C3_INTERRUPT(interrupt) ", attrs);
+			break;
+	}
 	if (fn->attrs_resolved && fn->attrs_resolved->section)
 	{
 		attrs = str_printf("%s__C3_SECTION_FN(\"%s\") ", attrs, fn->attrs_resolved->section);

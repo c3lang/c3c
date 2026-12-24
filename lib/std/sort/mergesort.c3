@@ -6,7 +6,7 @@ module std::sort;
  @require @list_is_by_ref(list) : "Expected a list passed by reference, or slice passed by value"
  @require @is_sortable(list) : "The list must be indexable and support .len or .len()"
  @require @is_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...context) : "Expected a comparison function which compares values"
- @require @is_valid_context(...cmp, ...context) : "Expected a valid context"
+ @require @is_valid_context(#cmp: ...cmp, #context: ...context) : "Expected a valid context"
 
  @param list : "The list to sort"
  @param cmp : "The comparison function"
@@ -28,13 +28,11 @@ module std::sort <Type, CmpFn, Context> @private;
 
 fn void msort(ListType list, CmpFn cmp, Context context, Allocator allocator)
 {
-	const LIST_IS_REF = @kindof(list) == POINTER;
-	sz len = !LIST_IS_REF ??? lengthof(list) : lengthof(*list);
+	sz len = list_len(list);
 	if (len <= 1) return;
-	ElementType[] buff = alloc::new_array(allocator, ElementType, len);
+	ElementType[] buff = alloc::alloc_array_aligned(allocator, ElementType, len / 2);
 	msort_split(list, buff, 0, len, cmp, context);
-	alloc::free(allocator, buff);
-	return;
+	alloc::free_aligned(allocator, buff);
 }
 
 <*
@@ -42,7 +40,11 @@ fn void msort(ListType list, CmpFn cmp, Context context, Allocator allocator)
 *>
 fn void msort_split(ListType list, ElementType[] buff, sz left, sz right, CmpFn cmp, Context context)
 {
-	if (right - left <= 1) return;
+	if (right - left <= 16)
+	{
+		isort(list, left, right, cmp, context);
+		return;
+	}
 	sz mid = left + (right - left) / 2;
 	msort_split(list, buff, left, mid, cmp, context);
 	msort_split(list, buff, mid, right, cmp, context);
@@ -59,32 +61,26 @@ fn void merge(ListType list, ElementType[] buff, sz left, sz mid, sz right, CmpF
 	var $has_context = $Typeof(context) != TypeNotSet;
 	var $cmp_by_value = $has_cmp &&& $defined($Typefrom(CmpFn::params[0].type) v = list_get(list, 0));
 
-	sz i = left;
+	sz n = mid - left;
+	for (sz i = 0; i < n; i++) buff[i] = list_get(list, left + i);
+	sz i = 0;
 	sz j = mid;
 	sz k = left;
-	while (i < mid && j < right){
+	while (i < n && j < right)
+	{
 		$switch:
 			$case $cmp_by_value && $has_context:
-				bool cmp_result = cmp(list_get(list, i), list_get(list, j), context) <= 0;
+				bool cmp_result = cmp(buff[i], list_get(list, j), context) <= 0;
 			$case $cmp_by_value:
-				bool cmp_result = cmp(list_get(list, i), list_get(list, j)) <= 0;
+				bool cmp_result = cmp(buff[i], list_get(list, j)) <= 0;
 			$case $has_cmp && $has_context:
-				bool cmp_result = cmp(list_get_ref(list, i), list_get_ref(list, j), context) <= 0;
+				bool cmp_result = cmp(&buff[i], list_get_ref(list, j), context) <= 0;
 			$case $has_cmp:
-				bool cmp_result = cmp(list_get_ref(list, i), list_get_ref(list, j)) <= 0;
+				bool cmp_result = cmp(&buff[i], list_get_ref(list, j)) <= 0;
 			$default:
-				bool cmp_result = less_eq(list_get(list, i), list_get(list, j));
+				bool cmp_result = less_eq(buff[i], list_get(list, j));
 		$endswitch
-		if (cmp_result)
-		{
-			buff[k++] = list_get(list, i++);
-		} else
-		{
-			buff[k++] = list_get(list, j++);
-		}
+		list_set(list, k++, cmp_result ? buff[i++] : list_get(list, j++));
 	}
-
-	while (i < mid) buff[k++] = list_get(list, i++);
-	while (j < right) buff[k++] = list_get(list, j++);
-	mem::copy(list_get_ref(list, left), &buff[left], (right - left) * @sizeof(list_get(list, 0)));
+	while (i < n) list_set(list, k++, buff[i++]);
 }

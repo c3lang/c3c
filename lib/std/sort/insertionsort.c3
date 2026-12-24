@@ -6,6 +6,7 @@ module std::sort;
  @require @list_is_by_ref(list) : "Expected a list passed by reference, or slice passed by value"
  @require @is_sortable(list) : "The list must be indexable and support .len or .len()"
  @require @is_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...context) : "Expected a comparison function which compares values"
+ @require @is_valid_context(#cmp: ...cmp, #context: ...context) : "Expected a valid context"
 *>
 macro void insertionsort(list, cmp = ..., context = ...) @builtin @safemacro
 {
@@ -52,21 +53,13 @@ fn void isort(ListType list, sz low, sz high, CmpFn comp, Context context) @noin
 				--j;
 				$switch:
 					$case $cmp_by_value && $has_context:
-						if (comp(list_get(list, r), list_get(j), context) >= 0) break;
+						if (comp(list_get(list, r), list_get(list, j), context) >= 0) break;
 					$case $cmp_by_value:
-						if (comp(list_get(list, r), list_get(j)) >= 0) break;
-					$case $has_cmp && $has_context:
-						if (comp(list_get_ref(list, r), list_get_ref(j), context) >= 0) break;
-					$case $has_cmp:
-						if (comp(list_get_ref(list, r), list_get_ref(j)) >= 0) break;
+						if (comp(list_get(list, r), list_get(list, j)) >= 0) break;
 					$default:
-						if (!less(list_get(list, r), list_get(j))) break;
+						if (!less(list_get(list, r), list_get(list, j))) break;
 				$endswitch
-				$if IS_SLICE:
-					@swap(list[r], list[j]);
-				$else
-					@swap((*list)[r], (*list)[j]);
-				$endif
+				@swap((*list)[r], (*list)[j]);
 			$endif
 		}
 	}

@@ -7,7 +7,7 @@ in [0..array.len] where x would be inserted or cmp(i) is true and cmp(j) is true
  @require @list_is_by_ref(list) : "Expected a list passed by reference or a slice"
  @require @is_sortable(list) : "The list must be sortable"
  @require @is_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...context) : "Expected a comparison function which compares values"
- @require @is_valid_context(...cmp, ...context) : "Expected a valid context"
+ @require @is_valid_context(#cmp: ...cmp, #context: ...context) : "Expected a valid context"
 *>
 macro sz binarysearch(list, element, cmp = ..., context = ...) @builtin
 {

@@ -102,6 +102,7 @@ void abort(void);
 #define __C3_NOINLINE __attribute__((noinline))
 #define __C3_NORETURN __attribute__((noreturn))
 #define __C3_NAKED __attribute__((naked))
+#define __C3_INTERRUPT(kind) __attribute__((kind))
 #define __C3_SECTION_FN(name) __attribute__((section(name)))
 #define __C3_SECTION_VAR(name) __attribute__((section(name)))
 #elif defined(_MSC_VER)
@@ -109,6 +110,7 @@ void abort(void);
 #define __C3_NOINLINE __declspec(noinline)
 #define __C3_NORETURN __declspec(noreturn)
 #define __C3_NAKED __declspec(naked)
+#define __C3_INTERRUPT(kind) __c3_interrupt_is_not_supported_by_this_compiler
 #define __C3_SECTION_FN(name) __declspec(code_seg(name))
 #define __C3_SECTION_VAR(name) __pragma(section(name, read, write)) __declspec(allocate(name))
 #else
@@ -116,6 +118,7 @@ void abort(void);
 #define __C3_NOINLINE
 #define __C3_NORETURN
 #define __C3_NAKED
+#define __C3_INTERRUPT(kind) __c3_interrupt_is_not_supported_by_this_compiler
 #define __C3_SECTION_FN(name)
 #define __C3_SECTION_VAR(name)
 #endif

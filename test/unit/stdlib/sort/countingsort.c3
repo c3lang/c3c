@@ -73,6 +73,23 @@ fn void countingsort_with_lambda()
 	}
 }
 
+fn void countingsort_negative_values()
+{
+	int[*] list = { 5, -3, 9, -1, int::min, 0, int::max };
+	sort::countingsort(list[..]);
+	assert(list == { int::min, -3, -1, 0, 5, 9, int::max });
+}
+
+fn void countingsort_with_small_keys()
+{
+	int[*] list = { 5, 200, 9, 1 };
+	sort::countingsort(list[..], fn char(int a) => (char)a);
+	assert(list == { 1, 5, 9, 200 });
+	list = { 500, 20, 60000, 1 };
+	sort::countingsort(list[..], fn ushort(int a) => (ushort)a);
+	assert(list == { 1, 20, 500, 60000 });
+}
+
 alias CountingSortTestList = List{int};
 
 fn void countingsort_list()

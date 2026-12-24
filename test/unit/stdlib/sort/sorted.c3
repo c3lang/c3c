@@ -90,3 +90,11 @@ fn void sorted()
 			tc.input, got, tc.want);
 	}
 }
+
+fn void sorted_with_context()
+{
+	int[*] list = { 1, 2, 3 };
+	assert(sort::is_sorted(list[..], fn int(int a, int b, int sign) => (a - b) * sign, -1));
+	list = { 1, 3, 2 };
+	assert(!sort::is_sorted(list[..], fn int(int a, int b, int sign) => (a - b) * sign, -1));
+}
