@@ -431,7 +431,8 @@ const S_IRUSR  = 0o000400; // Read permission, owner
 const S_IWUSR  = 0o000200; // Write permission, owner
 const S_IXUSR  = 0o000100; // Execute/search permission, owner
 
-alias SeekIndex = CLong;
+alias SeekIndex @feat(WIN32) = long;
+alias SeekIndex @feat(!WIN32) = CLong;
 
 // vsprintf vprintf not supported
 
