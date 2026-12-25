@@ -100,6 +100,7 @@
 - The parameter types of an `attrmacro` could be looked up where the attribute was used instead of where it was defined.
 - Aliased interfaces would not be properly analysed.
 - Anonymous array-backed bitstructs in struct/union was not properly lowered. #3778
+- "Inlined from here" and "Instantiated here" notes were sometimes missing when the macro was in another file. #3769
 
 ### Stdlib changes
 - Add `process::DISCARD`.

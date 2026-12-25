@@ -1,0 +1,8 @@
+// #file: shapes.c3
+module shapes <Type>;
+macro area(width, height) => width * heigth; // #error: 'heigth' could not be found
+
+// #file: main.c3
+module demo;
+import shapes;
+fn void main() { shapes::area{int}(4, 5); } // #note: Instantiated here

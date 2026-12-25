@@ -647,6 +647,7 @@ void context_transform_for_eval(SemaContext *context, SemaContext *temp_context,
 static bool loc_inside_loc(SourceLoc *inner, SourceLoc *outer)
 {
 	if (!inner || !outer) return false;
+	if (inner->file_id != outer->file_id) return false;
 	if (inner->offset < outer->offset) return false;
 	if (inner->offset + inner->length > outer->offset + outer->length) return false;
 	return true;
