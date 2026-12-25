@@ -337,6 +337,26 @@ jobs:
         run: ./scripts/tools/ci_tests.sh "./build/c3c"
 
 
+  test-grammar:
+    name: Grammar
+    needs: changes
+    if: needs.changes.outputs.src == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install flex and bison
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flex bison
+
+      - name: Build the parser
+        run: make -C resources/grammar
+
+      - name: Check the stdlib, examples and tests
+        run: resources/grammar/check_grammar.sh
+
   build-linux:
     name: Linux (x64) Ubuntu (Compile Check)
     needs: changes
@@ -1056,7 +1076,7 @@ jobs:
   release:
     runs-on: ubuntu-slim
     timeout-minutes: 15
-    needs: [build-msvc, build-msvc-arm64, build-linux, build-mac, build-linux-alpine, build-openbsd, build-netbsd, build-android, build-linux-musl-static]
+    needs: [build-msvc, build-msvc-arm64, build-linux, build-mac, build-linux-alpine, build-openbsd, build-netbsd, build-android, build-linux-musl-static, test-grammar]
     if: github.ref == 'refs/heads/master' || endsWith(github.ref, '.x')
     permissions:
       contents: write
