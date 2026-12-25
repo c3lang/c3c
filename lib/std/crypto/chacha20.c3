@@ -62,7 +62,11 @@ macro quarter_round(uint* x, int a, int b, int c, int d) @local
 	x[c] += x[d]; x[b] = (x[b] ^ x[c]).rotl(7);
 }
 
-<* Process the next (or final) chunk of ingested data. *>
+<*
+ Process the next (or final) chunk of ingested data.
+
+ @param [&inout] self
+*>
 fn void chacha20_mutate_keystream(ChaCha20* self) @local @inline
 {
 	self.key_stream[..] = self.state[..];

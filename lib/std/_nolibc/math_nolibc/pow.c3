@@ -23,6 +23,8 @@ macro uint _pow_top12(double x) @private => (uint)(bitcast(x, ulong) >> 52);
  Compute y+TAIL = log(x) where the rounded result is y and TAIL has about
  additional 15 bits precision. IX is the bit representation of x, but
  normalized in the subnormal range using the sign bit for the exponent.
+
+ @param [&out] tail
 *>
 fn double _pow_log_inline(ulong ix, double* tail) @private
 {

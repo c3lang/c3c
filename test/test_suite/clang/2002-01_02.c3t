@@ -64,9 +64,10 @@ struct EdgeStack {
     int stack_size;
 }
 
+Edge_rec er;
 fn int do_merge(QuadEdge ldo, QuadEdge rdo) {
   int lvalid;
-  QuadEdge basel;
+  QuadEdge basel = &er;
   QuadEdge rcand;
   while (1) {
     if (!lvalid) {
@@ -139,13 +140,14 @@ void *[*] data = { &afoo, &abar, &axx };
 %STest2 = type { i32, [4 x i16], double }
 
 @test.array = local_unnamed_addr global [10 x %Foo] zeroinitializer, align 16
+@test.er = global %Edge_rec zeroinitializer, align 8
 @test.afoo = global double 1.700000e+01, align 8
 @test.abar = global double 1.200000e+01, align 8
 @test.axx = global float 1.200000e+01, align 4
 @.str = private unnamed_addr constant [5 x i8] c"EXIT\00", align 1
 @test.procnames = local_unnamed_addr global [1 x ptr] [ptr @.str], align 8
 @test.data = local_unnamed_addr global [3 x ptr] [ptr @test.afoo, ptr @test.abar, ptr @test.axx], align 16
-@.str.6 = private unnamed_addr constant [6 x i8] c"%lld\0A\00", align 1
+@.str.7 = private unnamed_addr constant [6 x i8] c"%lld\0A\00", align 1
 
 ; Function Attrs:
 define void @test.foo() #0 {
@@ -217,7 +219,7 @@ entry:
   %basel = alloca ptr, align 8
   %rcand = alloca ptr, align 8
   store i32 0, ptr %lvalid, align 4
-  store ptr null, ptr %basel, align 8
+  store ptr @test.er, ptr %basel, align 8
   store ptr null, ptr %rcand, align 8
   br label %loop.body
 
@@ -350,6 +352,6 @@ entry:
   %v = alloca i64, align 8
   store i64 123455678902, ptr %v, align 8
   %0 = load i64, ptr %v, align 8
-  %1 = call i32 (ptr, ...) @printf(ptr @.str.6, i64 %0)
+  %1 = call i32 (ptr, ...) @printf
   ret i32 1
 }

@@ -692,8 +692,9 @@ RETRY:;
 		case EXPR_RECAST:
 			if (type_flatten(expr->type)->type_kind != type_flatten(expr->inner_expr->type)->type_kind)
 			{
-				sa_analyse_expr(c, expr->inner_expr);
-				return SA_UNKNOWN;
+				SAValue value = sa_analyse_expr(c, expr->inner_expr);
+				bool is_int = type_is_integer(type_flatten(expr->type)) && type_is_integer(type_flatten(expr->inner_expr->type));
+				return is_int && value == SA_ZERO ? SA_ZERO : SA_UNKNOWN;
 			}
 			FALLTHROUGH;
 		case EXPR_RVALUE:
@@ -736,22 +737,44 @@ RETRY:;
 		}
 		case EXPR_SLICE:
 			return sa_analyse_slice_expr(c, expr);
+		case EXPR_DEFAULT_ARG:
+			expr = expr->default_arg_expr.inner;
+			goto RETRY;
 		case EXPR_ADDR_CONVERSION:
+		case EXPR_ENUM_FROM_ORD:
+		case EXPR_FLOAT_TO_INT:
+		case EXPR_INT_TO_FLOAT:
+		case EXPR_INT_TO_PTR:
+		case EXPR_PTR_TO_INT:
+		case EXPR_SCALAR_TO_VECTOR:
+		case EXPR_SLICE_TO_VEC_ARRAY:
+		case EXPR_VECTOR_FROM_ARRAY:
+		case EXPR_VECTOR_TO_ARRAY:
+			sa_analyse_expr(c, expr->inner_expr);
+			return SA_UNKNOWN;
+		case EXPR_INITIALIZER_LIST:
+			sa_analyse_expr_list(c, expr->initializer_list);
+			return SA_UNKNOWN;
+		case EXPR_DESIGNATED_INITIALIZER_LIST:
+			sa_analyse_expr(c, expr->designated_init.splat);
+			sa_analyse_expr_list(c, expr->designated_init.list);
+			return SA_UNKNOWN;
+		case EXPR_DESIGNATOR:
+			sa_analyse_expr(c, expr->designator_expr.value);
+			return SA_UNKNOWN;
+		case EXPR_SLICE_ASSIGN:
+		case EXPR_SLICE_COPY:
+			sa_analyse_expr(c, exprptr(expr->slice_assign_expr.right));
+			sa_analyse_expr(c, exprptr(expr->slice_assign_expr.left));
+			c->state.escaped = 0;
+			return SA_UNKNOWN;
 		case EXPR_ASM:
 		case EXPR_BENCHMARK_HOOK:
 		case EXPR_BITASSIGN:
 		case EXPR_BUILTIN:
 		case EXPR_BUILTIN_ACCESS:
 		case EXPR_CATCH:
-		case EXPR_DEFAULT_ARG:
-		case EXPR_DESIGNATED_INITIALIZER_LIST:
-		case EXPR_DESIGNATOR:
-		case EXPR_ENUM_FROM_ORD:
-		case EXPR_FLOAT_TO_INT:
 		case EXPR_FORCE_UNWRAP:
-		case EXPR_INITIALIZER_LIST:
-		case EXPR_INT_TO_FLOAT:
-		case EXPR_INT_TO_PTR:
 		case EXPR_LAMBDA:
 		case EXPR_LAST_FAULT:
 		case EXPR_MACRO_BODY_EXPANSION:
@@ -761,21 +784,14 @@ RETRY:;
 		case EXPR_NAMED_ARGUMENT:
 		case EXPR_NAMED_EVAL_ARGUMENT:
 		case EXPR_OPTIONAL:
-		case EXPR_PTR_TO_INT:
 		case EXPR_RETHROW:
 		case EXPR_RETVAL:
-		case EXPR_SCALAR_TO_VECTOR:
-		case EXPR_SLICE_ASSIGN:
-		case EXPR_SLICE_COPY:
-		case EXPR_SLICE_TO_VEC_ARRAY:
 		case EXPR_SWIZZLE:
 		case EXPR_TERNARY:
 		case EXPR_TEST_HOOK:
 		case EXPR_TRY:
 		case EXPR_TRY_UNWRAP_CHAIN:
 		case EXPR_TYPEID_INFO:
-		case EXPR_VECTOR_FROM_ARRAY:
-		case EXPR_VECTOR_TO_ARRAY:
 			c->bail = true;
 			return SA_UNKNOWN;
 	}
@@ -1264,7 +1280,9 @@ static bool sa_ext_keeps_sign(Expr *expr, SAValue value)
 {
 	Type *to = type_flatten(expr->type);
 	Type *from = type_flatten(expr->ext_trunc_expr.inner->type);
-	if (!type_is_integer(to) || !type_is_integer(from) || type_size(to) < type_size(from)) return false;
+	if (!type_is_integer(to) || !type_is_integer(from)) return false;
+	if (value == SA_ZERO) return true;
+	if (type_size(to) < type_size(from)) return false;
 	if (type_is_signed(from) == type_is_signed(to)) return true;
 	if (type_is_signed(from)) return !(value & SA_NEGATIVE);
 	return type_size(to) > type_size(from);
