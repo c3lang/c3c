@@ -21,6 +21,9 @@
 //  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 //  SOFTWARE.
 
+<*
+ @require types::@comparable_value((Key){}) : "The Key must support ordered comparison"
+*>
 module std::collections::sortedmap <Key, Value>;
 import std::io, std::math::random;
 import std::core::mem::alloc;
@@ -48,9 +51,6 @@ struct Entry
 	Value value;
 }
 
-<*
- @require types::@comparable_value((Key){}) : "The Key must support ordered comparison"
-*>
 struct SortedMap (Printable) @mustinit
 {
 	Allocator allocator;

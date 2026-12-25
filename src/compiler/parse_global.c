@@ -186,8 +186,9 @@ static inline void unify_generic_decl(CompilationUnit *unit, Decl *decl)
 	decl->generic_decl.id = ++compiler.context.generic_id_counter;
 }
 
-static bool parse_attach_contracts(Decl *generics, ContractDescription *contracts)
+static bool parse_attach_contracts(ParseContext *c, Decl *generics)
 {
+	ContractDescription *contracts = &c->contracts;
 	if (!generics)
 	{
 		if (contracts->has_contracts)
@@ -198,6 +199,12 @@ static bool parse_attach_contracts(Decl *generics, ContractDescription *contract
 		return true;
 	}
 
+	bool is_generic_definition = generics->decl_kind == DECL_GENERIC && generics != c->unit->default_generic_section;
+	if (!is_generic_definition && contracts->requires)
+	{
+		print_error_at(contracts->requires[0]->loc, "'@require' is only allowed on the definition of the generic, not on its extensions or members.");
+		return false;
+	}
 	if (contracts->first_non_require)
 	{
 		print_error_at(contracts->first_non_require, "Invalid constraint - only '@require' is valid for generic declarations and modules.");
@@ -325,7 +332,7 @@ bool parse_module(ParseContext *c)
 		c->unit->extend_ref = generic_decl_extend;
 	}
 	// Attach contracts to the generics
-	if (!parse_attach_contracts(generic_decl, &c->contracts)) return false;
+	if (!parse_attach_contracts(c, generic_decl)) return false;
 
 	// Attach generics if they exist
 	if (generic_decl)
@@ -1344,10 +1351,6 @@ static bool parse_attributes_for_global(ParseContext *c, Decl *decl)
 		decl->is_generic_extension = true;
 		decl->is_template = true;
 	}
-	if (decl->is_generic_extension && c->contracts.requires && !decl_inherits_module_generic(decl))
-	{
-		RETURN_PRINT_ERROR_AT(false, c->contracts.requires[0], "Generic constraints must be placed on the first declaration of the generic group, not on an extension.");
-	}
 	if (generics)
 	{
 		if (!can_be_generic)
@@ -2039,7 +2042,15 @@ static bool parse_element_contract(ParseContext *c, ContractDescription *contrac
 
 INLINE void attach_deprecation_from_contract(ParseContext *c UNUSED, ContractDescription *contract, Decl *decl)
 {
-	if (contract->deprecated) vec_add(decl->attributes, contract->deprecated);
+	if (!contract->deprecated) return;
+	if (decl->decl_kind == DECL_GROUP)
+	{
+		FOREACH(Decl *, d, decl->decl_list) vec_add(d->attributes, contract->deprecated);
+	}
+	else
+	{
+		vec_add(decl->attributes, contract->deprecated);
+	}
 	contract->deprecated = NULL;
 }
 
@@ -2550,7 +2561,6 @@ static inline Decl *parse_alias_type(ParseContext *c)
 			return poisoned_decl;
 		}
 		if (!parse_attributes(c, &decl_type->attributes, NULL, NULL, NULL, "on the target of an alias (maybe you intended it *before* the '='?)", NULL, NULL)) return poisoned_decl;
-		attach_deprecation_from_contract(c, &c->contracts, decl_type);
 		RANGE_EXTEND_PREV(decl_type);
 		RANGE_EXTEND_PREV(decl);
 		CONSUME_EOS_OR_RET(poisoned_decl);
@@ -2566,7 +2576,7 @@ static inline Decl *parse_alias_type(ParseContext *c)
 	decl->decl_kind = DECL_TYPE_ALIAS;
 	decl_add_type(decl, TYPE_ALIAS);
 	decl->docs = decl_from_contract_description(&c->contracts);
-	if (!parse_attach_contracts(decl_template_get_generic(decl), &c->contracts)) return poisoned_decl;
+	if (!parse_attach_contracts(c, decl_template_get_generic(decl))) return poisoned_decl;
 	RANGE_EXTEND_PREV(decl);
 	CONSUME_EOS_OR_RET(poisoned_decl);
 	return decl;
@@ -2664,7 +2674,7 @@ static inline Decl *parse_alias_ident(ParseContext *c)
 
 	ASSIGN_EXPR_OR_RET(decl->define_decl.alias_expr, parse_expr(c), poisoned_decl);
 
-	if (!parse_attach_contracts(decl_template_get_generic(decl), &c->contracts)) return poisoned_decl;
+	if (!parse_attach_contracts(c, decl_template_get_generic(decl))) return poisoned_decl;
 	RANGE_EXTEND_PREV(decl);
 	CONSUME_EOS_OR_RET(poisoned_decl);
 	return decl;
@@ -3511,7 +3521,7 @@ static bool parse_contracts(ParseContext *c, ContractDescription *contracts_ref)
 			if (linked_to_param && !contracts_ref->first_variable_require) contracts_ref->first_variable_require = linked_to_param;
 			goto END;
 		}
-		if (contracts_ref->first_non_require == 0)
+		if (contracts_ref->first_non_require == 0 && name != kw_at_deprecated)
 		{
 			contracts_ref->first_non_require = loc;
 		}
@@ -3774,6 +3784,7 @@ Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
 			decl = parse_alias(c);
 			if (decl->decl_kind == DECL_ALIAS_PATH)
 			{
+				if (c->contracts.has_contracts) goto CONTRACT_NOT_ALLOWED;
 				if (!context_out)
 				{
 					PRINT_ERROR_HERE("'alias module' may not appear inside a compile time statement.");
@@ -3920,7 +3931,7 @@ Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
 	attach_deprecation_from_contract(c, &c->contracts, decl);
 	if (attach_contracts)
 	{
-		if (c->contracts.has_contracts && !parse_attach_contracts(decl_template_get_generic(decl), &c->contracts)) return poisoned_decl;
+		if (c->contracts.has_contracts && !parse_attach_contracts(c, decl_template_get_generic(decl))) return poisoned_decl;
 		if (c->contracts.opt_returns || c->contracts.return_desc || c->contracts.params)
 		{
 			print_error_at(c->contracts.first_non_require, "'@param', '@return' and '@return?' can only be used with functions and macros.");

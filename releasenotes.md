@@ -94,6 +94,8 @@
 - In `int foo, bar @private`, visibility, `@weak`, `@builtin`, `@feat` and module defaults only applied to the last variable.
 - `extern int foo, bar;` defined the variables instead of declaring them as external.
 - Attributes on struct and union members could be placed in the middle of a multi-declaration.
+- `@deprecated` in a doc comment was rejected on generic aliases and generic modules, and ignored on function type aliases, `int a, b;` and `faultdef A, B;`.
+- `@require` on a module alias was silently ignored.
 
 ### Stdlib changes
 - Add `process::DISCARD`.
