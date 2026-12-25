@@ -1,4 +1,4 @@
-module std::gfx @feat(MACOS, LINUX, BSD, WASM, WIN32);
+module std::gfx @feat(GFX_ENABLED);
 import libc, std::os;
 
 

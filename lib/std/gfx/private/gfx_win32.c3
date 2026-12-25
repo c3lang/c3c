@@ -47,9 +47,9 @@ fn void destroy_platform()
 	if (gfx::_gfx.hidden_mouse != null) free_mouse(gfx::_gfx.hidden_mouse);
 }
 
-fn void poll_events_platform()
+fn void poll_events_platform(bool reset_state = true)
 {
-	gfx::_reset_prev_state();
+	if (reset_state) gfx::_reset_prev_state();
 	Win32_MSG msg;
 	while (win32::peekMessageA(&msg, null, 0, 0, win32::PM_REMOVE))
 	{
@@ -66,6 +66,7 @@ fn void wake()
 <* @require duration > time::DURATION_ZERO *>
 fn void _wait_platform(Duration duration)
 {
+	gfx::_reset_prev_state();
 	long duration_ms = duration.to_ms();
 	Win32_DWORD ms = duration_ms > Win32_DWORD::max ? win32::INFINITE : (uint)duration_ms;
 	Win32_MSG msg;
@@ -73,7 +74,7 @@ fn void _wait_platform(Duration duration)
 	{
 		win32::msgWaitForMultipleObjects(0, null, 0, ms, 0x04FF /* QS_ALLINPUT */);
 	}
-	poll_events_platform();
+	poll_events_platform(reset_state: false);
 }
 
 // --- GfxMonitor functions
@@ -896,19 +897,19 @@ fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType requ
 
 fn void? write_clipboard(GfxDataTransfer* data) => @pool()
 {
-	WString wstring = data.text.to_wstring(tmem)!;
-	void* object = win32::globalAlloc(0x0002 /* GMEM_MOVEABLE */, (Win32_SIZE_T)data.text.len * 2);
+	Char16[] text = data.text.to_temp_utf16()!;
+	void* object = win32::globalAlloc(0x0002 /* GMEM_MOVEABLE */, (text.len + 1) * Char16::size);
 	if (!object) return mem::OUT_OF_MEMORY~;
 	defer catch win32::globalFree(object);
-	Char16* buffer = (ushort*)win32::globalLock(object);
+	Char16* buffer = win32::globalLock(object);
 	if (!buffer) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
-	defer win32::globalUnlock(object);
-	sz len = data.text.len + 1;
-	buffer[:len] = wstring[:len];
+	buffer[:text.len] = text[..];
+	buffer[text.len] = 0;
+	win32::globalUnlock(object);
 	gfx::_open_clipboard()!;
+	defer win32::closeClipboard();
 	win32::emptyClipboard();
-	win32::setClipboardData(13, object);
-	win32::closeClipboard();
+	if (!win32::setClipboardData(13 /* CF_UNICODETEXT */, object)) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
 }
 
 // --- GfxSurface

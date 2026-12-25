@@ -329,7 +329,8 @@ extern fn XkbContext* xkb_context_new(int flags);
 extern fn void xkb_context_unref(XkbContext* ctx);
 extern fn XkbKeymap* xkb_keymap_new_from_string(XkbContext* ctx, ZString string, int format, int flags);
 extern fn void xkb_keymap_unref(XkbKeymap* keymap);
-extern fn int xkb_keymap_mod_get_index(XkbKeymap* keymap, ZString name);
+extern fn int xkb_state_mod_name_is_active(XkbState* state, ZString name, int type);
+extern fn int xkb_state_led_name_is_active(XkbState* state, ZString name);
 extern fn XkbState* xkb_state_new(XkbKeymap* keymap);
 extern fn void xkb_state_unref(XkbState* state);
 extern fn uint xkb_state_update_mask(XkbState* state, uint depressed, uint latched, uint locked, uint depressed_layout, uint latched_layout, uint locked_layout);
@@ -428,6 +429,7 @@ fn void xdg_toplevel_destroy(WlProxy* toplevel) => wl_proxy_marshal_flags(toplev
 const int XKB_CONTEXT_NO_FLAGS = 0;
 const int XKB_KEYMAP_FORMAT_TEXT_V1 = 1;
 const int XKB_KEYMAP_COMPILE_NO_FLAGS = 0;
+const int XKB_STATE_MODS_LOCKED = 1 << 2;
 const int XKB_COMPOSE_COMPILE_NO_FLAGS = 0;
 const int XKB_COMPOSE_STATE_NO_FLAGS = 0;
 const int XKB_COMPOSE_FEED_IGNORED = 0;

@@ -12,7 +12,7 @@ const X11_OR_WAYLAND = $feat(WAYLAND_ENABLED) && $feat(X11_ENABLED);
 struct GfxContext
 {
 	bool initialized;
-	List{GfxWindow} windows;
+	List{GfxWindow*} windows;
 	GfxWindow* root;
 	int active_windows;
 	GfxMouse* hidden_mouse;
@@ -36,6 +36,7 @@ struct GfxContext
 		GfxMonitorList list;
 		sz count;
 		GfxMonitorNode* primary;
+		GfxMonitorNode* removed;
 	}
 	GfxWindow* current;
 
@@ -81,6 +82,7 @@ struct GfxContext
 		sz data_length;
 	}
 	GfxKeyState[8] mouse_buttons;
+	GfxWindow* last_pressed_win;
 	GfxKeyState[GFX_KEYS] keyboard;
 	Vec2 scroll;
 	Vec2 vector;
@@ -339,6 +341,11 @@ fn void _reset_prev_state()
 	}
 	_gfx.dnd_root = null;
 	_gfx.dnd_cur = null;
+	while (GfxMonitorNode* monitor = _gfx.monitors.removed)
+	{
+		_gfx.monitors.removed = monitor.next;
+		free(monitor);
+	}
 }
 
 <*
@@ -359,7 +366,14 @@ fn void _window_release(GfxWindow* win)
 		_window_destroy_opengl_context(win, win.src.ctx.native);
 		win.src.ctx.native = null;
 	}
+	bool had_focus = win.internal.in_focus;
 	_window_destroy_platform(win);
+	if (had_focus) reset_key();
+	if (_gfx.last_pressed_win == win)
+	{
+		_gfx.last_pressed_win = null;
+		foreach (&button : _gfx.mouse_buttons) button.current = false;
+	}
 	if (_gfx.clipboard) free(_gfx.clipboard);
 	_gfx.clipboard = null;
 	_gfx.active_windows--;
@@ -375,12 +389,12 @@ fn GfxWindow*? _create_window(String name, int x, int y, int w, int h, GfxWindow
 	// All full!
 	if (_gfx.active_windows == _gfx.windows.len())
 	{
-		_gfx.windows.push({ .internal.id = (int)_gfx.windows.len() });
-		win = &_gfx.windows[^1];
+		win = mem::new(GfxWindow, { .internal.id = (int)_gfx.windows.len() });
+		_gfx.windows.push(win);
 	}
 	else
 	{
-		foreach (int i, &existing : _gfx.windows)
+		foreach (int i, existing : _gfx.windows)
 		{
 			if (existing.internal.is_collected)
 			{
@@ -394,8 +408,11 @@ fn GfxWindow*? _create_window(String name, int x, int y, int w, int h, GfxWindow
 	assert (win, "A window should always be found");
 	defer catch
 	{
-		win.internal.is_collected = true;
-		_gfx.active_windows--;
+		if (!win.internal.is_collected)
+		{
+			win.internal.is_collected = true;
+			_gfx.active_windows--;
+		}
 	}
 
 	_gfx.active_windows++;
@@ -514,6 +531,7 @@ fn void _mouse_button_callback(GfxWindow* win, GfxMouseButton button, bool press
 	}
 	_gfx.mouse_buttons[(sz)button].prev = _gfx.mouse_buttons[(sz)button].current;
 	_gfx.mouse_buttons[(sz)button].current = press;
+	if (press) _gfx.last_pressed_win = win;
 	event.button.value = button;
 	event.button.state = press;
 	event.common.win = win;
@@ -897,8 +915,19 @@ fn void _remove_monitor(GfxMonitorNode* node, GfxMonitorNode* prev)
 		_gfx.monitors.list.head = node.next;
 	}
 	if (_gfx.monitors.primary == node) _gfx.monitors.primary = null;
+	if (_gfx.monitors.list.cur == node) _gfx.monitors.list.cur = prev;
 	node.next = null;
-	free(node);
+}
+
+<*
+ Free a removed monitor at the next poll, until then events may point to it.
+
+ @param [&inout] node
+*>
+fn void _retire_monitor(GfxMonitorNode* node)
+{
+	node.next = _gfx.monitors.removed;
+	_gfx.monitors.removed = node;
 }
 
 fn void _window_show_mouse_flags(GfxWindow* win, bool show)

@@ -812,3 +812,21 @@ fn void test_lcm() @test
 	assert(math::lcm(11,17,227,263) == 11 * 17 * 227 * 263);
 }
 
+fn void test_nexthigher() @test
+{
+	assert((0.0f).nexthigher() == bitcast(1u, float));
+	assert((-0.0f).nexthigher() == bitcast(1u, float));
+	assert((1.0f).nexthigher() == bitcast(0x3F800001u, float));
+	assert((-1.0f).nexthigher() == bitcast(0xBF7FFFFFu, float));
+	assert(bitcast(bitcast(0x80000001u, float).nexthigher(), uint) == 0x80000000u);
+	assert(float::max.nexthigher() == float::inf);
+	assert(math::is_nan(float::nan.nexthigher()));
+
+	assert((0.0).nexthigher() == bitcast(1UL, double));
+	assert((-0.0).nexthigher() == bitcast(1UL, double));
+	assert((1.0).nexthigher() == bitcast(0x3FF0000000000001UL, double));
+	assert((-1.0).nexthigher() == bitcast(0xBFEFFFFFFFFFFFFFUL, double));
+	assert(bitcast(bitcast(0x8000000000000001UL, double).nexthigher(), ulong) == 0x8000000000000000UL);
+	assert(double::max.nexthigher() == double::inf);
+	assert(math::is_nan(double::nan.nexthigher()));
+}

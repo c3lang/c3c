@@ -66,6 +66,8 @@ alias Sigset_t @feat(EMSCRIPTEN) = uint[2];
 alias Sigset_t @feat(ANDROID) = CULong;
 alias SigActionFunction =  fn void(CInt, void*, void*);
 
+const SignalFunction SIG_IGN = (SignalFunction)(uptr)1;
+
 struct Sigaction
 {
 	CInt sa_flags @feat(ANDROID & ARCH_64_BIT);

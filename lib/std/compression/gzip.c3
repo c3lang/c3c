@@ -273,7 +273,7 @@ fn sz? GzipReader.read(&self, char[] bytes) @dynamic
 		self.header_read = true;
 
 		self.bit_buf = alloc::alloc_array(self.allocator, char, 8192);
-		self.inflater = alloc::new(self.allocator, deflate::Inflater);
+		self.inflater = alloc::new(self.allocator, Inflater);
 		self.inflater.init(self.source, self.bit_buf[:8192]);
 	}
 

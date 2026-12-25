@@ -66,8 +66,8 @@ const CInt SIGFPE = 8;
 const CInt SIGSEGV = 11;
 const CInt SIGTERM = 15;
 
-alias Time_t = env::WIN32 || env::EMSCRIPTEN ? long : CLong;
-alias Off_t = env::WIN32 || env::EMSCRIPTEN ? long : sz;
+alias Time_t = env::WIN32 || env::EMSCRIPTEN || env::OPENBSD || env::NETBSD ? long : CLong;
+alias Off_t = env::WIN32 || env::EMSCRIPTEN || env::BSD_FAMILY ? long : sz;
 
 module libc @feat(LIBC);
 
@@ -115,7 +115,7 @@ extern fn ZString getenv(ZString name);
 extern fn ZString gets(char* buffer);
 extern fn Tm* gmtime(Time_t* timer);
 extern fn Tm* gmtime_r(Time_t* timer, Tm* buf) @feat(!WIN32) @feat(!NETBSD);
-extern fn CInt ioctl(CInt fd, ulong request, ...);
+extern fn CInt ioctl(CInt fd, CULong request, ...);
 extern fn CInt isatty(Fd fd) @feat(!WIN32);
 extern fn CLong labs(CLong x);
 extern fn LongDivResult ldiv(CLong number, CLong denom);
