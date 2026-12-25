@@ -1094,7 +1094,7 @@ void sema_analysis_pass_lambda(Module *module)
 
 static bool sema_check_interface(SemaContext *context, Decl *decl, TypeInfo *interface_type, TypeInfo *original_type)
 {
-	Decl *interface = interface_type->type->decl;
+	Decl *interface = interface_type->type->canonical->decl;
 	FOREACH(Decl *, method, interface->interface_methods)
 	{
 		Decl *matching_method = sema_decl_stack_resolve_symbol(method->name);
@@ -1105,7 +1105,7 @@ static bool sema_check_interface(SemaContext *context, Decl *decl, TypeInfo *int
 			{
 				RETURN_SEMA_ERROR(original_type,
 				                  "'%s' was not fully implemented, the required method '%s' of interface '%s' needs to be implemented, did you forget it?",
-				                  original_type->type->decl->name, method->name, interface->name);
+				                  original_type->type->canonical->decl->name, method->name, interface->name);
 			}
 			RETURN_SEMA_ERROR(original_type,
 			                  "'%s' was not fully implemented, the required method '%s' needs to be implemented, did you forget it?",

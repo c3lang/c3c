@@ -1,0 +1,12 @@
+// #file: use.c3
+module test;
+struct Foo { int x @Foo(3, 4); }
+fn void main()
+{
+	$assert $reflect(Foo.x).get_tag("n") == "double";
+}
+
+// #file: def.c3
+module test;
+double a;
+attrmacro @Foo(char a, $Typeof(a) b) = @tag("n", $Typeof(b)::name);

@@ -11,5 +11,5 @@ module test;
 import gen;
 fn void main()
 {
-	gen::f{int}();
+	gen::f{int}(); // #note: Instantiated here
 }

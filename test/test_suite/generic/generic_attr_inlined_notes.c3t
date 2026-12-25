@@ -9,5 +9,5 @@ struct Holder
 // #file: main.c3
 module test;
 import gen;
-gen::Holder{int} h;
+gen::Holder{int} h; // #note: Instantiated here
 fn void main() {}

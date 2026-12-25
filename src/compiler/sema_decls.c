@@ -2938,7 +2938,7 @@ static Decl *sema_interface_method_by_name(SemaContext *context, Decl *interface
 	FOREACH(TypeInfo *, parent_type, interface->interfaces)
 	{
 		if (!sema_resolve_type_info(context, parent_type, RESOLVE_TYPE_DEFAULT)) return poisoned_decl;
-		Decl *res = sema_interface_method_by_name(context, parent_type->type->decl, name);
+		Decl *res = sema_interface_method_by_name(context, parent_type->type->canonical->decl, name);
 		if (res) return res;
 	}
 	return NULL;
@@ -2979,7 +2979,7 @@ static inline Decl *sema_find_interface_for_method(SemaContext *context, Canonic
 	FOREACH(TypeInfo *, proto, parent_type->decl->interfaces)
 	{
 		if (!sema_resolve_type_info(context, proto, RESOLVE_TYPE_DEFAULT)) return poisoned_decl;
-		Decl *interface = proto->type->decl;
+		Decl *interface = proto->type->canonical->decl;
 		Decl *match = sema_interface_method_by_name(context, interface, name);
 		if (!decl_ok(match)) return poisoned_decl;
 		if (!match) continue;
@@ -4024,12 +4024,10 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 		return decl_poison(attr_decl);
 	}
 
-	// Handle the case where the current function is the declaration itself.
-	if (context->call_env.kind == CALL_ENV_ATTR && context->call_env.attr_declaration == attr_decl)
+	if (attr_decl->resolve_status == RESOLVE_RUNNING)
 	{
-		decl_poison(attr_decl);
-		RETURN_SEMA_ERROR(attr_decl, "Recursive declaration of attribute '%s' – it contains itself.",
-		                  attr_decl->name);
+		SEMA_ERROR(attr_decl, "Recursive declaration of attribute '%s'.", attr_decl->name);
+		return decl_poison(attr_decl);
 	}
 
 	// Grab all the parameters to the attribute and copy them.
@@ -4067,6 +4065,7 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 	// context.
 	SemaContext eval_context;
 	sema_context_init(&eval_context, attr_decl->unit);
+	eval_context.generic_instance = attr_decl->is_templated ? declptr(attr_decl->instance_id) : NULL;
 	eval_context.macro_call_depth = context->macro_call_depth + 1;
 	CallEnv eval_env = { .kind = CALL_ENV_ATTR, .attr_declaration = decl,  };
 	eval_context.call_env = eval_env;
@@ -4075,6 +4074,11 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 
 	InliningSpan span = { .loc = attr->loc, .prev = context->inlined_at };
 	eval_context.inlined_at = &span;
+	FOREACH(Decl *, param, params)
+	{
+		if (!param->var.type_info) continue;
+		if (!sema_resolve_type_info(&eval_context, type_infoptr(param->var.type_info), RESOLVE_TYPE_DEFAULT)) goto ERR;
+	}
 	// First we need to analyse each expression in the current scope
 	for (int j = 0; j < param_count; j++)
 	{
@@ -4083,7 +4087,6 @@ static inline bool sema_analyse_custom_attribute(SemaContext *context, ResolvedA
 		SemaContext *expr_context = j < arg_count ? context : &eval_context;
 		if (param->var.type_info)
 		{
-			if (!sema_resolve_type_info(context, type_infoptr(param->var.type_info), RESOLVE_TYPE_DEFAULT)) return false;
 			Type *type = typeget(param->var.type_info);
 			ASSERT_SPAN(decl, type);
 			eval_context.rtype = type;

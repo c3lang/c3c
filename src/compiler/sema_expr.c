@@ -6600,7 +6600,7 @@ static inline void sema_append_interface_methods(Decl *interface, Expr ***method
 	append_to_method_list(interface->interface_methods, method_exprs_ref, loc);
 	FOREACH(TypeInfo *, type_info, interface->interfaces)
 	{
-		sema_append_interface_methods(type_info->type->decl, method_exprs_ref, loc);
+		sema_append_interface_methods(type_info->type->canonical->decl, method_exprs_ref, loc);
 	}
 }
 static inline void append_extension_methods(Type *type, Decl **extensions, Expr ***method_exprs_ref, SourceLocId loc)
@@ -7706,7 +7706,7 @@ FOUND_MEMBER_REFLECT:
 		FOREACH(TypeInfo *, parent_interface, decl->interfaces)
 		{
 			if (!sema_resolve_type_info(context, parent_interface, RESOLVE_TYPE_NO_CHECK_DISTINCT)) return false;
-			Decl *parent_decl = parent_interface->type->decl;
+			Decl *parent_decl = parent_interface->type->canonical->decl;
 			Decl *value = sema_resolve_method(parent_decl, kw);
 			if (value && member)
 			{

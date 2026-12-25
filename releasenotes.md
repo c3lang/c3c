@@ -96,6 +96,9 @@
 - Attributes on struct and union members could be placed in the middle of a multi-declaration.
 - `@deprecated` in a doc comment was rejected on generic aliases and generic modules, and ignored on function type aliases, `int a, b;` and `faultdef A, B;`.
 - `@require` on a module alias was silently ignored.
+- Generic parameters could not be used in the body or default values of an `attrmacro`.
+- The parameter types of an `attrmacro` could be looked up where the attribute was used instead of where it was defined.
+- Aliased interfaces would not be properly analysed.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

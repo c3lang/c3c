@@ -1,0 +1,16 @@
+// #file: use.c3
+module test;
+struct Foo { int x @Foo(3); }
+fn void main()
+{
+	$assert $reflect(Foo.x).get_tag("k") == 3;
+}
+
+// #file: def.c3
+module test;
+import helper;
+attrmacro @Foo(Num k) = @tag("k", k);
+
+// #file: helper.c3
+module helper;
+alias Num = int;
