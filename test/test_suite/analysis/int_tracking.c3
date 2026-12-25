@@ -497,12 +497,12 @@ fn void bad_require_split_unrelated(int val, int n)
 	assert(val > 0); // #error: may fail
 }
 
-<* @require n > 0 && FEAT_OFF *> // #error: always false
+<* @require n > 0 && FEAT_OFF *> // #error: violated
 fn void bad_require_split_const(int n)
 {
 }
 
-<* @require n > 0 && n < 0 *> // #error: always false
+<* @require n > 0 && n < 0 *> // #error: violated
 fn void bad_require_split_contradiction(int n)
 {
 }
@@ -514,5 +514,5 @@ fn void bad_require_split_contradiction(int n)
 fn int bad_ensure_split_location(int n)
 {
 	if (n > 5) return 1;
-	return 0; // #error: always false
+	return 0; // #error: violated
 }

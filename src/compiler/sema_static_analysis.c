@@ -66,6 +66,7 @@ typedef struct
 	FlagSlot untracked; // Taken address, so no tracking.
 	FlagSlot reported;
 	DeclId slots[MAX_SLOTS];
+	int writes[MAX_SLOTS];
 	DeclId globals[MAX_ESCAPES];
 	SAState state;
 	SALoop *loop;
@@ -80,7 +81,7 @@ static void sa_analyse_stmt_chain(SAContext *c, AstId ast_id);
 static void sa_analyse_expr_stmt(SAContext *c, Expr *expr);
 static void sa_analyse_return(SAContext *c, Ast *stmt);
 static void sa_analyse_block_exit(SAContext *c, Ast *stmt);
-static void sa_analyse_assert(SAContext *c, Expr *expr, bool is_ensure, SourceLocId loc);
+static void sa_analyse_assert(SAContext *c, Expr *expr, Ast *stmt);
 static void sa_analyse_if(SAContext *c, Ast *stmt);
 static void sa_analyse_for(SAContext *c, Ast *stmt);
 static void sa_analyse_switch(SAContext *c, Ast *stmt);
@@ -104,7 +105,10 @@ static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_subscript_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_address_base(SAContext *c, Expr *expr);
 static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr);
+static void sa_analyse_call_contracts(SAContext *c, Expr *expr, int *writes);
+static SAValue sa_analyse_ternary_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_slice_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_make_slice_expr(SAContext *c, Expr *expr);
 static SAState sa_analyse_loop_pass(SAContext *c, Ast *stmt, SAState head, SAState *exit);
 static void sa_analyse_index(SAContext *c, Expr *expr);
 static void sa_check_negative_index(SAContext *c, Expr *index, SAValue value, bool is_len);
@@ -120,8 +124,10 @@ static bool sa_is_stack_object(Expr *expr);
 static bool sa_is_stack_address(SAContext *c, Expr *expr);
 static bool sa_is_invalid_pointer(SAContext *c, Expr *expr);
 static void sa_check_escapes(SAContext *c);
+static int sa_write_count(SAContext *c, Expr *expr);
 
 INLINE bool sa_expr_is_simple(Expr *expr);
+static bool sa_is_expect(Expr *expr);
 INLINE bool sa_report_maybe_null(SAContext *c, Expr *expr);
 INLINE SAValue sa_negate(SAValue value);
 INLINE Expr *sa_flatten_expr(Expr *expr);
@@ -133,6 +139,7 @@ static SASlotId sa_allocate_slot(SAContext *c, Decl *decl);
 static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullability);
 static SASlotId sa_find_slot(SAContext *c, Decl *decl);
 static SASlotId sa_find_tracked_slot(SAContext *c, Decl *decl);
+static SAValue sa_joined_value(Expr *expr, SAValue value);
 
 void sema_static_analysis(void)
 {
@@ -230,7 +237,7 @@ static void sa_analyse_stmt(SAContext *c, Ast *stmt)
 			sa_analyse_block_exit(c, stmt);
 			return;
 		case AST_ASSERT_STMT:
-			sa_analyse_assert(c, exprptr(stmt->assert_stmt.expr), stmt->assert_stmt.is_ensure, exprptr(stmt->assert_stmt.expr)->loc);
+			sa_analyse_assert(c, exprptr(stmt->assert_stmt.expr), stmt);
 			return;
 		case AST_IF_STMT:
 			sa_analyse_if(c, stmt);
@@ -370,18 +377,49 @@ static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
 	if (!c->state.dead) block.value = SA_UNKNOWN;
 	c->state = sa_state_join(block.state, c->state);
 	if (expr->macro_block.is_noreturn) c->state.dead = true;
-	if (type_is_integer(type_flatten(expr->type))) return block.value ? block.value : SA_UNKNOWN;
-	return block.value == SA_ZERO || block.value == SA_POSITIVE ? block.value : SA_UNKNOWN;
+	return sa_joined_value(expr, block.value);
 }
 
-static void sa_analyse_assert(SAContext *c, Expr *expr, bool is_ensure, SourceLocId loc)
+static SAValue sa_joined_value(Expr *expr, SAValue value)
+{
+	if (type_is_integer(type_flatten(expr->type))) return value ? value : SA_UNKNOWN;
+	return value == SA_ZERO || value == SA_POSITIVE ? value : SA_UNKNOWN;
+}
+
+static SAValue sa_analyse_ternary_expr(SAContext *c, Expr *expr)
+{
+	Expr *cond = exprptr(expr->ternary_expr.cond);
+	SAValue value = sa_analyse_expr(c, cond);
+	bool is_simple = sa_expr_is_simple(cond);
+	SAState stored = c->state;
+	bool guarded = c->guarded;
+	if (value == SA_UNKNOWN) c->guarded = true;
+	if (is_simple) sa_narrow(c, cond, true);
+	if (value == SA_ZERO) c->state.dead = true;
+	SAValue then_value = sa_analyse_expr(c, exprptr(expr->ternary_expr.then_expr));
+	SAState then_state = c->state;
+	c->state = stored;
+	if (is_simple) sa_narrow(c, cond, false);
+	if (value == SA_POSITIVE) c->state.dead = true;
+	SAValue else_value = sa_analyse_expr(c, exprptr(expr->ternary_expr.else_expr));
+	c->guarded = guarded;
+	bool one_arm_exits = then_state.dead != c->state.dead;
+	SAValue result = (then_state.dead ? 0 : then_value) | (c->state.dead ? 0 : else_value);
+	c->state = sa_state_join(then_state, c->state);
+	if (value == SA_UNKNOWN && one_arm_exits) c->state.excused = true;
+	return sa_joined_value(expr, result);
+}
+
+static void sa_analyse_assert(SAContext *c, Expr *expr, Ast *stmt)
 {
 	if (c->bail) return;
+	bool is_ensure = stmt->assert_stmt.is_ensure;
+	SourceLocId loc = exprptr(stmt->assert_stmt.expr)->loc;
 	Expr *inner = sa_flatten_expr(expr);
 	if (is_ensure && inner->expr_kind == EXPR_BINARY && inner->binary_expr.operator == BINARYOP_AND)
 	{
-		sa_analyse_assert(c, exprptr(inner->binary_expr.left), true, loc);
-		sa_analyse_assert(c, exprptr(inner->binary_expr.right), true, loc);
+		sa_analyse_assert(c, exprptr(inner->binary_expr.left), stmt);
+		sa_analyse_assert(c, exprptr(inner->binary_expr.right), stmt);
 		return;
 	}
 	SAValue value = sa_analyse_expr(c, expr);
@@ -398,7 +436,7 @@ static void sa_analyse_assert(SAContext *c, Expr *expr, bool is_ensure, SourceLo
 	if (value == SA_UNKNOWN && (!is_ensure || !sa_expr_is_simple(expr)
 		|| (sa_only_params(c, expr, &has_param) && has_param))) c->state.excused = true;
 	if (was_dead || c->in_proble_pass || !c->state.dead || (!is_ensure && expr_is_const(expr))) return;
-	sa_error_at(c, loc, "This assertion is always false.");
+	sa_error_at(c, loc, is_ensure ? exprptr(stmt->assert_stmt.message)->const_expr.bytes.ptr : "This assertion is always false.");
 }
 
 static void sa_analyse_if(SAContext *c, Ast *stmt)
@@ -552,6 +590,7 @@ static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value, bool maybe_nu
 	}
 	SASlotId slot = sa_allocate_slot(c, decl);
 	if (slot < 0 || BIT_SET(c->untracked, slot)) return;
+	c->writes[slot]++;
 	sa_set_slot_nullability(c, slot, value);
 	if (maybe_null) c->state.maybe_null |= 1ULL << slot;
 	if (local) c->state.local |= 1ULL << slot;
@@ -621,6 +660,7 @@ static SASlotId sa_allocate_slot(SAContext *c, Decl *decl)
 	}
 	if (c->slot_count == MAX_SLOTS) return -1;
 	c->slots[c->slot_count] = id;
+	c->writes[c->slot_count] = 0;
 	return c->slot_count++;
 }
 
@@ -679,6 +719,7 @@ RETRY:;
 			sa_analyse_expr(c, exprptr(expr->pointer_offset_expr.offset));
 			return SA_UNKNOWN;
 		case EXPR_BINARY:
+		case EXPR_BITASSIGN:
 			return sa_analyse_binary_expr(c, expr);
 		case EXPR_IDENTIFIER:
 			return sa_analyse_ident_expr(c, expr);
@@ -768,9 +809,15 @@ RETRY:;
 			sa_analyse_expr(c, exprptr(expr->slice_assign_expr.left));
 			c->state.escaped = 0;
 			return SA_UNKNOWN;
+		case EXPR_TERNARY:
+			return sa_analyse_ternary_expr(c, expr);
+		case EXPR_SWIZZLE:
+			sa_analyse_expr(c, exprptr(expr->swizzle_expr.parent));
+			return SA_UNKNOWN;
+		case EXPR_MAKE_SLICE:
+			return sa_analyse_make_slice_expr(c, expr);
 		case EXPR_ASM:
 		case EXPR_BENCHMARK_HOOK:
-		case EXPR_BITASSIGN:
 		case EXPR_BUILTIN:
 		case EXPR_BUILTIN_ACCESS:
 		case EXPR_CATCH:
@@ -778,7 +825,6 @@ RETRY:;
 		case EXPR_LAMBDA:
 		case EXPR_LAST_FAULT:
 		case EXPR_MACRO_BODY_EXPANSION:
-		case EXPR_MAKE_SLICE:
 		case EXPR_MEMBER_GET:
 		case EXPR_MEMBER_SET:
 		case EXPR_NAMED_ARGUMENT:
@@ -786,8 +832,6 @@ RETRY:;
 		case EXPR_OPTIONAL:
 		case EXPR_RETHROW:
 		case EXPR_RETVAL:
-		case EXPR_SWIZZLE:
-		case EXPR_TERNARY:
 		case EXPR_TEST_HOOK:
 		case EXPR_TRY:
 		case EXPR_TRY_UNWRAP_CHAIN:
@@ -936,17 +980,22 @@ static void sa_analyse_varargs(SAContext *c, Expr *expr)
 
 static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 {
-	if (expr->call_expr.is_builtin || expr->call_expr.function_contracts)
+	bool no_return = expr->call_expr.no_return;
+	if (expr->call_expr.is_builtin)
 	{
-		c->bail = true;
-		return SA_UNKNOWN;
+		if (sa_is_expect(expr)) return sa_analyse_expr(c, expr->call_expr.arguments[0]);
+		if (exprptr(expr->call_expr.function)->builtin_expr.builtin == BUILTIN_TRAP) no_return = true;
 	}
-	if (!expr->call_expr.is_func_ref) sa_analyse_expr(c, exprptr(expr->call_expr.function));
+	else if (!expr->call_expr.is_func_ref)
+	{
+		sa_analyse_expr(c, exprptr(expr->call_expr.function));
+	}
 	Decl *callee = expr->call_expr.is_func_ref ? declptr(expr->call_expr.func_ref) : NULL;
 	Decl **params = callee && callee->decl_kind == DECL_FUNC ? callee->func_decl.signature.params : NULL;
 	int param_count = vec_size(params);
 	SAValue values[MAX_PARAMS];
 	bool maybe_null[MAX_PARAMS];
+	int writes[MAX_PARAMS];
 	bool varargs_done = !expr->call_expr.varargs;
 	FOREACH_IDX(i, Expr *, arg, expr->call_expr.arguments)
 	{
@@ -956,19 +1005,24 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 			varargs_done = true;
 		}
 		SAValue v = sa_analyse_expr(c, arg);
+		if (arg && arg->expr_kind == EXPR_DECL) arg = arg->decl_expr->var.init_expr;
 		if (i >= MAX_PARAMS) continue;
 		values[i] = v;
+		writes[i] = arg ? sa_write_count(c, arg) : 0;
 		maybe_null[i] = arg && sa_report_maybe_null(c, arg);
 		if (i < param_count && params[i] && params[i]->var.not_null && v != SA_ZERO) sa_narrow_nullable(c, arg, SA_POSITIVE);
 	}
 	if (!varargs_done) sa_analyse_varargs(c, expr);
 	if (c->bail) return SA_UNKNOWN;
+	bool null_ref = false;
 	FOREACH_IDX(j, Expr *, arg, expr->call_expr.arguments)
 	{
 		if (j >= param_count || j >= MAX_PARAMS || !params[j] || !params[j]->var.not_null) continue;
 		if (c->state.dead || c->in_proble_pass) continue;
+		if (arg->expr_kind == EXPR_DECL) arg = arg->decl_expr->var.init_expr;
 		if (values[j] == SA_ZERO)
 		{
+			null_ref = true;
 			sa_error_at(c, arg->loc, params[j]->var.self_addr
 				? "This method may not be called on a value known to be null."
 				: "This value is null, but the parameter must be non-null.");
@@ -976,14 +1030,44 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 			continue;
 		}
 		if (!maybe_null[j]) continue;
+		null_ref = true;
 		sa_error_at(c, arg->loc, params[j]->var.self_addr
 			? "This method may be called on a null value, check it first or mark the parameter non-null with '&'."
 			: "This value may be null, but the parameter must be non-null; check it first or mark it non-null with '&'.");
 		sema_note_prev_at(params[j]->loc, "The definition is here.");
 	}
+	if (!null_ref) sa_analyse_call_contracts(c, expr, writes);
 	c->state.escaped = 0;
-	if (expr->call_expr.no_return) c->state.dead = true;
+	if (no_return) c->state.dead = true;
 	return SA_UNKNOWN;
+}
+
+static int sa_write_count(SAContext *c, Expr *expr)
+{
+	expr = sa_flatten_expr(expr);
+	SASlotId slot = expr->expr_kind == EXPR_IDENTIFIER ? sa_find_tracked_slot(c, expr->ident_expr) : -1;
+	return slot < 0 ? 0 : c->writes[slot];
+}
+
+static void sa_analyse_call_contracts(SAContext *c, Expr *expr, int *writes)
+{
+	if (!expr->call_expr.function_contracts) return;
+	SABlock block = { .loc = expr->loc, .outer = c->block };
+	c->block = &block;
+	sa_analyse_stmt_chain(c, expr->call_expr.function_contracts);
+	c->block = block.outer;
+	FOREACH_IDX(i, Expr *, arg, expr->call_expr.arguments)
+	{
+		if (!arg || arg->expr_kind != EXPR_DECL) continue;
+		Decl *decl = arg->decl_expr;
+		if (sa_write_count(c, decl->var.init_expr) != writes[i]) continue;
+		SASlotId slot = sa_find_tracked_slot(c, decl);
+		if (slot < 0) continue;
+		SAValue value = (BIT_SET(c->state.not_negative, slot) ? 0 : SA_NEGATIVE)
+			| (BIT_SET(c->state.not_null, slot) ? 0 : SA_ZERO)
+			| (BIT_SET(c->state.not_positive, slot) ? 0 : SA_POSITIVE);
+		if (value != SA_UNKNOWN) sa_narrow_nullable(c, decl->var.init_expr, value);
+	}
 }
 
 static SAValue sa_analyse_ident_expr(SAContext *c, Expr *expr)
@@ -1183,6 +1267,20 @@ static SAValue sa_analyse_slice_expr(SAContext *c, Expr *expr)
 	return SA_UNKNOWN;
 }
 
+static SAValue sa_analyse_make_slice_expr(SAContext *c, Expr *expr)
+{
+	if (!expr->make_slice_expr.len) return SA_ZERO;
+	Expr *ptr = expr->make_slice_expr.ptr;
+	bool invalid = sa_is_invalid_pointer(c, ptr);
+	SAValue value = sa_analyse_expr(c, ptr);
+	if ((value == SA_ZERO || invalid) && !c->bail && !c->state.dead && !c->in_proble_pass)
+	{
+		sa_error_at(c, expr->loc, "This would slice a null pointer with a length that may be non-zero.");
+		return SA_UNKNOWN;
+	}
+	return SA_POSITIVE;
+}
+
 static void sa_analyse_index(SAContext *c, Expr *expr)
 {
 	Expr *index = exprptr(expr->subscript_expr.index.expr);
@@ -1294,6 +1392,31 @@ static bool sa_expr_is_null_const(Expr *expr)
 	return expr_is_const_pointer(expr) && !expr->const_expr.ptr;
 }
 
+static bool sa_is_expect(Expr *expr)
+{
+	if (!expr->call_expr.is_builtin) return false;
+	BuiltinFunction builtin = exprptr(expr->call_expr.function)->builtin_expr.builtin;
+	if (builtin != BUILTIN_EXPECT && builtin != BUILTIN_EXPECT_WITH_PROBABILITY) return false;
+	return expr_is_const(expr->call_expr.arguments[1]);
+}
+
+static Expr *sa_forwarded_expr(Expr *expr)
+{
+	if (expr->expr_kind == EXPR_CALL) return sa_is_expect(expr) ? expr->call_expr.arguments[0] : NULL;
+	ASSERT(expr->expr_kind == EXPR_MACRO_BLOCK);
+	FOREACH(Decl *, arg, expr->macro_block.arguments)
+	{
+		if (arg && arg->var.kind == VARDECL_PARAM) return NULL;
+	}
+	Ast *stmt = astptrzero(expr->macro_block.first_stmt);
+	while (stmt && (stmt->ast_kind == AST_NOP_STMT || stmt->ast_kind == AST_CT_COMPOUND_STMT))
+	{
+		stmt = astptrzero(stmt->ast_kind == AST_NOP_STMT ? stmt->next : stmt->ct_compound_stmt);
+	}
+	if (!stmt || stmt->ast_kind != AST_BLOCK_EXIT_STMT || stmt->return_stmt.cleanup) return NULL;
+	return stmt->return_stmt.expr;
+}
+
 static bool sa_expr_is_simple_recursive(Expr *expr, int *budget)
 {
 	if (--*budget < 0) return false;
@@ -1313,6 +1436,11 @@ RETRY:;
 			goto RETRY;
 		case EXPR_INT_TO_BOOL:
 			expr = expr->int_to_bool_expr.inner;
+			goto RETRY;
+		case EXPR_CALL:
+		case EXPR_MACRO_BLOCK:
+			expr = sa_forwarded_expr(expr);
+			if (!expr) return false;
 			goto RETRY;
 		case EXPR_UNARY:
 			if (expr->unary_expr.operator != UNARYOP_NOT) return false;
@@ -1391,6 +1519,11 @@ RETRY:;
 			goto RETRY;
 		case EXPR_TWO:
 			expr = expr->two_expr.last;
+			goto RETRY;
+		case EXPR_CALL:
+		case EXPR_MACRO_BLOCK:
+			expr = sa_forwarded_expr(expr);
+			if (!expr) return;
 			goto RETRY;
 		case EXPR_INT_TO_BOOL:
 		{
@@ -1559,6 +1692,11 @@ RETRY:;
 			if (!sa_maybe_null(c, expr)) return false;
 			*has_param = true;
 			return true;
+		case EXPR_CALL:
+		case EXPR_MACRO_BLOCK:
+			expr = sa_forwarded_expr(expr);
+			if (!expr) return false;
+			goto RETRY;
 		case EXPR_INT_TO_BOOL:
 			expr = expr->int_to_bool_expr.inner;
 			goto RETRY;
@@ -1728,12 +1866,17 @@ static void sa_error_at(SAContext *c, SourceLocId loc, const char *message)
 		case WARNING_SILENT:
 			return;
 		case WARNING_WARN:
-			sema_warning_at(loc, message);
+			sema_warning_at(loc, "%s", message);
 			break;
 		case WARNING_ERROR:
 		default:
-			print_error_at(loc, message);
+			print_error_at(loc, "%s", message);
 			break;
 	}
-	for (SABlock *block = c->block; block; block = block->outer) sema_note_prev_at(block->loc, "Inlined from here.");
+	for (SABlock *block = c->block; block; block = block->outer)
+	{
+		if (block->loc == loc) continue;
+		loc = block->loc;
+		sema_note_prev_at(loc, "Inlined from here.");
+	}
 }

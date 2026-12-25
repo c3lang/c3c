@@ -1359,7 +1359,7 @@ fn void ok_ensure_holds(int* p) @export
 fn void ensure_fails(int* p) @export
 {
 	p = null;
-	return; // #error: always false
+	return; // #error: violated
 }
 
 // Nested comparisons
