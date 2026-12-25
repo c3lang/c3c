@@ -4,11 +4,11 @@ typedef CFAllocatorRef = void*;
 typedef CFAllocatorContextRef = void*;
 alias CFOptionFlags = usz;
 
-macro CFAllocatorRef default_allocator() => macos_CFAllocatorGetDefault();
-macro void CFAllocatorRef.dealloc(CFAllocatorRef allocator, void* ptr) => macos_CFAllocatorDeallocate(allocator, ptr);
-macro void* CFAllocatorRef.alloc(CFAllocatorRef allocator, usz size) => macos_CFAllocatorAllocate(allocator, size, 0);
-macro usz CFAllocatorRef.get_preferred_size(CFAllocatorRef allocator, usz req_size) => macos_CFAllocatorGetPreferredSizeForSize(allocator, req_size, 0);
-macro void CFAllocatorRef.set_default(CFAllocatorRef allocator) => macos_CFAllocatorSetDefault(allocator);
+macro CFAllocatorRef default_allocator() => allocatorGetDefault();
+macro void CFAllocatorRef.dealloc(CFAllocatorRef allocator, void* ptr) => allocatorDeallocate(allocator, ptr);
+macro void* CFAllocatorRef.alloc(CFAllocatorRef allocator, sz size) => allocatorAllocate(allocator, size, 0);
+macro sz CFAllocatorRef.get_preferred_size(CFAllocatorRef allocator, sz req_size) => allocatorGetPreferredSizeForSize(allocator, req_size, 0);
+macro void CFAllocatorRef.set_default(CFAllocatorRef allocator) => allocatorSetDefault(allocator);
 
 extern fn CFAllocatorRef allocatorCreate(CFAllocatorRef allocator, CFAllocatorContextRef context) @cname("CFAllocatorCreate");
 extern fn void allocatorDeallocate(CFAllocatorRef allocator, void* ptr) @cname("CFAllocatorDeallocate");

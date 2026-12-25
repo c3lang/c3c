@@ -77,6 +77,12 @@ struct XIRawEvent
 }
 // Predefined X11 atom, see X11/Xatom.h
 const Atom XA_CARDINAL = 6;
+const Atom XA_STRING = 31;
+
+const int PROPERTY_NOTIFY = 28;
+const int SELECTION_NOTIFY = 31;
+const CLong PROPERTY_CHANGE_MASK = 1 << 22;
+const CULong CW_EVENT_MASK = 1 << 11;
 
 struct XSyncValue
 {
@@ -441,6 +447,8 @@ extern fn int xFreeEventData(XDisplay* d, XGenericEventCookie* cookie) @cname("X
 extern fn int xGetWindowAttributes(XDisplay* d, XWindow w, XWindowAttributes* attrs) @cname("XGetWindowAttributes");
 extern fn int xChangeProperty(XDisplay* d, XWindow w, Atom property, Atom type, int format, int mode, char* data, int nelements) @cname("XChangeProperty");
 extern fn int xGetWindowProperty(XDisplay* d, XWindow w, Atom property, CLong offset, CLong length, int delet, Atom req_type, Atom* actual_type_return, int* actual_format_return, CULong* nitems, CULong* bytes_after_return, char** prop_return) @cname("XGetWindowProperty");
+extern fn CLong xExtendedMaxRequestSize(XDisplay* d) @cname("XExtendedMaxRequestSize");
+extern fn CLong xMaxRequestSize(XDisplay* d) @cname("XMaxRequestSize");
 extern fn int xDeleteProperty(XDisplay* d, XWindow w, Atom property) @cname("XDeleteProperty");
 extern fn Atom xInternAtom(XDisplay* d, ZString name, int only_if_exists) @cname("XInternAtom");
 extern fn int xQueryExtension(XDisplay* d, ZString name, int* major_opcode_return, int* first_event_return, int* first_error_return) @cname("XQueryExtension");

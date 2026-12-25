@@ -313,6 +313,8 @@ fn WGPUSurface? window_create_wgpu_surface(GfxWindow* window, WGPUInstance insta
 
 fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType requested_type) => NOT_IMPLEMENTED~;
 
+fn void? request_clipboard() => NOT_IMPLEMENTED~;
+
 fn void? write_clipboard(GfxDataTransfer* data)
 {
 	gfx::gfxJsWriteClipboard(data.text, data.text.len);

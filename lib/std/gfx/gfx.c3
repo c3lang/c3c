@@ -22,7 +22,7 @@ $featdef X11_ENABLED = (LINUX | BSD) & !NO_X11;
 $featdef WGPU;
 
 <* Enable graphics *>
-$featdef GFX_ENABLED = (MACOS | WIN32 | WASM) | WAYLAND_ENABLED | X11_ENABLED;
+$featdef GFX_ENABLED = MACOS | WIN32 | WASM | WAYLAND_ENABLED | X11_ENABLED;
 
 
 // The GFX module provides basic window handling across multiple platforms.
@@ -224,7 +224,6 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 		WlProxy* xdg_toplevel;
 		WlProxy* decoration;
 		WlProxy* locked_pointer;
-		WlProxy* data_source;
 		WlProxy* custom_cursor_surface;
 		GfxMonitorNode* active_monitor;
 		uint decoration_mode;
@@ -324,6 +323,12 @@ struct GfxMonitorEvent
 	GfxMonitor* monitor;
 	bool state;
 }
+struct GfxClipboardEvent
+{
+	inline GfxCommonEvent common;
+	GfxDataTransfer data;
+	fault error;
+}
 
 struct GfxWindowUpdateEvent
 {
@@ -346,6 +351,7 @@ union GfxEvent
 	GfxDataDragEvent drag;
 	GfxScaleUpdatedEvent scale;
 	GfxMonitorEvent monitor;
+	GfxClipboardEvent clipboard;
 }
 
 alias GfxEventCallbacks = EnumMap{GfxEventType, GfxGenericFn};
@@ -679,6 +685,7 @@ enum GfxEventType : char
 	SCALE_UPDATED,
 	MONITOR_CONNECTED,
 	MONITOR_DISCONNECTED,
+	CLIPBOARD_RECEIVED,
 }
 
 bitstruct GfxEventMask : uint
@@ -886,18 +893,20 @@ fn void? init(String class_name, GfxInitOption options = {})
 fn void finalize()
 {
 	if (!_gfx.initialized) return;
-	foreach (&win : _gfx.windows)
+	foreach (win : _gfx.windows)
 	{
 		if (!win.internal.is_collected) win.destroy();
 	}
 	assert (_gfx.active_windows == 0);
+	foreach (win : _gfx.windows) free(win);
 	_gfx.windows.free();
-	_reset_prev_state(); // Will cleanup the drag and drop.
 	foreach (icon : GfxMouseIcon::values)
 	{
 		if (_gfx.standard_mice[icon.ordinal]) _free_mouse(_gfx.standard_mice[icon.ordinal]);
 	}
 	free_monitors();
+	_reset_prev_state(); // Will cleanup the drag and drop and the monitors.
+	_clear_clipboard_reply();
 	log::info("Global context destroyed", category: log::CATEGORY_VIDEO);
 	unload_egl();
 	_destroy_platform();
@@ -1825,6 +1834,9 @@ fn void? write_clipboard(GfxDataTransfer* data) @maydiscard
 <*
  Read data of a given type from the system clipboard.
 
+ On Wayland and X11 this waits for the program that owns the clipboard, for up to
+ 2 seconds. Use request_clipboard() to never wait.
+
  @param allocator : "Allocator for the returned payload"
  @param type : "The data type to request"
  @return "The clipboard contents"
@@ -1832,6 +1844,20 @@ fn void? write_clipboard(GfxDataTransfer* data) @maydiscard
 fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType type)
 {
 	return _read_clipboard(allocator, type) @inline;
+}
+
+<*
+ Ask for data of a given type from the system clipboard, without waiting for it.
+
+ The answer is a CLIPBOARD_RECEIVED event with the data, or with an error if there was
+ none. The data is freed when the platform is pumped again, so copy it to keep it. A new
+ request replaces one that has not been answered yet.
+
+ @param type : "The data type to request"
+*>
+fn void? request_clipboard(GfxDataTransferType type)
+{
+	return _request_clipboard(type) @inline;
 }
 
 <*
@@ -1860,6 +1886,7 @@ fn GfxEvent? poll(GfxWindow* window = null)
 	{
 		_gfx.queue_events = true;
 		_poll_events_platform();
+		_deliver_clipboard_reply();
 		_gfx.polled_events = true;
 	}
 	defer catch _gfx.polled_events = false;
@@ -2090,6 +2117,8 @@ fn bool GfxMonitorMode.equals_request(&self, GfxMonitorMode* mon2, GfxMonitorMod
 *>
 fn void refresh_monitors()
 {
+	GfxMonitorNode* disconnected;
+	GfxMonitorNode** tail = &disconnected;
 	GfxMonitorNode* prev = null;
 	GfxMonitorNode* node = _gfx.monitors.list.head;
 	while (node)
@@ -2097,14 +2126,23 @@ fn void refresh_monitors()
 		GfxMonitorNode* next = node.next;
 		if (node.disconnected)
 		{
-			_monitor_callback(_gfx.root, &node.mon, false);
 			_remove_monitor(node, prev);
+			*tail = node;
+			tail = &node.next;
 		}
 		else
 		{
 			prev = node;
 		}
 		node = next;
+	}
+
+	while (disconnected)
+	{
+		node = disconnected;
+		disconnected = node.next;
+		_monitor_callback(_gfx.root, &node.mon, false);
+		_retire_monitor(node);
 	}
 }
 
@@ -2118,6 +2156,7 @@ fn void free_monitors()
 	{
 		GfxMonitorNode* next = node.next;
 		_remove_monitor(node, null);
+		_retire_monitor(node);
 		node = next;
 	}
 }

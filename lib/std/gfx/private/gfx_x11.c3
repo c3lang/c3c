@@ -3,6 +3,25 @@ import std::math, std::collections, std::os, libc, std::time, std::time::clock, 
 import std::gfx::egl, std::gfx @public;
 import std::gfx::gl @public;
 
+struct X11SelectionTransfer
+{
+	XWindow requestor;
+	Atom property;
+	Atom target;
+	String text;
+	String unsent;
+	Clock last_progress;
+}
+
+struct X11SelectionPaste
+{
+	XWindow window;
+	bool is_incremental;
+	bool is_answered;
+	List{char} bytes;
+	Clock last_progress;
+}
+
 struct GfxX11Ctx
 {
 	XDisplay* display;
@@ -23,7 +42,9 @@ struct GfxX11Ctx
 	Atom xdnd_drop, xdnd_finished, xdnd_action_copy;
 	Atom wm_protocols, wm_state, net_wm_state_fullscreen, net_wm_state_above, net_wm_window_opacity;
 	Atom net_wm_name, net_wm_icon, xsel_data, clipboard_atom, clipboard_manager;
-	Atom xtext_uri_list, xtext_plain, net_workarea;
+	Atom xtext_uri_list, xtext_plain, net_workarea, incr;
+	List{X11SelectionTransfer} selection_transfers;
+	X11SelectionPaste selection_paste;
 	// Second connection plus a private atom, used only to wake a blocked wait.
 	XDisplay* request_display;
 	Atom gfx_wakeup;
@@ -38,6 +59,7 @@ GfxX11Ctx ctx;
 fn void? init_platform(String class_name, GfxInitOption flags)
 {
 	ctx = { .class_name = class_name };
+	ctx.selection_transfers.init(mem);
 
 	xInitThreads();
 	ctx.display = xOpenDisplay(null);
@@ -80,6 +102,7 @@ fn void? init_platform(String class_name, GfxInitOption flags)
 	ctx.net_wm_window_opacity = xInternAtom(ctx.display, "_NET_WM_WINDOW_OPACITY", 0);
 	ctx.net_wm_name = xInternAtom(ctx.display, "_NET_WM_NAME", 0);
 	ctx.net_wm_icon = xInternAtom(ctx.display, "_NET_WM_ICON", 0);
+	ctx.incr = xInternAtom(ctx.display, "INCR", 0);
 	ctx.xsel_data = xInternAtom(ctx.display, "XSEL_DATA", 0);
 	ctx.clipboard_atom = xInternAtom(ctx.display, "CLIPBOARD", 0);
 	ctx.clipboard_manager = xInternAtom(ctx.display, "CLIPBOARD_MANAGER", 0);
@@ -90,10 +113,7 @@ fn void? init_platform(String class_name, GfxInitOption flags)
 	ctx.context = xUniqueContext();
 	if (!ctx.context) return gfx::X11_CTX_CREATION_FAILED~;
 
-	XSetWindowAttributes wa;
-	wa.event_mask = 1 << 22; // PropertyChangeMask
-	ctx.helper_window = xCreateWindow(ctx.display, xDefaultRootWindow(ctx.display), 0, 0, 1, 1, 0, 0,
-		2 /* InputOnly */, xDefaultVisual(ctx.display, xDefaultScreen(ctx.display)), 1 << 11, &wa);
+	ctx.helper_window = _create_property_window();
 	if (!ctx.helper_window) return gfx::X11_WINDOW_CREATION_FAILED~;
 
 	dload_cursor_xi_ext();
@@ -116,7 +136,7 @@ fn void? init_platform(String class_name, GfxInitOption flags)
 	int error_base;
 	if (xRRQueryExtension(ctx.display, &ctx.xrandr_event_base, &error_base) != 0)
 	{
-		xRRSelectInput(ctx.display, xRootWindow(ctx.display, xDefaultScreen(ctx.display)), 1 << 4); // RROutputChangeNotifyMask
+		xRRSelectInput(ctx.display, xRootWindow(ctx.display, xDefaultScreen(ctx.display)), 1 << 2); // RROutputChangeNotifyMask
 	}
 
 	ctx.resize_sync_enabled = flags.enable_x11_resize_sync;
@@ -134,6 +154,9 @@ fn void destroy_platform()
 		}
 		xUnregisterIMInstantiateCallback(ctx.display, null, null, null, (void*)&_x11_im_init_callback, null);
 	}
+	while (ctx.selection_transfers.len()) _end_transfer(ctx.selection_transfers.len() - 1);
+	ctx.selection_transfers.free();
+	_end_paste(&ctx.selection_paste);
 	if (ctx.im) xCloseIM(ctx.im);
 	if (gfx::_gfx.unix_clipboard) free(gfx::_gfx.unix_clipboard);
 	if (gfx::_gfx.hidden_mouse) free_mouse(gfx::_gfx.hidden_mouse);
@@ -150,6 +173,7 @@ fn void poll_events_platform()
 	gfx::_reset_prev_state();
 	xPending(ctx.display);
 	while (xQLength(ctx.display)) _handle_event();
+	_expire_selections();
 }
 
 <*
@@ -196,6 +220,9 @@ fn void _wait_platform(Duration duration)
 			ms = min(diff.to_ms(), CInt::max);
 			if (ms < 1) ms = 1;
 		}
+		if (ctx.selection_paste.window) ms = gfx::_limit_wait(ms, ctx.selection_paste.last_progress);
+		foreach (&transfer : ctx.selection_transfers) ms = gfx::_limit_wait(ms, transfer.last_progress);
+		if (ms == 0) break;
 		int ready = os::poll(&fd, 1, (CInt)ms);
 		if (ready < 0)
 		{
@@ -381,20 +408,22 @@ fn void poll_monitors()
 		{
 			if (node.rr_output == res.outputs[i]) break;
 		}
+		GfxXRROutputInfo* info = xRRGetOutputInfo(ctx.display, res, res.outputs[i]);
+		if (!info) continue;
+		defer xRRFreeOutputInfo(info);
 		if (node)
 		{
-			node.disconnected = false;
-			if (node.rr_output == primary) gfx::_gfx.monitors.primary = node;
+			node.disconnected = info.connection == 1 /* RR_Disconnected */;
+			if (!node.disconnected && node.rr_output == primary) gfx::_gfx.monitors.primary = node;
 			continue;
 		}
 
 		GfxMonitor monitor;
-		GfxXRROutputInfo* info = xRRGetOutputInfo(ctx.display, res, res.outputs[i]);
-		if (info == null) continue;
-		if (info.connection != 0 || info.crtc == 0) { xRRFreeOutputInfo(info); continue; }
+		if (info.connection != 0 || info.crtc == 0) continue;
 
 		XRRCrtcInfo* ci = xRRGetCrtcInfo(ctx.display, res, info.crtc);
 		if (ci == null) continue;
+		defer xRRFreeCrtcInfo(ci);
 
 		float phys_w = (float)info.mm_width / 25.4f;
 		float phys_h = (float)info.mm_height / 25.4f;
@@ -421,14 +450,12 @@ fn void poll_monitors()
 		monitor.pixel_ratio = dpi >= 192.0f ? 2.0f : 1.0f;
 
 		void* mi = _get_mode(ci, res, ci.mode, &monitor.mode);
-		if (mi == null) break;
+		if (mi == null) continue;
 
-		xRRFreeCrtcInfo(ci);
 		node = gfx::_monitor_add(&monitor);
 		node.rr_output = res.outputs[i];
 		node.crtc = info.crtc;
 		if (node.rr_output == primary) gfx::_gfx.monitors.primary = node;
-		xRRFreeOutputInfo(info);
 		gfx::_monitor_callback(gfx::_gfx.root, &node.mon, true);
 	}
 
@@ -1167,37 +1194,152 @@ fn WGPUSurface? window_create_wgpu_surface(GfxWindow* window, WGPUInstance insta
 fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType type)
 {
 	if (type != TEXT) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	if (_owns_selection()) return gfx::_read_own_clipboard(allocator);
 
-	if (xGetSelectionOwner(ctx.display, ctx.clipboard_atom) == ctx.helper_window)
-	{
-		if (!gfx::_gfx.unix_clipboard.text) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
-		return { .type = TEXT, .text = gfx::_gfx.unix_clipboard.text.copy(allocator) };
-	}
-
-	xConvertSelection(ctx.display, ctx.clipboard_atom, ctx.utf8_string, ctx.xsel_data, ctx.helper_window, 0);
-	xSync(ctx.display, 0);
-	XEvent event;
+	X11SelectionPaste paste = _start_paste()!;
+	defer _end_paste(&paste);
+	Clock start = clock::now();
+	Posix_pollfd readable = { .fd = xConnectionNumber(ctx.display), .events = os::POLLIN };
 	while (true)
 	{
-		xNextEvent(ctx.display, &event);
-		if (event.type != 31 /* SelectionNotify */) continue;
-		if (event.xselection.selection != ctx.clipboard_atom || event.xselection.property == 0) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
-		break;
+		XEvent event;
+		int event_type = paste.is_incremental ? PROPERTY_NOTIFY : SELECTION_NOTIFY;
+		if (xCheckTypedWindowEvent(ctx.display, paste.window, event_type, &event))
+		{
+			if (_continue_paste(&paste, &event)!) return gfx::_pasted_text(paste.bytes.array_view(), allocator);
+			continue;
+		}
+		long remaining_ms = gfx::READ_CLIPBOARD_TIMEOUT_MS - start.to_now().to_ms();
+		if (remaining_ms <= 0) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+		os::poll(&readable, 1, (CInt)remaining_ms);
 	}
+}
 
-	Atom target;
-	int format;
-	CULong n, size;
-	char* data;
-	xGetWindowProperty(ctx.display, event.xselection.requestor, event.xselection.property, 0, ~0, 0, 0, &target, &format, &size, &n, (char**)&data);
-	defer xDeleteProperty(ctx.display, event.xselection.requestor, event.xselection.property);
-
-	if (target == ctx.utf8_string || target == 31)
+fn void? request_clipboard()
+{
+	gfx::_clear_clipboard_reply();
+	_end_paste(&ctx.selection_paste);
+	if (_owns_selection())
 	{
-		defer xFree(data);
-		return { .type = TEXT, .text = (String)alloc::clone_slice(allocator, data[:size]) };
+		gfx::@set_clipboard_reply(gfx::_read_own_clipboard(mem));
+		return;
 	}
-	return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	X11SelectionPaste? paste = _start_paste();
+	if (catch err = paste)
+	{
+		gfx::@set_clipboard_reply(err~);
+		return;
+	}
+	ctx.selection_paste = paste;
+}
+
+fn bool _owns_selection() @local => xGetSelectionOwner(ctx.display, ctx.clipboard_atom) == ctx.helper_window;
+
+fn XWindow _create_property_window() @local
+{
+	XSetWindowAttributes attributes = { .event_mask = PROPERTY_CHANGE_MASK };
+	return xCreateWindow(ctx.display, xDefaultRootWindow(ctx.display), 0, 0, 1, 1, 0, 0,
+		2 /* InputOnly */, xDefaultVisual(ctx.display, xDefaultScreen(ctx.display)), CW_EVENT_MASK, &attributes);
+}
+
+<*
+ Ask the owner of the clipboard for its text.
+
+ Every paste has its own window, so a late answer to an older request is never mistaken
+ for this one.
+*>
+fn X11SelectionPaste? _start_paste() @local
+{
+	XWindow window = _create_property_window();
+	if (!window) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+	xConvertSelection(ctx.display, ctx.clipboard_atom, ctx.utf8_string, ctx.xsel_data, window, 0);
+	xFlush(ctx.display);
+
+	X11SelectionPaste paste = { .window = window, .last_progress = clock::now() };
+	paste.bytes.init(mem);
+	return paste;
+}
+
+<*
+ Handle an event of the window the clipboard is pasted into.
+
+ @return "True when everything has arrived"
+*>
+fn bool? _continue_paste(X11SelectionPaste* paste, XEvent* event) @local
+{
+	switch (event.type)
+	{
+		case PROPERTY_NOTIFY:
+			if (!paste.is_incremental || event.xproperty.atom != ctx.xsel_data) return false;
+			if (event.xproperty.state != 0 /* PropertyNewValue */) return false;
+		case SELECTION_NOTIFY:
+			paste.is_answered = true;
+			if (!event.xselection.property) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+		default:
+			return false;
+	}
+
+	Atom type;
+	int format;
+	CULong count, bytes_after;
+	char* data;
+	// Deleting the property asks the owner for the next part.
+	xGetWindowProperty(ctx.display, paste.window, ctx.xsel_data, 0, ~0, 1, 0, &type, &format, &count, &bytes_after, &data);
+	xFlush(ctx.display);
+	defer if (data) xFree(data);
+	paste.last_progress = clock::now();
+	if (!type) return false;
+	if (type == ctx.incr)
+	{
+		paste.is_incremental = true;
+		paste.is_answered = false;
+		return false;
+	}
+	if (format != 8) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	paste.bytes.push_all(data[:count]);
+	paste.is_answered = !paste.is_incremental || !count;
+	return paste.is_answered;
+}
+
+fn void _end_paste(X11SelectionPaste* paste) @local
+{
+	if (!paste.window) return;
+	// A slow program would get an X error, usually fatal, when it answers a destroyed window.
+	if (paste.is_answered) xDestroyWindow(ctx.display, paste.window);
+	paste.bytes.free();
+	*paste = {};
+}
+
+fn void _handle_requested_paste(XEvent* event) @local
+{
+	X11SelectionPaste* paste = &ctx.selection_paste;
+	bool? is_complete = _continue_paste(paste, event);
+	if (catch err = is_complete)
+	{
+		gfx::@set_clipboard_reply(err~);
+	}
+	else if (is_complete)
+	{
+		gfx::@set_clipboard_reply(gfx::_pasted_text(paste.bytes.array_view(), mem));
+	}
+	else
+	{
+		return;
+	}
+	_end_paste(paste);
+}
+
+fn void _expire_selections() @local
+{
+	if (ctx.selection_paste.window && !gfx::_transfer_ms_left(ctx.selection_paste.last_progress))
+	{
+		gfx::@set_clipboard_reply(gfx::CLIPBOARD_COULD_NOT_BE_OPENED~);
+		_end_paste(&ctx.selection_paste);
+	}
+	foreach_r (idx, &transfer : ctx.selection_transfers)
+	{
+		if (!gfx::_transfer_ms_left(transfer.last_progress)) _end_transfer(idx);
+	}
 }
 
 fn void? write_clipboard(GfxDataTransfer* data)
@@ -1215,7 +1357,7 @@ fn void? write_clipboard(GfxDataTransfer* data)
 	}
 
 	gfx::_gfx.unix_clipboard = mem::new_with_padding(GfxDataTransfer, data.text.len);
-	char* data_ptr = (char*)gfx::_gfx.unix_clipboard + GfxDataTransfer::size - 1;
+	char* data_ptr = (char*)gfx::_gfx.unix_clipboard + GfxDataTransfer::size;
 	data_ptr[:data.text.len] = data.text[..];
 	gfx::_gfx.unix_clipboard.text = (String)data_ptr[:data.text.len];
 	gfx::_gfx.unix_clipboard.type = TEXT;
@@ -1556,7 +1698,7 @@ fn void _handle_event() @local
 		delta = {};
 	}
 
-	if (e.type == ctx.xrandr_event_base + 0 /* RRNotify */)
+	if (e.type == ctx.xrandr_event_base + 1 /* RRNotify */)
 	{
 		poll_monitors();
 		return;
@@ -1567,6 +1709,14 @@ fn void _handle_event() @local
 		_handle_clipboard_selection(&e);
 		return;
 	}
+
+	if (ctx.selection_paste.window && e.xany.window == ctx.selection_paste.window)
+	{
+		_handle_requested_paste(&e);
+		return;
+	}
+
+	if (e.type == PROPERTY_NOTIFY && _continue_transfer(&e)) return;
 
 	if (e.type == 35 /* GenericEvent */)
 	{
@@ -2105,11 +2255,11 @@ fn void _get_system_content_dpi(float* dpi) @local
 fn void _handle_clipboard_selection(XEvent* event) @local
 {
 	XSelectionRequestEvent* request = &event.xselectionrequest;
-	Atom[2] formats = {ctx.utf8_string, 31 /* XA_STRING */};
+	bool is_converted = true;
 
 	if (request.target == ctx.targets)
 	{
-		Atom[4] targets = {ctx.targets, ctx.multiple, ctx.utf8_string, 31};
+		Atom[4] targets = {ctx.targets, ctx.multiple, ctx.utf8_string, XA_STRING};
 		xChangeProperty(ctx.display, request.requestor, request.property, 4 /* XA_ATOM */, 32, 0, (char*)&targets, 4);
 	}
 	else if (request.target == ctx.multiple)
@@ -2123,15 +2273,7 @@ fn void _handle_clipboard_selection(XEvent* event) @local
 
 		for (CULong i = 0; i < count; i += 2)
 		{
-			if (targets[i] == ctx.utf8_string || targets[i] == 31 /* XA_STRING */)
-			{
-				xChangeProperty(ctx.display, request.requestor, targets[i + 1], targets[i],
-				8, 0, gfx::_gfx.unix_clipboard.text, (int)gfx::_gfx.unix_clipboard.text.len);
-			}
-			else
-			{
-				targets[i + 1] = 0; // None
-			}
+			if (!_send_selection(request.requestor, targets[i + 1], targets[i])) targets[i + 1] = 0; // None
 		}
 
 		xChangeProperty(ctx.display, request.requestor, request.property, ctx.atom_pair, 32, 0, (char*)targets, (int)count);
@@ -2144,16 +2286,12 @@ fn void _handle_clipboard_selection(XEvent* event) @local
 	}
 	else
 	{
-		for (sz i = 0; i < 2; i++)
-		{
-			if (request.target != formats[i]) continue;
-			xChangeProperty(ctx.display, request.requestor, request.property, request.target, 8, 0, gfx::_gfx.unix_clipboard.text, (int)gfx::_gfx.unix_clipboard.text.len);
-		}
+		is_converted = _send_selection(request.requestor, request.property, request.target);
 	}
 
 	XEvent reply;
-	reply.type = 31; // SelectionNotify
-	reply.xselection.property = request.property;
+	reply.type = SELECTION_NOTIFY;
+	reply.xselection.property = is_converted ? request.property : 0;
 	reply.xselection.display = request.display;
 	reply.xselection.requestor = request.requestor;
 	reply.xselection.selection = request.selection;
@@ -2161,6 +2299,80 @@ fn void _handle_clipboard_selection(XEvent* event) @local
 	reply.xselection.time = request.time;
 	xSendEvent(ctx.display, request.requestor, 0, 0, &reply);
 	xFlush(ctx.display);
+}
+
+<*
+ Largest piece of text to put in a property, as the server limits the size of a request.
+*>
+fn sz _max_property_size() @local
+{
+	// Both sizes are in units of 4 bytes, so this is a quarter of the limit.
+	return xExtendedMaxRequestSize(ctx.display) ?: xMaxRequestSize(ctx.display);
+}
+
+fn bool _send_selection(XWindow requestor, Atom property, Atom target) @local
+{
+	if (!gfx::_gfx.unix_clipboard || (target != ctx.utf8_string && target != XA_STRING)) return false;
+	// The receiver may have given up on an earlier paste, or be a new one with a reused window id.
+	foreach_r (idx, &transfer : ctx.selection_transfers)
+	{
+		if (transfer.requestor == requestor && transfer.property == property) _end_transfer(idx);
+	}
+	String text = gfx::_gfx.unix_clipboard.text;
+	if (text.len <= _max_property_size())
+	{
+		xChangeProperty(ctx.display, requestor, property, target, 8, 0, text, text.len);
+		return true;
+	}
+	String copy = text.copy(mem);
+	ctx.selection_transfers.push({
+		.requestor = requestor,
+		.property = property,
+		.target = target,
+		.text = copy,
+		.unsent = copy,
+		.last_progress = clock::now()
+	});
+	xSelectInput(ctx.display, requestor, PROPERTY_CHANGE_MASK);
+	CLong size = text.len;
+	xChangeProperty(ctx.display, requestor, property, ctx.incr, 32, 0, (char*)&size, 1);
+	return true;
+}
+
+<*
+ Send the next part of a large text once the receiver has deleted the previous one.
+
+ @return "True if the event belonged to a transfer"
+*>
+fn bool _continue_transfer(XEvent* event) @local
+{
+	foreach (idx, &transfer : ctx.selection_transfers)
+	{
+		if (transfer.requestor != event.xproperty.window || transfer.property != event.xproperty.atom) continue;
+		if (event.xproperty.state != 1 /* PropertyDelete */) return true;
+
+		// An empty part tells the receiver that it has everything.
+		String part = transfer.unsent[:min(transfer.unsent.len, _max_property_size())];
+		xChangeProperty(ctx.display, transfer.requestor, transfer.property, transfer.target, 8, 0, part, part.len);
+		xFlush(ctx.display);
+		transfer.unsent = transfer.unsent[part.len..];
+		transfer.last_progress = clock::now();
+		if (!part) _end_transfer(idx);
+		return true;
+	}
+	return false;
+}
+
+fn void _end_transfer(sz idx) @local
+{
+	X11SelectionTransfer transfer = ctx.selection_transfers[idx];
+	free(transfer.text);
+	ctx.selection_transfers.remove_at(idx);
+	foreach (&other : ctx.selection_transfers)
+	{
+		if (other.requestor == transfer.requestor) return;
+	}
+	xSelectInput(ctx.display, transfer.requestor, 0);
 }
 
 fn int _handle_clipboard_selection_helper() @local

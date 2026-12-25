@@ -17,13 +17,13 @@ struct Stat
 	Gid_t st_gid;
 	Dev_t st_rdev;
 	Time_t st_atime;
-	long st_atimensec;
+	CLong st_atimensec;
 	Time_t st_mtime;
-	long st_mtimensec;
+	CLong st_mtimensec;
 	Time_t st_ctime;
-	long st_ctimensec;
+	CLong st_ctimensec;
 	Time_t st_birthtime;
-	long st_birthtimensec;
+	CLong st_birthtimensec;
 	Off_t st_size;
 	Blkcnt_t st_blocks;
 	Blksize_t st_blksize;
