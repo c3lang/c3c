@@ -93,6 +93,7 @@ typedef struct {
 	\n          { }
 }
 "<*"			{ BEGIN(CONTRACT_DOC); }
+<CONTRACT_DOC><<EOF>> { BEGIN(INITIAL); return('/'); /* Unterminated, force an error */ }
 <CONTRACT_DOC>{
 	"*>"        { BEGIN(INITIAL); }
 	"*"         { }
