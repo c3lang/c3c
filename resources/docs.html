@@ -1480,16 +1480,20 @@
 			});
 		}
 
-		function addOrMergeDeclaration(decl) {
-			const cleanDecl = { ...decl };
-			delete cleanDecl.targetName;
-			const declJson = JSON.stringify(cleanDecl);
+		const declByUid = new Map();
 
-			let existing = allDecls.find(d => d.uid === decl.uid);
+		function addOrMergeDeclaration(decl) {
+			let existing = declByUid.get(decl.uid);
+
 			if (!existing) {
+				declByUid.set(decl.uid, decl);
 				allDecls.push(decl);
 				return;
 			}
+
+			const cleanDecl = { ...decl };
+			delete cleanDecl.targetName;
+			const declJson = JSON.stringify(cleanDecl);
 
 			if (!existing.variants) {
 				const cleanExisting = { ...existing };
