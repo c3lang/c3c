@@ -107,6 +107,12 @@ fn GfxEvent? _wait(Duration duration)
 {
 	if (duration <= time::DURATION_ZERO) return poll();
 	if (try ev = peep()) return ev;
+	if (_gfx.clipboard_reply.is_ready)
+	{
+		_poll_events_platform();
+		_deliver_clipboard_reply();
+		return peep();
+	}
 	$switch:
 		$case $feat(MACOS):
 			macos::_wait_platform(duration);
@@ -130,6 +136,7 @@ fn GfxEvent? _wait(Duration duration)
 		$default:
 			unreachable();
 	$endswitch
+	_deliver_clipboard_reply();
 	return peep();
 }
 
@@ -1317,6 +1324,28 @@ fn GfxDataTransfer? _read_clipboard(Allocator allocator, GfxDataTransferType typ
 		$case X11_OR_WAYLAND:
 			if (_gfx.use_wayland) return wl::read_clipboard(allocator, type);
 			return x11::read_clipboard(allocator, type);
+		$default:
+			unreachable();
+	$endswitch
+}
+
+fn void? _request_clipboard(GfxDataTransferType type)
+{
+	if (type != TEXT) return CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	$switch:
+		$case $feat(MACOS):
+			return macos::request_clipboard();
+		$case $feat(WASM):
+			return wasm::request_clipboard();
+		$case $feat(WIN32):
+			return win32::request_clipboard();
+		$case WAYLAND_ONLY:
+			return wl::request_clipboard();
+		$case X11_ONLY:
+			return x11::request_clipboard();
+		$case X11_OR_WAYLAND:
+			if (_gfx.use_wayland) return wl::request_clipboard();
+			return x11::request_clipboard();
 		$default:
 			unreachable();
 	$endswitch

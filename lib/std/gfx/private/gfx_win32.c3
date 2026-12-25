@@ -895,6 +895,11 @@ fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType requ
 	return { .text = string::from_wstring(allocator, data), .type = TEXT };
 }
 
+fn void? request_clipboard()
+{
+	gfx::@set_clipboard_reply(read_clipboard(mem, TEXT));
+}
+
 fn void? write_clipboard(GfxDataTransfer* data) => @pool()
 {
 	Char16[] text = data.text.to_temp_utf16()!;

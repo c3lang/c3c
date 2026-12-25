@@ -4,6 +4,9 @@ import std::gfx::egl @public, std::time, std::net::url, std::gfx::wl @public;
 
 const MAX_EVENTS = 32;
 const PREALLOCATED_MONITORS = 0;
+// How long another program may go without reading or sending clipboard data.
+const long CLIPBOARD_TRANSFER_TIMEOUT_MS = 5000;
+const long READ_CLIPBOARD_TIMEOUT_MS = 2000;
 
 const WAYLAND_ONLY = $feat(WAYLAND_ENABLED) && !$feat(X11_ENABLED);
 const X11_ONLY = !$feat(WAYLAND_ENABLED) && $feat(X11_ENABLED);
@@ -26,7 +29,13 @@ struct GfxContext
 	bool polled_events;
 	uint[GFX_KEYS] api_keycodes;
 	GfxKey[$feat(WIN32) ? 512 : 256] keycodes;
-	GfxDataTransfer* clipboard;
+	struct clipboard_reply
+	{
+		bool is_ready;
+		String text;
+		fault error;
+	}
+	String clipboard_text;
 	bool dnd_build;
 	GfxDataDropNode* dnd_root;
 	GfxDataDropNode* dnd_cur;
@@ -341,6 +350,8 @@ fn void _reset_prev_state()
 	}
 	_gfx.dnd_root = null;
 	_gfx.dnd_cur = null;
+	free(_gfx.clipboard_text);
+	_gfx.clipboard_text = {};
 	while (GfxMonitorNode* monitor = _gfx.monitors.removed)
 	{
 		_gfx.monitors.removed = monitor.next;
@@ -374,8 +385,6 @@ fn void _window_release(GfxWindow* win)
 		_gfx.last_pressed_win = null;
 		foreach (&button : _gfx.mouse_buttons) button.current = false;
 	}
-	if (_gfx.clipboard) free(_gfx.clipboard);
-	_gfx.clipboard = null;
 	_gfx.active_windows--;
 	*win = { .internal = { .is_collected = true, .id = win.internal.id } };
 	log::debug("A window was freed", category: log::CATEGORY_VIDEO);
@@ -634,6 +643,75 @@ fn void _monitor_callback(GfxWindow* win, GfxMonitor* monitor, bool connected)
 	event.monitor.state = connected;
 	event.common.win = win;
 	_event_queue_call_push(&event);
+}
+
+fn void _clear_clipboard_reply()
+{
+	free(_gfx.clipboard_reply.text);
+	_gfx.clipboard_reply = {};
+}
+
+<*
+ Store the answer to request_clipboard(), to be delivered by the next pump.
+
+ @param #data : "The text, allocated with mem, or why there is none"
+*>
+macro void @set_clipboard_reply(#data)
+{
+	_clear_clipboard_reply();
+	GfxDataTransfer? data = #data;
+	_gfx.clipboard_reply.is_ready = true;
+	if (catch err = data)
+	{
+		_gfx.clipboard_reply.error = err;
+		return;
+	}
+	_gfx.clipboard_reply.text = data.text;
+}
+
+fn void _deliver_clipboard_reply()
+{
+	if (!_gfx.clipboard_reply.is_ready) return;
+	GfxEvent event;
+	event.type = CLIPBOARD_RECEIVED;
+	event.clipboard.data = { .type = TEXT, .text = _gfx.clipboard_reply.text };
+	event.clipboard.error = _gfx.clipboard_reply.error;
+	_gfx.clipboard_text = _gfx.clipboard_reply.text;
+	_gfx.clipboard_reply = {};
+	_event_queue_call_push(&event);
+}
+
+fn GfxDataTransfer? _read_own_clipboard(Allocator allocator) @feat(LINUX, BSD)
+{
+	if (!_gfx.unix_clipboard || !_gfx.unix_clipboard.text) return CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	return { .type = TEXT, .text = _gfx.unix_clipboard.text.copy(allocator) };
+}
+
+fn GfxDataTransfer? _pasted_text(char[] bytes, Allocator allocator) @feat(LINUX, BSD)
+{
+	String text = (String)bytes;
+	if (text && text[^1] == 0) text = text[:^1];
+	if (!text) return CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	return { .type = TEXT, .text = text.copy(allocator) };
+}
+
+<*
+ @return "Milliseconds until a clipboard transfer has taken too long, or 0 if it has"
+*>
+fn long _transfer_ms_left(Clock last_progress) @feat(LINUX, BSD)
+{
+	return max(CLIPBOARD_TRANSFER_TIMEOUT_MS - last_progress.to_now().to_ms(), 0);
+}
+
+<*
+ Shorten a wait to end no later than a clipboard transfer times out.
+
+ @param ms : "The wait in milliseconds, negative to wait forever"
+*>
+fn long _limit_wait(long ms, Clock last_progress) @feat(LINUX, BSD)
+{
+	long ms_left = _transfer_ms_left(last_progress);
+	return ms < 0 ? ms_left : min(ms, ms_left);
 }
 
 fn void _scale_updated_callback(GfxWindow* win, Vec2 scale)

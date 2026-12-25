@@ -112,6 +112,8 @@
 - `std::gfx` keys and mouse buttons could stay pressed after their window was destroyed or, on Wayland, after the mouse left it.
 - `std::gfx` on Wayland always reported Caps Lock, Num Lock and Scroll Lock as on.
 - Creating many `std::gfx` windows invalidated the pointers to the earlier ones.
+- `gfx::read_clipboard` on X11 waited forever for a hung program, lost other events meanwhile, and failed on large texts, as did copying them.
+- `std::gfx` on Wayland waited without limit for the program copying from or pasting to it.
 - Using `NO_X11` without `WAYLAND` broke all builds on Linux and BSD.
 - `double.nexthigher` did not compile, and `float.nexthigher` returned the next lower value for negative numbers.
 - `cf::default_allocator`, the `CFAllocatorRef` methods, `linux::@ioctl_IO` and `linux::@ioctl_ION` did not compile.
@@ -129,6 +131,7 @@
 - `List`, `FixedList`, `InterfaceList`, `AnyList` and `LinkedList` added more contracts.
 - `LinkedList` searches and `==` now compare elements using `equals`, like `List` and `LinkedList.remove`. This changes the result for types where `==` differs from `equals`, `less` or `compare_to`, such as `DString` and pointers to types with such methods, which were compared by identity.
 - `mergesort` sorting speed is improved.
+- Add `gfx::request_clipboard`, which gets the clipboard in a `CLIPBOARD_RECEIVED` event instead of waiting for it.
 
 ## 0.8.7 Change list
 

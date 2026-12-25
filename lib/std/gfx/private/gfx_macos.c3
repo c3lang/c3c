@@ -819,6 +819,11 @@ fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType type
 	return { .text = raw.str_view().copy(allocator), .type = TEXT };
 }
 
+fn void? request_clipboard()
+{
+	gfx::@set_clipboard_reply(read_clipboard(mem, TEXT));
+}
+
 fn void? write_clipboard(GfxDataTransfer* data)
 {
 	if (data.type != TEXT || !data.text) return NOT_IMPLEMENTED~;

@@ -323,6 +323,12 @@ struct GfxMonitorEvent
 	GfxMonitor* monitor;
 	bool state;
 }
+struct GfxClipboardEvent
+{
+	inline GfxCommonEvent common;
+	GfxDataTransfer data;
+	fault error;
+}
 
 struct GfxWindowUpdateEvent
 {
@@ -345,6 +351,7 @@ union GfxEvent
 	GfxDataDragEvent drag;
 	GfxScaleUpdatedEvent scale;
 	GfxMonitorEvent monitor;
+	GfxClipboardEvent clipboard;
 }
 
 alias GfxEventCallbacks = EnumMap{GfxEventType, GfxGenericFn};
@@ -678,6 +685,7 @@ enum GfxEventType : char
 	SCALE_UPDATED,
 	MONITOR_CONNECTED,
 	MONITOR_DISCONNECTED,
+	CLIPBOARD_RECEIVED,
 }
 
 bitstruct GfxEventMask : uint
@@ -898,6 +906,7 @@ fn void finalize()
 	}
 	free_monitors();
 	_reset_prev_state(); // Will cleanup the drag and drop and the monitors.
+	_clear_clipboard_reply();
 	log::info("Global context destroyed", category: log::CATEGORY_VIDEO);
 	unload_egl();
 	_destroy_platform();
@@ -1825,6 +1834,9 @@ fn void? write_clipboard(GfxDataTransfer* data) @maydiscard
 <*
  Read data of a given type from the system clipboard.
 
+ On Wayland and X11 this waits for the program that owns the clipboard, for up to
+ 2 seconds. Use request_clipboard() to never wait.
+
  @param allocator : "Allocator for the returned payload"
  @param type : "The data type to request"
  @return "The clipboard contents"
@@ -1832,6 +1844,20 @@ fn void? write_clipboard(GfxDataTransfer* data) @maydiscard
 fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType type)
 {
 	return _read_clipboard(allocator, type) @inline;
+}
+
+<*
+ Ask for data of a given type from the system clipboard, without waiting for it.
+
+ The answer is a CLIPBOARD_RECEIVED event with the data, or with an error if there was
+ none. The data is freed when the platform is pumped again, so copy it to keep it. A new
+ request replaces one that has not been answered yet.
+
+ @param type : "The data type to request"
+*>
+fn void? request_clipboard(GfxDataTransferType type)
+{
+	return _request_clipboard(type) @inline;
 }
 
 <*
@@ -1860,6 +1886,7 @@ fn GfxEvent? poll(GfxWindow* window = null)
 	{
 		_gfx.queue_events = true;
 		_poll_events_platform();
+		_deliver_clipboard_reply();
 		_gfx.polled_events = true;
 	}
 	defer catch _gfx.polled_events = false;

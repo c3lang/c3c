@@ -3,9 +3,24 @@ import std::math, std::collections, libc, std::os::posix, std::net::os, std::net
 import std::gfx::egl, std::gfx @public, std::io;
 
 const String OWN_SELECTION_MIME @local = "application/x-c3-gfx-%d";
-const CInt PIPE_TIMEOUT_MS @local = 5000;
-// After POLLOUT, a pipe has room for at least this much.
-const sz MIN_PIPE_BUF @local = 512;
+// Larger texts are split over several polls.
+const sz MAX_BYTES_PER_POLL @local = mem::MB;
+
+struct WlSelectionTransfer
+{
+	int fd;
+	String text;
+	String unsent;
+	Clock last_progress;
+}
+
+struct WlSelectionPaste
+{
+	bool is_active;
+	int fd;
+	List{char} bytes;
+	Clock last_progress;
+}
 
 struct GfxWaylandCtx
 {
@@ -35,6 +50,8 @@ struct GfxWaylandCtx
 	WlProxy* selection_source;
 	WlProxy* selection_offer;
 	WlProxy* selection_sync;
+	List{WlSelectionTransfer} selection_transfers;
+	WlSelectionPaste selection_paste;
 	uint input_serial;
 	GfxWindow* mouse_owner;
 	GfxWindow* kb_owner;
@@ -58,6 +75,7 @@ GfxWaylandCtx ctx;
 fn void? init_platform(String class_name, GfxInitOption flags)
 {
 	ctx = { .wl_display = wl_display_connect(null) };
+	ctx.selection_transfers.init(mem);
 	if (!ctx.wl_display) return gfx::WAYLAND_DISPLAY_NOT_LOADED~;
 
 	ctx.compositor = null;
@@ -102,6 +120,9 @@ fn void? init_platform(String class_name, GfxInitOption flags)
 
 fn void destroy_platform()
 {
+	while (ctx.selection_transfers.len()) _end_transfer(ctx.selection_transfers.len() - 1);
+	ctx.selection_transfers.free();
+	_end_paste(&ctx.selection_paste);
 	if (gfx::_gfx.unix_clipboard) free(gfx::_gfx.unix_clipboard);
 	if (ctx.wl_pointer) wl_pointer_release(ctx.wl_pointer);
 	if (ctx.wl_keyboard) wl_keyboard_release(ctx.wl_keyboard);
@@ -189,6 +210,8 @@ fn bool _send_key_repeat_maybe(bool cancel_read = false) @local
 fn void poll_events_platform()
 {
 	gfx::_reset_prev_state();
+	_continue_transfers();
+	_continue_requested_paste();
 
 	if (wl_display_flush(ctx.wl_display) == -1 && libc::errno() != EAGAIN) return;
 
@@ -247,7 +270,9 @@ fn void? _wait_platform(Duration duration)
 	bool infinity = duration == gfx::WAIT_FOREVER;
 	ctx.woken = false;
 
-	Posix_pollfd fd = { .fd = wl_display_get_fd(ctx.wl_display), .events = os::POLLIN };
+	List{Posix_pollfd} fds;
+	fds.init(mem);
+	defer fds.free();
 	defer catch wl_display_cancel_read(ctx.wl_display);
 
 	gfx::_reset_prev_state();
@@ -277,9 +302,26 @@ fn void? _wait_platform(Duration duration)
 				long repeat_ms = max(-ctx.last_key_time.to_now().to_ms(), 1);
 				ms = infinity ? repeat_ms : min(ms, repeat_ms);
 			}
-			fd.events = os::POLLIN | (needs_flush ? os::POLLOUT : 0);
-			fd.revents = 0;
-			int ready = os::poll(&fd, 1, (CInt)ms);
+			_continue_transfers();
+			_continue_requested_paste();
+			if (gfx::_gfx.clipboard_reply.is_ready)
+			{
+				wl_display_cancel_read(ctx.wl_display);
+				return;
+			}
+			fds.clear();
+			fds.push({ .fd = wl_display_get_fd(ctx.wl_display), .events = os::POLLIN | (needs_flush ? os::POLLOUT : 0) });
+			foreach (&transfer : ctx.selection_transfers)
+			{
+				fds.push({ .fd = transfer.fd, .events = os::POLLOUT });
+				ms = gfx::_limit_wait(ms, transfer.last_progress);
+			}
+			if (ctx.selection_paste.is_active)
+			{
+				fds.push({ .fd = ctx.selection_paste.fd, .events = os::POLLIN });
+				ms = gfx::_limit_wait(ms, ctx.selection_paste.last_progress);
+			}
+			int ready = os::poll(fds.array_view().ptr, (Posix_nfds_t)fds.len(), (CInt)ms);
 			if (ready < 0)
 			{
 				switch (libc::errno())
@@ -292,17 +334,18 @@ fn void? _wait_platform(Duration duration)
 				}
 			}
 			if (!ready) continue;
-			if (needs_flush && fd.revents & os::POLLOUT)
+			Posix_pollfd display = fds[0];
+			if (needs_flush && display.revents & os::POLLOUT)
 			{
 				needs_flush = wl_display_flush(ctx.wl_display) < 0;
 				if (needs_flush && libc::errno() != EAGAIN) return io::GENERAL_ERROR~;
 			}
-			if (fd.revents & os::POLLIN)
+			if (display.revents & os::POLLIN)
 			{
 				if (wl_display_read_events(ctx.wl_display) == -1) return;
 				break;
 			}
-			if (fd.revents & (os::POLLERR | os::POLLHUP | os::POLLNVAL)) return io::GENERAL_ERROR~;
+			if (display.revents & (os::POLLERR | os::POLLHUP | os::POLLNVAL)) return io::GENERAL_ERROR~;
 		}
 		if (wl_display_dispatch_pending(ctx.wl_display) < 0) return io::GENERAL_ERROR~;
 		if (gfx::_gfx.event_len > 0 || ctx.woken) return;
@@ -811,41 +854,124 @@ fn WGPUSurface? window_create_wgpu_surface(GfxWindow* window, WGPUInstance insta
 fn GfxDataTransfer? read_clipboard(Allocator allocator, GfxDataTransferType type)
 {
 	if (type != TEXT) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	if (_owns_selection()) return gfx::_read_own_clipboard(allocator);
 
-	WlDataOfferData* offer_data;
-	if (ctx.selection_offer) offer_data = wl_proxy_get_user_data(ctx.selection_offer);
-	if (ctx.selection_source && (ctx.selection_sync || !offer_data || offer_data.is_own))
+	WlSelectionPaste paste = _start_paste()!;
+	defer _end_paste(&paste);
+	Clock start = clock::now();
+	Posix_pollfd readable = { .fd = paste.fd, .events = os::POLLIN };
+	while (!_continue_paste(&paste)!)
 	{
-		String text = gfx::_gfx.unix_clipboard.text;
-		if (!text) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
-		return { .type = TEXT, .text = text.copy(allocator) };
+		long remaining_ms = gfx::READ_CLIPBOARD_TIMEOUT_MS - start.to_now().to_ms();
+		if (remaining_ms <= 0) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+		os::poll(&readable, 1, (CInt)remaining_ms);
 	}
+	return gfx::_pasted_text(paste.bytes.array_view(), allocator);
+}
+
+fn void? request_clipboard()
+{
+	gfx::_clear_clipboard_reply();
+	_end_paste(&ctx.selection_paste);
+	if (_owns_selection())
+	{
+		gfx::@set_clipboard_reply(gfx::_read_own_clipboard(mem));
+		return;
+	}
+	WlSelectionPaste? paste = _start_paste();
+	if (catch err = paste)
+	{
+		gfx::@set_clipboard_reply(err~);
+		return;
+	}
+	ctx.selection_paste = paste;
+}
+
+fn bool _owns_selection() @local
+{
+	if (!ctx.selection_source) return false;
+	if (ctx.selection_sync || !ctx.selection_offer) return true;
+	WlDataOfferData* offer_data = wl_proxy_get_user_data(ctx.selection_offer);
+	return !offer_data || offer_data.is_own;
+}
+
+fn WlSelectionPaste? _start_paste() @local
+{
+	if (!ctx.selection_offer) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
+	WlDataOfferData* offer_data = wl_proxy_get_user_data(ctx.selection_offer);
 	if (!offer_data || !offer_data.text_mime) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
 
 	int[2] pipe;
 	if (posix::pipe(&pipe) < 0) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+	defer libc::close(pipe[1]);
+	if (catch ((NativeSocket)pipe[0]).set_non_blocking(true))
+	{
+		libc::close(pipe[0]);
+		return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+	}
 	wl_data_offer_receive(ctx.selection_offer, offer_data.text_mime, pipe[1]);
-	libc::close(pipe[1]);
-	defer libc::close(pipe[0]);
 	wl_display_flush(ctx.wl_display);
 
-	List{char} bytes;
-	bytes.init(mem);
-	defer bytes.free();
-	char[1024] buffer;
-	Posix_pollfd readable = { .fd = pipe[0], .events = os::POLLIN };
-	while (true)
+	WlSelectionPaste paste = { .is_active = true, .fd = pipe[0], .last_progress = clock::now() };
+	paste.bytes.init(mem);
+	return paste;
+}
+
+<*
+ Read what the owner of the clipboard has sent so far, without waiting for more.
+
+ @return "True when everything has arrived"
+*>
+fn bool? _continue_paste(WlSelectionPaste* paste) @local
+{
+	char[4096] buffer;
+	sz received;
+	while (received < MAX_BYTES_PER_POLL)
 	{
-		if (os::poll(&readable, 1, PIPE_TIMEOUT_MS) <= 0) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
-		sz count = libc::read(pipe[0], &buffer, buffer.len);
-		if (count == 0) break;
-		if (count < 0) return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
-		bytes.push_all(buffer[:count]);
+		sz count = libc::read(paste.fd, &buffer, buffer.len);
+		if (count == 0) return true;
+		if (count < 0)
+		{
+			if (libc::errno() == EAGAIN || libc::errno() == EINTR) break;
+			return gfx::CLIPBOARD_COULD_NOT_BE_OPENED~;
+		}
+		paste.bytes.push_all(buffer[:count]);
+		paste.last_progress = clock::now();
+		received += count;
 	}
-	sz length = bytes.len();
-	if (length && bytes[^1] == 0) length--;
-	if (!length) return gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~;
-	return { .type = TEXT, .text = ((String)bytes.array_view()[:length]).copy(allocator) };
+	return false;
+}
+
+fn void _end_paste(WlSelectionPaste* paste) @local
+{
+	if (!paste.is_active) return;
+	libc::close(paste.fd);
+	paste.bytes.free();
+	*paste = {};
+}
+
+fn void _continue_requested_paste() @local
+{
+	WlSelectionPaste* paste = &ctx.selection_paste;
+	if (!paste.is_active) return;
+	bool? is_complete = _continue_paste(paste);
+	if (catch err = is_complete)
+	{
+		gfx::@set_clipboard_reply(err~);
+	}
+	else if (is_complete)
+	{
+		gfx::@set_clipboard_reply(gfx::_pasted_text(paste.bytes.array_view(), mem));
+	}
+	else if (!gfx::_transfer_ms_left(paste.last_progress))
+	{
+		gfx::@set_clipboard_reply(gfx::CLIPBOARD_COULD_NOT_BE_OPENED~);
+	}
+	else
+	{
+		return;
+	}
+	_end_paste(paste);
 }
 
 fn void? write_clipboard(GfxDataTransfer* data) => @pool()
@@ -1485,25 +1611,58 @@ fn void _data_source_cancelled_cb(void* data, WlProxy* source) @local
 
 fn void _data_source_send_cb(void* data, WlProxy* source, ZString mime_type, int fd) @local
 {
-	if (mime_type && (mime_type.str_view().contains("text/plain") || mime_type.str_view() == "UTF8_STRING"))
+	bool is_text = mime_type && (mime_type.str_view().contains("text/plain") || mime_type.str_view() == "UTF8_STRING");
+	if (!is_text || !@ok(((NativeSocket)fd).set_non_blocking(true)))
 	{
-		// The receiver may close the pipe before reading everything.
-		Sigaction ignore = { .sa_handler = libc::SIG_IGN };
-		Sigaction old;
-		libc::sigaction(libc::SIGPIPE, &ignore, &old);
-		defer libc::sigaction(libc::SIGPIPE, &old, null);
-
-		String unsent = gfx::_gfx.unix_clipboard.text;
-		Posix_pollfd writable = { .fd = fd, .events = os::POLLOUT };
-		while (unsent && os::poll(&writable, 1, PIPE_TIMEOUT_MS) > 0)
-		{
-			if (writable.revents != os::POLLOUT) break;
-			sz count = libc::write(fd, unsent, (usz)min(unsent.len, MIN_PIPE_BUF));
-			if (count <= 0) break;
-			unsent = unsent[count..];
-		}
+		libc::close(fd);
+		return;
 	}
-	libc::close(fd);
+	String text = gfx::_gfx.unix_clipboard.text.copy(mem);
+	ctx.selection_transfers.push({ .fd = fd, .text = text, .unsent = text, .last_progress = clock::now() });
+	_continue_transfers();
+}
+
+<*
+ Send as much copied text as the receivers can take without waiting for them.
+*>
+fn void _continue_transfers() @local
+{
+	if (!ctx.selection_transfers.len()) return;
+
+	// The receiver may close the pipe before reading everything.
+	Sigaction ignore = { .sa_handler = libc::SIG_IGN };
+	Sigaction old;
+	libc::sigaction(libc::SIGPIPE, &ignore, &old);
+	defer libc::sigaction(libc::SIGPIPE, &old, null);
+
+	foreach_r (idx, &transfer : ctx.selection_transfers)
+	{
+		bool is_closed;
+		sz sent;
+		while (transfer.unsent && sent < MAX_BYTES_PER_POLL)
+		{
+			String part = transfer.unsent[:min(transfer.unsent.len, MAX_BYTES_PER_POLL)];
+			sz count = libc::write(transfer.fd, part, part.len);
+			if (count < 0)
+			{
+				is_closed = libc::errno() != EAGAIN && libc::errno() != EINTR;
+				break;
+			}
+			transfer.unsent = transfer.unsent[count..];
+			transfer.last_progress = clock::now();
+			sent += count;
+		}
+		bool is_hung = !gfx::_transfer_ms_left(transfer.last_progress);
+		if (!transfer.unsent || is_closed || is_hung) _end_transfer(idx);
+	}
+}
+
+fn void _end_transfer(sz idx) @local
+{
+	WlSelectionTransfer transfer = ctx.selection_transfers[idx];
+	libc::close(transfer.fd);
+	free(transfer.text);
+	ctx.selection_transfers.remove_at(idx);
 }
 
 fn void _global_registry_cb(void* data, WlProxy* registry, uint id, ZString iface_str, uint version) @local
