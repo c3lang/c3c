@@ -500,7 +500,7 @@ fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flag
 	}
 	if (platform_data)
 	{
-		_bind_layer_shell(win, (WlLayerConfig*)platform_data)!;
+		_bind_layer_shell(win, platform_data)!;
 	}
 	else
 	{
@@ -599,7 +599,7 @@ fn void window_resize_platform(GfxWindow* win, GfxSize size)
 			zwlr_layer_surface_v1_set_size(win.src.layer_surface, (uint)size.x, (uint)size.y);
 			wl_surface_commit(win.src.surface);
 		}
-		if (win.src.ctx.egl && win.src.ctx.egl.egl_window) wl_egl_window_resize((WlEglWindow*)win.src.ctx.egl.egl_window, ...size, 0, 0);
+		if (win.src.ctx.egl && win.src.ctx.egl.egl_window) wl_egl_window_resize(win.src.ctx.egl.egl_window, ...size, 0, 0);
 	}
 }
 
@@ -1115,7 +1115,7 @@ fn void? _init_graphics_and_show(GfxWindow* win, GfxWindowFlags flags) @local
 fn void _layer_surface_conf_cb(void* data, WlProxy* layer_surface, uint serial, uint width, uint height) @local
 {
 	zwlr_layer_surface_v1_ack_configure(layer_surface, serial);
-	GfxWindow* win = (GfxWindow*)data;
+	GfxWindow* win = data;
 	if (!win) return;
 
 	int new_w = width != 0 ? (int)width : win.width;
@@ -1126,7 +1126,7 @@ fn void _layer_surface_conf_cb(void* data, WlProxy* layer_surface, uint serial, 
 		win.src.size = win.size;
 		if (win.src.ctx.egl && win.src.ctx.egl.egl_window)
 		{
-			wl_egl_window_resize((WlEglWindow*)win.src.ctx.egl.egl_window, new_w, new_h, 0, 0);
+			wl_egl_window_resize(win.src.ctx.egl.egl_window, new_w, new_h, 0, 0);
 		}
 		gfx::_window_resized_callback(win, win.size);
 		if (win.internal.is_collected) return;
@@ -1139,7 +1139,7 @@ fn void _layer_surface_conf_cb(void* data, WlProxy* layer_surface, uint serial, 
 
 fn void _layer_surface_closed_cb(void* data, WlProxy* layer_surface) @local
 {
-	GfxWindow* win = (GfxWindow*)data;
+	GfxWindow* win = data;
 	if (win && !win.internal.should_close) gfx::_window_close_callback(win);
 }
 
@@ -1311,7 +1311,7 @@ struct WlDataOfferData
 fn void _wl_data_offer_destroy_with_data(WlProxy* offer) @local
 {
 	if (!offer) return;
-	WlDataOfferData* offer_data = (WlDataOfferData*)wl_proxy_get_user_data(offer);
+	WlDataOfferData* offer_data = wl_proxy_get_user_data(offer);
 	if (offer_data) free(offer_data);
 	wl_data_offer_destroy(offer);
 }
@@ -1331,7 +1331,7 @@ fn void _data_device_data_offer_cb(void* data, WlProxy* device, WlProxy* offer) 
 
 fn void _data_offer_string_cb(void* data, WlProxy* offer, ZString s) @local => @pool()
 {
-	WlDataOfferData* offer_data = (WlDataOfferData*)data;
+	WlDataOfferData* offer_data = data;
 	if (!s || !offer_data) return;
 	String mime = s.str_view();
 	switch (mime)
@@ -1352,9 +1352,9 @@ fn void _data_offer_string_cb(void* data, WlProxy* offer, ZString s) @local => @
 
 fn void _data_device_enter_cb(void* data, WlProxy* device, uint serial, WlProxy* surface, WlFixed x, WlFixed y, WlProxy* offer) @local
 {
-	GfxWindow* win = surface ? (GfxWindow*)wl_surface_get_user_data(surface) : null;
+	GfxWindow* win = surface ? wl_surface_get_user_data(surface) : null;
 
-	WlDataOfferData* offer_data = offer ? (WlDataOfferData*)wl_proxy_get_user_data(offer) : null;
+	WlDataOfferData* offer_data = offer ? wl_proxy_get_user_data(offer) : null;
 	GfxDataTransferType type = offer_data ? offer_data.type : NONE;
 	GfxPoint pos = { (int)x.to_double(), (int)y.to_double() };
 
@@ -1390,7 +1390,7 @@ fn void _data_device_motion_cb(void* data, WlProxy* device, uint time, WlFixed x
 	WlProxy* offer = ctx.dnd_offer;
 	if (!win || !offer) return;
 
-	WlDataOfferData* offer_data = (WlDataOfferData*)wl_proxy_get_user_data(offer);
+	WlDataOfferData* offer_data = wl_proxy_get_user_data(offer);
 	GfxDataTransferType type = offer_data ? offer_data.type : NONE;
 	GfxPoint pos = { (int)x.to_double(), (int)y.to_double() };
 	gfx::_mouse_motion_callback(win, pos);
@@ -1405,7 +1405,7 @@ fn void _data_device_leave_cb(void* data, WlProxy* device) @local
 	ctx.dnd_offer = null;
 	if (win && offer)
 	{
-		WlDataOfferData* offer_data = (WlDataOfferData*)wl_proxy_get_user_data(offer);
+		WlDataOfferData* offer_data = wl_proxy_get_user_data(offer);
 		GfxDataTransferType type = offer_data ? offer_data.type : NONE;
 		gfx::_data_drag_callback(win, type, EXIT, win.internal.last_mouse);
 	}
@@ -1421,7 +1421,7 @@ fn void _data_device_drop_cb(void* data, WlProxy* device) @local => @pool()
 
 	if (!offer || !win) return;
 
-	WlDataOfferData* offer_data = (WlDataOfferData*)wl_proxy_get_user_data(offer);
+	WlDataOfferData* offer_data = wl_proxy_get_user_data(offer);
 	GfxDataTransferType drop_type = offer_data ? offer_data.type : NONE;
 	defer _wl_data_offer_destroy_with_data(offer);
 	if (drop_type == NONE) return;
@@ -1565,7 +1565,7 @@ fn void _global_registry_remove_cb(void* data, WlProxy* registry, uint id) @loca
 fn void _keyboard_enter_cb(void* data, WlProxy* keyboard, uint serial, WlProxy* surface, WlArray* keys) @local
 {
 	if (!surface) return;
-	GfxWindow* win = (GfxWindow*)wl_surface_get_user_data(surface);
+	GfxWindow* win = wl_surface_get_user_data(surface);
 	ctx.kb_owner = win;
 	ctx.input_serial = serial;
 
@@ -1625,7 +1625,7 @@ fn void _keyboard_leave_cb(void* data, WlProxy* keyboard, uint serial, WlProxy* 
 {
 	ctx.last_key = 0;
 	if (!surface) return;
-	GfxWindow* win = (GfxWindow*)wl_surface_get_user_data(surface);
+	GfxWindow* win = wl_surface_get_user_data(surface);
 	if (ctx.kb_owner == win) ctx.kb_owner = null;
 	gfx::_window_focus_callback(win, false);
 }
@@ -1646,7 +1646,7 @@ fn void _keyboard_repeat_info_cb(void* data, WlProxy* keyboard, int rate, int de
 
 fn void _output_handle_done_cb(void* data, WlProxy* output) @local
 {
-	GfxMonitorNode* node = (GfxMonitorNode*)data;
+	GfxMonitorNode* node = data;
 	GfxMonitor* mon = &node.mon;
 
 	if (mon.phys_size.x <= 0 || mon.phys_size.y <= 0)
@@ -1661,7 +1661,7 @@ fn void _output_handle_done_cb(void* data, WlProxy* output) @local
 
 fn void _output_handle_mode_cb(void* data, WlProxy* output, uint flags, int width, int height, int refresh) @local
 {
-	GfxMonitorNode* node = (GfxMonitorNode*)data;
+	GfxMonitorNode* node = data;
 	GfxMonitor* mon = &node.mon;
 
 	GfxMonitorMode mode;
@@ -1738,7 +1738,7 @@ fn void _pointer_button_cb(void* data, WlProxy* pointer, uint serial, uint time,
 fn void _pointer_enter_cb(void* data, WlProxy* pointer, uint serial, WlProxy* surface, WlFixed surface_x, WlFixed surface_y) @local
 {
 	if (!surface) return;
-	GfxWindow* win = (GfxWindow*)wl_surface_get_user_data(surface);
+	GfxWindow* win = wl_surface_get_user_data(surface);
 	ctx.mouse_enter_serial = serial;
 	win.internal.mouse_inside = true;
 	gfx::_gfx.window_state.mouse_enter = true;
@@ -1763,7 +1763,7 @@ fn void _pointer_enter_cb(void* data, WlProxy* pointer, uint serial, WlProxy* su
 fn void _pointer_leave_cb(void* data, WlProxy* pointer, uint serial, WlProxy* surface) @local
 {
 	if (!surface) return;
-	GfxWindow* win = (GfxWindow*)wl_surface_get_user_data(surface);
+	GfxWindow* win = wl_surface_get_user_data(surface);
 	if (ctx.mouse_owner == win) ctx.mouse_owner = null;
 	foreach (button : GfxMouseButton::values)
 	{
@@ -1844,15 +1844,15 @@ fn void _seat_capabilities_cb(void* data, WlProxy* seat, uint capabilities) @loc
 fn void _surface_enter_cb(void* data, WlProxy* surface, WlProxy* output) @local
 {
 	if (!output) return;
-	GfxWindow* win = (GfxWindow*)data;
-	GfxMonitorNode* node = (GfxMonitorNode*)wl_output_get_user_data(output);
+	GfxWindow* win = data;
+	GfxMonitorNode* node = wl_output_get_user_data(output);
 	if (!node) return;
 	win.src.active_monitor = node;
 }
 
 fn void _xdg_dec_conf_cb(void* data, WlProxy* decoration, uint mode) @local
 {
-	GfxWindow* win = (GfxWindow*)data;
+	GfxWindow* win = data;
 	if (mode != win.src.decoration_mode) win.src.decoration_mode = mode;
 }
 
@@ -1860,7 +1860,7 @@ fn void _xdg_dec_conf_cb(void* data, WlProxy* decoration, uint mode) @local
 fn void _xdg_surface_conf_cb(void* data, WlProxy* xdg_surface, uint serial) @local
 {
 	xdg_surface_ack_configure(xdg_surface, serial);
-	GfxWindow* win = (GfxWindow*)data ?: ctx.kb_owner;
+	GfxWindow* win = data ?: ctx.kb_owner;
 	if (!win) return;
 
 	if (win.src.activated != win.src.pending_activated) win.src.activated = win.src.pending_activated;
@@ -1886,20 +1886,20 @@ fn void _xdg_surface_conf_cb(void* data, WlProxy* xdg_surface, uint serial) @loc
 
 fn void _xdg_toplevel_close_cb(void* data, WlProxy* toplevel) @local
 {
-	GfxWindow* win = (GfxWindow*)data;
+	GfxWindow* win = data;
 	if (!win.internal.should_close) gfx::_window_close_callback(win);
 }
 
 fn void _xdg_toplevel_conf_cb(void* data, WlProxy* toplevel, int width, int height, WlArray* states) @local
 {
-	GfxWindow* win = (GfxWindow*)data;
+	GfxWindow* win = data;
 	win.src.pending_activated = false;
 	win.src.pending_maximized = false;
 	win.src.resizing = false;
 
 	if (states)
 	{
-		uint* state = (uint*)states.data;
+		uint* state = states.data;
 		sz count = states.size / uint::size;
 		for (sz i = 0; i < count; i++)
 		{
