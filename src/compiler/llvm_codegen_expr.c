@@ -1228,10 +1228,10 @@ static inline void llvm_emit_bitassign_expr(GenContext *c, BEValue *be_value, Ex
 		RETURN_ON_EMPTY_BLOCK(be_value);
 	}
 
-	Type *parent_type = type_flatten(parent_expr->type);
+	Type *parent_type = parent_decl->strukt.container_type->type;
 	if (type_lowering(parent_type)->type_kind == TYPE_ARRAY)
 	{
-		llvm_emit_bitassign_array(c, llvm_load_value_store(c, be_value), parent, parent_type->decl, member);
+		llvm_emit_bitassign_array(c, llvm_load_value_store(c, be_value), parent, parent_decl, member);
 		return;
 	}
 

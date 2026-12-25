@@ -99,6 +99,7 @@
 - Generic parameters could not be used in the body or default values of an `attrmacro`.
 - The parameter types of an `attrmacro` could be looked up where the attribute was used instead of where it was defined.
 - Aliased interfaces would not be properly analysed.
+- Anonymous array-backed bitstructs in struct/union was not properly lowered. #3778
 
 ### Stdlib changes
 - Add `process::DISCARD`.
