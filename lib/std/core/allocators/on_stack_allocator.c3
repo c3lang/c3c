@@ -141,6 +141,7 @@ fn void*? OnStackAllocator.acquire(&self, sz size, AllocInitType init_type, sz a
 	void* unaligned_pointer_to_offset = start_mem + self.used + OnStackAllocatorHeader::size ;
 	void* mem = mem::aligned_pointer(unaligned_pointer_to_offset, alignment);
 	sz end = (sz)(mem - self.data.ptr) + size;
+	if (end < 0 || end > sz::max / 2) return mem::OUT_OF_MEMORY~;
 	Allocator backing_allocator = self.backing_allocator;
 
 	if (end > total_len)

@@ -101,6 +101,9 @@
 - Aliased interfaces would not be properly analysed.
 - Anonymous array-backed bitstructs in struct/union was not properly lowered. #3778
 - "Inlined from here" and "Instantiated here" notes were sometimes missing when the macro was in another file. #3769
+- Various fixes to `BackedArenaAllocator`, `OnStackAllocator`, `DynamicArenaAllocator` and `SimpleHeapAllocator`, for sizes close to `sz::max`.
+- `BackedArenaAllocator` and `TempAllocator` could allocate too little memory for overaligned allocations that didn't fit, and leaked the old memory when resizing an allocation outside of the arena failed.
+- `BackedArenaAllocator.reset` could write past the end of the arena, and free an allocation outside of the arena made before the mark, if it was resized after the mark.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

@@ -263,7 +263,7 @@ fn void*? TempAllocator.acquire(&self, sz size, AllocInitType init_type, sz alig
 	if (alignment > mem::DEFAULT_MEM_ALIGNMENT)
 	{
 		// This is actually simpler, since it will create the offset for us.
-		sz total_alloc_size = mem::aligned_offset(TempAllocatorPage::size + size, alignment);
+		sz total_alloc_size = mem::aligned_offset(TempAllocatorPage::size, alignment) + size;
 		if (init_type == ZERO)
 		{
 			mem = alloc::calloc_aligned(self.backing_allocator, total_alloc_size, alignment)!;
@@ -313,6 +313,9 @@ fn void*? _realloc_page(TempAllocator* self, TempAllocatorPage* page, sz size, s
 	// Then the actual start pointer:
 	void* real_pointer = page.start;
 
+	// Clear on size > original size.
+	void* data = self.acquire(size, NO_ZERO, alignment)!;
+
 	// Walk backwards to find the pointer to this page.
 	TempAllocatorPage **pointer_to_prev = &self.last_page;
 	// Remove the page from the list
@@ -322,8 +325,6 @@ fn void*? _realloc_page(TempAllocator* self, TempAllocatorPage* page, sz size, s
 	}
 	*pointer_to_prev = page.prev_page;
 	sz page_size = page.pagesize();
-	// Clear on size > original size.
-	void* data = self.acquire(size, NO_ZERO, alignment)!;
 	if (page_size > size) page_size = size;
 	mem::copy(data, &page.data[0], page_size, mem::DEFAULT_MEM_ALIGNMENT, mem::DEFAULT_MEM_ALIGNMENT);
 	self.backing_allocator.release(real_pointer, page.is_aligned());

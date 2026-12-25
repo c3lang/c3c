@@ -111,7 +111,7 @@ fn void*? DynamicArenaAllocator.resize(&self, void* old_pointer, sz size, sz ali
 	{
 		assert(size > old_size);
 		sz add_size = size - old_size;
-		if (add_size + current_page.used > current_page.total) break REUSE;
+		if (add_size > current_page.total - current_page.used) break REUSE;
 		*old_size_ptr = size;
 		current_page.used += add_size;
 		return old_pointer;
@@ -164,14 +164,14 @@ fn void*? DynamicArenaAllocator.acquire(&self, sz size, AllocInitType init_type,
 			break SET_DONE;
 		}
 		void* start = mem::aligned_pointer(page.memory + page.used + DynamicArenaChunk::size, alignment);
-		sz new_used = start - page.memory + size;
-		if ALLOCATE_NEW: (new_used > page.total)
+		sz offset = start - page.memory;
+		if ALLOCATE_NEW: (size > page.total - offset)
 		{
 			if ((page = self.unused_page))
 			{
 				start = mem::aligned_pointer(page.memory + page.used + DynamicArenaChunk::size, alignment);
-				new_used = start + size - page.memory;
-				if (page.total >= new_used)
+				offset = start - page.memory;
+				if (size <= page.total - offset)
 				{
 					self.unused_page = page.prev_arena;
 					page.prev_arena = self.page;
@@ -182,7 +182,7 @@ fn void*? DynamicArenaAllocator.acquire(&self, sz size, AllocInitType init_type,
 			ptr = _alloc_new(self, size, alignment)!;
 			break SET_DONE;
 		}
-		page.used = new_used;
+		page.used = offset + size;
 		assert(start + size == page.memory + page.used);
 		ptr = start;
 		page.current_stack_ptr = ptr;
@@ -200,6 +200,7 @@ fn void*? DynamicArenaAllocator.acquire(&self, sz size, AllocInitType init_type,
 *>
 fn void*? _alloc_new(DynamicArenaAllocator* self, sz size, sz alignment) @local
 {
+	if (size > sz::max / 2) return mem::OUT_OF_MEMORY~;
 	// First, make sure that we can align it, extending the page size if needed.
 	sz page_size = max(self.page_size, mem::aligned_offset(size + DynamicArenaChunk::size + alignment, alignment));
 	assert(page_size > size + DynamicArenaChunk::size);

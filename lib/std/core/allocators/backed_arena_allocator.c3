@@ -85,7 +85,7 @@ fn void BackedArenaAllocator.reset(&self, sz mark)
 	$if env::COMPILER_SAFE_MODE || $feat(ASAN):
 		if (!last_page)
 		{
-			sz cleaned = self.used - mark;
+			sz cleaned = math::min(self.used, self.capacity) - mark;
 			if (cleaned > 0)
 			{
 				$if env::COMPILER_SAFE_MODE && !$feat(ASAN):
@@ -109,17 +109,29 @@ fn void*? _realloc_page(BackedArenaAllocator* self, ExtraPage* page, sz size, sz
 	// Then the actual start pointer:
 	void* real_pointer = page.start;
 
+	ExtraPage* old_last_page = self.last_page;
+	// Clear on size > original size.
+	void* data = self.acquire(size, NO_ZERO, alignment)!;
+
+	ExtraPage* replacement = page.prev_page;
+	if (self.last_page != old_last_page)
+	{
+		// A new page takes over the mark and list position of the old one.
+		replacement = self.last_page;
+		replacement.prev_page = page.prev_page;
+		replacement.mark = page.mark;
+		self.last_page = old_last_page;
+	}
+
 	// Walk backwards to find the pointer to this page.
 	ExtraPage **pointer_to_prev = &self.last_page;
-	// Remove the page from the list
+	// Replace or remove the page in the list
 	while (*pointer_to_prev != page)
 	{
 		pointer_to_prev = &((*pointer_to_prev).prev_page);
 	}
-	*pointer_to_prev = page.prev_page;
+	*pointer_to_prev = replacement;
 	sz page_size = page.pagesize();
-	// Clear on size > original size.
-	void* data = self.acquire(size, NO_ZERO, alignment)!;
 	mem::copy(data, &page.data[0], math::min(page_size, size), mem::DEFAULT_MEM_ALIGNMENT, mem::DEFAULT_MEM_ALIGNMENT);
 	self.backing_allocator.release(real_pointer, page.is_aligned());
 	return data;
@@ -159,6 +171,7 @@ fn void*? BackedArenaAllocator.acquire(&self, sz size, AllocInitType init_type, 
 		mem = mem::aligned_pointer(mem, alignment);
 	}
 	sz new_usage = (sz)(mem - start_mem) + size;
+	if (new_usage < 0 || new_usage > sz::max / 2) return mem::OUT_OF_MEMORY~;
 
 	// Arena allocation, simple!
 	if (new_usage <= self.capacity)
@@ -178,7 +191,7 @@ fn void*? BackedArenaAllocator.acquire(&self, sz size, AllocInitType init_type, 
 	if (alignment > mem::DEFAULT_MEM_ALIGNMENT)
 	{
 		// This is actually simpler, since it will create the offset for us.
-		sz total_alloc_size = mem::aligned_offset(ExtraPage::size + size, alignment);
+		sz total_alloc_size = mem::aligned_offset(ExtraPage::size, alignment) + size;
 		if (init_type == ZERO)
 		{
 			mem = alloc::calloc_aligned(self.backing_allocator, total_alloc_size, alignment)!;

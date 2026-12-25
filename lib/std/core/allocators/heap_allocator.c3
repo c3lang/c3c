@@ -30,6 +30,7 @@ fn void SimpleHeapAllocator.init(&self, MemoryAllocFn allocator)
 
 fn void*? SimpleHeapAllocator.acquire(&self, sz size, AllocInitType init_type, sz alignment) @dynamic
 {
+	if (size > sz::max / 2) return mem::OUT_OF_MEMORY~;
 	if (init_type == ZERO)
 	{
 		return alignment > 0 ? @aligned_alloc_fn(self, simple_alloc_calloc, size, alignment) : simple_alloc_calloc(self, size);
@@ -39,6 +40,7 @@ fn void*? SimpleHeapAllocator.acquire(&self, sz size, AllocInitType init_type, s
 
 fn void*? SimpleHeapAllocator.resize(&self, void* old_pointer, sz size, sz alignment) @dynamic
 {
+	if (size > sz::max / 2) return mem::OUT_OF_MEMORY~;
 	return alignment > 0
 		? @aligned_realloc_fn(self, simple_alloc_alloc, simple_alloc_free, old_pointer, size, alignment)
 		:  simple_alloc_realloc(self, old_pointer, size);
