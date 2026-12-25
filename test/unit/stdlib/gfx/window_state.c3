@@ -43,3 +43,23 @@ fn void answer_clipboard_request_once()
 	}
 	test::eq(answers, 1);
 }
+
+fn void keep_clipboard_reply_while_queue_is_full()
+{
+	if (catch gfx::init("full", {})) return;
+	defer gfx::finalize();
+	while (try gfx::poll());
+	GfxEvent filler = { .type = MOUSE_BUTTON_PRESSED };
+	for (int count = 0; count < gfx::MAX_EVENTS; count++) gfx::event_queue_push(&filler);
+	gfx::@set_clipboard_reply(gfx::CLIPBOARD_DID_NOT_CONTAIN_TYPE~);
+	gfx::_deliver_clipboard_reply();
+	int answers;
+	for (int round = 0; round < 3; round++)
+	{
+		while (try event = gfx::poll())
+		{
+			if (event.type == CLIPBOARD_RECEIVED) answers++;
+		}
+	}
+	test::eq(answers, 1);
+}

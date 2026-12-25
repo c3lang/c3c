@@ -672,6 +672,7 @@ macro void @set_clipboard_reply(#data)
 fn void _deliver_clipboard_reply()
 {
 	if (!_gfx.clipboard_reply.is_ready) return;
+	if (_gfx.queue_events && _gfx.event_len >= MAX_EVENTS) return; // Keep it for a later pump if there is no room
 	GfxEvent event;
 	event.type = CLIPBOARD_RECEIVED;
 	event.clipboard.data = { .type = TEXT, .text = _gfx.clipboard_reply.text };
