@@ -4885,6 +4885,20 @@ INLINE void expr_rewrite_const_float(Expr *expr, Type *type, Real d)
 	expr->resolve_status = RESOLVE_DONE;
 }
 
+INLINE bool asm_target_is_x86(void)
+{
+	return compiler.platform.arch == ARCH_TYPE_X86 || compiler.platform.arch == ARCH_TYPE_X86_64;
+}
+
+INLINE bool asm_target_is_aarch64(void)
+{
+	return compiler.platform.arch == ARCH_TYPE_AARCH64 || compiler.platform.arch == ARCH_TYPE_AARCH64_BE;
+}
+
+INLINE bool asm_target_is_riscv(void)
+{
+	return compiler.platform.arch == ARCH_TYPE_RISCV32 || compiler.platform.arch == ARCH_TYPE_RISCV64;
+}
 INLINE const char *asm_clobber_by_index(int index)
 {
 	return compiler.platform.clobber_name_list[index];

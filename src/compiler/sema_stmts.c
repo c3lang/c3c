@@ -2214,6 +2214,11 @@ static bool sema_analyse_asm_string_stmt(SemaContext *context, Ast *stmt)
 	{
 		RETURN_SEMA_ERROR(body, "The asm statement expects a constant string.");
 	}
+	for (const char *c = strchr(body->const_expr.bytes.ptr, '$'); c; c = strchr(c + 2, '$'))
+	{
+		if (c[1] == '$' || str_start_with(c, "${:uid}") || str_start_with(c, "${:private}")) continue;
+		RETURN_SEMA_ERROR(body, "Use '$$' for a '$' in an asm string.");
+	}
 	return true;
 }
 

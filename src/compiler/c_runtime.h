@@ -90,6 +90,15 @@ void abort(void);
 #define __c3_breakpoint() __c3_abort()
 #endif
 
+// Braces in extended asm. clang always accepts them escaped, gcc only when the target has several asm dialects.
+#if defined(__clang__) || (defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__)))
+#define __C3_ASM_LBRACE "%{"
+#define __C3_ASM_RBRACE "%}"
+#else
+#define __C3_ASM_LBRACE "{"
+#define __C3_ASM_RBRACE "}"
+#endif
+
 // Function and global attributes. @inline is LLVM's always-inline on every call, which never fails; gcc fails to
 // compile an always_inline call it can't inline (recursion without optimization, an interposable function under
 // -fPIC), so gcc keeps its own inlining. cl.exe has no @naked on x64 and ARM64 and rejects it.

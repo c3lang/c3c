@@ -122,6 +122,7 @@
 - `import std` did not compile on FreeBSD and OpenBSD x86, and `libc::Time_t`, `Off_t` and `Stat` were wrong on 32-bit BSDs, e.g. `thread::sleep` hung on NetBSD x86.
 - `@naked` could be combined with `@inline` and naked calls could be inlined.
 - Invalid inline asm was reported by LLVM, but the build still succeeded.
+- Asm strings: a single `$` is now an error, and could crash the compiler before. `$$`, `${:private}` and `${:uid}` did not work with the C backend.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

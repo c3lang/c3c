@@ -703,42 +703,62 @@ static char *c_convert_asm_template(const char *data)
 	scratch_buffer_clear();
 	for (const char *p = data; *p != '\0'; p++)
 	{
-		if (*p == '$')
-		{
-			if (p[1] == '$')
-			{
-				scratch_buffer_append_char('$');
-				p++;
-				continue;
-			}
-			if (p[1] >= '0' && p[1] <= '9')
-			{
-				scratch_buffer_append_char('%');
-				continue;
-			}
-			if (strncmp(p, "${:private}", 11) == 0)
-			{
-				scratch_buffer_append("__c3_asm_label_");
-				p += 10;
-				continue;
-			}
-			scratch_buffer_append_char('$');
-			continue;
-		}
-		if (*p == '.' && strncmp(p, ".${:uid}", 8) == 0)
-		{
-			scratch_buffer_append("_%=");
-			p += 7;
-			continue;
-		}
 		if (*p == '%')
 		{
 			scratch_buffer_append("%%");
 			continue;
 		}
-		scratch_buffer_append_char(*p);
+		if (*p != '$')
+		{
+			scratch_buffer_append_char(*p);
+			continue;
+		}
+		p++;
+		if (*p == '$')
+		{
+			scratch_buffer_append_char('$');
+			continue;
+		}
+		if (str_start_with(p, "{:private}"))
+		{
+			scratch_buffer_append(compiler.platform.object_format == OBJ_FORMAT_MACHO ? "L" : ".L");
+			p += 9;
+			continue;
+		}
+		if (str_start_with(p, "{:uid}"))
+		{
+			scratch_buffer_append("%=");
+			p += 5;
+			continue;
+		}
+		int number = 0;
+		bool has_modifier = *p == '{';
+		if (has_modifier) p++;
+		ASSERT(char_is_digit(*p));
+		while (char_is_digit(*p)) number = number * 10 + *(p++) - '0';
+		scratch_buffer_append_char('%');
+		if (has_modifier)
+		{
+			ASSERT(p[0] == ':' && p[2] == '}');
+			scratch_buffer_append_char(p[1]);
+			p += 3;
+		}
+		scratch_buffer_append_signed_int(number);
+		p--;
 	}
 	return scratch_buffer_copy();
+}
+
+static void c_emit_asm_template(GenContext *c, const char *data)
+{
+	while (true)
+	{
+		size_t len = strcspn(data, "{}");
+		c_emit_string_literal(c, data, (ArrayIndex)len);
+		data += len;
+		if (!*data) return;
+		PRINT(*(data++) == '{' ? " __C3_ASM_LBRACE " : " __C3_ASM_RBRACE ");
+	}
 }
 
 static const char *c_get_asm_operand_name(GenContext *c, Decl *decl)
@@ -761,14 +781,13 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 {
 	if (stmt->asm_block_stmt.is_string)
 	{
-		Expr *str_expr   = exprptr(stmt->asm_block_stmt.asm_string);
-		const char *data = str_expr->const_expr.bytes.ptr;
+		const char *data = c_convert_asm_template(exprptr(stmt->asm_block_stmt.asm_string)->const_expr.bytes.ptr);
 		PRINT("#if defined(_MSC_VER) && !defined(__clang__)\n");
 		PRINT("#error \"Inline assembly is not supported when compiling with MSVC (cl.exe). Use clang-cl, clang, gcc, or the LLVM backend instead.\"\n");
 		PRINT("#else\n");
 		PRINT("\t__asm__ __volatile__ (");
-		c_emit_string_literal(c, data, (ArrayIndex)strlen(data));
-		PRINT(");\n");
+		c_emit_asm_template(c, data);
+		PRINT(" ::: \"memory\");\n");
 		PRINT("#endif\n");
 		return;
 	}
@@ -901,7 +920,7 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 	PRINT("#error \"Inline assembly is not supported when compiling with MSVC (cl.exe). Use clang-cl, clang, gcc, or the LLVM backend instead.\"\n");
 	PRINT("#else\n");
 	PRINT("\t__asm__ __volatile__ (\n\t\t");
-	c_emit_string_literal(c, gnu_asm, (ArrayIndex)strlen(gnu_asm));
+	c_emit_asm_template(c, gnu_asm);
 
 	PRINT("\n\t\t: ");
 	for (int i = 0; i < out_count; i++)
