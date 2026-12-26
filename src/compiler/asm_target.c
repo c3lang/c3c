@@ -614,7 +614,7 @@ static void init_asm_x86(PlatformTarget* target)
 	bool is_x64 = target->arch == ARCH_TYPE_X86_64;
 	if (!is_x64)
 	{
-		reg_instr_clob(target, "aaa", rax_mask, 0);
+		reg_instr_clob(target, "aaa", rax_cc_mask, NULL);
 		reg_instr_clob(target, "into", cc_flag_mask, NULL);
 		reg_instr(target, "pushl", "r32/mem/imm32");
 		reg_instr(target, "popl", "w:r32/mem/imm32");
@@ -648,8 +648,8 @@ static void init_asm_x86(PlatformTarget* target)
 	reg_instr_clob(target, "cbtw", rax_mask, NULL);
 	reg_instr_clob(target, "cwtl", rax_mask, NULL);
 	reg_instr_clob(target, "cltq", rax_mask, NULL);
-	reg_instr_clob(target, "clc", rax_mask, NULL);
-	reg_instr_clob(target, "cld", rax_mask, NULL);
+	reg_instr_clob(target, "clc", cc_flag_mask, NULL);
+	reg_instr_clob(target, "cld", cc_flag_mask, NULL);
 	reg_instr(target, "clflush", "mem");
 	reg_instr(target, "cmovaw", "w:r16, r16/mem");
 	reg_instr(target, "cmoval", "w:r32, r32/mem");
@@ -748,10 +748,10 @@ static void init_asm_x86(PlatformTarget* target)
 	reg_instr(target, "invpcid", "r32/r64, mem");
 	reg_instr(target, "invlpg", "w:mem");
 	reg_instr(target, "invlpga", "r32, r64"); // c, a check this one!
-	reg_instr(target, "iret", NULL);
-	reg_instr(target, "iretl", NULL);
-	reg_instr(target, "iretw", NULL);
-	reg_instr(target, "iretq", NULL);
+	reg_instr_clob(target, "iret", cc_flag_mask, NULL);
+	reg_instr_clob(target, "iretl", cc_flag_mask, NULL);
+	reg_instr_clob(target, "iretw", cc_flag_mask, NULL);
+	reg_instr_clob(target, "iretq", cc_flag_mask, NULL);
 	reg_instr_clob(target, "rdtsc",  clobbers_make_from(rax_mask, X86_RDX, -1), NULL);
 	reg_instr_clob(target, "rdtscp",  clobbers_make_from(rax_mask, X86_RDX, X86_RCX, -1), NULL);
 	reg_instr(target, "ret", NULL);
@@ -762,7 +762,7 @@ static void init_asm_x86(PlatformTarget* target)
 	reg_instr(target, "stui", NULL);
 	reg_instr(target, "clui", NULL);
 	reg_instr(target, "senduipi", "r64");
-	reg_instr(target, "uiret", NULL);
+	reg_instr_clob(target, "uiret", cc_flag_mask, NULL);
 
 	reg_instr_clob(target, "xaddb", cc_flag_mask, "rw:r8/mem,  rw:r8");
 	reg_instr_clob(target, "xaddw", cc_flag_mask, "rw:r16/mem, rw:r16");
@@ -787,7 +787,7 @@ static void init_asm_x86(PlatformTarget* target)
 	reg_instr_clob(target, "lzcnt", cc_flag_mask, "w:r16/r32/r64, r16/r32/r64/mem");
 
 	// BMI2
-	reg_instr(target, "bzhi", "w:r32/r64, r32/r64/mem, r32/r64");
+	reg_instr_clob(target, "bzhi", cc_flag_mask, "w:r32/r64, r32/r64/mem, r32/r64");
 	reg_instr(target, "mulx", "w:r32/r64, r32/r64, r32/r64/mem");
 	reg_instr(target, "pdep", "w:r32/r64, r32/r64, r32/r64/mem");
 	reg_instr(target, "pext", "w:r32/r64, r32/r64, r32/r64/mem");
@@ -887,7 +887,7 @@ static void init_asm_x86(PlatformTarget* target)
 	reg_instr(target, "lidt", "mem");
 
 	target->clobber_name_list = X86ClobberNames;
-	target->extra_clobbers = "~{flags},~{dirflag},~{fspr}";
+	target->extra_clobbers = "~{flags},~{dirflag},~{fpsr}";
 
 
 	if (target->arch == ARCH_TYPE_X86)

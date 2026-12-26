@@ -174,6 +174,7 @@ const char *c_decl_lvalue_str(GenContext *c, Decl *decl);
 const char *c_decl_ref(GenContext *c, Decl *decl);
 const char *c_decl_export_attrs(Decl *decl, bool is_definition);
 const char *c_get_enum_assoc_name(Decl *enum_decl, Decl *param);
+void c_emit_string_chars(GenContext *c, const char *bytes, ArrayIndex len);
 void c_emit_string_literal(GenContext *c, const char *bytes, ArrayIndex len);
 void c_traverse_all_modules(GenContext *c, CDeclVisitor visitor, void *userdata);
 void c_emit_panic(GenContext *c, const char *message, SourceLocId loc, Expr **args);
