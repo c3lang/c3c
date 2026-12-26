@@ -123,6 +123,7 @@
 - `@naked` could be combined with `@inline` and naked calls could be inlined.
 - Invalid inline asm was reported by LLVM, but the build still succeeded.
 - Asm strings: a single `$` is now an error, and could crash the compiler before. `$$`, `${:private}` and `${:uid}` did not work with the C backend.
+- Inline asm blocks on x86 did not tell LLVM that the x87 status word may change.
 
 ### Stdlib changes
 - Add `process::DISCARD`.
