@@ -6,7 +6,6 @@ on:
     paths-ignore:
       - 'LICENSE'
       - '.gitignore'
-      - 'resources/docs.html'
   pull_request:
     branches: [ master, dev ]
   workflow_dispatch:
@@ -51,7 +50,6 @@ jobs:
               - '!**.md'
               - '!LICENSE'
               - '!.gitignore'
-              - '!resources/docs.html'
 
   build-msvc:
     name: Windows (x64) MSVC
