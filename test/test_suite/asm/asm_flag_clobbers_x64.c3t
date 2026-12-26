@@ -1,0 +1,17 @@
+// #target: linux-x64
+module test;
+
+fn void flags() @export
+{
+	int x;
+	int y;
+	asm { clc; }
+	asm { cld; }
+	asm { bzhi x, y, y; }
+}
+
+/* #expect: test.ll
+
+"~{cc},~{flags},~{dirflag},~{fpsr}"()
+"~{cc},~{flags},~{dirflag},~{fpsr}"()
+"=r,r,~{cc},~{flags},~{dirflag},~{fpsr}"(

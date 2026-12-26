@@ -26,3 +26,9 @@ fn void string_labels() @test
 		asm("jmp ${:private}skip${:uid}\n ud2\n ${:private}skip${:uid}: # $$1 {braces} | %");
 	}
 }
+
+fn void string_adjacent_escapes() @test
+{
+	asm("");
+	asm("# $$${:uid}{}${:private}$$$$%%");
+}

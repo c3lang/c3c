@@ -471,9 +471,8 @@ void c_printf(GenContext *c, const char *fmt, ...)
 	va_end(args);
 }
 
-void c_emit_string_literal(GenContext *c, const char *bytes, ArrayIndex len)
+void c_emit_string_chars(GenContext *c, const char *bytes, ArrayIndex len)
 {
-	PRINT("\"");
 	for (ArrayIndex i = 0; i < len; i++)
 	{
 		unsigned char b = (unsigned char)bytes[i];
@@ -497,6 +496,12 @@ void c_emit_string_literal(GenContext *c, const char *bytes, ArrayIndex len)
 				break;
 		}
 	}
+}
+
+void c_emit_string_literal(GenContext *c, const char *bytes, ArrayIndex len)
+{
+	PRINT("\"");
+	c_emit_string_chars(c, bytes, len);
 	PRINT("\"");
 }
 
