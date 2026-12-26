@@ -43,6 +43,7 @@
 - `@naked` functions may only contain asm statements and compile time code.
 - Support for `elf-arm` (Cortex-M) on the C backend. `elf-xtensa` works with the C backend without LLVM support for it.
 - C backend: the generated C no longer includes `<stdint.h>`, `<stddef.h>` or `<stdbool.h>`.
+- Changing the stack or frame pointer in x86/x64 inline asm, for example with `push`, requires `asm @align`.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -162,6 +163,7 @@
 - C backend: `elf-avr` had the wrong `double` size, and did not compile with avr-gcc, nor `int128` with clang.
 - `elf-avr` structs had padding, unlike LLVM and C.
 - `mcu-x86` crashed the compiler.
+- Inline asm using the stack could overwrite local variables, even with `@align`.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

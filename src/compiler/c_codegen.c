@@ -1230,6 +1230,7 @@ static const char *c_backend_build_cflags(const char *cc)
 			scratch_buffer_append("-w -Wno-incompatible-pointer-types ");
 		}
 		scratch_buffer_append("-fno-builtin -fno-strict-aliasing ");
+		if (compiler.platform.arch == ARCH_TYPE_X86_64 && compiler.context.asm_uses_stack) scratch_buffer_append("-mno-red-zone -fno-omit-frame-pointer ");
 
 		if (is_clang && compiler.build.arch_os_target != default_target)
 		{

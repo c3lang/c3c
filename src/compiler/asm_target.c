@@ -606,12 +606,13 @@ static void init_asm_x86(PlatformTarget* target)
 		reg_register_list(target, x86_control_regs, 4, ASM_REG_CTRL, ARG_BITS_64, X86_CR0);
 	}
 	// All registers that aren't preserved by a call.
-	Clobbers call_mask = clobbers_make_from(cc_flag_mask, X86_RAX, X86_RCX, X86_RDX, X86_RSP, X86_RSI, X86_RDI, X86_R8, X86_R9, X86_R10, X86_R11, -1);
-	if (!is_x64) call_mask = clobbers_make_from(cc_flag_mask, X86_RAX, X86_RCX, X86_RDX, X86_RSP, -1);
+	Clobbers call_mask = clobbers_make_from(cc_flag_mask, X86_RAX, X86_RCX, X86_RDX, X86_RSI, X86_RDI, X86_R8, X86_R9, X86_R10, X86_R11, -1);
+	if (!is_x64) call_mask = clobbers_make_from(cc_flag_mask, X86_RAX, X86_RCX, X86_RDX, -1);
 	for (int i = X86_XMM0; i <= (is_x64 ? X86_R31 : X86_MM7); i++) clobbers_add(&call_mask, i);
 	// Linux and macOS only change the result registers, rcx and r11, the others also change caller-saved registers.
 	Clobbers syscall_mask = clobbers_make_from(cc_flag_mask, X86_RAX, X86_RDX, X86_R11, X86_RCX, -1);
 	if (target->os != OS_TYPE_LINUX && !os_is_apple(target->os)) syscall_mask = call_mask;
+	Clobbers stack_mask = clobbers_make(X86_RSP, -1);
 	// Older Linux versions zero r8-r11 on int 0x80
 	Clobbers int_mask = is_x64 ? clobbers_make_from(rax_cc_mask, X86_R8, X86_R9, X86_R10, X86_R11, -1) : rax_cc_mask;
 	// The BSDs return 64 bit results in eax and edx.
@@ -622,14 +623,14 @@ static void init_asm_x86(PlatformTarget* target)
 	{
 		reg_instr_clob(target, "aaa", rax_cc_mask, NULL);
 		reg_instr_clob(target, "into", cc_flag_mask, NULL);
-		reg_instr(target, "pushl", "r32/mem/imm32");
-		reg_instr(target, "popl", "w:r32/mem");
+		reg_instr_clob(target, "pushl", stack_mask, "r32/mem/imm32");
+		reg_instr_clob(target, "popl", stack_mask, "w:r32/mem");
 	}
 	if (is_x64)
 	{
 		reg_instr_clob(target, "syscall", syscall_mask, NULL);
-		reg_instr(target, "pushq", "r64/mem/immi32");
-		reg_instr(target, "popq", "w:r64/mem");
+		reg_instr_clob(target, "pushq", stack_mask, "r64/mem/immi32");
+		reg_instr_clob(target, "popq", stack_mask, "w:r64/mem");
 		reg_instr_clob(target, "adcq", cc_flag_mask, "rw:r64/mem, r64/mem/immi32/immi8");
 		reg_instr_clob(target, "addq", cc_flag_mask, "rw:r64/mem, r64/mem/immi32/immi8");
 		reg_instr(target, "bswapq", "rw:r64");
@@ -766,10 +767,9 @@ static void init_asm_x86(PlatformTarget* target)
 	reg_instr_clob(target, "rdtsc",  clobbers_make_from(rax_mask, X86_RDX, -1), NULL);
 	reg_instr_clob(target, "rdtscp",  clobbers_make_from(rax_mask, X86_RDX, X86_RCX, -1), NULL);
 	reg_instr(target, "ret", NULL);
-	reg_instr(target, "push", "imm8");
-	reg_instr(target, "pushw", "r16/mem/imm16");
-	reg_instr(target, "popw", "w:r16/mem");
-	
+	reg_instr_clob(target, "push", stack_mask, "imm8");
+	reg_instr_clob(target, "pushw", stack_mask, "r16/mem/imm16");
+	reg_instr_clob(target, "popw", stack_mask, "w:r16/mem");
 
 	reg_instr_clob(target, "xaddb", cc_flag_mask, "rw:r8/mem,  rw:r8");
 	reg_instr_clob(target, "xaddw", cc_flag_mask, "rw:r16/mem, rw:r16");

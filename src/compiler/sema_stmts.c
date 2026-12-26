@@ -79,6 +79,7 @@ bool sema_scope_check_locals(SemaContext *context, DynamicScope old_scope)
 
 static inline bool sema_analyse_asm_stmt(SemaContext *context, Ast *stmt)
 {
+	if (stmt->asm_block_stmt.is_aligned) compiler.context.asm_uses_stack = true;
 	if (stmt->asm_block_stmt.is_string) return sema_analyse_asm_string_stmt(context, stmt);
 	// Check for support
 	if (!asm_is_supported(compiler.platform.arch))

@@ -160,3 +160,28 @@ fn void address_as_index()
 	}
 	asm { movl [i + &CONSTANT], 5; } // #error: A constant can't be written to.
 }
+
+fn void stack_push()
+{
+	asm
+	{
+		nop;
+		pushq 1; // #error: Changing the stack or frame pointer requires 'asm @align'
+	}
+}
+
+fn void stack_write()
+{
+	asm { subq $rsp, 16; } // #error: Changing the stack or frame pointer requires 'asm @align'
+}
+
+fn void frame_write()
+{
+	asm { movq $rbp, 1; } // #error: Changing the stack or frame pointer requires 'asm @align'
+}
+
+fn void stack_allowed(long x)
+{
+	asm { movq x, $rsp; movq x, $rbp; }
+	asm @align { pushq $rbp; popq $rbp; }
+}

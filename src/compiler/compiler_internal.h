@@ -2189,6 +2189,7 @@ typedef struct
 	PanicVariant *panic_variants;
 	Decl *io_error_file_not_found;
 	Decl *main;
+	bool asm_uses_stack; // Some inline asm needs to be protected from overwriting the red zone
 	Decl *decl_stack[MAX_GLOBAL_DECL_STACK];
 	Decl **decl_stack_bottom;
 	Decl **decl_stack_top;

@@ -44,6 +44,12 @@ static bool asm_reg_is_stack_pointer(AsmRegister *reg)
 	}
 }
 
+// Pushing overwrites locals in the red zone, and LLVM saves rbp by pushing it before the asm.
+static bool sema_asm_uses_stack(AsmInlineBlock *block)
+{
+	return asm_target_is_x86() && (block->clobbers.mask[0] & (1ULL << X86_RSP | 1ULL << X86_RBP));
+}
+
 static AsmArgBits asm_address_bits(void)
 {
 	switch (compiler.platform.arch)
@@ -484,6 +490,10 @@ bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
 			continue;
 		}
 		if (!sema_analyse_asm_instruction(context, block, ast)) return false;
+		if (sema_asm_uses_stack(block) && !stmt->asm_block_stmt.is_aligned && !context->call_env.is_naked_fn)
+		{
+			RETURN_SEMA_ERROR(ast, "Changing the stack or frame pointer requires 'asm @align', as it may otherwise overwrite local variables.");
+		}
 	}
 	if (context->call_env.is_naked_fn)
 	{

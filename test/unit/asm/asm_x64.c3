@@ -307,6 +307,50 @@ fn void naked_with_compile_time_loop() @test
 	assert(naked_compile_time() == 6);
 }
 
+fn long push_and_change(long a) @noinline
+{
+	long b = a + 1;
+	long c = a + 2;
+	asm @align
+	{
+		pushq 99;
+		pushq 99;
+		addq [&c], 10;
+		popq $rax;
+		popq $rax;
+	}
+	return b * 100 + c;
+}
+
+fn long move_stack_pointer(long a) @noinline
+{
+	long b = a + 1;
+	long c = a + 2;
+	asm @align
+	{
+		subq $rsp, 16;
+		movq [$rsp], 99;
+		movq [$rsp + 8], 99;
+		addq $rsp, 16;
+	}
+	return b * 100 + c;
+}
+
+fn long push_in_string(long a) @noinline
+{
+	long b = a + 1;
+	long c = a + 2;
+	asm("pushq $$99; pushq $$99; popq %rax; popq %rax") @align;
+	return b * 100 + c;
+}
+
+fn void stack_keeps_locals() @test
+{
+	assert(push_and_change(1) == 213);
+	assert(move_stack_pointer(1) == 203);
+	assert(push_in_string(1) == 203);
+}
+
 module test::inline_asm::other_module;
 
 tlocal int thread_value;
