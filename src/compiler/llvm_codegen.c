@@ -26,7 +26,7 @@ static void diagnostics_handler(LLVMDiagnosticInfoRef ref, void *context)
 	switch (severity)
 	{
 		case LLVMDSError:
-			eprintf("LLVM error generating code for %s: %s\n", ((GenContext *)context)->code_module->name->module, message);
+			eprintf("LLVM error generating code for %s: %s\n", ((GenContext *)context)->base_name, message);
 			((GenContext *)context)->failed = true;
 			severity_name = "error";
 			break;
@@ -68,7 +68,6 @@ static void gencontext_init(GenContext *context, Module *module, LLVMContextRef 
 		context->context = LLVMContextCreate();
 	}
 
-	if (debug_log) LLVMContextSetDiagnosticHandler(context->context, &diagnostics_handler, context);
 	if (!compiler.build.emit_llvm && !compiler.build.test_output) LLVMContextSetDiscardValueNames(context->context, true);
 
 	context->code_split_part = code_split_part;
@@ -1196,6 +1195,7 @@ bool llvm_codegen(void *context, const char **out_name)
 	*out_name = NULL;
 	GenContext *c = context;
 	if (!compiler_should_output_file(c->base_name)) return true;
+	LLVMContextSetDiagnosticHandler(c->context, &diagnostics_handler, c);
 	BenchTime start = c->timing ? benchstart() : (BenchTime){ 0 };
 	if (c->failed || !llvm_optimize(c)) return false;
 
@@ -1253,6 +1253,7 @@ void *llvm_load_ir_file(const char *filename, const char *object_filename)
 	LLVMDisposeMessage(err);
 	GenContext *c = ccalloc(sizeof(GenContext), 1);
 	c->context = context;
+	c->base_name = filename;
 	c->module = module;
 	c->object_filename = object_filename;
 	c->machine = llvm_target_machine_create();
@@ -1267,7 +1268,8 @@ bool llvm_codegen_ir_file(void *context, const char **out_name)
 {
 	*out_name = NULL;
 	GenContext *c = context;
-	bool ok = llvm_optimize(c) && llvm_emit_file(c, c->object_filename, LLVMObjectFile, false);
+	LLVMContextSetDiagnosticHandler(c->context, &diagnostics_handler, c);
+	bool ok = llvm_optimize(c) && llvm_emit_file(c, c->object_filename, LLVMObjectFile, false) && !c->failed;
 	if (ok) *out_name = c->object_filename;
 	LLVMDisposeTargetData(c->target_data);
 	LLVMDisposeTargetMachine(c->machine);
@@ -1508,13 +1510,10 @@ void llvm_append_function_attributes(GenContext *c, Decl *decl)
 	{
 		llvm_attribute_add(c, function, attribute_id.noreturn, -1);
 	}
-	if (decl->is_export && arch_is_wasm(compiler.platform.arch))
+	if (decl->is_export && arch_is_wasm(compiler.platform.arch) && llvm_decl_is_same_emitted_module_part(c, decl))
 	{
-		if (llvm_decl_is_same_emitted_module_part(c, decl))
-		{
-			scratch_buffer_set_extern_decl_name(decl, true);
-			llvm_attribute_add_string(c, function, "wasm-export-name", scratch_buffer_to_string(), -1);
-		}
+		scratch_buffer_set_extern_decl_name(decl, true);
+		llvm_attribute_add_string(c, function, "wasm-export-name", scratch_buffer_to_string(), -1);
 	}
 	if (decl->is_extern && arch_is_wasm(compiler.platform.arch))
 	{
