@@ -16,7 +16,7 @@ static int arch_pointer_bit_width(OsType os, ArchType arch);
 static int arch_int_register_bit_width(OsType os, ArchType arch);
 static ArchType arch_from_llvm_string(StringSlice slice);
 static EnvironmentType environment_type_from_llvm_string(StringSlice env);
-static bool arch_is_supported(ArchType arch);
+static bool arch_is_supported(ArchType arch, CompilerBackend backend);
 static int os_target_c_type_bits(OsType os, ArchType arch, CType type);
 static AlignData os_target_alignment_of_int(OsType os, ArchType arch, int bits);
 static AlignData os_target_alignment_of_float(OsType os, ArchType arch, int bits);
@@ -363,6 +363,7 @@ static bool os_target_use_thread_local(OsType os)
 		case OS_UNSUPPORTED:
 		case OS_TYPE_UNKNOWN:
 		case OS_TYPE_NONE:
+		case OS_TYPE_ELFIAMCU:
 			return false;
 		case OS_DARWIN_TYPES:
 		case OS_TYPE_FREEBSD:
@@ -1406,6 +1407,7 @@ static char *arch_to_target_triple(ArchOsTarget target, LinuxLibc linux_libc)
 		case IOS_X64_SIM: return "x86_64-apple-ios-simulator";
 		case MACOS_AARCH64: return "aarch64-apple-macosx";
 		case ELF_AARCH64: return "aarch64-unknown-elf";
+		case ELF_ARM: return "arm-unknown-none-eabi";
 		case WINDOWS_AARCH64: return "aarch64-pc-windows-msvc";
 		case NETBSD_AARCH64: return "aarch64-unknown-netbsd";
 		case LINUX_RISCV32: return linux_libc == LINUX_LIBC_MUSL ? "riscv32-unknown-linux-musl" : "riscv32-unknown-linux-gnu";
@@ -1422,7 +1424,7 @@ static char *arch_to_target_triple(ArchOsTarget target, LinuxLibc linux_libc)
 	UNREACHABLE;
 }
 
-static bool arch_is_supported(ArchType arch)
+static bool arch_is_supported(ArchType arch, CompilerBackend backend)
 {
 	switch (arch)
 	{
@@ -1434,6 +1436,9 @@ static bool arch_is_supported(ArchType arch)
 		case ARCH_TYPE_RISCV64:
 		case ARCH_TYPE_ARM:
 			return true;
+		case ARCH_TYPE_AVR:
+		case ARCH_TYPE_XTENSA:
+			return backend == BACKEND_C;
 		default:
 			return false;
 	}
@@ -1767,6 +1772,7 @@ static ObjectFormatType object_format_from_os(OsType os, ArchType arch_type)
 			return OBJ_FORMAT_UNSUPPORTED;
 		case OS_TYPE_UNKNOWN:
 		case OS_TYPE_NONE:
+		case OS_TYPE_ELFIAMCU:
 			if (arch_is_wasm(arch_type)) return OBJ_FORMAT_WASM;
 			FALLTHROUGH;
 		case OS_TYPE_LINUX:
@@ -1829,6 +1835,7 @@ static int os_target_c_type_bits(OsType os, ArchType arch, CType type)
 		case OS_TYPE_LINUX:
 		case OS_TYPE_ANDROID:
 		case OS_TYPE_NONE:
+		case OS_TYPE_ELFIAMCU:
 		case OS_TYPE_FREEBSD:
 		case OS_TYPE_NETBSD:
 		case OS_TYPE_OPENBSD:
@@ -1885,9 +1892,10 @@ static AlignData os_target_alignment_of_int(OsType os, ArchType arch, int bits)
 		case ARCH_TYPE_PPC:
 		case ARCH_TYPE_PPC64LE:
 		case ARCH_TYPE_RISCV32:
-		case ARCH_TYPE_AVR:
 		case ARCH_TYPE_XTENSA:
 			return (AlignData) { MIN(64, bits), MIN(64, bits) };
+		case ARCH_TYPE_AVR:
+			return (AlignData) { 8, 8 };
 		case ARCH_TYPE_X86_64:   // NOLINT
 		case ARCH_TYPE_RISCV64:
 			return (AlignData) { bits, bits };
@@ -1904,8 +1912,8 @@ static AlignData os_target_alignment_of_int(OsType os, ArchType arch, int bits)
 			return (AlignData) { bits, bits };
 		case ARCH_TYPE_X86:
 			if (bits <= 32) return (AlignData) { bits, bits };
-			if (bits == 128) return (AlignData) { 128, 128 };
 			if (os == OS_TYPE_ELFIAMCU) return (AlignData) { 32, 32 };
+			if (bits == 128) return (AlignData) { 128, 128 };
 			if (os == OS_TYPE_WIN32 || os == OS_TYPE_NACL) return (AlignData) { 64, 64 };
 			return (AlignData) { 32, 64 };
 	}
@@ -1968,9 +1976,12 @@ static AlignData os_target_alignment_of_float(OsType os, ArchType arch, int bits
 		case ARCH_TYPE_RISCV64:
 		case ARCH_TYPE_WASM32:
 		case ARCH_TYPE_WASM64:
-		case ARCH_TYPE_AVR:
 		case ARCH_TYPE_XTENSA:
 			return (AlignData) { bits , bits }; // NOLINT
+		case ARCH_TYPE_AVR:
+			// LLVM's datalayout doesn't list half, which keeps its default alignment.
+			if (bits > 16) return (AlignData) { 8, 8 }; // NOLINT
+			return (AlignData) { bits, bits }; // NOLINT
 		case ARCH_TYPE_ARM:
 		case ARCH_TYPE_THUMB:
 		case ARCH_TYPE_THUMBEB:
@@ -2021,6 +2032,7 @@ static RelocModel arch_os_reloc_default(ArchType arch, OsType os, EnvironmentTyp
 			case OS_TYPE_NETBSD:
 			case OS_TYPE_UNKNOWN:
 			case OS_TYPE_NONE:
+			case OS_TYPE_ELFIAMCU:
 				switch (arch)
 				{
 					case ARCH_TYPE_MIPS64:
@@ -2036,6 +2048,7 @@ static RelocModel arch_os_reloc_default(ArchType arch, OsType os, EnvironmentTyp
 	{
 		case OS_TYPE_UNKNOWN:
 		case OS_TYPE_NONE:
+		case OS_TYPE_ELFIAMCU:
 		case OS_TYPE_FREEBSD:
 		case OS_TYPE_NETBSD:
 			switch (arch)
@@ -2077,6 +2090,7 @@ static bool arch_os_pic_default_forced(ArchType arch, OsType os)
 		case OS_TYPE_EMSCRIPTEN:
 		case OS_TYPE_UNKNOWN:
 		case OS_TYPE_NONE:
+		case OS_TYPE_ELFIAMCU:
 		case OS_TYPE_FREEBSD:
 		case OS_TYPE_LINUX:
 		case OS_TYPE_ANDROID:
@@ -2409,9 +2423,9 @@ void target_setup(BuildTarget *build_target)
 	}
 
 #ifndef XTENSA_ENABLE
-	if (build_target->arch_os_target == ELF_XTENSA)
+	if (build_target->arch_os_target == ELF_XTENSA && build_target->backend != BACKEND_C)
 	{
-		error_exit("Xtensa support is not available with this LLVM version.");
+		error_exit("Xtensa support is not available with this LLVM version, use '--backend=c'.");
 	}
 #endif
 
@@ -2457,7 +2471,7 @@ void target_setup(BuildTarget *build_target)
 
 	StringSlice target_triple_string = slice_from_string(compiler.platform.target_triple);
 	compiler.platform.arch = arch_from_llvm_string(slice_next_token(&target_triple_string, '-'));
-	if (!arch_is_supported(compiler.platform.arch))
+	if (!arch_is_supported(compiler.platform.arch, build_target->backend))
 	{
 		OUTF("WARNING! This architecture is unsupported.\n");
 	}
@@ -2516,7 +2530,8 @@ void target_setup(BuildTarget *build_target)
 	}
 	compiler.platform.integers[BIT1] = compiler.platform.integers[BITS8];
 
-	compiler.platform.align_pointer = (AlignData) { compiler.platform.width_pointer, compiler.platform.width_pointer };
+	int align_pointer = compiler.platform.arch == ARCH_TYPE_AVR ? 8 : compiler.platform.width_pointer;
+	compiler.platform.align_pointer = (AlignData) { align_pointer, align_pointer };
 	compiler.platform.width_c_short = os_target_c_type_bits(compiler.platform.os, compiler.platform.arch, CTYPE_SHORT);
 	compiler.platform.width_c_int = os_target_c_type_bits(compiler.platform.os, compiler.platform.arch, CTYPE_INT);
 	compiler.platform.width_c_long = os_target_c_type_bits(compiler.platform.os, compiler.platform.arch, CTYPE_LONG);

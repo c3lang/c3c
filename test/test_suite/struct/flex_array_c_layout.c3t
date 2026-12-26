@@ -22,9 +22,9 @@ struct flex__Page__ {
 };
 __C3_ASSERT_LAYOUT(sizeof(flex__Page) == 16, flex__Page_size);
 __C3_ASSERT_LAYOUT(__C3_ALIGNOF(flex__Page) == 8, flex__Page_align);
-__C3_ASSERT_LAYOUT(offsetof(flex__Page, prev_) == 0, flex__Page_prev_);
-__C3_ASSERT_LAYOUT(offsetof(flex__Page, size_) == 8, flex__Page_size_);
-__C3_ASSERT_LAYOUT(offsetof(flex__Page, data_) == 16, flex__Page_data_);
+__C3_ASSERT_LAYOUT(__c3_offsetof(flex__Page, prev_) == 0, flex__Page_prev_);
+__C3_ASSERT_LAYOUT(__c3_offsetof(flex__Page, size_) == 8, flex__Page_size_);
+__C3_ASSERT_LAYOUT(__c3_offsetof(flex__Page, data_) == 16, flex__Page_data_);
 flex__Page flex_g = { NULL, 7LL };
 uint8_t* ___var_4 = (uint8_t*)&(((uint8_t*)___var_5)[___var_8]);
 uint8_t* ___var_10 = (uint8_t*)___var_11;

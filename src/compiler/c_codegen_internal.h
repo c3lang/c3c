@@ -15,17 +15,10 @@ typedef int VariableId;
 static inline void *c_id_to_ptr(VariableId id) { return (void *)(uintptr_t)id; } // NOLINT(performance-no-int-to-ptr)
 static inline VariableId c_ptr_to_id(void *ptr) { return (VariableId)(uintptr_t)ptr; }
 
-typedef enum
-{
-	CV_VALUE,
-	CV_ADDRESS
-} CValueKind;
-
 typedef struct
 {
 	VariableId var;
 	Type *type;
-	CValueKind kind;
 	// The fault slot of an optional variable whose value this is (EXPR_DECL), or NULL. Reading the value checks it and
 	// jumps to the catch target first, as LLVM's BE_ADDRESS_OPTIONAL folds on rvalue.
 	const char *fault;
@@ -40,7 +33,6 @@ static inline void c_value_set_void(CValue *val)
 	{
 		val->var  = 0;
 		val->type = type_void;
-		val->kind = CV_VALUE;
 	}
 }
 
@@ -103,11 +95,13 @@ typedef struct GenContext
 	CCatch catch;
 	// The fault being propagated while emitting `defer catch` / `defer (catch err)` statements.
 	const char *defer_error_var;
-	int current_break_label;
-	int current_continue_label;
 	CValue retval;
 
 	CLocalVar *function_locals;
+	// True inside a startup function. Its arrays are static, as globals keep pointing to them.
+	bool in_startup;
+	// True while the constant being written is for a struct member that uses the packed copy of its type (T__p).
+	bool in_packed_copy;
 	const char *cur_func_name;
 	Decl *cur_func_decl;
 
@@ -160,6 +154,7 @@ void c_print(GenContext *c, const char *str);
 void c_emit_line(GenContext *c, SourceLocId loc);
 #define C_LINE_RESET "#line __c3_reset__\n"
 void c_printf(GenContext *c, const char *fmt, ...);
+VariableId c_emit_value(GenContext *c, CValue *value, Type *type, const char *fmt, ...);
 
 /* Module & Utility */
 const char *c_intern(const char *str);
@@ -220,6 +215,16 @@ CRet c_signature_ret(Signature *sig);
 const char *c_ident_read_fault_ref(GenContext *c, Decl *ident);
 void c_emit_jump_to_optional_exit(GenContext *c, const char *fault);
 void c_emit_fault_to_optional_exit(GenContext *c, const char *fault);
+// A constant assigned by c_emit_startup_function.
+typedef struct
+{
+	const char *lvalue;
+	// NULL unless optional.
+	const char *fault_ref;
+	Type *type;
+	Expr *value;
+} CStartupInit;
+
 // State for storing an expression into an optional variable, see c_optional_assign_begin.
 typedef struct
 {
@@ -231,16 +236,15 @@ typedef struct
 void c_optional_assign_begin(GenContext *c, COptionalAssign *assign, const char *fault_ref, Expr *rhs);
 void c_optional_assign_end(GenContext *c, COptionalAssign *assign);
 VariableId c_ensure_cvalue_var(GenContext *c, CValue *val, Type *fallback_type);
-void c_value_rvalue(GenContext *c, CValue *val);
-void c_value_addr(GenContext *c, CValue *val);
+void c_value_check_fault(GenContext *c, CValue *val);
+VariableId c_value_in_memory(GenContext *c, CValue *val);
 const char *c_addr_bytes(const CValue *addr);
-const char *c_arrow(const CValue *val);
 void c_emit_lanewise(GenContext *c, int result_var, Type *result_type, const char *tmpl, CValue *args, int arg_count);
 void c_emit_label(GenContext *c, int label_id);
 void c_emit_var_zero_init(GenContext *c, VariableId var_id, Type *type);
 void c_emit_store(GenContext *c, const char *dst, Type *type, CValue *src);
 void c_emit_assign_var(GenContext *c, VariableId dst_var, Type *dst_type, CValue *src_val);
-bool c_emit_function_decl(GenContext *c, Decl *fn, bool is_current_module);
+bool c_emit_function_decl(GenContext *c, Decl *fn);
 void c_emit_function(GenContext *c, Decl *fn);
 void c_emit_local_var_declarations(GenContext *c);
 void c_declare_local_here(GenContext *c, VariableId id);
@@ -251,23 +255,42 @@ Decl *get_struct_decl_from_type(Type *type);
 #define MAX_MEMBER_PATH 16
 int c_member_path(Decl *parent, Decl *member, int indices[MAX_MEMBER_PATH]);
 void c_declare_bitstruct_accessors(GenContext *c, Decl *decl);
-const char *c_emit_bitstruct_container(GenContext *c, Expr *parent_expr, Decl *member, int *out_container_var, Decl **out_bitstruct_decl);
+VariableId c_emit_bitstruct_container(GenContext *c, Expr *parent_expr, Decl *member, Decl **bitstruct_decl);
 void c_emit_lvalue_addr(GenContext *c, Expr *expr, CValue *out_val, Type *target_type);
 void c_emit_lvalue_read(GenContext *c, Expr *expr, CValue *out_val, Type *target_type);
 void c_emit_lvalue_assign(GenContext *c, Expr *left, CValue *addr, CValue *right_val, CValue *out_val);
 
 /* Global & Runtime */
 bool c_is_file_global(Decl *decl);
+// Both kinds of array initializers as a list, whose elements c_const_init_element reads.
+static inline ConstInitializer **c_const_init_elements(ConstInitializer *init)
+{
+	return init->kind == CONST_INIT_ARRAY_FULL ? init->init_array_full : init->init_array.elements;
+}
+
+// The value of `element`. An element with an index of its own replaces `index`.
+static inline ConstInitializer *c_const_init_element(ConstInitializer *element, ArrayIndex *index)
+{
+	if (element->kind != CONST_INIT_ARRAY_VALUE) return element;
+	*index = element->init_array_value.index;
+	return element->init_array_value.element;
+}
+
 bool c_can_emit_static_initializer(Expr *expr);
-bool c_const_init_needs_stores(ConstInitializer *init);
+bool c_const_init_is_static(ConstInitializer *init);
+bool c_const_init_has_slice(ConstInitializer *init);
 void c_emit_const_stores(GenContext *c, const char *lvalue, ConstInitializer *init);
 void c_emit_const_initializer_rec(GenContext *c, ConstInitializer *init);
 void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type);
 void c_emit_global_decl(GenContext *c, Decl *var);
+bool c_enum_assoc_is_static(Decl *enum_decl, Decl *param);
 void c_emit_enum_assoc_decl(GenContext *c, Decl *enum_decl, Decl *param);
 void c_emit_global_def(GenContext *c, Decl *var);
 void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn);
 void c_emit_runtime_header(const char *dir);
+void c_emit_statics_startup_function(GenContext *c, const char *name, CStartupInit *inits);
+CStartupInit c_startup_init(GenContext *c, Decl *var);
+void c_emit_unordered_structors(GenContext *c, const char *single_init_globals);
 GenContext *c_emit_runtime_c(const char *dir);
 void c_emit_const_float_literal(GenContext *c, double f);
 void c_emit_const_int_literal(GenContext *c, const ExprConst *ec, Type *type);
@@ -311,18 +334,6 @@ static inline int c_type_aggregate_len(Type *t)
 	}
 	int len = (int)t->array.len;
 	return len > 0 ? len : 1;
-}
-
-static inline bool c_decl_vec_contains(Decl **vec, Decl *target)
-{
-	FOREACH(Decl *, d, vec)
-	{
-		if (d == target)
-		{
-			return true;
-		}
-	}
-	return false;
 }
 
 static inline bool c_type_is_vec_or_arr(Type *t)
@@ -391,6 +402,8 @@ void c_emit_local_decl(GenContext *c, Decl *decl, CValue *value);
 void c_emit_fault_return(GenContext *c, const char *fault);
 void c_emit_stmt(GenContext *c, Ast *stmt);
 void c_emit_stmt_chain(GenContext *c, AstId current);
+void c_emit_cleanup(GenContext *c, AstId cleanup, const char *fault);
+const char *c_cond_expr_str(const CValue *cval, bool invert);
 void c_emit_asm_block_stmt(GenContext *c, Ast *stmt);
 
 /* Types */
@@ -408,7 +421,7 @@ const char *c_type_name(GenContext *c, Type *type);
 const char *c_type_zero_literal(Type *t);
 AlignSize c_type_alignment(Type *type);
 bool c_struct_is_packed(Decl *d);
-bool c_member_is_bytes(Decl *d, Decl *member);
+bool c_member_is_packed_copy(Decl *d, Decl *member);
 const char *c_member_name(Decl *d, int index);
 const char *c_member_path_str(Decl *parent, const int *indices, int depth);
 bool c_type_is_int128(Type *type);
@@ -467,6 +480,7 @@ static inline bool c_type_has_typeid(Type *t)
 
 /* Expressions & Builtins */
 void c_emit_expr(GenContext *c, CValue *value, Expr *expr);
+CValue c_emit_rvalue(GenContext *c, Expr *expr);
 bool c_param_by_ref(Type *type);
 bool c_param_is_split(Type *type);
 void c_emit_binary_op(GenContext *c, CValue *value, BinaryOp op, Type *expr_type, CValue left_value, CValue right_value, SourceLocId loc);

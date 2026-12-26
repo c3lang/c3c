@@ -1,33 +1,21 @@
 #include "c_codegen_internal.h"
 
+static Decl *decl_raw_replaced(Decl *decl)
+{
+	while (decl->replacement) decl = decl->replacement;
+	return decl;
+}
+
 Decl *c_decl_unwrap(Decl *decl)
 {
 	if (!decl)
 	{
 		return NULL;
 	}
-	while (decl->replacement)
-	{
-		decl = decl->replacement;
-	}
-	while (decl->decl_kind == DECL_ALIAS)
-	{
-		decl = decl->define_decl.alias;
-		while (decl && decl->replacement)
-		{
-			decl = decl->replacement;
-		}
-	}
-	if (decl->decl_kind != DECL_VAR || decl->var.kind != VARDECL_UNWRAPPED)
-	{
-		return decl;
-	}
-	decl = decl->var.alias;
-	while (decl && decl->replacement)
-	{
-		decl = decl->replacement;
-	}
-	return decl;
+	decl = decl_raw_replaced(decl);
+	while (decl->decl_kind == DECL_ALIAS) decl = decl_raw_replaced(decl->define_decl.alias);
+	if (decl->decl_kind != DECL_VAR || decl->var.kind != VARDECL_UNWRAPPED) return decl;
+	return decl_raw_replaced(decl->var.alias);
 }
 
 Type *c_unwrap_alias(Type *type)
@@ -244,19 +232,11 @@ const char *c_type_name(GenContext *c, Type *type)
 		case TYPE_TYPEID: return "c3typeid_t";
 		case TYPE_ANY:
 		case TYPE_INTERFACE: return "__c3_any__";
-		case TYPE_TYPEDEF:
-			if (type->decl && type->decl->distinct)
-			{
-				return c_type_name(c, type->decl->distinct->type);
-			}
-			return "void*";
 		case TYPE_POINTER: return c_intern(str_printf("%s*", c_type_name(c, type->pointer)));
 		case TYPE_STRUCT:
 		case TYPE_UNION:
 			ASSERT(type->decl);
 			return c_get_decl_name(type->decl);
-		case TYPE_BITSTRUCT:
-			return c_type_name(c, type->decl->strukt.container_type->type);
 		case TYPE_SLICE:
 		{
 			const char *base = c_type_name(c, type->array.base);
@@ -269,10 +249,6 @@ const char *c_type_name(GenContext *c, Type *type)
 		{
 			const char *base       = c_type_name(c, type->array.base);
 			unsigned long long len = type->type_kind == TYPE_FLEXIBLE_ARRAY ? 0 : (unsigned long long)type->array.len;
-			if (len == 0 && type->type_kind != TYPE_FLEXIBLE_ARRAY)
-			{
-				len = 1;
-			}
 			// @simd vectors are over-aligned, so they can't share the array's definition.
 			const char *kind = type->type_kind == TYPE_SIMD_VECTOR ? "simd" : "array";
 			return c_intern(str_printf("__c3_%s_%s_%llu", kind, c_sanitize_name(base), len));
@@ -283,7 +259,7 @@ const char *c_type_name(GenContext *c, Type *type)
 			if (!sig) return "__c3_fnptr_void";
 			return c_fnptr_name(sig);
 		}
-		default: return "void*";
+		default: UNREACHABLE
 	}
 }
 
@@ -343,8 +319,6 @@ AlignSize c_type_alignment(Type *type)
 	type = c_safe_type_lower(type);
 	switch (type->type_kind)
 	{
-		case TYPE_BITSTRUCT:
-			return c_type_alignment(type->decl->strukt.container_type->type);
 		case TYPE_ARRAY:
 		case TYPE_VECTOR:
 		case TYPE_FLEXIBLE_ARRAY:
@@ -372,7 +346,7 @@ bool c_struct_is_packed(Decl *d)
 }
 
 // Whether the C form of `type` has an alignment attribute, at any depth. On Windows `#pragma pack` can't lower that
-// alignment, so a packed struct keeps such members as bytes.
+// alignment, so a packed struct has a packed copy of the type instead (c_packed_type_name).
 static bool c_type_has_align_attr(Type *type)
 {
 	type = c_safe_type_lower(type);
@@ -382,8 +356,6 @@ static bool c_type_has_align_attr(Type *type)
 		case TYPE_U128:
 		case TYPE_SIMD_VECTOR:
 			return true;
-		case TYPE_BITSTRUCT:
-			return c_type_has_align_attr(type->decl->strukt.container_type->type);
 		case TYPE_ARRAY:
 		case TYPE_VECTOR:
 		case TYPE_FLEXIBLE_ARRAY:
@@ -405,10 +377,67 @@ static bool c_type_has_align_attr(Type *type)
 	}
 }
 
-// Whether `member` of `d` is kept as bytes in C, see c_type_has_align_attr.
-bool c_member_is_bytes(Decl *d, Decl *member)
+// Whether `member` of `d` has the packed copy of its type in C, see c_type_has_align_attr.
+bool c_member_is_packed_copy(Decl *d, Decl *member)
 {
 	return c_struct_is_packed(d) && c_type_has_align_attr(member->type);
+}
+
+// The C type with the layout of `type` and alignment 1.
+static const char *c_packed_type_name(GenContext *c, Type *type)
+{
+	type = c_safe_type_lower(type);
+	if (!c_type_has_align_attr(type)) return c_type_name(c, type);
+	if (c_type_is_int128(type)) return "__c3_packed_int128";
+	return str_printf("%s__p", c_type_name(c, type));
+}
+
+static void c_emit_packed_type_decl(GenContext *c, Type *type);
+
+// The members of a struct or union under `#pragma pack(1)`, with C3's gaps as explicit padding.
+static void c_emit_packed_members(GenContext *c, Decl *d, bool is_copy)
+{
+	ByteSize end = 0;
+	FOREACH_IDX(i, Decl *, m, d->strukt.members)
+	{
+		Type *mt      = c_safe_type_lower(m->type);
+		bool flexible = mt->type_kind == TYPE_FLEXIBLE_ARRAY;
+		if (m->offset > end) PRINTF("\tuint8_t __pad%d[%llu];\n", (int)i, (unsigned long long)(m->offset - end));
+		end = m->offset + type_size(mt);
+		// The copy's tail padding follows, and C allows nothing after a flexible array.
+		if (flexible && is_copy) continue;
+		PRINTF("\t%s %s%s;\n", c_packed_type_name(c, flexible ? mt->array.base : mt), c_member_name(d, i), flexible ? "[]" : "");
+	}
+}
+
+// Defines the type c_packed_type_name names.
+static void c_emit_packed_type_decl(GenContext *c, Type *type)
+{
+	type = c_safe_type_lower(type);
+	if (type->type_kind == TYPE_FLEXIBLE_ARRAY) type = c_safe_type_lower(type->array.base);
+	if (!c_type_has_align_attr(type) || c_type_is_int128(type)) return;
+	const char *name = c_packed_type_name(c, type);
+	if (htable_get(&c->gen_def, (void *)c_intern(name))) return;
+	htable_set(&c->gen_def, (void *)c_intern(name), (void *)1);
+	if (c_type_is_vec_or_arr(type))
+	{
+		c_emit_packed_type_decl(c, type->array.base);
+		PRINTF("#pragma pack(push, 1)\ntypedef struct { %s ptr[%llu]; } %s;\n#pragma pack(pop)\n",
+		       c_packed_type_name(c, type->array.base), (unsigned long long)type->array.len, name);
+	}
+	else
+	{
+		Decl *d       = type->decl;
+		bool is_union = type->type_kind == TYPE_UNION;
+		FOREACH(Decl *, m, d->strukt.members) c_emit_packed_type_decl(c, m->type);
+		PRINTF("#pragma pack(push, 1)\ntypedef %s {\n", is_union ? "union" : "struct");
+		c_emit_packed_members(c, d, true);
+		Decl *last    = VECLAST(d->strukt.members);
+		ByteSize used = is_union ? 0 : last->offset + type_size(last->type);
+		if (type_size(type) > used) PRINTF("\tuint8_t __pad[%llu];\n", (unsigned long long)(type_size(type) - used));
+		PRINTF("} %s;\n#pragma pack(pop)\n", name);
+	}
+	PRINTF("__C3_ASSERT_LAYOUT(sizeof(%s) == %llu, %s_size);\n", name, (unsigned long long)type_size(type), name);
 }
 
 static bool c_emit_struct_or_union_decl(GenContext *c, Type *type, const char *keyword)
@@ -420,27 +449,13 @@ static bool c_emit_struct_or_union_decl(GenContext *c, Type *type, const char *k
 	}
 	htable_set(&c->gen_def, (void *)name, (void *)1);
 
-	Decl *d         = type->decl;
-	int field_count = 0;
-	if (d && d->strukt.members)
+	Decl *d = type->decl;
+	ASSERT(vec_size(d->strukt.members));
+	FOREACH(Decl *, m, d->strukt.members)
 	{
-		FOREACH(Decl *, m, d->strukt.members)
-		{
-			if (!m)
-			{
-				continue;
-			}
-			Type *mt = c_safe_type_lower(m->type);
-			if (!mt || mt->type_kind == TYPE_VOID)
-			{
-				continue;
-			}
-			if (mt->type_kind != TYPE_POINTER)
-			{
-				c_emit_type_decl(c, mt);
-			}
-			field_count++;
-		}
+		Type *mt = c_safe_type_lower(m->type);
+		if (mt->type_kind != TYPE_POINTER) c_emit_type_decl(c, mt);
+		if (c_member_is_packed_copy(d, m)) c_emit_packed_type_decl(c, mt);
 	}
 
 	// C gives a struct its members' alignment and offsets; attributes can only raise them. A packed struct is
@@ -458,52 +473,31 @@ static bool c_emit_struct_or_union_decl(GenContext *c, Type *type, const char *k
 	{
 		PRINTF("%s %s__ {\n", keyword, name);
 	}
-	if (field_count == 0)
+	if (packed) c_emit_packed_members(c, d, false);
+	FOREACH_IDX(i, Decl *, m, packed ? NULL : d->strukt.members)
 	{
-		PRINT("\tchar __empty;\n");
-	}
-	else
-	{
-		FOREACH_IDX(i, Decl *, m, d->strukt.members)
+		Type *mt = c_safe_type_lower(m->type);
+		// C99 flexible array member: sema keeps it last and never alone.
+		bool flexible    = mt->type_kind == TYPE_FLEXIBLE_ARRAY;
+		const char *mtn  = c_type_name(c, flexible ? mt->array.base : mt);
+		const char *dims = flexible ? "[]" : "";
+		if (m->alignment > c_type_alignment(mt))
 		{
-			if (!m)
-			{
-				continue;
-			}
-			Type *mt = c_safe_type_lower(m->type);
-			if (!mt || mt->type_kind == TYPE_VOID)
-			{
-				mt = type_char;
-			}
-			// C99 flexible array member: sema keeps it last and never alone.
-			bool flexible     = mt->type_kind == TYPE_FLEXIBLE_ARRAY;
-			const char *mtn   = c_type_name(c, flexible ? mt->array.base : mt);
-			const char *dims  = flexible ? "[]" : "";
-			if (packed && m->padding) PRINTF("\tuint8_t __pad%d[%u];\n", (int)i, m->padding);
-			if (packed && c_type_has_align_attr(mt))
-			{
-				PRINTF("\tuint8_t %s[%s];\n", c_member_name(d, i), flexible ? "" : str_printf("%llu", (unsigned long long)type_size(mt)));
-			}
-			else if (!packed && m->alignment > c_type_alignment(mt))
-			{
-				PRINTF("\t__c3_aligned(%u) %s %s%s;\n", m->alignment, mtn, c_member_name(d, i), dims);
-			}
-			else
-			{
-				PRINTF("\t%s %s%s;\n", mtn, c_member_name(d, i), dims);
-			}
+			PRINTF("\t__c3_aligned(%u) %s %s%s;\n", m->alignment, mtn, c_member_name(d, i), dims);
+		}
+		else
+		{
+			PRINTF("\t%s %s%s;\n", mtn, c_member_name(d, i), dims);
 		}
 	}
 	PRINT("};\n");
 	if (packed) PRINT("#pragma pack(pop)\n");
-	if (field_count == 0) return true;
 	PRINTF("__C3_ASSERT_LAYOUT(sizeof(%s) == %llu, %s_size);\n", name, (unsigned long long)type_size(type), name);
 	PRINTF("__C3_ASSERT_LAYOUT(__C3_ALIGNOF(%s) == %u, %s_align);\n", name, align, name);
-	FOREACH_IDX(i, Decl *, m, d->strukt.members)
+	FOREACH_IDX(index, Decl *, m, d->strukt.members)
 	{
-		if (!m) continue;
-		const char *member = c_member_name(d, i);
-		PRINTF("__C3_ASSERT_LAYOUT(offsetof(%s, %s) == %u, %s_%s);\n", name, member, m->offset, name, member);
+		const char *member = c_member_name(d, index);
+		PRINTF("__C3_ASSERT_LAYOUT(__c3_offsetof(%s, %s) == %u, %s_%s);\n", name, member, m->offset, name, member);
 	}
 	return true;
 }
@@ -626,21 +620,6 @@ bool c_emit_type_decl(GenContext *c, Type *type)
 			}
 			return true;
 		}
-		case TYPE_BITSTRUCT:
-		{
-			Decl *d = type->decl;
-			if (!d)
-			{
-				return false;
-			}
-			const char *bs_name = c_get_decl_name(d);
-			if (htable_get(&c->gen_def, (void *)bs_name))
-			{
-				return false;
-			}
-			htable_set(&c->gen_def, (void *)bs_name, (void *)1);
-			return true;
-		}
 		default:
 			return false;
 	}
@@ -715,10 +694,6 @@ const char *c_typeid_ref(GenContext *c, Type *type)
 
 const char *c_fault_symbol_name(Decl *decl)
 {
-	if (!decl)
-	{
-		return "NULL";
-	}
 	const char *name = c_get_decl_name(decl);
 	return c_intern(str_printf("__c3_fault_%s", name));
 }
@@ -735,38 +710,8 @@ const char *c_fault_ref(GenContext *c, Decl *decl)
 	return sym;
 }
 
-static Type *c_unwrap_target_type(Type *t)
-{
-	t = c_unwrap_alias(t);
-	if (t && type_is_pointer(t) && t->pointer)
-	{
-		t = c_unwrap_alias(t->pointer);
-	}
-	return t;
-}
-
 Type *c_get_method_target_type(Decl *m)
 {
-	if (!m || m->decl_kind != DECL_FUNC)
-	{
-		return NULL;
-	}
-	if (m->func_decl.type_parent)
-	{
-		TypeInfo *ti = type_infoptr(m->func_decl.type_parent);
-		if (ti)
-		{
-			return c_unwrap_target_type(ti->type);
-		}
-	}
-	Signature *sig = &m->func_decl.signature;
-	if (sig->params && vec_size(sig->params) > 0)
-	{
-		Decl *self_p = sig->params[0];
-		if (self_p && (self_p->var.is_self || (self_p->name && strcmp(self_p->name, "self") == 0)))
-		{
-			return c_unwrap_target_type(self_p->type ? self_p->type : c_decl_type(self_p));
-		}
-	}
-	return NULL;
+	Type *t = c_unwrap_alias(type_infoptr(m->func_decl.type_parent)->type);
+	return type_is_pointer(t) && t->pointer ? c_unwrap_alias(t->pointer) : t;
 }

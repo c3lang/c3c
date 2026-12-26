@@ -1,0 +1,12 @@
+// #target: elf-avr
+// #opt: --use-stdlib=no
+module avr;
+
+int g;
+fn void start() @init { g = 1; }
+fn void stop() @finalizer { g = 2; }
+
+/* #expect: avr.ll
+
+@llvm.global_ctors = appending global [2 x { i32, ptr addrspace(1), ptr }]
+call addrspace(1) i16 @atexit(ptr addrspace(1) @avr.stop)

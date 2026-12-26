@@ -222,7 +222,7 @@ const char *c_int_limit_str(GenContext *c, Type *type, bool is_max)
 	if (c_type_is_int128(type))
 	{
 		if (!is_signed) return is_max ? "__c3_u128_not(__c3_u128_from_u64(0))" : "__c3_u128_from_u64(0)";
-		return is_max ? "__c3_u128_as_i128(__c3_u128_make(INT64_MAX, UINT64_MAX))" : "__c3_u128_as_i128(__c3_u128_make((uint64_t)1 << 63, 0))";
+		return is_max ? "__c3_u128_as_i128(__c3_u128_make(__C3_INT64_MAX, __C3_UINT64_MAX))" : "__c3_u128_as_i128(__c3_u128_make((uint64_t)1 << 63, 0))";
 	}
 	const char *tn = c_type_name(c, type);
 	int bits       = (int)type_size(type) * 8;
@@ -234,7 +234,7 @@ const char *c_int_limit_str(GenContext *c, Type *type, bool is_max)
 const char *c_shift_amount_str(Type *type, const char *expr)
 {
 	if (!c_type_is_int128(type)) return str_printf("(uint64_t)%s", expr);
-	return str_printf("(__c3_u128_hi(%s) ? UINT64_MAX : __c3_u128_lo(%s))", expr, expr);
+	return str_printf("(__c3_u128_hi(%s) ? __C3_UINT64_MAX : __c3_u128_lo(%s))", expr, expr);
 }
 
 // The checked add, sub or mult of `type`, called as `name(a, b, &result)`.

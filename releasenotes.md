@@ -41,6 +41,8 @@
 - Inline asm validates the size of registers in addresses, and a stack pointer index is swapped with the base when possible. #2463
 - Inline asm can use names with paths.
 - `@naked` functions may only contain asm statements and compile time code.
+- Support for `elf-arm` (Cortex-M) on the C backend. `elf-xtensa` works with the C backend without LLVM support for it.
+- C backend: the generated C no longer includes `<stdint.h>`, `<stddef.h>` or `<stdbool.h>`.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -142,6 +144,24 @@
 - Inline asm could silently use old values for a changed variable used both by value and by address.
 - Writing to a global in another module or an unwrapped optional in inline asm crashed the compiler.
 - The C backend ignored asm in `$for` and `$foreach` in `@naked` functions.
+- LLVM: `@init` and `@finalizer` crashed the compiler for AVR.
+- LLVM: `$$compare_exchange` on floating point values crashed the compiler.
+- C backend: `@finalizer` did not run with tcc, nor `@init` in a static library. #3775
+- C backend: the fault of a global optional was thread local.
+- C backend: calling an `@init` function directly did nothing.
+- C backend: static initializers lost the upper half of 128-bit bitstructs, and some constant addresses were zero or did not compile.
+- C backend: addresses in over-aligned members of packed structs were missing in other threads' thread locals, or did not compile.
+- C backend: slices in struct and array constants could dangle after the block that assigned them.
+- C backend: some different `@init` and `@finalizer` priorities, e.g. 1 and 2, ran as if they were the same.
+- C backend: compiling for iOS without an SDK crashed the compiler.
+- C backend: comparing with a value that never returns, e.g. `a == FAULT~!!`, crashed the compiler.
+- C backend: arithmetic on vectors of `void*` did not compile with cl.exe.
+- C backend: objects from cl.exe and clang-cl asked for the static C runtime regardless of `--wincrt`.
+- C backend: dynamic libraries did not link with tcc.
+- C backend: panic backtraces started with the panic functions.
+- C backend: `elf-avr` had the wrong `double` size, and did not compile with avr-gcc, nor `int128` with clang.
+- `elf-avr` structs had padding, unlike LLVM and C.
+- `mcu-x86` crashed the compiler.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

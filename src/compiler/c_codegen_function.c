@@ -43,10 +43,6 @@ static void c_name_variable(GenContext *c, VariableId id, const char *name, bool
 
 void c_register_function_local(GenContext *c, VariableId id, Type *type, bool is_static, Decl *decl)
 {
-	if (!id)
-	{
-		return;
-	}
 	Type *lowered = c_safe_type_lower(type);
 	ASSERT(lowered->type_kind != TYPE_VOID);
 	CLocalVar lv = {.id = id, .type = lowered, .is_static = is_static, .is_alloca = false, .alloca_count = 0, .decl = decl};
@@ -59,7 +55,7 @@ VariableId c_emit_alloca_array(GenContext *c, Type *base_type, ArrayIndex count)
 	ASSERT(lowered->type_kind != TYPE_VOID);
 	c_emit_type_forward_decl(c, lowered);
 	VariableId id = c_create_variable(c);
-	CLocalVar lv = {.id = id, .type = lowered, .is_static = false, .is_alloca = true, .alloca_count = count, .decl = NULL};
+	CLocalVar lv = {.id = id, .type = lowered, .is_static = c->in_startup, .is_alloca = true, .alloca_count = count, .decl = NULL};
 	vec_add(c->function_locals, lv);
 	return id;
 }
@@ -73,19 +69,13 @@ VariableId c_emit_temp_var(GenContext *c, CValue *value, Type *type)
 	c_register_function_local(c, id, lowered, false, NULL);
 	if (value)
 	{
-		*value = (CValue){.var = id, .kind = CV_VALUE, .type = lowered};
+		*value = (CValue){.var = id, .type = lowered};
 	}
 	return id;
 }
 
 VariableId c_get_or_create_decl_var(GenContext *c, Decl *decl)
 {
-	if (!decl)
-	{
-		VariableId v = c_create_variable(c);
-		c_register_function_local(c, v, type_int, false, NULL);
-		return v;
-	}
 	decl    = c_decl_unwrap(decl);
 	VariableId v = c_ptr_to_id(htable_get(&c->local_vars, decl));
 	if (v)
@@ -109,10 +99,6 @@ VariableId c_get_or_create_decl_var(GenContext *c, Decl *decl)
 
 VariableId c_get_decl_fault_var(GenContext *c, Decl *decl)
 {
-	if (!decl)
-	{
-		return 0;
-	}
 	decl = decl_raw(decl);
 	if (decl->decl_kind != DECL_VAR || decl->var.kind == VARDECL_UNWRAPPED || !IS_OPTIONAL(decl))
 	{
@@ -215,72 +201,35 @@ VariableId c_ensure_cvalue_var(GenContext *c, CValue *val, Type *fallback_type)
 	ASSERT(t->type_kind != TYPE_VOID);
 
 	val->type = t;
-	val->kind = CV_VALUE;
 	val->var  = c_create_variable(c);
 	c_emit_type_forward_decl(c, t);
 	c_emit_var_zero_init(c, val->var, t);
 	return val->var;
 }
 
-void c_value_rvalue(GenContext *c, CValue *val)
+// Reading the value of an optional variable (CValue.fault) jumps to the catch target on a fault.
+void c_value_check_fault(GenContext *c, CValue *val)
 {
-	if (val && val->fault)
-	{
-		c_emit_jump_to_optional_exit(c, val->fault);
-		val->fault = NULL;
-	}
-	if (!val || val->var == 0 || val->kind != CV_ADDRESS)
-	{
-		return;
-	}
-
-	Type *t = c_safe_type_lower(val->type);
-	if (t->type_kind == TYPE_VOID)
-	{
-		return;
-	}
-
-	c_emit_type_forward_decl(c, t);
-	const char *tname = c_type_name(c, t);
-	int temp          = c_create_variable(c);
-	c_register_function_local(c, temp, t, false, NULL);
-
-	if (c_type_is_aggregate(t))
-	{
-		PRINTF("%s ___var_%d;\n", tname, temp);
-		PRINTF("__c3_memcpy(&___var_%d, (void*)___var_%d, sizeof(%s));\n", temp, val->var, tname);
-	}
-	else
-	{
-		PRINTF("%s ___var_%d = *(%s*)___var_%d;\n", tname, temp, tname, val->var);
-	}
-	val->var  = temp;
-	val->kind = CV_VALUE;
+	if (!val->fault) return;
+	c_emit_jump_to_optional_exit(c, val->fault);
+	val->fault = NULL;
 }
 
-void c_value_addr(GenContext *c, CValue *val)
+// A copy of the value that lives as long as the function, so its address can be used.
+VariableId c_value_in_memory(GenContext *c, CValue *val)
 {
-	if (!val || val->var == 0 || val->kind == CV_ADDRESS)
-	{
-		return;
-	}
-
 	Type *t = c_safe_type_lower(val->type);
-	ASSERT(t->type_kind != TYPE_VOID);
-
 	c_emit_type_forward_decl(c, t);
 	VariableId temp = c_create_variable(c);
 	vec_add(c->function_locals, ((CLocalVar){ .id = temp, .type = t, .is_alloca = true }));
 	c_emit_assign_var(c, temp, t, val);
-	val->var  = temp;
-	val->kind = CV_ADDRESS;
+	return temp;
 }
 
 // A lanewise vector result: declares `result_type ___var_<result_var>` and sets every lane k to `tmpl`, where `$<i>`
 // stands for lane k of args[i] (a vector) or args[i] itself (a scalar, shared by all lanes), and `$k` for k.
 void c_emit_lanewise(GenContext *c, int result_var, Type *result_type, const char *tmpl, CValue *args, int arg_count)
 {
-	for (int i = 0; i < arg_count; i++) c_value_rvalue(c, &args[i]);
 	int len = (int)result_type->array.len;
 	ASSERT(c_type_is_vec_or_arr(result_type) && len > 0);
 	PRINTF("%s ___var_%d;\n", c_type_name(c, result_type), result_var);
@@ -319,11 +268,6 @@ const char *c_addr_bytes(const CValue *addr)
 	return str_printf(addr->align ? "(void*)(uintptr_t)___var_%d" : "(void*)___var_%d", addr->var);
 }
 
-const char *c_arrow(const CValue *val)
-{
-	return (val && val->kind == CV_ADDRESS) ? "->" : ".";
-}
-
 void c_emit_label(GenContext *c, int label_id)
 {
 	if (!label_id)
@@ -342,7 +286,7 @@ void c_emit_var_zero_init(GenContext *c, VariableId var_id, Type *type)
 
 // Store `src` into the C lvalue `dst`. Sema makes every conversion explicit, so the source has the destination's
 // type (compared by C name: two Type* for one C type are the same in C).
-// Only the C form differs: a zero value (var 0), or an aggregate held at an address.
+// A source without a variable is zero.
 void c_emit_store(GenContext *c, const char *dst, Type *type, CValue *src)
 {
 	type = c_safe_type_lower(type);
@@ -360,15 +304,6 @@ void c_emit_store(GenContext *c, const char *dst, Type *type, CValue *src)
 		return;
 	}
 	ASSERT(src->type && strcmp(c_type_name(c, type), c_type_name(c, c_safe_type_lower(src->type))) == 0);
-	if (src->kind == CV_ADDRESS)
-	{
-		if (c_type_is_aggregate(type))
-		{
-			PRINTF("__c3_memcpy(&%s, (void*)___var_%d, sizeof(%s));\n", dst, src->var, c_type_name(c, type));
-			return;
-		}
-		c_value_rvalue(c, src);
-	}
 	PRINTF("%s = ___var_%d;\n", dst, src->var);
 }
 
@@ -451,9 +386,8 @@ bool c_fn_is_main(Decl *fn)
 
 static bool c_emit_function_decl_here(GenContext *c, Decl *fn);
 
-bool c_emit_function_decl(GenContext *c, Decl *fn, bool is_current_module)
+bool c_emit_function_decl(GenContext *c, Decl *fn)
 {
-	(void)is_current_module;
 	ByteBuffer *prev = c_decl_stream_enter(c, c->decl_buffer);
 	bool emitted     = c_emit_function_decl_here(c, fn);
 	c->buffer        = prev;
@@ -467,10 +401,9 @@ static const char *c_function_attrs(Decl *fn, bool is_definition)
 	const char *attrs = "";
 	if (fn->func_decl.attr_init || fn->func_decl.attr_finalizer)
 	{
-		// GNU reserves priorities up to 100, and 101 runs the global initializers.
+		// GNU reserves priorities up to 100, and 101 runs the global initializers. The highest ones share a priority.
 		uint32_t prio = fn->func_decl.priority ? fn->func_decl.priority : MAX_PRIORITY;
-		int base_prio = fn->func_decl.attr_init ? 102 : 101;
-		int c_prio    = base_prio + (int)((prio - 1) * (65535 - base_prio) / (MAX_PRIORITY - 1));
+		int c_prio    = prio == MAX_PRIORITY ? MAX_PRIORITY : MIN((int)prio + 101, MAX_PRIORITY - 1);
 		attrs         = str_printf("__C3_%s(%d) ", fn->func_decl.attr_init ? "INIT" : "FINI", c_prio);
 	}
 	if (fn->func_decl.attr_inline && is_definition) attrs = str_printf("%s__C3_INLINE ", attrs);
@@ -543,7 +476,7 @@ static void c_emit_local_var_declaration(GenContext *c, CLocalVar *lv)
 	const char *align_str = c_align_attr_str(lv->decl, vt);
 	if (lv->alloca_count > 0)
 	{
-		PRINTF("\t%s%s ___var_%d[%lld] = {0};\n", align_str, tname, lv->id, (long long)lv->alloca_count);
+		PRINTF("\t%s%s%s ___var_%d[%lld] = {0};\n", lv->is_static ? "static " : "", align_str, tname, lv->id, (long long)lv->alloca_count);
 		return;
 	}
 	PRINTF("\t%s%s ___var_%d = %s;\n", align_str, tname, lv->id, c_type_zero_literal(vt));
@@ -590,8 +523,6 @@ void c_emit_function(GenContext *c, Decl *fn)
 	c->cur_func_decl            = fn;
 	c->catch                    = NO_CATCH;
 	c->defer_error_var          = NULL;
-	c->current_break_label      = 0;
-	c->current_continue_label   = 0;
 	c->current_block_live       = true;
 	c->retval                   = (CValue){0};
 	c->function_locals          = NULL;
@@ -638,16 +569,9 @@ void c_emit_function(GenContext *c, Decl *fn)
 		c_emit_type_forward_decl(c, ptype);
 		VariableId vid = c_create_variable(c);
 		vec_add(split_ids, c_param_is_split(ptype) ? c_create_variable(c) : 0);
-		if (d)
-		{
-			d = c_decl_unwrap(d);
-			htable_set(&c->local_vars, d, c_id_to_ptr(vid));
-			c_name_variable(c, vid, d->name, false);
-			if (IS_OPTIONAL(d))
-			{
-				c_get_decl_fault_var(c, d);
-			}
-		}
+		d = c_decl_unwrap(d);
+		htable_set(&c->local_vars, d, c_id_to_ptr(vid));
+		c_name_variable(c, vid, d->name, false);
 		if (c_param_is_split(ptype))
 		{
 			c_register_function_local(c, vid, ptype, false, d);
@@ -659,29 +583,14 @@ void c_emit_function(GenContext *c, Decl *fn)
 			c_register_function_local(c, vid, ptype, false, d);
 			PRINTF("__c3_memcpy(&___var_%d, ___ref_%d, sizeof(%s));\n", vid, vid, c_type_name(c, ptype));
 		}
-		else if (c_type_is_resolved(ptype) && type_size(ptype) == 0)
-		{
-			c_register_function_local(c, vid, ptype, false, d);
-		}
 		else
 		{
 			htable_set(&c->declared_vars, c_id_to_ptr(vid), (void *)1);
 		}
-		if (d && d->var.not_null && safe_mode_enabled() && type_is_pointer(ptype))
+		if (d->var.not_null && safe_mode_enabled() && type_is_pointer(ptype))
 		{
 			c_emit_panic_if(c, str_printf("___var_%d == NULL", vid), PANIC_FN_REF_PARAM, d->loc, d->name ? d->name : "(anon)", NULL, NULL);
 		}
-	}
-
-	if (fn == compiler.context.main)
-	{
-		PRINT("\t__c3_init_runtime();\n");
-	}
-	else if (fn->func_decl.attr_init)
-	{
-		PRINT("\tstatic bool ran_init = false;\n");
-		PRINT("\tif (ran_init) return;\n");
-		PRINT("\tran_init = true;\n");
 	}
 
 	c_emit_stmt(c, astptrzero(fn->func_decl.body));
@@ -704,26 +613,41 @@ void c_emit_function(GenContext *c, Decl *fn)
 
 	c->buffer = prev_buf;
 
-	// Static initializers may take the address of a static the body never used, which registers it, so they are
-	// rendered before anything is printed, and the statics are tentatively defined before any initializer.
-	const char **static_inits = NULL;
+	// Initializers may take the address of a static the body never used, which registers it, so they are rendered before
+	// anything is printed, and the statics are tentatively defined before any initializer.
+	const char **static_inits   = NULL;
+	CStartupInit *startup_inits = NULL;
+	ByteBuffer init_buf;
+	byte_buffer_init(&init_buf, 0);
+	c->buffer = &init_buf;
 	for (int i = 0; i < (int)vec_size(c->function_locals); i++)
 	{
 		CLocalVar lv = c->function_locals[i];
-		vec_add(static_inits, NULL);
+		vec_add(static_inits, "{0}");
 		if (!lv.is_static || htable_get(&c->declared_vars, c_id_to_ptr(lv.id))) continue;
 		// The fault slot of an optional static starts empty (no fault); the initializer is the value's.
 		bool is_fault_slot = lv.decl && c_ptr_to_id(htable_get(&c->local_fault_vars, decl_raw(lv.decl))) == lv.id;
 		Expr *init         = lv.decl && !is_fault_slot ? lv.decl->var.init_expr : NULL;
-		if (!init || !c_can_emit_static_initializer(init)) continue;
-		ByteBuffer init_buf;
-		byte_buffer_init(&init_buf, 0);
-		c->buffer = &init_buf;
+		if (!init) continue;
+		if (!c_can_emit_static_initializer(init))
+		{
+			vec_add(startup_inits, c_startup_init(c, lv.decl));
+			continue;
+		}
+		init_buf.write_idx = 0;
 		c_emit_const_init_expr(c, init, c_local_static_type(lv));
-		c->buffer = prev_buf;
 		static_inits[i] = str_copy((const char *)init_buf.bytes.ptr, init_buf.write_idx);
-		byte_buffer_free(&init_buf);
 	}
+	const char *startup = NULL;
+	if (startup_inits)
+	{
+		init_buf.write_idx       = 0;
+		const char *startup_name = str_printf("__c3_init_statics_%s", fn_name);
+		c_emit_statics_startup_function(c, startup_name, startup_inits);
+		startup = str_copy((const char *)init_buf.bytes.ptr, init_buf.write_idx);
+	}
+	byte_buffer_free(&init_buf);
+	c->buffer = prev_buf;
 	for (int pass = 0; pass < 2; pass++)
 	{
 		FOREACH_IDX(i, CLocalVar, lv, c->function_locals)
@@ -742,9 +666,10 @@ void c_emit_function(GenContext *c, Decl *fn)
 				continue;
 			}
 			htable_set(&c->declared_vars, c_id_to_ptr(lv.id), (void *)1);
-			PRINTF(" = %s;\n", static_inits[i] ? static_inits[i] : "{0}");
+			PRINTF(" = %s;\n", i < (int)vec_size(static_inits) ? static_inits[i] : "{0}");
 		}
 	}
+	if (startup) PRINT(startup);
 
 	bool is_structor = fn->func_decl.attr_init || fn->func_decl.attr_finalizer;
 	uint32_t prio    = fn->func_decl.priority ? fn->func_decl.priority : MAX_PRIORITY;

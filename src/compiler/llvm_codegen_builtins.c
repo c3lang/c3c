@@ -99,6 +99,14 @@ INLINE void llvm_emit_compare_exchange(GenContext *c, BEValue *result_value, Exp
 		normal_args[i] = llvm_load_value_store(c, &value);
 	}
 	Type *type = value.type;
+	// cmpxchg doesn't take floats, so pass them as integers.
+	bool is_float = type_is_float(type_flatten(type));
+	if (is_float)
+	{
+		LLVMTypeRef int_type = LLVMIntTypeInContext(c->context, (unsigned)type_size(type) * 8);
+		normal_args[1] = LLVMBuildBitCast(c->builder, normal_args[1], int_type, "");
+		normal_args[2] = LLVMBuildBitCast(c->builder, normal_args[2], int_type, "");
+	}
 	bool is_volatile = args[3]->const_expr.b;
 	bool is_weak = args[4]->const_expr.b;
 	uint64_t success_ordering = args[5]->const_expr.ixx.i.low;
@@ -114,7 +122,9 @@ INLINE void llvm_emit_compare_exchange(GenContext *c, BEValue *result_value, Exp
 	if (is_volatile) LLVMSetVolatile(result, true);
 	if (is_weak) LLVMSetWeak(result, true);
 
-	llvm_value_set(result_value, llvm_emit_extract_value(c, result, 0), type);
+	LLVMValueRef witnessed = llvm_emit_extract_value(c, result, 0);
+	if (is_float) witnessed = LLVMBuildBitCast(c->builder, witnessed, llvm_get_type(c, type), "");
+	llvm_value_set(result_value, witnessed, type);
 }
 
 INLINE void llvm_emit_unreachable_stmt(GenContext *c, BEValue *result_value)

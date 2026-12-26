@@ -15,9 +15,9 @@ fn void set_op(Op* op) @export("pk_op") { *op = { 3 }; }
 
 struct pk__Wide__ {
 	uint8_t c_;
-	uint8_t x_[16];
+	__c3_packed_int128 x_;
 };
-pk__Wide pk_wide = { .c_ = 1ULL, .x_ = { 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF } };
+pk__Wide pk_wide = { .c_ = 1ULL, .x_ = __C3_PACKED_INT128_INIT(0xffffffffffffffffULL, 0xfffffffffffffffeULL) };
 int64_t pk_get(pk__Packed* p_) {
 {
 pk__Packed* ___var_4 = (pk__Packed*)p_;

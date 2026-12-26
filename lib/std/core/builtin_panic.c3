@@ -32,6 +32,18 @@ macro void breakpoint() @builtin
 	$$breakpoint();
 }
 
+<*
+ Whether the backtrace symbol `function` is `$name`, or starts with it. C backend symbols have "__" for ".".
+*>
+macro bool @is_backtrace_function(String function, String $name, bool $prefix = false) @local
+{
+	$if $prefix:
+		return function.starts_with($name) || function.starts_with(@str_replace($name, ".", "__"));
+	$else
+		return function == $name || function == @str_replace($name, ".", "__");
+	$endif
+}
+
 fn int panic_print_backtrace_count(BacktraceList backtrace, int backtraces_to_ignore)
 {
 	bool inside_builtin_panic_skipped = true;
@@ -40,13 +52,13 @@ fn int panic_print_backtrace_count(BacktraceList backtrace, int backtraces_to_ig
 		String function_name = backtrace[i].function;
 		switch
 		{
-			case function_name == "std.os.backtrace.capture_current":
-			case function_name == "std.core.builtin.print_backtrace":
-			case function_name == "std.core.builtin.default_panic":
-			case function_name == "std.core.builtin.panicf":
-			case function_name.starts_with("std.core.runtime.panics."):
-			case function_name.starts_with("std.core.runtime.panic_test."):
-			case function_name.starts_with("std.core.runtime.test_panic."):
+			case @is_backtrace_function(function_name, "std.os.backtrace.capture_current"):
+			case @is_backtrace_function(function_name, "std.core.builtin.print_backtrace"):
+			case @is_backtrace_function(function_name, "std.core.builtin.default_panic"):
+			case @is_backtrace_function(function_name, "std.core.builtin.panicf"):
+			case @is_backtrace_function(function_name, "std.core.runtime.panics.", $prefix: true):
+			case @is_backtrace_function(function_name, "std.core.runtime.panic_test.", $prefix: true):
+			case @is_backtrace_function(function_name, "std.core.runtime.test_panic.", $prefix: true):
 			case function_name == "__GI___sigaction":
 				backtraces_to_ignore = i + 1;
 			default:

@@ -1,0 +1,17 @@
+// #target: elf-avr
+// #opt: --use-stdlib=no
+module avr;
+
+struct Mixed { char a; int b; char c; ulong d; char e; double f; char g; void* h; char i; int128 j; }
+$assert Mixed::size == 43;
+$assert Mixed::alignment == 1;
+
+Mixed g_mixed @export("g_mixed");
+fn double calc(Mixed* m) @export("calc")
+{
+	return m.f * (double)m.d + m.b;
+}
+
+/* #expect: avr.c
+
+__C3_ASSERT_LAYOUT(sizeof(avr__Mixed) == 43, avr__Mixed_size);

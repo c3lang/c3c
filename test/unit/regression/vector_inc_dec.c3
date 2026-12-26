@@ -82,3 +82,20 @@ fn void pointer_vector_diff()
 	void*[<2>] v2 = { &bytes[1], &bytes[6] };
 	assert(v1 - v2 == { 4, -4 });
 }
+
+fn void void_pointer_arithmetic()
+{
+	char[8] bytes;
+	void*[<2>] start = { &bytes[1], &bytes[4] };
+	void*[<2>] v = start;
+	v++;
+	++v;
+	v--;
+	assert(v - start == { 1, 1 });
+	v += 2;
+	v -= 1;
+	assert(v - start == { 2, 2 });
+	int[<2>] offsets = { 1, 2 };
+	assert((v + offsets) - start == { 3, 4 });
+	assert((v - offsets) - start == { 1, 0 });
+}

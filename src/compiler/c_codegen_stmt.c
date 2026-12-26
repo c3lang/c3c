@@ -5,32 +5,8 @@
 
 void c_emit_local_decl(GenContext *c, Decl *decl, CValue *value)
 {
-	if (!decl || !c->current_block_live)
-	{
-		return;
-	}
-
-	if (c_is_file_global(decl))
-	{
-		if (value)
-		{
-			value->type = c_decl_type(decl);
-			c_emit_type_forward_decl(c, value->type);
-			value->var        = c_create_variable(c);
-			value->kind       = CV_VALUE;
-			const char *gname = c_get_decl_name(decl);
-			if (value->type->type_kind == TYPE_ARRAY)
-			{
-				PRINTF("%s ___var_%d;\n", c_type_name(c, value->type), value->var);
-				PRINTF("__c3_memcpy(&___var_%d, &%s, sizeof(%s));\n", value->var, gname, gname);
-			}
-			else
-			{
-				PRINTF("%s ___var_%d = %s;\n", c_type_name(c, value->type), value->var, gname);
-			}
-		}
-		return;
-	}
+	if (!c->current_block_live) return;
+	ASSERT(!c_is_file_global(decl));
 
 	Type *var_type = c_decl_type(decl);
 	ASSERT(var_type->type_kind != TYPE_VOID);
@@ -47,7 +23,7 @@ void c_emit_local_decl(GenContext *c, Decl *decl, CValue *value)
 	if (value)
 	{
 		// Used as an expression the decl is its variable; an optional one is checked when the value is read.
-		*value = (CValue){.var = vid, .kind = CV_VALUE, .type = var_type, .fault = fault_ref};
+		*value = (CValue){.var = vid, .type = var_type, .fault = fault_ref};
 	}
 
 	if (decl->var.init_expr && !decl->var.is_static)
@@ -77,21 +53,10 @@ void c_emit_fault_return(GenContext *c, const char *fault)
 	c->current_block_live = false;
 }
 
-static const char *c_cond_expr_str(const CValue *cval, bool invert)
+const char *c_cond_expr_str(const CValue *cval, bool invert)
 {
-	if (!cval || cval->var == 0)
-	{
-		return invert ? "0" : "1";
-	}
-	if (cval->type && cval->type->type_kind == TYPE_SLICE)
-	{
-		return str_printf("___var_%d.len %s 0", cval->var, invert ? "==" : "!=");
-	}
-	if (cval->type && (cval->type->type_kind == TYPE_ANY || cval->type->type_kind == TYPE_INTERFACE))
-	{
-		return str_printf("___var_%d.ptr %s NULL", cval->var, invert ? "==" : "!=");
-	}
-	if (cval->type && (type_is_pointer(cval->type) || cval->type->type_kind == TYPE_FUNC_PTR))
+	if (cval->var == 0) return invert ? "0" : "1";
+	if (type_is_pointer(cval->type) || cval->type->type_kind == TYPE_FUNC_PTR)
 	{
 		return str_printf("___var_%d %s NULL", cval->var, invert ? "==" : "!=");
 	}
@@ -117,8 +82,7 @@ static void c_emit_if_stmt(GenContext *c, Ast *stmt)
 	CValue condition = {0};
 	if (cond_id)
 	{
-		c_emit_expr(c, &condition, exprptr(cond_id));
-		c_value_rvalue(c, &condition);
+		condition = c_emit_rvalue(c, exprptr(cond_id));
 	}
 
 	PRINTF("if (%s) {\n", c_cond_expr_str(&condition, false));
@@ -184,10 +148,6 @@ static void c_emit_for_stmt(GenContext *c, Ast *stmt)
 	int loop_body             = skip_first ? c_create_label(c) : 0;
 	int loop_cont             = c_create_label(c);
 	int loop_exit             = c_create_label(c);
-	int old_break             = c->current_break_label;
-	int old_cont              = c->current_continue_label;
-	c->current_break_label    = loop_exit;
-	c->current_continue_label = loop_cont;
 
 	stmt->for_stmt.codegen.continue_block = c_id_to_ptr(loop_cont);
 	stmt->for_stmt.codegen.exit_block     = c_id_to_ptr(loop_exit);
@@ -200,8 +160,6 @@ static void c_emit_for_stmt(GenContext *c, Ast *stmt)
 	{
 		c_emit_panic_fn(c, PANIC_FN_INFINITE_LOOP, stmt->loc, NULL, NULL);
 		c->current_block_live     = false;
-		c->current_break_label    = old_break;
-		c->current_continue_label = old_cont;
 		return;
 	}
 	if (skip_first)
@@ -213,9 +171,7 @@ static void c_emit_for_stmt(GenContext *c, Ast *stmt)
 	c_emit_label(c, loop_start);
 	if (cond_id)
 	{
-		CValue cond_val = {0};
-		c_emit_expr(c, &cond_val, exprptr(cond_id));
-		c_value_rvalue(c, &cond_val);
+		CValue cond_val = c_emit_rvalue(c, exprptr(cond_id));
 		if (cond_val.var != 0)
 		{
 			PRINTF("if (%s) goto __C3_LABEL_%d;\n", c_cond_expr_str(&cond_val, true), loop_exit);
@@ -239,9 +195,6 @@ static void c_emit_for_stmt(GenContext *c, Ast *stmt)
 	c->current_block_live = false;
 
 	c_emit_label(c, loop_exit);
-
-	c->current_break_label    = old_break;
-	c->current_continue_label = old_cont;
 }
 
 static bool is_constant_int_switch(AstSwitchStmt *sw, ExprId cond_id)
@@ -307,9 +260,7 @@ static void c_emit_nextcase_stmt(GenContext *c, Ast *stmt)
 		return;
 	}
 
-	CValue next_val = {0};
-	c_emit_expr(c, &next_val, stmt->nextcase_stmt.nextcase_value);
-	c_value_rvalue(c, &next_val);
+	CValue next_val = c_emit_rvalue(c, stmt->nextcase_stmt.nextcase_value);
 	c_ensure_cvalue_var(c, &next_val, stmt->nextcase_stmt.nextcase_value->type);
 
 	int retry_var   = c_ptr_to_id(parent->switch_stmt.codegen.retry.var);
@@ -370,9 +321,7 @@ static void c_emit_switch_stmt(GenContext *c, Ast *stmt)
 	Ast **cases       = sw->cases;
 	bool is_const_int = is_constant_int_switch(sw, cond_id);
 
-	int old_break                          = c->current_break_label;
 	int switch_exit                        = c_create_label(c);
-	c->current_break_label                 = switch_exit;
 	stmt->switch_stmt.codegen.exit_block = c_id_to_ptr(switch_exit);
 
 	Ast *default_case = NULL;
@@ -391,9 +340,7 @@ static void c_emit_switch_stmt(GenContext *c, Ast *stmt)
 		Type *cond_type = exprptr(cond_id)->type;
 		int cond_var    = c_create_variable(c);
 		c_emit_var_zero_init(c, cond_var, cond_type);
-		CValue cond_val = {0};
-		c_emit_expr(c, &cond_val, exprptr(cond_id));
-		c_value_rvalue(c, &cond_val);
+		CValue cond_val = c_emit_rvalue(c, exprptr(cond_id));
 		c_ensure_cvalue_var(c, &cond_val, cond_type);
 		PRINTF("___var_%d = ___var_%d;\n", cond_var, cond_val.var);
 
@@ -463,9 +410,7 @@ static void c_emit_switch_stmt(GenContext *c, Ast *stmt)
 			is_type_switch = (exprptr(cond_id)->type && exprptr(cond_id)->type->canonical == type_typeid);
 			cond_var       = c_create_variable(c);
 			c_emit_var_zero_init(c, cond_var, cond_type);
-			CValue cond_val = {0};
-			c_emit_expr(c, &cond_val, exprptr(cond_id));
-			c_value_rvalue(c, &cond_val);
+			CValue cond_val = c_emit_rvalue(c, exprptr(cond_id));
 			c_ensure_cvalue_var(c, &cond_val, cond_type);
 			PRINTF("___var_%d = ___var_%d;\n", cond_var, cond_val.var);
 		}
@@ -485,16 +430,13 @@ static void c_emit_switch_stmt(GenContext *c, Ast *stmt)
 			{
 				continue;
 			}
-			CValue case_expr_val = {0};
-			c_emit_expr(c, &case_expr_val, exprptr(case_stmt->case_stmt.expr));
-			c_value_rvalue(c, &case_expr_val);
+			CValue case_expr_val = c_emit_rvalue(c, exprptr(case_stmt->case_stmt.expr));
 
 			CValue to_expr_val = {0};
 			bool has_to        = (case_stmt->case_stmt.to_expr != 0);
 			if (has_to)
 			{
-				c_emit_expr(c, &to_expr_val, exprptr(case_stmt->case_stmt.to_expr));
-				c_value_rvalue(c, &to_expr_val);
+				to_expr_val = c_emit_rvalue(c, exprptr(case_stmt->case_stmt.to_expr));
 			}
 
 			if (!has_cond)
@@ -510,7 +452,7 @@ static void c_emit_switch_stmt(GenContext *c, Ast *stmt)
 			else
 			{
 				// Same semantics as `==`, as llvm_emit_comp.
-				CValue cond_val = { .var = cond_var, .type = cond_type, .kind = CV_VALUE };
+				CValue cond_val = { .var = cond_var, .type = cond_type };
 				c_ensure_cvalue_var(c, &case_expr_val, cond_type);
 				CValue match;
 				if (has_to)
@@ -556,7 +498,18 @@ static void c_emit_switch_stmt(GenContext *c, Ast *stmt)
 	}
 
 	c_emit_label(c, switch_exit);
-	c->current_break_label = old_break;
+}
+
+// Emits the defers `cleanup`; `fault` is what `defer (catch err)` sees, NULL to keep the current one.
+void c_emit_cleanup(GenContext *c, AstId cleanup, const char *fault)
+{
+	if (!cleanup) return;
+	const char *saved = c->defer_error_var;
+	if (fault) c->defer_error_var = fault;
+	PRINT("{\n");
+	c_emit_stmt_chain(c, cleanup);
+	PRINT("}\n");
+	c->defer_error_var = saved;
 }
 
 // Leave a macro block, as llvm_emit_block_exit_return.
@@ -586,8 +539,7 @@ static void c_emit_block_exit_return(GenContext *c, Ast *stmt)
 	CValue ret_val = {0};
 	if (ret_expr)
 	{
-		c_emit_expr(c, &ret_val, ret_expr);
-		c_value_rvalue(c, &ret_val);
+		ret_val = c_emit_rvalue(c, ret_expr);
 	}
 	c->catch = saved;
 
@@ -595,23 +547,13 @@ static void c_emit_block_exit_return(GenContext *c, Ast *stmt)
 	{
 		c_emit_assign_var(c, exit->return_out, exit->return_type, &ret_val);
 	}
-	if (stmt->return_stmt.cleanup)
-	{
-		PRINT("{\n");
-		c_emit_stmt_chain(c, stmt->return_stmt.cleanup);
-		PRINT("}\n");
-	}
+	c_emit_cleanup(c, stmt->return_stmt.cleanup, NULL);
 	PRINTF("goto __C3_LABEL_%d;\n", exit->return_exit);
 	c->current_block_live = false;
 	if (err_cleanup)
 	{
 		c_emit_label(c, err_cleanup);
-		const char *saved_defer_error = c->defer_error_var;
-		c->defer_error_var            = error;
-		PRINT("{\n");
-		c_emit_stmt_chain(c, astid(copy_ast_defer(astptr(stmt->return_stmt.cleanup_fail))));
-		PRINT("}\n");
-		c->defer_error_var = saved_defer_error;
+		c_emit_cleanup(c, astid(copy_ast_defer(astptr(stmt->return_stmt.cleanup_fail))), error);
 		ASSERT(exit->catch.label && "Optional evaluated without a catch target");
 		PRINTF("goto __C3_LABEL_%d;\n", exit->catch.label);
 		c->current_block_live = false;
@@ -644,33 +586,19 @@ static void c_emit_return(GenContext *c, Ast *stmt)
 	bool has_ret   = false;
 	if (stmt->return_stmt.expr)
 	{
-		c_emit_expr(c, &ret_val, stmt->return_stmt.expr);
-		c_value_rvalue(c, &ret_val);
+		ret_val = c_emit_rvalue(c, stmt->return_stmt.expr);
 		has_ret   = true;
 		c->retval = ret_val;
 	}
 	c->catch = saved;
 
-	if (stmt->return_stmt.cleanup)
-	{
-		PRINT("{\n");
-		c_emit_stmt_chain(c, stmt->return_stmt.cleanup);
-		PRINT("}\n");
-	}
+	c_emit_cleanup(c, stmt->return_stmt.cleanup, NULL);
 	c_emit_return_value(c, has_ret, ret_val);
 
 	if (err_label)
 	{
 		c_emit_label(c, err_label);
-		if (stmt->return_stmt.cleanup_fail)
-		{
-			const char *saved_defer_error = c->defer_error_var;
-			c->defer_error_var            = err;
-			PRINT("{\n");
-			c_emit_stmt_chain(c, stmt->return_stmt.cleanup_fail);
-			PRINT("}\n");
-			c->defer_error_var = saved_defer_error;
-		}
+		c_emit_cleanup(c, stmt->return_stmt.cleanup_fail, err);
 		c_emit_fault_return(c, err);
 	}
 }
@@ -685,7 +613,7 @@ static void c_emit_return_value(GenContext *c, bool has_ret, CValue ret_val)
 		const char *value = str_printf("(%s)%s", tname, c_type_zero_literal(ret.value));
 		if (has_ret && ret_val.var)
 		{
-			ASSERT(ret_val.kind == CV_VALUE && strcmp(tname, c_type_name(c, c_safe_type_lower(ret_val.type))) == 0);
+			ASSERT(strcmp(tname, c_type_name(c, c_safe_type_lower(ret_val.type))) == 0);
 			value = str_printf("___var_%d", ret_val.var);
 		}
 		PRINTF("%s%s;\n", ret.optional ? "*___ret_out = " : "return ", value);
@@ -775,10 +703,6 @@ static void c_emit_asm_end(GenContext *c)
 static const char *c_get_asm_operand_name(GenContext *c, Decl *decl)
 {
 	decl = c_decl_unwrap(decl);
-	if (!decl)
-	{
-		return "0";
-	}
 	if (c_is_file_global(decl))
 	{
 		c_emit_global_decl(c, decl);
@@ -825,9 +749,7 @@ static void c_append_asm_input(GenContext *c, char **list, AsmOperand *operand, 
 		case ASM_ARG_REGVAR:
 		case ASM_ARG_VALUE:
 		{
-			CValue value = {0};
-			c_emit_expr(c, &value, expr);
-			c_value_rvalue(c, &value);
+			CValue value = c_emit_rvalue(c, expr);
 			c_ensure_cvalue_var(c, &value, expr->type);
 			const char *constraint = operand->is_output ? str_printf("%d", operand->number) : codegen_asm_reg_constraint(expr->type);
 			// gcc uses the stack pointer for "r" if it has the same value, "l" is any other register.
@@ -981,74 +903,27 @@ void c_emit_stmt(GenContext *c, Ast *stmt)
 			c_emit_block_exit_return(c, stmt);
 			return;
 		case AST_BREAK_STMT:
-		{
-			if (stmt->contbreak_stmt.defers)
-			{
-				c_emit_stmt_chain(c, stmt->contbreak_stmt.defers);
-			}
-			Ast *target = stmt->contbreak_stmt.ast ? astptrzero(stmt->contbreak_stmt.ast) : NULL;
-			if (target)
-			{
-				int lbl = 0;
-				if (target->ast_kind == AST_FOR_STMT)
-				{
-					lbl = c_ptr_to_id(target->for_stmt.codegen.exit_block);
-				}
-				else if (target->ast_kind == AST_IF_STMT)
-				{
-					lbl = c_ptr_to_id(target->if_stmt.codegen.break_block);
-				}
-				else if (target->ast_kind == AST_SWITCH_STMT)
-				{
-					lbl = c_ptr_to_id(target->switch_stmt.codegen.exit_block);
-				}
-				if (lbl)
-				{
-					PRINTF("goto __C3_LABEL_%d;\n", lbl);
-					c->current_block_live = false;
-					return;
-				}
-			}
-			if (c->current_break_label)
-			{
-				PRINTF("goto __C3_LABEL_%d;\n", c->current_break_label);
-			}
-			else
-			{
-				PRINT("break;\n");
-			}
-			c->current_block_live = false;
-			return;
-		}
 		case AST_CONTINUE_STMT:
 		{
-			if (stmt->contbreak_stmt.defers)
+			c_emit_stmt_chain(c, stmt->contbreak_stmt.defers);
+			Ast *target = astptr(stmt->contbreak_stmt.ast);
+			void *block = NULL;
+			switch (target->ast_kind)
 			{
-				c_emit_stmt_chain(c, stmt->contbreak_stmt.defers);
+				case AST_FOR_STMT:
+					block = stmt->ast_kind == AST_BREAK_STMT ? target->for_stmt.codegen.exit_block : target->for_stmt.codegen.continue_block;
+					break;
+				case AST_IF_STMT:
+					block = target->if_stmt.codegen.break_block;
+					break;
+				case AST_SWITCH_STMT:
+					block = target->switch_stmt.codegen.exit_block;
+					break;
+				default:
+					UNREACHABLE_VOID
 			}
-			Ast *target = stmt->contbreak_stmt.ast ? astptrzero(stmt->contbreak_stmt.ast) : NULL;
-			if (target)
-			{
-				int lbl = 0;
-				if (target->ast_kind == AST_FOR_STMT)
-				{
-					lbl = c_ptr_to_id(target->for_stmt.codegen.continue_block);
-				}
-				if (lbl)
-				{
-					PRINTF("goto __C3_LABEL_%d;\n", lbl);
-					c->current_block_live = false;
-					return;
-				}
-			}
-			if (c->current_continue_label)
-			{
-				PRINTF("goto __C3_LABEL_%d;\n", c->current_continue_label);
-			}
-			else
-			{
-				PRINT("continue;\n");
-			}
+			ASSERT(block);
+			PRINTF("goto __C3_LABEL_%d;\n", c_ptr_to_id(block));
 			c->current_block_live = false;
 			return;
 		}
@@ -1065,7 +940,7 @@ void c_emit_stmt(GenContext *c, Ast *stmt)
 				Expr *assert_expr = exprptr(stmt->assert_stmt.expr);
 				c_emit_expr(c, &cval, assert_expr);
 				if (!c->current_block_live) return;
-				c_value_rvalue(c, &cval);
+				c_value_check_fault(c, &cval);
 				c_ensure_cvalue_var(c, &cval, type_bool);
 				PRINTF("if (!___var_%d) {\n", cval.var);
 				SourceLocId loc             = assert_expr->loc;
@@ -1099,8 +974,7 @@ void c_emit_stmt(GenContext *c, Ast *stmt)
 		case AST_DEFER_STMT:
 			return;
 		default:
-			PRINT("/* STMT */\n");
-			return;
+			UNREACHABLE_VOID
 	}
 }
 

@@ -15,16 +15,83 @@
 #endif
 
 
-#include <stdint.h>
-#include <stddef.h>
-#include <stdbool.h>
+// No C library headers: a cross compiler may have none, or find the host's, and their declarations could clash with the
+// program's. The types are the compiler's own, so they match its headers if something does include them.
+#if defined(__INT8_TYPE__)
+typedef __INT8_TYPE__ int8_t;
+typedef __INT16_TYPE__ int16_t;
+typedef __INT32_TYPE__ int32_t;
+typedef __INT64_TYPE__ int64_t;
+typedef __UINT8_TYPE__ uint8_t;
+typedef __UINT16_TYPE__ uint16_t;
+typedef __UINT32_TYPE__ uint32_t;
+typedef __UINT64_TYPE__ uint64_t;
+#else
+typedef signed char int8_t;
+typedef short int16_t;
+typedef int int32_t;
+typedef unsigned char uint8_t;
+typedef unsigned short uint16_t;
+typedef unsigned int uint32_t;
+#if defined(__INT64_TYPE__)
+typedef __INT64_TYPE__ int64_t;
+typedef unsigned __INT64_TYPE__ uint64_t;
+#else
+typedef long long int64_t;
+typedef unsigned long long uint64_t;
+#endif
+#endif
+#if defined(__SIZE_TYPE__) && defined(__PTRDIFF_TYPE__)
+typedef __SIZE_TYPE__ size_t;
+typedef __PTRDIFF_TYPE__ ptrdiff_t;
+#elif defined(_WIN64)
+typedef unsigned long long size_t;
+typedef long long ptrdiff_t;
+#elif defined(_WIN32)
+typedef unsigned int size_t;
+typedef int ptrdiff_t;
+#else
+typedef unsigned long size_t;
+typedef long ptrdiff_t;
+#endif
+#if defined(__UINTPTR_TYPE__)
+typedef __UINTPTR_TYPE__ uintptr_t;
+#else
+typedef size_t uintptr_t;
+#endif
+#if !defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L
+#define bool _Bool
+#define true 1
+#define false 0
+#endif
+#undef NULL
+#define NULL ((void*)0)
+
+#define __C3_INT8_MAX 127
+#define __C3_INT8_MIN (-__C3_INT8_MAX - 1)
+#define __C3_UINT8_MAX 0xff
+#define __C3_INT16_MAX 32767
+#define __C3_INT16_MIN (-__C3_INT16_MAX - 1)
+#define __C3_UINT16_MAX 0xffff
+#define __C3_INT32_MAX 2147483647
+#define __C3_INT32_MIN (-__C3_INT32_MAX - 1)
+#define __C3_UINT32_MAX 0xffffffffU
+#define __C3_INT64_MAX 9223372036854775807LL
+#define __C3_INT64_MIN (-__C3_INT64_MAX - 1)
+#define __C3_UINT64_MAX 0xffffffffffffffffULL
+
+#if defined(__C3_GNU)
+#define __c3_offsetof(T, member) __builtin_offsetof(T, member)
+#else
+#define __c3_offsetof(T, member) ((size_t)&((T *)0)->member)
+#endif
 
 // Layout checks: C3's sizes, alignments and offsets must be the C compiler's.
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 #define __C3_ALIGNOF(T) _Alignof(T)
 #define __C3_ASSERT_LAYOUT(cond, name) _Static_assert(cond, "C3 layout: " #name)
 #else
-#define __C3_ALIGNOF(T) offsetof(struct { char c; T v; }, v)
+#define __C3_ALIGNOF(T) __c3_offsetof(struct { char c; T v; }, v)
 #define __C3_ASSERT_LAYOUT(cond, name) typedef char __c3_layout_##name[(cond) ? 1 : -1]
 #endif
 
@@ -37,6 +104,10 @@
 #if defined(_MSC_VER)
 #define __c3_thread_local __declspec(thread)
 #define __c3_aligned(n) __declspec(align(n))
+#elif defined(__AVR__)
+// AVR has one thread, and clang has no thread locals there.
+#define __c3_thread_local
+#define __c3_aligned(n) __attribute__((aligned(n)))
 #else
 #define __c3_thread_local __thread
 #define __c3_aligned(n) __attribute__((aligned(n)))
@@ -166,7 +237,7 @@ void abort(void);
 #define __C3_INLINE
 #define __C3_NOINLINE
 #define __C3_NORETURN
-#define __C3_NAKED
+#define __C3_NAKED extern int __c3_naked[__c3_naked_is_not_supported_by_this_compiler];
 #define __C3_INTERRUPT(kind) __c3_interrupt_is_not_supported_by_this_compiler
 #define __C3_SECTION_FN(name)
 #define __C3_SECTION_VAR(name)
@@ -185,13 +256,13 @@ void abort(void);
 
 // @init, @finalizer and global initializers run as constructors, in priority order: GNU constructor attributes, or
 // MSVC's .CRT$XC* initializer table, which the linker sorts by section name. There a finalizer's entry registers it
-// with atexit, so finalizers run in reverse, as LLVM does for Windows. Without either, only an entry point runs the
-// initializers (__c3_init_runtime) and finalizers never run.
-#if defined(__C3_GNU)
+// with atexit, so finalizers run in reverse, as LLVM does for Windows.
+#if defined(__C3_GNU) && !defined(__AVR__)
 #define __C3_INIT(prio) __attribute__((constructor(prio)))
 #define __C3_FINI(prio) __attribute__((destructor(prio)))
 #define __C3_INIT_ENTRY(fn, section)
 #define __C3_FINI_ENTRY(fn, section)
+#define __C3_STATICS_INIT_FN static
 #elif defined(__C3_MSVC)
 int __cdecl atexit(void (__cdecl *)(void));
 #define __C3_INIT(prio)
@@ -203,11 +274,17 @@ int __cdecl atexit(void (__cdecl *)(void));
 #define __C3_FINI_ENTRY(fn, name) \
 	static void fn##__c3_atexit(void) { atexit(fn); } \
 	__C3_INIT_ENTRY(fn##__c3_atexit, name)
+#define __C3_STATICS_INIT_FN static
 #else
+// Constructors without priorities: avr-gcc rejects them, ld doesn't run the sections clang puts them in for AVR, and tcc
+// ignores them. Each constructor runs the program's whole list instead, once and in order.
+#define __C3_UNORDERED_STRUCTORS 1
 #define __C3_INIT(prio)
 #define __C3_FINI(prio)
-#define __C3_INIT_ENTRY(fn, section)
-#define __C3_FINI_ENTRY(fn, section)
+#define __C3_INIT_ENTRY(fn, section) static __attribute__((constructor, used)) void fn##__c3_init(void) { __C3_RUN_INITS(); }
+#define __C3_FINI_ENTRY(fn, section) static __attribute__((destructor, used)) void fn##__c3_fini(void) { __C3_RUN_FINIS(); }
+// Not static: __C3_RUN_INITS calls it from another file.
+#define __C3_STATICS_INIT_FN __c3_weak_fn
 #endif
 
 /* --- Runtime Types --- */
@@ -434,13 +511,13 @@ static inline bool __c3_add_overflow(uint64_t a, uint64_t b, void *res, int size
 		int64_t sa = __c3_sign_extend_by_size(a, size);
 		int64_t sb = __c3_sign_extend_by_size(b, size);
 		int64_t r = sa + sb;
-		int64_t min = (size == 4) ? INT32_MIN : ((size == 2) ? INT16_MIN : INT8_MIN);
-		int64_t max = (size == 4) ? INT32_MAX : ((size == 2) ? INT16_MAX : INT8_MAX);
+		int64_t min = (size == 4) ? __C3_INT32_MIN : ((size == 2) ? __C3_INT16_MIN : __C3_INT8_MIN);
+		int64_t max = (size == 4) ? __C3_INT32_MAX : ((size == 2) ? __C3_INT16_MAX : __C3_INT8_MAX);
 		__c3_store_by_size(res, (uint64_t)r, size);
 		return r < min || r > max;
 	} else {
 		uint64_t r = a + b;
-		uint64_t max = (size == 4) ? UINT32_MAX : ((size == 2) ? UINT16_MAX : UINT8_MAX);
+		uint64_t max = (size == 4) ? __C3_UINT32_MAX : ((size == 2) ? __C3_UINT16_MAX : __C3_UINT8_MAX);
 		__c3_store_by_size(res, r, size);
 		return r > max;
 	}
@@ -459,7 +536,7 @@ static inline bool __c3_sub_overflow(uint64_t a, uint64_t b, void *res, int size
 			int64_t sa = (int64_t)a, sb = (int64_t)b;
 			int64_t r = (int64_t)((uint64_t)sa - (uint64_t)sb);
 			*(int64_t *)res = r;
-			return (sb > 0 && sa < INT64_MIN + sb) || (sb < 0 && sa > INT64_MAX + sb);
+			return (sb > 0 && sa < __C3_INT64_MIN + sb) || (sb < 0 && sa > __C3_INT64_MAX + sb);
 		} else {
 			*(uint64_t *)res = a - b;
 			return a < b;
@@ -469,8 +546,8 @@ static inline bool __c3_sub_overflow(uint64_t a, uint64_t b, void *res, int size
 		int64_t sa = __c3_sign_extend_by_size(a, size);
 		int64_t sb = __c3_sign_extend_by_size(b, size);
 		int64_t r = sa - sb;
-		int64_t min = (size == 4) ? INT32_MIN : ((size == 2) ? INT16_MIN : INT8_MIN);
-		int64_t max = (size == 4) ? INT32_MAX : ((size == 2) ? INT16_MAX : INT8_MAX);
+		int64_t min = (size == 4) ? __C3_INT32_MIN : ((size == 2) ? __C3_INT16_MIN : __C3_INT8_MIN);
+		int64_t max = (size == 4) ? __C3_INT32_MAX : ((size == 2) ? __C3_INT16_MAX : __C3_INT8_MAX);
 		__c3_store_by_size(res, (uint64_t)r, size);
 		return r < min || r > max;
 	} else {
@@ -493,8 +570,8 @@ static inline bool __c3_mul_overflow(uint64_t a, uint64_t b, void *res, int size
 			int64_t r = (int64_t)((uint64_t)sa * (uint64_t)sb);
 			*(int64_t *)res = r;
 			if (sa == 0 || sb == 0) return false;
-			if (sa == -1 && sb == INT64_MIN) return true;
-			if (sb == -1 && sa == INT64_MIN) return true;
+			if (sa == -1 && sb == __C3_INT64_MIN) return true;
+			if (sb == -1 && sa == __C3_INT64_MIN) return true;
 			return (r / sa) != sb;
 		} else {
 			uint64_t r = a * b;
@@ -506,13 +583,13 @@ static inline bool __c3_mul_overflow(uint64_t a, uint64_t b, void *res, int size
 		int64_t sa = __c3_sign_extend_by_size(a, size);
 		int64_t sb = __c3_sign_extend_by_size(b, size);
 		int64_t r = sa * sb;
-		int64_t min = (size == 4) ? INT32_MIN : ((size == 2) ? INT16_MIN : INT8_MIN);
-		int64_t max = (size == 4) ? INT32_MAX : ((size == 2) ? INT16_MAX : INT8_MAX);
+		int64_t min = (size == 4) ? __C3_INT32_MIN : ((size == 2) ? __C3_INT16_MIN : __C3_INT8_MIN);
+		int64_t max = (size == 4) ? __C3_INT32_MAX : ((size == 2) ? __C3_INT16_MAX : __C3_INT8_MAX);
 		__c3_store_by_size(res, (uint64_t)r, size);
 		return r < min || r > max;
 	} else {
 		uint64_t r = a * b;
-		uint64_t max = (size == 4) ? UINT32_MAX : ((size == 2) ? UINT16_MAX : UINT8_MAX);
+		uint64_t max = (size == 4) ? __C3_UINT32_MAX : ((size == 2) ? __C3_UINT16_MAX : __C3_UINT8_MAX);
 		__c3_store_by_size(res, r, size);
 		return r > max;
 	}
@@ -529,10 +606,20 @@ static inline bool __c3_mul_overflow(uint64_t a, uint64_t b, void *res, int size
 /* --- Atomics --- */
 
 // The generated code uses the GNU __atomic builtins, always with __ATOMIC_SEQ_CST, on values of at most 8 bytes for
-// compilers without them. tcc has them in <stdatomic.h>; MSVC gets them from its intrinsics, other compilers from C11
-// <stdatomic.h>. Without either, an atomic operation names __C3_ERROR_no_atomics and fails to compile.
+// compilers without them. tcc has only the generic ones, taking pointers; MSVC gets them from its intrinsics, other
+// compilers from C11 <stdatomic.h>. Without either, an atomic operation names __C3_ERROR_no_atomics and fails to compile.
 #if defined(__C3_TCC)
-#include <stdatomic.h>
+#ifndef __ATOMIC_SEQ_CST
+#define __ATOMIC_SEQ_CST 5
+#endif
+#define __atomic_load_n(ptr, order) \
+	({ __typeof__((void)0, *(ptr)) __c3_r; __atomic_load((ptr), &__c3_r, (order)); __c3_r; })
+#define __atomic_store_n(ptr, val, order) \
+	({ __typeof__((void)0, *(ptr)) __c3_v = (val); __atomic_store((ptr), &__c3_v, (order)); })
+void atomic_thread_fence(int order);
+#define __atomic_thread_fence(order) atomic_thread_fence(order)
+#define __atomic_compare_exchange_n(ptr, expected, desired, weak, success, failure) \
+	({ __typeof__((void)0, *(ptr)) __c3_v = (desired); __atomic_compare_exchange((ptr), (expected), &__c3_v, (weak), (success), (failure)); })
 #define __atomic_exchange_n(ptr, val, order) \
 	({ __typeof__(*(ptr)) __c3_v = (val), __c3_r; __atomic_exchange((ptr), &__c3_v, &__c3_r, (order)); __c3_r; })
 #elif !defined(__C3_GNU)
@@ -767,8 +854,10 @@ static inline double __c3_roundeven(double x) {
 #if !defined(__C3_NO_INT128) && (defined(__SIZEOF_INT128__) || (defined(__GNUC__) && defined(__x86_64__)))
 typedef unsigned __int128 __c3_uint128;
 typedef __int128 __c3_int128;
-#elif !defined(__C3_NO_INT128) && defined(__clang__) && defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 128
-// 32-bit targets have no __int128; clang's _BitInt(128) is the 128-bit integer there (LLVM's i128).
+#elif !defined(__C3_NO_INT128) && defined(__clang__) && __STDC_HOSTED__ && !defined(__AVR__) && defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 128
+// 32-bit targets have no __int128; clang's _BitInt(128) is the 128-bit integer there (LLVM's i128). Not on
+// bare metal, as its division and float conversions call functions 32-bit libgcc doesn't have, nor on AVR, where clang
+// defines __BITINT_MAXWIDTH__ but rejects _BitInt.
 // Aligned like C3's int128 (LLVM's i128), which may be stricter than _BitInt(128) on the target.
 typedef unsigned _BitInt(128) __c3_uint128 __attribute__((aligned(__C3_INT128_ALIGN)));
 typedef _BitInt(128) __c3_int128 __attribute__((aligned(__C3_INT128_ALIGN)));
@@ -781,6 +870,17 @@ typedef struct { __c3_aligned(__C3_INT128_ALIGN) uint64_t lo; uint64_t hi; } __c
 #endif
 typedef __c3_uint128 __c3_int128;
 #endif
+
+// An int128 with alignment 1, for packed structs.
+#pragma pack(push, 1)
+#if defined(__C3_BIG_ENDIAN)
+typedef struct { uint64_t hi; uint64_t lo; } __c3_packed_int128;
+#define __C3_PACKED_INT128_INIT(hi, lo) { (hi), (lo) }
+#else
+typedef struct { uint64_t lo; uint64_t hi; } __c3_packed_int128;
+#define __C3_PACKED_INT128_INIT(hi, lo) { (lo), (hi) }
+#endif
+#pragma pack(pop)
 
 #if !defined(__C3_INT128_STRUCT)
 
@@ -1017,7 +1117,7 @@ static inline bool __c3_i128_mul_overflow(__c3_int128 a, __c3_int128 b, __c3_int
 	__c3_uint128 p;
 	bool negative = (a.hi ^ b.hi) >> 63;
 	bool overflow = __c3_u128_mul_overflow(__c3_i128_abs(a), __c3_i128_abs(b), &p);
-	__c3_uint128 limit = __c3_u128_make(((uint64_t)1 << 63) - !negative, negative ? 0 : UINT64_MAX);
+	__c3_uint128 limit = __c3_u128_make(((uint64_t)1 << 63) - !negative, negative ? 0 : __C3_UINT64_MAX);
 	*r = negative ? __c3_u128_neg(p) : p;
 	return overflow || __c3_u128_ult(limit, p);
 }
@@ -1098,8 +1198,8 @@ static inline __c3_uint128 __c3_u128_fshr(__c3_uint128 a, __c3_uint128 b, __c3_u
 // float16 and bfloat keep their own layout and are computed in double, as LLVM promotes them on targets without
 // 16-bit float arithmetic; double holds every result of float16 or bfloat + - * / exactly enough to round once.
 // Generated code only uses them through the helpers below. Both have a sign bit and `mant` stored mantissa bits.
-typedef struct { uint16_t bits; } __c3_f16;
-typedef struct { uint16_t bits; } __c3_bf16;
+typedef struct { __c3_aligned(2) uint16_t bits; } __c3_f16;
+typedef struct { __c3_aligned(2) uint16_t bits; } __c3_bf16;
 
 static inline double __c3_half_to_f64(uint16_t h, int mant) {
 	int exp_bits  = 15 - mant;
@@ -1251,9 +1351,19 @@ static inline uint64_t __c3_sysclock(void) { return 0; }
 
 /* --- Floating point rounding mode, encoded as LLVM's llvm.get.rounding / llvm.set.rounding:
  * 0 toward zero, 1 to nearest, 2 upward, 3 downward, -1 unknown. --- */
-#if defined(__has_include)
-#if __has_include(<fenv.h>)
+#if defined(__has_include) && __STDC_HOSTED__
+#if defined(_MSC_VER) || __has_include(<fenv.h>)
+#if defined(_MSC_VER)
+// clang-cl may not find the SDK's headers.
+int __cdecl fegetround(void);
+int __cdecl fesetround(int);
+#define FE_TONEAREST 0x000
+#define FE_DOWNWARD 0x100
+#define FE_UPWARD 0x200
+#define FE_TOWARDZERO 0x300
+#else
 #include <fenv.h>
+#endif
 static inline int __c3_get_rounding_mode(void)
 {
 	switch (fegetround())

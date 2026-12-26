@@ -125,12 +125,16 @@ void gencontext_begin_module(GenContext *c)
 	LLVMTypeRef dtable_type[3] = { c->ptr_type, c->ptr_type, c->selector_type };
 	c->dtable_type = LLVMStructTypeInContext(c->context, dtable_type, 3, false);
 	c->chars_type = llvm_get_type(c, type_chars);
-	LLVMTypeRef ctor_type[3] = { LLVMInt32TypeInContext(c->context), c->ptr_type, c->ptr_type };
-	c->xtor_entry_type = LLVMStructTypeInContext(c->context, ctor_type, 3, false);
 	c->xtor_func_type = LLVMFunctionType(void_type, NULL, 0, false);
+	// The data layout may give functions their own address space. Only a function's type tells which.
+	LLVMValueRef probe = LLVMAddFunction(c->module, "", c->xtor_func_type);
+	LLVMTypeRef func_ptr_type = LLVMTypeOf(probe);
+	LLVMDeleteFunction(probe);
+	LLVMTypeRef ctor_type[3] = { LLVMInt32TypeInContext(c->context), func_ptr_type, c->ptr_type };
+	c->xtor_entry_type = LLVMStructTypeInContext(c->context, ctor_type, 3, false);
 	c->introspect_type = create_introspection_type(c);
 	LLVMTypeRef cint_type = llvm_get_type(c, type_cint);
-	c->atexit_type = LLVMFunctionType(cint_type, &c->ptr_type, 1, false);
+	c->atexit_type = LLVMFunctionType(cint_type, &func_ptr_type, 1, false);
 	c->fault_type = create_fault_type(c);
 	c->memcmp_function = NULL;
 	LLVMTypeRef memcmp_types[3] = {c->ptr_type, c->ptr_type, c->size_type };
