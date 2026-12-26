@@ -295,9 +295,13 @@ static inline bool sema_check_asm_arg_reg(SemaContext *context, AsmInlineBlock *
 			is_valid = (arg_type->vec_bits & reg->bits) != 0;
 			break;
 	}
-	// This could probably be improved to say what sizes are allowed.
+	for (int i = 0; i < MAX_ASM_FIXED_REGS; i++)
+	{
+		if (arg_type->fixed_regs[i] == reg) is_valid = true;
+	}
 	if (!is_valid)
 	{
+		if (arg_type->fixed_regs[0]) RETURN_SEMA_ERROR(expr, "'%s' is not valid in this slot, only specific registers like '%s' are.", reg->name, arg_type->fixed_regs[0]->name);
 		RETURN_SEMA_ERROR(expr, "'%s' is not valid in this slot.", reg->name);
 	}
 	// If we're writing to the register, then it needs to be clobbered.
@@ -328,6 +332,7 @@ static bool sema_asm_check_type(SemaContext *context, AsmArgType *arg_type, Expr
 	}
 	if (!bits)
 	{
+		if (arg_type->fixed_regs[0]) RETURN_SEMA_ERROR(expr, "This slot only accepts specific registers, like '%s'.", arg_type->fixed_regs[0]->name);
 		if (arg_type->is_address) RETURN_SEMA_ERROR(expr, "The value needs to be in memory here, use the address of a variable, like '[&foo]'.");
 		RETURN_SEMA_ERROR(expr, "%s was not expected here.", type_is_integer(type) ? "An integer" : "A floating point value");
 	}

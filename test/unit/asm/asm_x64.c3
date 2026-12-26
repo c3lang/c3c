@@ -43,6 +43,13 @@ fn void read_modify_write() @test
 		movl c, [&b];
 	}
 	assert(a == 7 && b == 3 && c == 3);
+	int e = 1;
+	asm
+	{
+		cmpl a, 7;
+		cmovbl e, b;
+	}
+	assert(e == 1);
 }
 
 fn void negative_immediate() @test
@@ -105,10 +112,26 @@ fn void addresses() @test
 	asm
 	{
 		movq $rcx, 2;
-		movq $rax, &buffer;
+		leaq $rax, [&buffer];
 		addl [$rax + $rcx * 4], 100;
 	}
 	assert(buffer[2] == 103);
+}
+
+fn void shifts() @test
+{
+	ulong x = 3;
+	uint y = 0x80000001;
+	asm
+	{
+		shl x, 32;
+		movb $cl, 4;
+		shr y, $cl;
+	}
+	assert(x == 3ul << 32);
+	assert(y == 0x08000000);
+	asm { shlq [&x], 1; }
+	assert(x == 3ul << 33);
 }
 
 fn long overwrite_arguments(long a, long b) @noinline

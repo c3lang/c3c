@@ -97,7 +97,18 @@ INLINE AsmArgBits parse_bits(const char **desc)
 	UNREACHABLE // NOLINT
 }
 
-INLINE AsmArgType decode_arg_type(const char **desc)
+INLINE AsmRegister *parse_fixed_reg(PlatformTarget *target, const char **desc)
+{
+	const char *start = *desc;
+	while (**desc && **desc != '/' && **desc != ',') (*desc)++;
+	TokenType token_type = TOKEN_CT_IDENT;
+	int len = (int)(*desc - start);
+	AsmRegister *reg = asm_reg_by_name(target, symtab_add(start, len, fnv1a(start, len), &token_type));
+	if (!reg) error_exit("Unknown register: %s.", start);
+	return reg;
+}
+
+INLINE AsmArgType decode_arg_type(PlatformTarget *target, const char **desc)
 {
 	AsmArgType arg_type = { .is_readwrite = false };
 	if (**desc == 'w')
@@ -118,6 +129,7 @@ INLINE AsmArgType decode_arg_type(const char **desc)
 		ASSERT((*desc)[2] == ':');
 		*desc += 3;
 	}
+	int fixed_regs = 0;
 	char c;
 	while ((c = ((*desc)++)[0]) != 0 && c != ',')
 	{
@@ -142,6 +154,11 @@ INLINE AsmArgType decode_arg_type(const char **desc)
 					goto NEXT;
 				}
 				error_exit("Unexpected string %s", &(*desc)[-1]);
+			case '$':
+				ASSERT(fixed_regs < MAX_ASM_FIXED_REGS);
+				(*desc)--;
+				arg_type.fixed_regs[fixed_regs++] = parse_fixed_reg(target, desc);
+				goto NEXT;
 			case 'v':
 				arg_type.vec_bits |= parse_bits(desc);
 				goto NEXT;
@@ -197,7 +214,7 @@ static inline AsmInstruction *reg_instr_clob(PlatformTarget *target, const char 
 	while (args && args[0])
 	{
 		ASSERT(param_count < MAX_ASM_INSTRUCTION_PARAMS);
-		instr->param[param_count++] = decode_arg_type(&args);
+		instr->param[param_count++] = decode_arg_type(target, &args);
 	}
 	instr->param_count = param_count;
 	for (int i = 0; i < param_count; i++)
@@ -664,6 +681,9 @@ static void init_asm_x86(PlatformTarget* target)
 		reg_instr_clob(target, "uiret", cc_flag_mask, NULL);
 		reg_instr_clob(target, "xaddq", cc_flag_mask, "rw:r64/mem, rw:r64");
 		reg_instr(target, "xchgq", "rw:r64/mem, rw:r64/mem");
+		reg_instr_clob(target, "cmpq", cc_flag_mask, "r64/mem, r64/mem/immi32");
+		reg_instr_clob(target, "testq", cc_flag_mask, "r64/mem, r64/immi32");
+		reg_instr(target, "leaq", "w:r64, mem");
 	}
 	reg_instr_clob(target, "adcb", cc_flag_mask, "rw:r8/mem, r8/mem/imm8");
 	reg_instr_clob(target, "adcw", cc_flag_mask, "rw:r16/mem, r16/mem/imm16/immi8");
@@ -682,6 +702,27 @@ static void init_asm_x86(PlatformTarget* target)
 	reg_instr(target, "vaddsd", "w:v128, v128, v128/mem");
 	reg_instr(target, "vaddss", "w:v128, v128, v128/mem");
 	reg_instr(target, "bswapl", "rw:r32");
+	for (int i = 0; i < 3; i++)
+	{
+		static const char *suffix = "bwl";
+		int bits = 8 << i;
+		reg_instr_clob(target, str_printf("cmp%c", suffix[i]), cc_flag_mask, str_printf("r%d/mem, r%d/mem/imm%d", bits, bits, bits));
+		reg_instr_clob(target, str_printf("test%c", suffix[i]), cc_flag_mask, str_printf("r%d/mem, r%d/imm%d", bits, bits, bits));
+	}
+	reg_instr(target, "leaw", "w:r16, mem");
+	reg_instr(target, "leal", "w:r32, mem");
+
+	// Shifts
+	static const char *shifts[] = { "shl", "sal", "shr", "sar", "rol", "ror", "rcl", "rcr" };
+	for (int i = 0; i < (int)ELEMENTLEN(shifts); i++)
+	{
+		reg_instr_clob(target, shifts[i], cc_flag_mask, "rw:r8/r16/r32/r64, $cl/immu8");
+		reg_instr_clob(target, str_printf("%sb", shifts[i]), cc_flag_mask, "rw:r8/mem, $cl/immu8");
+		reg_instr_clob(target, str_printf("%sw", shifts[i]), cc_flag_mask, "rw:r16/mem, $cl/immu8");
+		reg_instr_clob(target, str_printf("%sl", shifts[i]), cc_flag_mask, "rw:r32/mem, $cl/immu8");
+		if (is_x64) reg_instr_clob(target, str_printf("%sq", shifts[i]), cc_flag_mask, "rw:r64/mem, $cl/immu8");
+	}
+
 	reg_instr_clob(target, "cbtw", rax_mask, NULL);
 	reg_instr_clob(target, "cwtl", rax_mask, NULL);
 	reg_instr_clob(target, "clc", cc_flag_mask, NULL);
@@ -747,7 +788,7 @@ static void init_asm_x86(PlatformTarget* target)
 	reg_instr_clob(target, "subl", cc_flag_mask, "rw:r32/mem, r32/mem/imm32");
 	reg_instr_clob(target, "cpuid",  clobbers_make_from(cc_flag_mask, X86_RAX, X86_RBX, X86_RCX, X86_RDX, -1), NULL);
 	reg_instr(target, "hlt", NULL);
-	reg_instr(target, "in", "w:r8/r16/r32, r16/immu8"); // Actually ensure reg_al_ax and dx
+	reg_instr(target, "in", "w:$al/$ax/$eax, $dx/immu8");
 	reg_instr_clob(target, "incb", cc_flag_mask, "rw:r8/mem");
 	reg_instr_clob(target, "incw", cc_flag_mask, "rw:r16/mem");
 	reg_instr_clob(target, "incl", cc_flag_mask, "rw:r32/mem");
@@ -760,7 +801,7 @@ static void init_asm_x86(PlatformTarget* target)
 	reg_instr(target, "invd", NULL);
 	reg_instr(target, "invpcid", is_x64 ? "r64, mem" : "r32, mem");
 	reg_instr(target, "invlpg", "mem");
-	reg_instr(target, "invlpga", "r32, r64"); // c, a check this one!
+	reg_instr(target, "invlpga", is_x64 ? "$ecx, $rax" : "$ecx, $eax");
 	reg_instr_clob(target, "iret", cc_flag_mask, NULL);
 	reg_instr_clob(target, "iretl", cc_flag_mask, NULL);
 	reg_instr_clob(target, "iretw", cc_flag_mask, NULL);
@@ -985,6 +1026,13 @@ static void arm_arg_to_scratch(AsmArgType type)
 	{
 		if (has_print) scratch_buffer_append("/");
 		scratch_buffer_append("mem");
+		has_print = true;
+	}
+	for (int i = 0; i < MAX_ASM_FIXED_REGS && type.fixed_regs[i]; i++)
+	{
+		if (has_print) scratch_buffer_append("/");
+		scratch_buffer_append(type.fixed_regs[i]->name);
+		has_print = true;
 	}
 }
 

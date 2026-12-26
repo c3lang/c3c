@@ -35,8 +35,17 @@ fn void stack(long l) @export
 	}
 }
 
+fn void shift(int x) @export
+{
+	asm
+	{
+		shll x, $cl;
+	}
+}
+
 /* #expect: test.ll
 
 asm sideeffect "movl ($1), $0\0Amovl 8($1,$2,4), $0\0Amovl -4($3), $0\0Amovl ($3,$2,8), $0\0Amovl (%rsp,$2,1), $0\0Amovl ($4), $0\0A", "=&r,r,r,r,r,~{memory},~{flags},~{dirflag},~{fpsr}"(ptr %a, i64 %1, ptr %0, i32 %2)
 asm sideeffect "movq $$-1, $0\0Aaddq $$-2147483648, $0\0Amovq $$18446744073709551615, $0\0A", "=&r,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"()
 asm sideeffect alignstack "pushq $0\0Apopq $0\0A", "=r,0,~{rsp},~{memory},~{flags},~{dirflag},~{fpsr}"(i64 %1)
+asm sideeffect "shll %cl, $0\0A", "=r,0,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"(i32 %1)

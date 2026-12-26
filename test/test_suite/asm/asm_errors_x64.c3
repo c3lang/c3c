@@ -59,6 +59,14 @@ fn void two_memory_operands()
 	asm { movl [&a], [&b]; } // #error: 'movl' can only have a single memory operand.
 }
 
+fn void shift()
+{
+	int a;
+	int b;
+	asm { shll a, $dl; } // #error: '$dl' is not valid in this slot, only specific registers like '$cl' are.
+	asm { shll a, b; } // #error: This slot only accepts specific registers, like '$cl'.
+}
+
 fn void immediate()
 {
 	long x;
