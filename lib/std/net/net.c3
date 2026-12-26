@@ -51,6 +51,7 @@ fn uint? ipv4toint(String s)
 			continue;
 		}
 		current = current * 10 + c - '0';
+		if (current > 255) return INVALID_IP_STRING~;
 	}
 	if (element != 3 || current < 0) return INVALID_IP_STRING~;
 	out = out << 8u + (uint)current;

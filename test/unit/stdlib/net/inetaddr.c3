@@ -40,6 +40,7 @@ fn void test_ipv4_parse()
 	assert(@catch(net::ipv4_from_str("1..1.1.1")));
 	assert(@catch(net::ipv4_from_str("1.1.1.256")));
 	assert(@catch(net::ipv4_from_str("256.1.1.1")));
+	assert(@catch(net::ipv4_from_str("127.0.0.4294967297")));
 }
 
 fn void test_ipv6()
@@ -63,6 +64,8 @@ fn void test_ipv6_parse()
 	assert(@catch(net::ipv6_from_str("1::2::3")));
 	assert(@catch(net::ipv6_from_str("12345::1")));
 	assert(@catch(net::ipv6_from_str("xyz::1")));
+	assert(@catch(net::ipv6_from_str("::100000001")));
+	assert(@catch(net::ipv6_from_str("100000001::")));
 }
 
 fn void test_is_loopback()
