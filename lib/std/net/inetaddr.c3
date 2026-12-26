@@ -88,7 +88,6 @@ fn InetAddress? ipv6_from_str(String s)
 					last_was_colon = true;
 					continue;
 				}
-				if (current < 0 || current > 65535) return INVALID_IP_STRING~;
 				addr.ipv6arr[index++].val = (ushort)current;
 				current = -1;
 				last_was_colon = true;
@@ -109,6 +108,7 @@ fn InetAddress? ipv6_from_str(String s)
 		if (index > 7 || !c.is_xdigit()) return INVALID_IP_STRING~;
 		if (current < 0) current = 0;
 		current = current * 16 + (c <= '9' ? (int)(c - '0') : (c | 32) - 'a' + 10);
+		if (current > 65535) return INVALID_IP_STRING~;
 	}
 	// Ends with ::
 	if (index == 8 && current == -1) return addr;
@@ -129,7 +129,6 @@ fn InetAddress? ipv4_from_str(String s)
 		if (c == '.')
 		{
 			if (current < 0) return INVALID_IP_STRING~;
-			if (current > 255) return INVALID_IP_STRING~;
 			switch (element)
 			{
 				case 0: addr.ipv4.a = (char)current;
@@ -148,6 +147,7 @@ fn InetAddress? ipv4_from_str(String s)
 			continue;
 		}
 		current = current * 10 + c - '0';
+		if (current > 255) return INVALID_IP_STRING~;
 	}
 	if (element != 3 || current < 0 || current > 255) return INVALID_IP_STRING~;
 	addr.ipv4.d = (char)current;
