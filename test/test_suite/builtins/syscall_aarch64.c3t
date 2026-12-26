@@ -1,0 +1,13 @@
+// #target: linux-aarch64
+module test;
+
+fn uptr read_value(uptr fd) @export
+{
+	uptr value = 1;
+	@syscall(3, fd, (uptr)&value, 8);
+	return value;
+}
+
+/* #expect: test.ll
+
+asm sideeffect alignstack "svc #0x80", "={x0},{x8},{x0},{x1},{x2},~{x1},~{memory},~{cc}"(

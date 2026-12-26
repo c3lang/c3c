@@ -1,0 +1,19 @@
+// #target: linux-x86
+module test;
+
+fn uptr read_value(uptr fd) @export
+{
+	uptr value = 1;
+	@syscall(3, fd, (uptr)&value, 8);
+	return value;
+}
+
+fn uptr six_arguments(uptr a) @export
+{
+	return @syscall(192, a, a, a, a, a, a);
+}
+
+/* #expect: test.ll
+
+asm sideeffect alignstack "int $$0x80", "={eax},{eax},{ebx},{ecx},{edx},~{memory}"(
+asm sideeffect alignstack "pushl $7\0Apushl %ebp\0Amovl 4(%esp), %ebp\0Aint $$0x80\0Apopl %ebp\0Aaddl $$4, %esp", "={eax},{eax},{ebx},{ecx},{edx},{esi},{edi},rm,~{memory},~{flags}"(
