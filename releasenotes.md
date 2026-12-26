@@ -120,6 +120,7 @@
 - The Linux epoll ioctl constants, e.g. `linux::EPIOCSPARAMS`, had the wrong values.
 - `libc::ioctl` passed its arguments incorrectly on 32-bit Linux.
 - `import std` did not compile on FreeBSD and OpenBSD x86, and `libc::Time_t`, `Off_t` and `Stat` were wrong on 32-bit BSDs, e.g. `thread::sleep` hung on NetBSD x86.
+- `@naked` could be combined with `@inline` and naked calls could be inlined.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

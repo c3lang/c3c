@@ -2858,6 +2858,10 @@ static inline bool sema_call_analyse_func_invocation(SemaContext *context, Decl 
 		return false;
 	}
 
+	if (expr->call_expr.attr_force_inline && decl->decl_kind == DECL_FUNC && decl->func_decl.attr_naked)
+	{
+		RETURN_SEMA_ERROR(expr, "A '@naked' function can't be inlined.");
+	}
 	if (sig->attrs.noreturn)
 	{
 		expr->call_expr.no_return = true;

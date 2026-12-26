@@ -3902,6 +3902,10 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 			break;
 		}
 		case ATTRIBUTE_INLINE:
+			if (decl->func_decl.attr_naked)
+			{
+				RETURN_SEMA_ERROR(attr, "@inline cannot be combined with @naked.");
+			}
 			if (decl->func_decl.attr_noinline)
 			{
 				RETURN_SEMA_ERROR(attr, "@inline cannot be combined with @noinline.");
@@ -3945,7 +3949,9 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 			break;
 		case ATTRIBUTE_NAKED:
 			ASSERT(domain == ATTR_FUNC);
+			if (decl->func_decl.attr_inline) RETURN_SEMA_ERROR(attr, "@naked cannot be combined with @inline.");
 			decl->func_decl.attr_naked = true;
+			decl->func_decl.attr_noinline = true;
 			break;
 		case ATTRIBUTE_OVERLAP:
 			decl->strukt.overlap = true;

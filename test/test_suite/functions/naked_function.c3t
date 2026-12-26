@@ -17,24 +17,24 @@ fn void test3(int i) @naked @stackprobe("inline")
 
 /* #expect: naked_function.ll
 
-; Function Attrs: naked nounwind uwtable
+; Function Attrs: naked noinline nounwind uwtable
 define void @naked_function.test(i32 %0) #0 {
 entry:
   unreachable
 }
 
-; Function Attrs: naked nounwind sspreq uwtable
+; Function Attrs: naked noinline nounwind sspreq uwtable
 define void @naked_function.test2(i32 %0) #1 {
 entry:
   unreachable
 }
 
-; Function Attrs: naked nounwind uwtable
+; Function Attrs: naked noinline nounwind uwtable
 define void @naked_function.test3(i32 %0) #2 {
 entry:
   unreachable
 }
 
-attributes #0 = { naked nounwind uwtable "no-stack-arg-probe" "no-trapping-math"="true" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }
-attributes #1 = { naked nounwind sspreq uwtable "no-stack-arg-probe" "no-trapping-math"="true" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }
-attributes #2 = { naked nounwind uwtable "no-trapping-math"="true" "probe-stack"="inline-asm" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }
+attributes #0 = { naked noinline nounwind uwtable "no-stack-arg-probe" "no-trapping-math"="true" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }
+attributes #1 = { naked noinline nounwind sspreq uwtable "no-stack-arg-probe" "no-trapping-math"="true" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }
+attributes #2 = { naked noinline nounwind uwtable "no-trapping-math"="true" "probe-stack"="inline-asm" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }
