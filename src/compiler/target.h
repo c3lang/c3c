@@ -39,6 +39,7 @@ typedef struct CpuFeatures
 typedef struct
 {
 	uint64_t mask[CLOBBER_FLAG_ELEMENTS];
+	bool memory;
 } Clobbers;
 
 typedef struct

@@ -13,9 +13,9 @@ fn void test()
 
 define void @test.test() #0 {
 entry:
-  call void asm sideeffect alignstack "nop \0A", "~{flags},~{dirflag},~{fpsr}"()
+  call void asm sideeffect alignstack "nop \0A", "~{memory},~{flags},~{dirflag},~{fpsr}"()
   call void asm "nop \0A", "~{flags},~{dirflag},~{fpsr}"()
-  call void asm sideeffect alignstack "nop", "~{dirflag},~{fpsr},~{flags}"()
+  call void asm sideeffect alignstack "nop", "~{dirflag},~{fpsr},~{flags},~{memory}"()
   call void asm "nop", "~{dirflag},~{fpsr},~{flags}"()
   ret void
 }

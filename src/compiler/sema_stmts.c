@@ -77,22 +77,6 @@ bool sema_scope_check_locals(SemaContext *context, DynamicScope old_scope)
 	return true;
 }
 
-static inline bool sema_analyse_asm_label(SemaContext *context, AsmInlineBlock *block, Ast *label)
-{
-	const char *name = label->asm_label;
-	FOREACH(Ast *, other, block->labels)
-	{
-		if (name == other->asm_label)
-		{
-			SEMA_ERROR(label, "Duplicate ASM label '%s'.", name);
-			SEMA_NOTE(other, "The previous definition was here.");
-			return false;
-		}
-	}
-	vec_add(block->labels, label);
-	return true;
-}
-
 static inline bool sema_analyse_asm_stmt(SemaContext *context, Ast *stmt)
 {
 	if (stmt->asm_block_stmt.is_string) return sema_analyse_asm_string_stmt(context, stmt);
@@ -103,21 +87,7 @@ static inline bool sema_analyse_asm_stmt(SemaContext *context, Ast *stmt)
 	}
 	// Init as needed.
 	init_asm(&compiler.platform);
-	AsmInlineBlock *block = stmt->asm_block_stmt.block;
-	AstId ast_id = block->asm_stmt;
-	scratch_buffer_clear();
-	while (ast_id)
-	{
-		Ast *ast = astptr(ast_id);
-		ast_id = ast->next;
-		if (ast->ast_kind == AST_ASM_LABEL)
-		{
-			sema_analyse_asm_label(context, block, ast);
-			continue;
-		}
-		if (!sema_analyse_asm(context, block, ast)) return false;
-	}
-	return true;
+	return sema_analyse_asm_block(context, stmt);
 }
 
 /**

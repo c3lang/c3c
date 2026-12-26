@@ -12,4 +12,4 @@ fn void main(String[] args)
 
 /* #expect: test.ll
 
-"li s1, -9223372036854775808\0A", "~{x9}"()
+"li s1, -9223372036854775808\0A", "~{x9},~{memory}"()

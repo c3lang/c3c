@@ -1373,6 +1373,7 @@ static inline void llvm_emit_asm_block_stmt(GenContext *c, Ast *ast)
 	AsmInlineBlock *block = ast->asm_block_stmt.block;
 	if (ast->asm_block_stmt.is_string)
 	{
+		if (ast->asm_block_stmt.is_volatile) clobbers = str_printf("%s%s~{memory}", clobbers, *clobbers ? "," : "");
 		data = exprptr(ast->asm_block_stmt.asm_string)->const_expr.bytes.ptr;
 	}
 	else
@@ -1484,6 +1485,11 @@ static inline void llvm_emit_asm_block_stmt(GenContext *c, Ast *ast)
 				}
 				mask <<= 1;
 			}
+		}
+		if (block->clobbers.memory)
+		{
+			codegen_new_constraint(&clobber_list);
+			codegen_append_constraints(&clobber_list, "~{memory}");
 		}
 		if (compiler.platform.extra_clobbers)
 		{

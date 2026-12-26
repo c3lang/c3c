@@ -15,4 +15,4 @@ fn void main(String[] args)
 
 /* #expect: test.ll
 
-"movq %cr0, %rax\0Amovq %cr2, %rax\0Amovq %cr3, %rax\0Amovq %cr4, %rax\0A", "~{rax},~{flags},~{dirflag},~{fpsr}"
+"movq %cr0, %rax\0Amovq %cr2, %rax\0Amovq %cr3, %rax\0Amovq %cr4, %rax\0A", "~{rax},~{memory},~{flags},~{dirflag},~{fpsr}"

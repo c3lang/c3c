@@ -863,6 +863,7 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 	}
 
 	const char **clobbers = NULL;
+	vec_add(clobbers, "memory");
 	if (compiler.platform.arch == ARCH_TYPE_X86_64 || compiler.platform.arch == ARCH_TYPE_X86)
 	{
 		vec_add(clobbers, "cc");

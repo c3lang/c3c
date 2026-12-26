@@ -366,6 +366,7 @@ static inline void llvm_emit_syscall(GenContext *c, BEValue *be_value, Expr *exp
 				static char const *regs[] = { "x8", "x0", "x1", "x2", "x3", "x4", "x5" };
 				llvm_syscall_write_regs_to_scratch(regs, arguments);
 			}
+			scratch_buffer_append(",~{x1},~{memory},~{cc}");
 			inline_asm = llvm_syscall_asm(func_type, "svc #0x80");
 			break;
 		case ARCH_TYPE_X86:
@@ -376,12 +377,13 @@ static inline void llvm_emit_syscall(GenContext *c, BEValue *be_value, Expr *exp
 			llvm_syscall_write_regs_to_scratch(regs, arguments < 6 ? arguments : 6);
 			if (arguments == 7)
 			{
-				scratch_buffer_append(",rm");
-				char *asm_str = "push %[arg6]\npush %%ebp\nmov 4(%%esp), %%ebp\nint $0x80\npop %%ebp\nadd $4, %%esp";
+				scratch_buffer_append(",rm,~{memory},~{flags}");
+				char *asm_str = "pushl $7\npushl %ebp\nmovl 4(%esp), %ebp\nint $$0x80\npopl %ebp\naddl $$4, %esp";
 				inline_asm = llvm_syscall_asm(func_type, asm_str);
 				break;
 			}
-			inline_asm = llvm_syscall_asm(func_type, "int $0x80");
+			scratch_buffer_append(",~{memory}");
+			inline_asm = llvm_syscall_asm(func_type, "int $$0x80");
 			break;
 		}
 		case ARCH_TYPE_X86_64:
@@ -392,7 +394,7 @@ static inline void llvm_emit_syscall(GenContext *c, BEValue *be_value, Expr *exp
 				llvm_syscall_write_regs_to_scratch(regs, arguments);
 			}
 			// Check clobbers on different OSes
-			scratch_buffer_append(",~{rcx},~{r11},~{memory}");
+			scratch_buffer_append(",~{rcx},~{rdx},~{r11},~{memory},~{flags}");
 			inline_asm = llvm_syscall_asm(func_type, "syscall");
 			break;
 		case ARCH_TYPE_RISCV32:

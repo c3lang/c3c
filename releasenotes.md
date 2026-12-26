@@ -124,6 +124,9 @@
 - Invalid inline asm was reported by LLVM, but the build still succeeded.
 - Asm strings: a single `$` is now an error, and could crash the compiler before. `$$`, `${:private}` and `${:uid}` did not work with the C backend.
 - Inline asm blocks on x86 did not tell LLVM that the x87 status word may change.
+- Reads could be moved past inline asm that writes to the same memory due to missing memory clobber.
+- `$$syscall` on AArch64 and 32-bit x86 were missing clobbers. 
+- `$$syscall` did not compile on 32-bit x86.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

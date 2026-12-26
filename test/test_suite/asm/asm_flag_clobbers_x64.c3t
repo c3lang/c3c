@@ -12,6 +12,6 @@ fn void flags() @export
 
 /* #expect: test.ll
 
-"~{cc},~{flags},~{dirflag},~{fpsr}"()
-"~{cc},~{flags},~{dirflag},~{fpsr}"()
-"=r,r,~{cc},~{flags},~{dirflag},~{fpsr}"(
+"~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"()
+"~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"()
+"=r,r,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"(

@@ -10,7 +10,7 @@ IntFn lambda_naked @export = fn () @naked { asm("ret"); };
 ; Function Attrs: naked noinline nounwind uwtable
 define internal i32 @"test.$global$lambda2"() #0 {
 entry:
-  call void asm sideeffect "ret", "~{dirflag},~{fpsr},~{flags}"()
+  call void asm sideeffect "ret", "~{dirflag},~{fpsr},~{flags},~{memory}"()
   unreachable
 }
 

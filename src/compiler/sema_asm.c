@@ -5,6 +5,8 @@
 #include "sema_internal.h"
 #include "compiler/asm/x86.h"
 
+static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineBlock *block, Ast *asm_stmt);
+
 // Add a single clobber to a block.
 static inline void sema_add_clobber(AsmInlineBlock *block, unsigned index)
 {
@@ -243,6 +245,7 @@ static inline bool sema_check_asm_arg_addr(SemaContext *context, AsmInlineBlock 
 	}
 
 	REMINDER("check if addressing mode is supported");
+	block->clobbers.memory = true;
 	return true;
 }
 
@@ -552,10 +555,39 @@ static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *bloc
 	UNREACHABLE
 }
 
-bool sema_analyse_asm(SemaContext *context, AsmInlineBlock *block, Ast *asm_stmt)
+static inline bool sema_analyse_asm_label(SemaContext *context, AsmInlineBlock *block, Ast *label)
 {
-	ASSERT(compiler.platform.asm_initialized);
+	FOREACH(Ast *, other, block->labels)
+	{
+		if (other->asm_label != label->asm_label) continue;
+		SEMA_ERROR(label, "Duplicate ASM label '%s'.", label->asm_label);
+		SEMA_NOTE(other, "The previous definition was here.");
+		return false;
+	}
+	vec_add(block->labels, label);
+	return true;
+}
 
+bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
+{
+	AsmInlineBlock *block = stmt->asm_block_stmt.block;
+	if (stmt->asm_block_stmt.is_volatile) block->clobbers.memory = true;
+
+	for (AstId id = block->asm_stmt; id; id = astptr(id)->next)
+	{
+		Ast *ast = astptr(id);
+		if (ast->ast_kind == AST_ASM_LABEL)
+		{
+			if (!sema_analyse_asm_label(context, block, ast)) return false;
+			continue;
+		}
+		if (!sema_analyse_asm_instruction(context, block, ast)) return false;
+	}
+	return true;
+}
+
+static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineBlock *block, Ast *asm_stmt)
+{
 	AsmInstruction *instr = asm_instr_by_name(asm_stmt->asm_stmt.instruction);
 	if (!instr) RETURN_SEMA_ERROR(asm_stmt, "Unknown instruction for the current target.");
 

@@ -132,7 +132,7 @@ bool sema_check_array_index(SemaContext *context, Expr *index, bool is_len);
 
 Expr *sema_ct_eval_expr(SemaContext *context, CtEvalKind eval_kind, Expr *inner, bool report_missing, bool *was_reflect);
 Expr *sema_resolve_string_ident(SemaContext *context, Expr *inner, bool report_missing);
-bool sema_analyse_asm(SemaContext *context, AsmInlineBlock *block, Ast *asm_stmt);
+bool sema_analyse_asm_block(SemaContext *context, Ast *stmt);
 bool sema_expr_analyse_sprintf(SemaContext *context, Expr *expr, Expr *format_string, Expr **args, int num_args);
 bool sema_check_swizzle_string(SemaContext *context, Expr *expr, const char *kw, int len, int vec_len, bool *is_overlapping_ref, int *index_ref);
 bool sema_kw_is_swizzle(const char *kw, int len);
