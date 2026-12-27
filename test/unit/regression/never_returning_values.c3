@@ -23,7 +23,6 @@ fn int assignment(bool run)
 {
 	if (!run) return 3;
 	data = OOPS~!!;
-	return 0;
 }
 
 fn void compile() @test
