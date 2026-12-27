@@ -168,6 +168,8 @@
 - `@weaklink` incorrectly treated as non-null.
 - Comparison for <> between global references were could incorrectly get folded at compile time.
 - `[&in]` was incorrectly handled for slices.
+- `net::ipv4_from_str` and `net::ipv6_from_str` accepted overflowing groups: `127.0.0.4294967297` was read as `127.0.0.1`, and `::100000001` as `::1`. `net::ipv4toint` checked no group bound at all and read `1.256.1.1` as `2.0.1.1`.
+- `net::ipv6_from_str` accepted a single leading or trailing `:`, e.g. `1::2:`.
 
 ### Stdlib changes
 - Add `process::DISCARD`.
