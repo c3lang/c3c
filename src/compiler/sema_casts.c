@@ -825,9 +825,15 @@ static bool report_cast_error(CastContext *cc, bool may_cast_explicit)
 			type_quoted_error_string(type_no_optional(to)),
 			type_to_error_string(type_no_optional(to)));
 	}
-	RETURN_CAST_ERROR(expr,
-	                  "It is not possible to cast %s to %s.",
-	                  type_quoted_error_string(type_no_optional(expr->type)), type_quoted_error_string(to));
+        if (strcmp(type_quoted_error_string(type_no_optional(expr->type)), type_quoted_error_string(to)) == 0) {
+                RETURN_CAST_ERROR(expr,
+                        "It is not possible to cast %s to %s.",
+                        type_quoted_error_string_with_path(type_no_optional(expr->type)), type_quoted_error_string_with_path(to));
+        }
+
+        RETURN_CAST_ERROR(expr,
+                        "It is not possible to cast %s to %s.",
+                        type_quoted_error_string(type_no_optional(expr->type)), type_quoted_error_string(to));
 }
 
 INLINE bool sema_cast_error(CastContext *cc, bool may_cast_explicit, bool is_silent)
