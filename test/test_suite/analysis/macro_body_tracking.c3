@@ -185,3 +185,14 @@ fn void break_in_body()
 		*p = 1;
 	}
 }
+
+macro int optional_param(int* p, int n = ...)
+{
+	$if $defined(n):
+		return *p + n;
+	$else
+		return *p; // #error: would dereference a null pointer
+	$endif
+}
+fn int optional_param_left_out() { return optional_param(null); }
+fn int optional_param_used() { return optional_param(&gx) + optional_param(&gx, 2); }

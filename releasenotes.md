@@ -167,7 +167,8 @@
 - Inline asm using the stack could overwrite local variables, even with `@align`.
 - `@weaklink` incorrectly treated as non-null.
 - Comparison for <> between global references were could incorrectly get folded at compile time.
- 
+- `[&in]` was incorrectly handled for slices.
+
 ### Stdlib changes
 - Add `process::DISCARD`.
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694

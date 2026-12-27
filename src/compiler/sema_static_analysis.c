@@ -44,6 +44,7 @@ typedef struct SALoop_
 	SAState breaks;
 	SAState continues;
 	bool cond_unknown;
+	int case_index;
 	struct SALoop_ *outer;
 } SALoop;
 
@@ -89,6 +90,8 @@ static void sa_analyse_assert(SAContext *c, Expr *expr, Ast *stmt);
 static void sa_analyse_if(SAContext *c, Ast *stmt);
 static void sa_analyse_for(SAContext *c, Ast *stmt);
 static void sa_analyse_switch(SAContext *c, Ast *stmt);
+static SAValue sa_analyse_case(SAContext *c, Ast *stmt, Expr *cond, SAValue value);
+static SAValue sa_compare_case(SAContext *c, BinaryOp op, Expr *cond, SAValue value, Expr *expr);
 static void sa_analyse_nextcase(SAContext *c, Ast *stmt);
 static void sa_analyse_break_continue(SAContext *c, Ast *stmt);
 static SAValue sa_analyse_declare(SAContext *c, Decl *decl);
@@ -155,6 +158,7 @@ static void sa_set_slot_nullability(SAContext *c, SASlotId slot, SAValue nullabi
 static SASlotId sa_find_slot(SAContext *c, Decl *decl);
 static SASlotId sa_find_tracked_slot(SAContext *c, Decl *decl);
 static SAValue sa_joined_value(Expr *expr, SAValue value);
+static SALoop *sa_find_loop(SAContext *c, AstId stmt);
 
 void sema_static_analysis(void)
 {
@@ -568,16 +572,121 @@ static void sa_analyse_for(SAContext *c, Ast *stmt)
 
 static void sa_analyse_switch(SAContext *c, Ast *stmt)
 {
-	c->bail = true;
+	Expr *cond = exprptrzero(stmt->switch_stmt.cond);
+	SAValue value = cond ? sa_analyse_expr(c, cond) : SA_POSITIVE;
+	SALoop loop = { .stmt = stmt, .breaks.dead = true, .outer = c->loop };
+	c->loop = &loop;
+	bool guarded = c->guarded;
+	c->guarded = true;
+	SAState unmatched = c->state;
+	SAState matched = { .dead = true };
+	SAState exit = { .dead = true };
+	bool has_default = false;
+	bool case_exits = false;
+	int last = vec_size(stmt->switch_stmt.cases) - 1;
+	FOREACH_IDX(i, Ast *, case_stmt, stmt->switch_stmt.cases)
+	{
+		c->state = unmatched;
+		if (case_stmt->ast_kind == AST_DEFAULT_STMT)
+		{
+			has_default = true;
+			for (int j = i + 1; j <= last; j++)
+			{
+				if (sa_analyse_case(c, stmt->switch_stmt.cases[j], cond, value) == SA_POSITIVE) c->state.dead = true;
+			}
+		}
+		else
+		{
+			SAValue match = sa_analyse_case(c, case_stmt, cond, value);
+			unmatched = c->state;
+			if (match == SA_ZERO) c->state.dead = true;
+			if (match == SA_POSITIVE) unmatched.dead = true;
+		}
+		matched = sa_state_join(matched, c->state);
+		if (!case_stmt->case_stmt.body && i < last) continue;
+		c->state = matched;
+		loop.breaks = (SAState) { .dead = true };
+		loop.continues = (SAState) { .dead = true };
+		loop.case_index = i;
+		sa_analyse_stmt(c, case_stmt->case_stmt.body);
+		c->state = sa_state_join(c->state, loop.breaks);
+		if (c->state.dead && loop.continues.dead && !matched.dead) case_exits = true;
+		exit = sa_state_join(exit, c->state);
+		matched = loop.continues;
+	}
+	c->loop = loop.outer;
+	c->guarded = guarded;
+	c->state = has_default ? exit : sa_state_join(exit, unmatched);
+	if (case_exits) c->state.maybe_checked = true;
 }
-static void sa_analyse_nextcase(SAContext *c, Ast *stmt)
+
+
+static SAValue sa_analyse_case(SAContext *c, Ast *stmt, Expr *cond, SAValue value)
 {
-	c->bail = true;
+	Expr *expr = exprptr(stmt->case_stmt.expr);
+	if (!cond) return sa_analyse_expr(c, expr);
+	Expr *to_expr = exprptrzero(stmt->case_stmt.to_expr);
+	if (!to_expr) return sa_compare_case(c, BINARYOP_EQ, cond, value, expr);
+	SAValue above = sa_compare_case(c, BINARYOP_GE, cond, value, expr);
+	SAValue below = sa_compare_case(c, BINARYOP_LE, cond, value, to_expr);
+	if (above == SA_ZERO || below == SA_ZERO) return SA_ZERO;
+	return above == SA_POSITIVE && below == SA_POSITIVE ? SA_POSITIVE : SA_UNKNOWN;
 }
-static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
+
+static SAValue sa_compare_case(SAContext *c, BinaryOp op, Expr *cond, SAValue value, Expr *expr)
+{
+	SAValue case_value = sa_analyse_expr(c, expr);
+	Expr *last = VECLAST(cond->cond_expr);
+	if (expr_is_const(last) && expr_is_const(expr) && last->const_expr.const_kind == expr->const_expr.const_kind)
+	{
+		switch (expr->const_expr.const_kind)
+		{
+			case CONST_BOOL:
+			case CONST_INTEGER:
+			case CONST_ENUM:
+			case CONST_FAULT:
+			case CONST_TYPEID:
+			case CONST_STRING:
+				return expr_const_compare(&last->const_expr, &expr->const_expr, op) ? SA_POSITIVE : SA_ZERO;
+			default:
+				break;
+		}
+	}
+	return sa_compare_signs(op, value, case_value);
+}
+
+static SALoop *sa_find_loop(SAContext *c, AstId stmt)
 {
 	SALoop *loop = c->loop;
-	while (loop && astid(loop->stmt) != stmt->contbreak_stmt.ast) loop = loop->outer;
+	while (loop && astid(loop->stmt) != stmt) loop = loop->outer;
+	return loop;
+}
+
+static void sa_analyse_nextcase(SAContext *c, Ast *stmt)
+{
+	SALoop *loop = sa_find_loop(c, stmt->nextcase_stmt.switch_stmt);
+	if (!loop || stmt->nextcase_stmt.is_expr)
+	{
+		c->bail = true;
+		return;
+	}
+	Ast **cases = loop->stmt->switch_stmt.cases;
+	int target = stmt->nextcase_stmt.case_number;
+	int next = loop->case_index + 1;
+	while (next < target && !cases[next]->case_stmt.body) next++;
+	if (next != target)
+	{
+		c->bail = true;
+		return;
+	}
+	sa_analyse_stmt_chain(c, stmt->nextcase_stmt.defer_id);
+	loop->continues = sa_state_join(loop->continues, c->state);
+	c->state.dead = true;
+}
+
+static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
+{
+	SALoop *loop = sa_find_loop(c, stmt->contbreak_stmt.ast);
 	if (!loop)
 	{
 		c->bail = true;
@@ -856,6 +965,12 @@ RETRY:;
 		case EXPR_SWIZZLE:
 			sa_analyse_expr(c, exprptr(expr->swizzle_expr.parent));
 			return SA_UNKNOWN;
+		case EXPR_BUILTIN_ACCESS:
+			sa_analyse_expr(c, exprptr(expr->builtin_access_expr.inner));
+			return SA_UNKNOWN;
+		case EXPR_TYPEID_INFO:
+			sa_analyse_expr(c, exprptr(expr->typeid_info_expr.parent));
+			return SA_UNKNOWN;
 		case EXPR_MAKE_SLICE:
 			return sa_analyse_make_slice_expr(c, expr);
 		case EXPR_OPTIONAL:
@@ -897,14 +1012,12 @@ RETRY:;
 		case EXPR_ASM:
 		case EXPR_BENCHMARK_HOOK:
 		case EXPR_BUILTIN:
-		case EXPR_BUILTIN_ACCESS:
 		case EXPR_LAMBDA:
 		case EXPR_MEMBER_GET:
 		case EXPR_MEMBER_SET:
 		case EXPR_NAMED_ARGUMENT:
 		case EXPR_NAMED_EVAL_ARGUMENT:
 		case EXPR_TEST_HOOK:
-		case EXPR_TYPEID_INFO:
 			c->bail = true;
 			return SA_UNKNOWN;
 	}

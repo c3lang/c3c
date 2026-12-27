@@ -3,9 +3,14 @@ module std::sort;
 <*
  Returns true if list is sorted in either ascending or descending order.
 
+ @param [&in] list
+ @param cmp : "The optional compare function"
+ @param ctx : "The optional context"
+
  @require @is_any_sortable(list) : "The list must be indexable and support .len or .len()"
  @require @is_any_valid_cmp_fn(#cmp: ...cmp, #list: list, #context: ...ctx) : "Expected a comparison function which compares values"
  @require @is_valid_context(#cmp: ...cmp, #context: ...ctx) : "Expected a valid context"
+
 *>
 macro bool is_sorted(list, cmp = ..., ctx = ...) @builtin
 {

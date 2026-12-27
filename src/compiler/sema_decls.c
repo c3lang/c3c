@@ -4338,14 +4338,14 @@ static inline bool sema_analyse_doc_header(SemaContext *context, DeclId docs,
 		}
 		Type *type = param->type;
 		if (type) type = type_flatten(type);
-		bool may_be_pointer = !type || type_is_pointer(type) || type_is_any_raw(type);
+		bool may_be_pointer = !type || type_is_pointer(type) || type_is_any_raw(type) || type->type_kind == TYPE_SLICE;
 		if (param_contract->by_ref)
 		{
 			if (!may_be_pointer)
 			{
 				RETURN_SEMA_ERROR(param_contract, "'&' can only be added to pointer type parameters.");
 			}
-			param->var.not_null = true;
+			param->var.not_null = !type || type->type_kind != TYPE_SLICE;
 		}
 		switch (param_contract->modifier)
 		{
@@ -4371,7 +4371,7 @@ static inline bool sema_analyse_doc_header(SemaContext *context, DeclId docs,
 				param->var.in_param = true;
 				break;
 		}
-		if (!may_be_pointer && type->type_kind != TYPE_SLICE)
+		if (!may_be_pointer)
 		{
 			RETURN_SEMA_ERROR(param_contract, "'in', 'out', 'inout', 'init', 'drop' or 'own' may only be added to pointers and slices.");
 		}
