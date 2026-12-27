@@ -1241,8 +1241,16 @@ fn String? from_wstring(Allocator allocator, WString wstring)
 	return from_utf16(allocator, utf16);
 }
 
-<* Alias for `from_wstring` using the temp allocator. *>
+<*
+ Alias for `from_wstring` using the temp allocator.
+
+ @param [&in] wstring
+ @return "The UTF-8 string, allocated using the given allocator"
+ @return? INVALID_UTF16 : "If the string contained an invalid UTF-16 sequence"
+ @return? alloc::malloc_try! : "If allocating memory failed"
+*>
 fn String? tfrom_wstring(WString wstring) => from_wstring(tmem, wstring) @inline;
+
 <* Alias for `from_utf16` using the temp allocator. *>
 fn String? tfrom_utf16(Char16[] utf16) => from_utf16(tmem, utf16) @inline;
 

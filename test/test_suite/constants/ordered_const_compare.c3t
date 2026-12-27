@@ -1,0 +1,25 @@
+// #target: macos-aarch64
+module test;
+enum Foo { ABC, BCD }
+bitstruct Bits : int { bool x; bool y; }
+
+bool enum_less = Foo.ABC < Foo.BCD;
+bool enum_greater = Foo.ABC > Foo.BCD;
+bool enum_less_same = Foo.BCD <= Foo.BCD;
+bool pointer_less = (void*)1 < (void*)2;
+bool pointer_greater = (void*)1 >= (void*)2;
+bool bool_less = false < true;
+bool bool_greater = false > true;
+Bits in_bitstruct = { .x = Foo.ABC <= Foo.BCD, .y = Foo.ABC >= Foo.BCD };
+$assert Foo.ABC < Foo.BCD;
+
+/* #expect: test.ll
+
+@test.enum_less = local_unnamed_addr global i8 1
+@test.enum_greater = local_unnamed_addr global i8 0
+@test.enum_less_same = local_unnamed_addr global i8 1
+@test.pointer_less = local_unnamed_addr global i8 1
+@test.pointer_greater = local_unnamed_addr global i8 0
+@test.bool_less = local_unnamed_addr global i8 1
+@test.bool_greater = local_unnamed_addr global i8 0
+@test.in_bitstruct = local_unnamed_addr global i32 1

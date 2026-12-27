@@ -81,7 +81,10 @@ struct Argon2Options (Printable)
 	uint iterations;   // t
 }
 
-<* Implement `Printable` interface for the options data structure. *>
+<*
+ Implement `Printable` interface for the options data structure.
+ @param [&inout] f
+*>
 fn sz? Argon2Options.to_format(&self, Formatter* f) @dynamic
 {
 	return f.printf(
@@ -576,7 +579,10 @@ struct Argon2Decoded (Printable)
 	Allocator allocator;
 }
 
-<* Implement `Printable` for deserialized Argon2 information. *>
+<*
+ Implement `Printable` for deserialized Argon2 information.
+ @param [&inout] f
+*>
 fn sz? Argon2Decoded.to_format(&self, Formatter* f) @dynamic
 {
 	return f.printf(

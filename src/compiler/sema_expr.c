@@ -436,6 +436,10 @@ static inline bool expr_both_const_foldable(Expr *left, Expr *right, BinaryOp op
 				case BINARYOP_BIT_AND:
 				case BINARYOP_BIT_OR:
 				case BINARYOP_BIT_XOR:
+				case BINARYOP_GT:
+				case BINARYOP_GE:
+				case BINARYOP_LT:
+				case BINARYOP_LE:
 				case BINARYOP_NE:
 				case BINARYOP_EQ:
 				case BINARYOP_AND:
@@ -452,14 +456,15 @@ static inline bool expr_both_const_foldable(Expr *left, Expr *right, BinaryOp op
 		case CONST_STRING:
 			if (op != BINARYOP_EQ && op != BINARYOP_NE) return false;
 			return a == b || b == CONST_SLICE || b == CONST_BYTES || b == CONST_STRING;
-		case CONST_ENUM:
 		case CONST_FAULT:
 		case CONST_TYPEID:
 		case CONST_REF:
 			break;
 		case CONST_POINTER:
 			if (op == BINARYOP_SUB) return true;
-			break;
+			FALLTHROUGH;
+		case CONST_ENUM:
+			return a == b && op >= BINARYOP_GT && op <= BINARYOP_EQ;
 		case CONST_SLICE:
 			if (op != BINARYOP_EQ && op != BINARYOP_NE) return false;
 			return b == CONST_BYTES || b == CONST_STRING;

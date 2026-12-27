@@ -472,6 +472,7 @@ fn Node* tree_maximum(Node* node) @private
 }
 
 <*
+ @param [&inout] self
  @return? tree_find!
 *>
 fn Node*? tree_remove_and_rebalance(TreeSet* self, TreeValue value) @private
