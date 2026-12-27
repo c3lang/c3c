@@ -29,34 +29,7 @@ excuse
 	OPERATION_NOT_SUPPORTED_ON_SOCKET,
 	CONNECTION_RESET
 }
-fn uint? ipv4toint(String s)
-{
-	uint out;
-	int element;
-	int current = -1;
-	foreach (c : s)
-	{
-		if (c == '.')
-		{
-			if (current < 0) return INVALID_IP_STRING~;
-			out = out << 8u + (uint)current;
-			current = -1;
-			element++;
-			continue;
-		}
-		if (element > 3 || c < '0' || c > '9') return INVALID_IP_STRING~;
-		if (current < 0)
-		{
-			current = (int)c - '0';
-			continue;
-		}
-		current = current * 10 + c - '0';
-		if (current > 255) return INVALID_IP_STRING~;
-	}
-	if (element != 3 || current < 0) return INVALID_IP_STRING~;
-	out = out << 8u + (uint)current;
-	return out;
-}
+fn uint? ipv4toint(String s) => ipv4_from_str(s).ip4.val;
 
 fn String? int_to_ipv4(uint val, Allocator allocator)
 {

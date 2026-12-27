@@ -68,6 +68,18 @@ fn void test_ipv6_parse()
 	assert(@catch(net::ipv6_from_str("100000001::")));
 }
 
+fn void test_ipv6_parse_stray_leading_colon()
+{
+	assert(@catch(net::ipv6_from_str(":1:2:3:4:5:6:7:8")));
+	assert(@catch(net::ipv6_from_str(":1::2")));
+}
+
+fn void test_ipv6_parse_stray_trailing_colon()
+{
+	assert(@catch(net::ipv6_from_str("1:2:3:4:5:6:7:8:")));
+	assert(@catch(net::ipv6_from_str("1::2:")));
+}
+
 fn void test_is_loopback()
 {
 	assert(net::ipv4_from_str("127.0.0.1")!!.is_loopback());

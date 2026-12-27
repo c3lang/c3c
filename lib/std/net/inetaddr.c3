@@ -69,6 +69,8 @@ fn InetAddress? ipv6_from_str(String s)
 {
 	int sections = 0;
 	if (s.len < 2) return INVALID_IP_STRING~;
+	if (s[0] == ':' && s[1] != ':') return INVALID_IP_STRING~;
+	if (s[^1] == ':' && s[^2] != ':') return INVALID_IP_STRING~;
 	foreach (c : s) if (c == ':') sections++;
 	int zero_segment_len = s[0] == ':' || s[^1] == ':' ? 9 - sections : 8 - sections;
 	if (zero_segment_len == 7 && s.len == 2) return { .is_ipv6 = true };
@@ -114,7 +116,7 @@ fn InetAddress? ipv6_from_str(String s)
 	if (index == 8 && current == -1) return addr;
 
 	// Ends with number
-	if (index != 7 || current < 0 || current > 65535) return INVALID_IP_STRING~;
+	if (index != 7 || current < 0) return INVALID_IP_STRING~;
 	addr.ipv6arr[7].val = (ushort)current;
 	return addr;
 }
@@ -149,7 +151,7 @@ fn InetAddress? ipv4_from_str(String s)
 		current = current * 10 + c - '0';
 		if (current > 255) return INVALID_IP_STRING~;
 	}
-	if (element != 3 || current < 0 || current > 255) return INVALID_IP_STRING~;
+	if (element != 3 || current < 0) return INVALID_IP_STRING~;
 	addr.ipv4.d = (char)current;
 	return addr;
 }
