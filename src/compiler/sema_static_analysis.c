@@ -599,7 +599,7 @@ static void sa_assign_slot(SAContext *c, Expr *lhs, SAValue value, bool maybe_nu
 		if (!sa_is_stack_object(lhs)) c->state.escaped = 0;
 		return;
 	}
-	Decl *decl = lhs->ident_expr;
+	Decl *decl = decl_raw(lhs->ident_expr);
 	if (decl->decl_kind == DECL_VAR && (decl->var.kind == VARDECL_GLOBAL || decl->var.is_static || decl->var.is_threadlocal))
 	{
 		DeclId id = declid(decl);
@@ -1066,6 +1066,7 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 		case BINARYOP_ASSIGN:
 		{
 			bool invalid = sa_is_invalid_pointer(c, right);
+			if (IS_OPTIONAL(right)) sa_assign_slot(c, left, SA_UNKNOWN, false, false, false);
 			SAValue value = sa_analyse_expr(c, right);
 			bool maybe_null = sa_maybe_null(c, right);
 			bool local = sa_is_stack_address(c, right);
@@ -1987,7 +1988,7 @@ static bool sa_is_stack_object(Expr *expr)
 		if (type_flatten(expr->type)->type_kind != TYPE_ARRAY) return false;
 	}
 	if (expr->expr_kind != EXPR_IDENTIFIER) return false;
-	Decl *decl = expr->ident_expr;
+	Decl *decl = decl_raw(expr->ident_expr);
 	if (decl->decl_kind != DECL_VAR) return false;
 	if (decl->var.kind == VARDECL_PARAM) return true;
 	return decl->var.kind == VARDECL_LOCAL && !decl->var.is_static && !decl->var.is_threadlocal;
