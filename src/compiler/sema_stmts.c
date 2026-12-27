@@ -687,6 +687,7 @@ static inline bool sema_analyse_block_exit_stmt(SemaContext *context, Ast *state
  */
 INLINE bool sema_check_not_stack_variable_escape(SemaContext *context, Expr *expr)
 {
+	if (type_flatten(expr->type) == type_bool) return true;
 	Expr *outer = expr;
 	expr = sema_dive_into_expression(expr);
 	bool allow_pointer = false;
@@ -723,6 +724,7 @@ CHECK_ACCESS:
 			TypeKind kind = type_flatten(expr->type)->type_kind;
 			if (kind == TYPE_POINTER || kind == TYPE_SLICE) return true;
 		}
+		if (expr->access_resolved_expr.ref->decl_kind == DECL_FUNC) return true;
 		expr = expr->access_resolved_expr.parent;
 	}
 	if (expr->expr_kind != EXPR_IDENTIFIER) return true;

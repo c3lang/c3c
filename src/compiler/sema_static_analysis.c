@@ -132,6 +132,7 @@ INLINE bool sa_report_maybe_null(SAContext *c, Expr *expr);
 INLINE SAValue sa_negate(SAValue value);
 INLINE Expr *sa_flatten_expr(Expr *expr);
 static bool sa_ext_keeps_sign(Expr *expr, SAValue value);
+INLINE SAValue sa_decl_address(Decl *decl);
 
 static SAState sa_state_join(SAState a, SAState b);
 static bool sa_state_equal(SAState a, SAState b);
@@ -1140,7 +1141,7 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 			{
 				SASlotId slot = sa_allocate_slot(c, inner->ident_expr);
 				if (slot >= 0) c->untracked |= 1ULL << slot;
-				return SA_POSITIVE;
+				return sa_decl_address(inner->ident_expr);
 			}
 			FALLTHROUGH;
 		case UNARYOP_TADDR:
@@ -1316,6 +1317,11 @@ static SAValue sa_analyse_address_base(SAContext *c, Expr *expr)
 	switch (expr->expr_kind)
 	{
 		case EXPR_ACCESS_RESOLVED:
+			if (expr->access_resolved_expr.ref->decl_kind == DECL_FUNC)
+			{
+				sa_analyse_expr(c, expr->access_resolved_expr.parent);
+				return SA_UNKNOWN;
+			}
 			expr = expr->access_resolved_expr.parent;
 			goto RETRY;
 		case EXPR_SUBSCRIPT:
@@ -1344,8 +1350,13 @@ static SAValue sa_analyse_address_base(SAContext *c, Expr *expr)
 			FALLTHROUGH;
 		default:
 			sa_analyse_expr(c, expr);
-			return SA_POSITIVE;
+			return expr->expr_kind == EXPR_IDENTIFIER ? sa_decl_address(expr->ident_expr) : SA_POSITIVE;
 	}
+}
+
+INLINE SAValue sa_decl_address(Decl *decl)
+{
+	return decl_may_be_missing(decl) ? SA_UNKNOWN : SA_POSITIVE;
 }
 
 INLINE Expr *sa_flatten_expr(Expr *expr)
@@ -1771,6 +1782,7 @@ static bool sa_is_stack_object(Expr *expr)
 	{
 		if (expr->expr_kind == EXPR_ACCESS_RESOLVED)
 		{
+			if (expr->access_resolved_expr.ref->decl_kind == DECL_FUNC) return false;
 			expr = expr->access_resolved_expr.parent;
 			continue;
 		}
@@ -1826,6 +1838,7 @@ static bool sa_is_invalid_pointer(SAContext *c, Expr *expr)
 		switch (expr->expr_kind)
 		{
 			case EXPR_ACCESS_RESOLVED:
+				if (expr->access_resolved_expr.ref->decl_kind == DECL_FUNC) return false;
 				expr = expr->access_resolved_expr.parent;
 				continue;
 			case EXPR_SUBSCRIPT:

@@ -9,7 +9,7 @@ fn void floats() @test
 	assert(x == 2.5f);
 }
 
-fn void doubles() @test @if($$POINTER_SIZE >= 64)
+fn void doubles() @test @feat(ARCH_64_BIT)
 {
 	double x = 1.5;
 	assert(mem::compare_exchange(&x, 1.5, 2.5) == 1.5);

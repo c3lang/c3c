@@ -10072,7 +10072,7 @@ NEXT:
 	}
 
 	// 7. Do constant folding.
-	if (expr_both_const_foldable(left, right, BINARYOP_EQ))
+	if (expr_both_const_foldable(left, right, expr->binary_expr.operator))
 	{
 		expr->const_expr.b = expr_const_compare(&left->const_expr, &right->const_expr, expr->binary_expr.operator);
 		expr->const_expr.const_kind = CONST_BOOL;
@@ -10402,7 +10402,7 @@ RETRY:;
 	if (inner->expr_kind == EXPR_IDENTIFIER)
 	{
 		Decl *ident = inner->ident_expr;
-		if (decl_is_global_ref(ident))
+		if (decl_is_global_ref(ident) && !decl_may_be_missing(ident))
 		{
 			expr_rewrite_const_ref(expr, ident);
 			return true;

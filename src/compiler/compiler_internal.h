@@ -2638,6 +2638,7 @@ INLINE bool decl_poison(Decl *decl);
 INLINE bool decl_is_struct_type(Decl *decl);
 INLINE bool decl_is_user_defined_type(Decl *decl);
 INLINE Decl *decl_flatten(Decl *decl);
+INLINE bool decl_may_be_missing(Decl *decl);
 INLINE TypeInfo *decl_find_method_target(Decl *decl);
 INLINE TypeInfo *decl_find_target_if_method(Decl *decl);
 INLINE bool decl_skip_benchtest_function(Decl *decl);
@@ -4096,6 +4097,12 @@ INLINE Decl *decl_flatten(Decl *decl)
 		return decl->define_decl.alias;
 	}
 	return decl;
+}
+
+INLINE bool decl_may_be_missing(Decl *decl)
+{
+	decl = decl_flatten(decl);
+	return decl->is_weak_link && (decl->is_extern || decl->unit->is_interface_file);
 }
 
 INLINE TypeInfo *decl_find_method_target(Decl *decl)

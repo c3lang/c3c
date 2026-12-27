@@ -165,7 +165,9 @@
 - `elf-avr` structs had padding, unlike LLVM and C.
 - `mcu-x86` crashed the compiler.
 - Inline asm using the stack could overwrite local variables, even with `@align`.
-
+- `@weaklink` incorrectly treated as non-null.
+- Comparison for <> between global references were could incorrectly get folded at compile time.
+ 
 ### Stdlib changes
 - Add `process::DISCARD`.
 - `base64::decode` now only accepts the canonical representation of trailing bits #3694

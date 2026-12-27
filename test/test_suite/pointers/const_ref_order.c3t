@@ -1,0 +1,27 @@
+// #target: macos-aarch64
+module test;
+int a;
+extern int b;
+
+fn bool less() @export => &a < &b;
+fn bool greater() @export => &b < &a;
+fn bool less_same() @export => &a < &a;
+fn bool less_or_same() @export => &a <= &a;
+fn bool equal() @export => &a == &b;
+
+/* #expect: test.ll
+
+@test__less()
+  icmp ult ptr @test.a, @b
+
+@test__greater()
+  icmp ult ptr @b, @test.a
+
+@test__less_same()
+  ret i8 0
+
+@test__less_or_same()
+  ret i8 1
+
+@test__equal()
+  ret i8 0
