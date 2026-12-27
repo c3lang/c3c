@@ -391,7 +391,10 @@ static void sa_analyse_block_exit(SAContext *c, Ast *stmt)
 
 static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
 {
-	FOREACH(Decl *, arg, expr->macro_block.arguments) sa_analyse_declare(c, arg);
+	FOREACH(Decl *, arg, expr->macro_block.arguments)
+	{
+		if (!decl_is_defaulted_var(arg)) sa_analyse_declare(c, arg);
+	}
 	SABlock block = { // NOLINT
 		.exit = expr->macro_block.block_exit,
 		.loc = expr->loc,
@@ -880,12 +883,22 @@ RETRY:;
 			return sa_analyse_try_expr(c, expr);
 		case EXPR_TRY_UNWRAP_CHAIN:
 			return sa_analyse_try_chain_expr(c, expr);
+		case EXPR_MACRO_BODY_EXPANSION:
+		{
+			sa_analyse_expr_list(c, expr->body_expansion_expr.values);
+			FOREACH(Decl *, decl, expr->body_expansion_expr.declarations)
+			{
+				SASlotId slot = sa_allocate_slot(c, decl);
+				if (slot >= 0) sa_set_slot_nullability(c, slot, SA_UNKNOWN);
+			}
+			sa_analyse_stmt(c, astptrzero(expr->body_expansion_expr.first_stmt));
+			return SA_UNKNOWN;
+		}
 		case EXPR_ASM:
 		case EXPR_BENCHMARK_HOOK:
 		case EXPR_BUILTIN:
 		case EXPR_BUILTIN_ACCESS:
 		case EXPR_LAMBDA:
-		case EXPR_MACRO_BODY_EXPANSION:
 		case EXPR_MEMBER_GET:
 		case EXPR_MEMBER_SET:
 		case EXPR_NAMED_ARGUMENT:

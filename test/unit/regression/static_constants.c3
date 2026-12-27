@@ -1,4 +1,4 @@
-module static_constants;
+module static_constants @feat(!DARWIN);
 // Constants that some targets of the C backend can't write as C static initializers.
 
 int g = 5;

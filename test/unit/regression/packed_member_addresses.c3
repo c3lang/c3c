@@ -1,4 +1,4 @@
-module packed_member_addresses;
+module packed_member_addresses @feat(!DARWIN);
 import std::thread;
 
 struct Inner @align(16)

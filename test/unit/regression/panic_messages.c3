@@ -227,10 +227,11 @@ fn void test_vector_shifts() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM) @feat(
 	@expect_panic("Shift amount out of range (was 40).") { uvec_values = uvec_values >> uvec_shifts; };
 }
 
+ichar negative_hidden = -1;
 fn void test_narrow_values() @test @feat(!(WIN32 & AARCH64)) @feat(!WASM) @feat(SAFE_MODE)
 {
 	int[3] array;
-	ichar negative = -1;
+	ichar negative = negative_hidden;
 	char large = 200;
 	ichar shift_c = 40;
 	short shift_s = 50;
