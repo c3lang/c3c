@@ -827,7 +827,7 @@ static bool report_cast_error(CastContext *cc, bool may_cast_explicit)
 	}
 	if (str_eq(type_quoted_error_string(type_no_optional(expr->type)), type_quoted_error_string(to))) 
 	{
-    	RETURN_CAST_ERROR(expr, "It is not possible to cast %s to %s.",
+		RETURN_CAST_ERROR(expr, "It is not possible to cast %s to %s.",
 			type_quoted_error_string_with_path(type_no_optional(expr->type)), type_quoted_error_string_with_path(to));
 	}
 	RETURN_CAST_ERROR(expr, "It is not possible to cast %s to %s.",
