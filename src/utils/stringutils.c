@@ -509,30 +509,11 @@ static void scratch_buffer_append_double_quoted(const char *string)
 	scratch_buffer_append_char('"');
 }
 
-#if PLATFORM_WINDOWS
-static bool contains_whitespace_or_quotes(const char *string)
-{
-	char c;
-	while ((c = *string++) != '\0')
-	{
-		switch (c)
-		{
-			case ' ':
-			case '\t':
-			case '\n':
-			case '\r':
-			case '"':
-				return true;
-		}
-	}
-	return false;
-}
-#endif
-
 void scratch_buffer_append_cmd_argument(const char *string)
 {
 #if PLATFORM_WINDOWS
-	if (!string[0] || contains_whitespace_or_quotes(string))
+	// Only quoted when needed: a batch file found in PATH gets the wrong %~dp0 if its name is quoted.
+	if (!string[0] || strpbrk(string, " \t\r\n\"&|<>()[]{}^=;!'+,`~%/"))
 	{
 		scratch_buffer_append_double_quoted(string);
 	}
@@ -635,30 +616,6 @@ void scratch_buffer_append_in_quote(const char *string)
 				break;
 		}
 	}
-}
-
-void scratch_buffer_append_native_safe_path(const char *data, int len)
-{
-#if PLATFORM_WINDOWS
-	scratch_buffer_append("\"");
-	for (int i = 0; i < len; i++)
-	{
-		char c = data[i];
-		switch (c)
-		{
-			case '/':
-			case '\\':
-				scratch_buffer_append("\\");
-				break;
-			default:
-				scratch_buffer_append_char(c);
-				break;
-		}
-	}
-	scratch_buffer_append("\"");
-#else
-	scratch_buffer_append_len(data, len);
-#endif
 }
 
 void scratch_buffer_append_remove_space(const char *start, int len)

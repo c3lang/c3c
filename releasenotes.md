@@ -53,6 +53,8 @@
 - Inline asm supports most x86/x64 instructions, including SSE, AVX and AVX-512 without masks. #3799
 - Inline asm supports many more AArch64 instructions, including floating point, NEON and atomics, and float variables as operands. #3799
 - Inline asm supports the standard RISC-V extensions, including floating point, atomics and vectors, and float variables as operands. #3799
+- `--win-sdk` also takes `<sdk dir>;<vs dir>`. `--win-vs-dirs` is deprecated.
+- `--list-project-properties` was missing `emit-stdlib`, `win-debug`, `win64-simd-array` and `riscv-cpu`.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -200,6 +202,14 @@
 - `std::gfx` windows on Wayland lost their title, app id and fullscreen state when hidden.
 - `gfx::wait` and `gfx::poll` ignored a lost Wayland connection.
 - `String.to_double` and `String.to_float` could round the last bit wrong for exact ties with many trailing zeros, and for negative subnormals.
+- `c-sources` built with cl.exe or clang-cl ignored `wincrt`. With "none" they must now bring their own C runtime, or linking fails.
+- A library target's `wincrt` could be ignored.
+- Linking with `wincrt` "dynamic" could fail with a duplicate `__report_gsfailure`.
+- Without LLVM, c3c could not run link.exe from a path with spaces, or find lib.exe.
+- C backend: `--test` could not run cl.exe from a path with spaces.
+- Paths with characters like `$`, `&`, quotes or backticks broke `$exec`, `exec` and the C backend's `--test`, and on Windows `c-sources`.
+- Windows: `c-sources` and the C backend did not work with non-ASCII paths.
+- Windows: `exec` could not run a quoted program with quoted arguments. Commands with an extra pair of quotes to work around it must remove them.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

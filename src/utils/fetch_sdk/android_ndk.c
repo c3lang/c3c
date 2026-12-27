@@ -229,7 +229,10 @@ const char *android_ndk_clang(void)
 #if defined(__linux__) && !defined(__x86_64__)
 	// Google only has an x86-64 NDK for Linux.
 	char *out = NULL;
-	if (!execute_cmd_failable(str_printf("\"%s\" --version", clang), &out, NULL, 4096))
+	scratch_buffer_clear();
+	scratch_buffer_append_cmd_argument(clang);
+	scratch_buffer_append(" --version");
+	if (!execute_cmd_failable(scratch_buffer_to_string(), &out, NULL, 4096))
 	{
 		error_exit("The Android NDK's C compiler '%s' can't run on this machine. Set a C compiler for the target with --cc.", clang);
 	}

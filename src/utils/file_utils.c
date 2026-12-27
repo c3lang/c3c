@@ -795,26 +795,24 @@ bool file_replace(const char *src_path, const char *dst_path)
 
 void file_copy_dir(const char *src_path, const char *dst_path)
 {
-#if (_WIN32)
-	// Windows command to copy a directory recursively
-	const char *cmd = "robocopy \"%s\" \"%s\" /E /MT >nul 2>&1";
-#else
-	// UNIX-like command to copy a directory recursively
-	const char *cmd = "cp -rf \"%s\" \"%s\"";
-#endif
-	execute_cmd(str_printf(cmd, src_path, dst_path), true, NULL, 2048);
+	scratch_buffer_push();
+	scratch_buffer_append(PLATFORM_WINDOWS ? "robocopy " : "cp -rf ");
+	scratch_buffer_append_cmd_argument(src_path);
+	scratch_buffer_append_char(' ');
+	scratch_buffer_append_cmd_argument(dst_path);
+	if (PLATFORM_WINDOWS) scratch_buffer_append(" /E /MT >nul 2>&1");
+	execute_cmd(scratch_buffer_to_string(), true, NULL, 2048);
+	scratch_buffer_pop();
 }
 
 void file_delete_dir(const char *path)
 {
-#if (_WIN32)
-	// Windows command to remove a directory recursively
-	const char *cmd = "rmdir /S /Q \"%s\" >nul 2>&1";
-#else
-	// UNIX-like command to remove a directory recursively
-	const char *cmd = "rm -rf \"%s\"";
-#endif
-	execute_cmd(str_printf(cmd, path), true, NULL, 2048);
+	scratch_buffer_push();
+	scratch_buffer_append(PLATFORM_WINDOWS ? "rmdir /S /Q " : "rm -rf ");
+	scratch_buffer_append_cmd_argument(path);
+	if (PLATFORM_WINDOWS) scratch_buffer_append(" >nul 2>&1");
+	execute_cmd(scratch_buffer_to_string(), true, NULL, 2048);
+	scratch_buffer_pop();
 }
 
 void file_delete_all_files_in_dir_with_suffix(const char *path, const char *suffix)
@@ -978,6 +976,31 @@ const char **target_expand_source_names(const char *base_dir, const char** dirs,
 }
 
 
+#if PLATFORM_WINDOWS
+static wchar_t *cmd_exe_command(const char *cmd)
+{
+	// cmd.exe may strip the first and last quote of a command, so give it a pair to strip.
+	size_t len = strlen(cmd);
+	char *quoted = cmalloc(len + 3);
+	snprintf(quoted, len + 3, "\"%s\"", cmd);
+	wchar_t *command = win_utf8to16(quoted);
+	free(quoted);
+	return command;
+}
+#endif
+
+bool run_cmd(const char *cmd)
+{
+#if PLATFORM_WINDOWS
+	wchar_t *command = cmd_exe_command(cmd);
+	bool success = _wsystem(command) == 0; // NOLINT
+	free(command);
+	return success;
+#else
+	return system(cmd) == 0; // NOLINT
+#endif
+}
+
 #define BUFSIZE 1024
 char *execute_cmd(const char *cmd, bool ignore_failure, const char *stdin_string, size_t limit)
 {
@@ -1023,7 +1046,10 @@ bool execute_cmd_failable(const char *cmd, char **result, const char *stdin_stri
 		cmd = scratch_buffer_to_string();
 	}
 #if (PLATFORM_WINDOWS)
-	if (!(process = _wpopen(win_utf8to16(cmd), L"rb"))) return false;
+	wchar_t *command = cmd_exe_command(cmd);
+	process = _wpopen(command, L"rb");
+	free(command);
+	if (!process) return false;
 #else
 	if (!(process = popen(cmd, "r"))) return false;
 #endif

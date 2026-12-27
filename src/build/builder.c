@@ -633,7 +633,16 @@ BUILD:
 	OVERRIDE_IF_SET(stack_probe_size);
 
 	OVERRIDE_IF_SET(win.sdk);
-	OVERRIDE_IF_SET(win.vs_dirs);
+	const char *separator = target->win.sdk ? strchr(target->win.sdk, ';') : NULL;
+	if (separator)
+	{
+		if (separator == target->win.sdk || !separator[1])
+		{
+			error_exit("'win-sdk' must be '<dir>' or '<sdk dir>;<vs dir>', but was '%s'.", target->win.sdk);
+		}
+		target->win.vs_lib_dir = separator + 1;
+		target->win.sdk = str_copy(target->win.sdk, separator - target->win.sdk);
+	}
 	OVERRIDE_IF_SET(macos.sysroot);
 	OVERRIDE_IF_SET(macos.min_version);
 	OVERRIDE_IF_SET(macos.sdk_version);

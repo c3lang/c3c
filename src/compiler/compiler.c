@@ -257,6 +257,14 @@ static bool thread_compile_task_timed(void *compile_data)
 	return success;
 }
 
+static const char *c_source_cflags(const char *cc, const char *cflags)
+{
+	if (compiler.platform.os != OS_TYPE_WIN32 || !cc_is_msvc(cc)) return cflags;
+	const char *crt_flag = windows_crts[windows_crt_linking()].cl_flag;
+	// The last /MD or /MT wins, so cflags can override the default.
+	return cflags ? str_printf("%s %s", crt_flag, cflags) : crt_flag;
+}
+
 static Task *compile_data_task(CompileData *data, bool (*compile)(void *compile_data))
 {
 	data->compile = compile;
@@ -883,7 +891,7 @@ static void compiler_compile(void)
 			compile_data[data_idx] = (CompileData){
 				.c_file        = lib_src,
 				.cc            = lib_cc,
-				.cflags        = lib->cflags,
+				.cflags        = c_source_cflags(lib_cc, lib->cflags),
 				.cinclude_dirs = lib->cinclude_dirs,
 				.output_subdir = lib->parent->provides,
 				.c_file_out    = compiler_add_unique_c_file(&filenames, lib_src),
@@ -898,7 +906,7 @@ static void compiler_compile(void)
 		compile_data[data_idx] = (CompileData){
 			.c_file        = c_src,
 			.cc            = default_cc,
-			.cflags        = compiler.build.cflags,
+			.cflags        = c_source_cflags(default_cc, compiler.build.cflags),
 			.cinclude_dirs = compiler.build.cinclude_dirs,
 			.output_subdir = "tmp_c_compile",
 			.c_file_out    = compiler_add_unique_c_file(&filenames, c_src),
@@ -2456,25 +2464,20 @@ File *compile_and_invoke(const char *file, const char *args, const char *stdin_d
 	const char *output = file_append_path(output_dir, "script");
 
 	scratch_buffer_clear();
-#if PLATFORM_WINDOWS
-	scratch_buffer_append_char('"');
-#endif
-	scratch_buffer_append_native_safe_path(compiler_path, (int)strlen(compiler_path));
+	scratch_buffer_append_cmd_argument(compiler_path);
 	scratch_buffer_append(" compile -g0 --single-module=yes");
 	StringSlice slice = slice_from_string(file);
 	while (slice.len > 0)
 	{
 		StringSlice file_name = slice_next_token(&slice, ';');
 		if (!file_name.len) continue;
-		if (compiler.context.dep_context) dep_use_file(compiler.context.dep_context, realpath(str_copy(file_name.ptr, file_name.len), NULL));
+		const char *path = str_copy(file_name.ptr, file_name.len);
+		if (compiler.context.dep_context) dep_use_file(compiler.context.dep_context, realpath(path, NULL));
 		scratch_buffer_append(" ");
-		scratch_buffer_append_native_safe_path(file_name.ptr, (int)file_name.len);
+		scratch_buffer_append_cmd_argument(path);
 	}
 	scratch_buffer_printf(" -o %s", output);
 	char *out;
-#if PLATFORM_WINDOWS
-	scratch_buffer_append_char('"');
-#endif
 	if (!execute_cmd_failable(scratch_buffer_to_string(), &out, NULL, limit))
 	{
 		file_delete_dir(output_dir);

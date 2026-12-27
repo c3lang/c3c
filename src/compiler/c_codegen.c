@@ -1085,7 +1085,7 @@ static GenContext *c_gen_module(Module *module, int num)
 
 	const char *c_filename = file_append_path(compiler.build.object_file_dir ? compiler.build.object_file_dir : ".", str_printf("%s.c", base_name));
 
-	FILE *f = fopen(c_filename, "wb");
+	FILE *f = file_open_write(c_filename);
 	if (!f)
 	{
 		error_exit("Failed to open output C file '%s'.", c_filename);
@@ -1257,15 +1257,15 @@ static const char *c_backend_build_cflags(const char *cc)
 		}
 		if (compiler.build.bsd_sysroot && os_is_bsd(compiler.platform.os))
 		{
-			scratch_buffer_append("--sysroot=\"");
-			scratch_buffer_append(compiler.build.bsd_sysroot);
-			scratch_buffer_append("\" ");
+			scratch_buffer_append("--sysroot=");
+			scratch_buffer_append_cmd_argument(compiler.build.bsd_sysroot);
+			scratch_buffer_append_char(' ');
 		}
 		if (compiler.platform.os == OS_TYPE_IOS && compiler.build.ios.sysroot)
 		{
-			scratch_buffer_append("-isysroot \"");
-			scratch_buffer_append(compiler.build.ios.sysroot);
-			scratch_buffer_append("\" ");
+			scratch_buffer_append("-isysroot ");
+			scratch_buffer_append_cmd_argument(compiler.build.ios.sysroot);
+			scratch_buffer_append_char(' ');
 		}
 		if (compiler.platform.os != OS_TYPE_WIN32 && compiler.platform.reloc_model != RELOC_NONE)
 		{
@@ -1418,43 +1418,27 @@ static const char *c_backend_build_cflags(const char *cc)
 
 	FOREACH(const char *, inc, compiler.build.cinclude_dirs)
 	{
-		scratch_buffer_append(is_cl ? "/I \"" : "-I \"");
-		scratch_buffer_append(inc);
-		scratch_buffer_append("\" ");
+		scratch_buffer_append(is_cl ? "/I " : "-I ");
+		scratch_buffer_append_cmd_argument(inc);
+		scratch_buffer_append_char(' ');
 	}
 
 	if (is_cl)
 	{
-		if (compiler.build.win.vs_dirs)
+		scratch_buffer_push();
+		WindowsSDK *sdk = windows_get_sdk();
+		scratch_buffer_pop();
+		if (sdk && sdk->cl_include_env && !getenv("INCLUDE"))
 		{
-			const char *semi = strchr(compiler.build.win.vs_dirs, ';');
-			if (semi)
+			StringSlice env = slice_from_string(sdk->cl_include_env);
+			while (env.len)
 			{
-				int sdk_len = (int)(semi - compiler.build.win.vs_dirs);
-				const char *vs_dir = semi + 1;
-				scratch_buffer_append(str_printf("/I \"%.*s\\include\\ucrt\" ", sdk_len, compiler.build.win.vs_dirs));
-				scratch_buffer_append(str_printf("/I \"%.*s\\include\\um\" ", sdk_len, compiler.build.win.vs_dirs));
-				scratch_buffer_append(str_printf("/I \"%.*s\\include\\shared\" ", sdk_len, compiler.build.win.vs_dirs));
-				scratch_buffer_append(str_printf("/I \"%s\\include\" ", vs_dir));
-			}
-		}
-		else
-		{
-			scratch_buffer_push();
-			WindowsSDK *sdk = windows_get_sdk();
-			scratch_buffer_pop();
-			if (sdk && sdk->cl_include_env && !getenv("INCLUDE"))
-			{
-				StringSlice env = slice_from_string(sdk->cl_include_env);
-				while (env.len)
+				StringSlice slice = slice_next_token(&env, ';');
+				if (slice.len > 0)
 				{
-					StringSlice slice = slice_next_token(&env, ';');
-					if (slice.len > 0)
-					{
-						scratch_buffer_append("/I \"");
-						scratch_buffer_append_slice(slice);
-						scratch_buffer_append("\" ");
-					}
+					scratch_buffer_append("/I ");
+					scratch_buffer_append_cmd_argument(str_copy(slice.ptr, slice.len));
+					scratch_buffer_append_char(' ');
 				}
 			}
 		}
@@ -1486,8 +1470,6 @@ static const char *c_find_target_c_compiler(void)
 
 // --test: the C counterpart of LLVM's IR verification. The generated C is checked by the C compiler that a build
 // would use, with the same flags, without producing objects.
-#define C_MAX_COMMAND_LINE 8000
-
 static void c_syntax_check(GenContext **gen_contexts)
 {
 	const char *cc = c_find_target_c_compiler();
@@ -1500,38 +1482,44 @@ static void c_syntax_check(GenContext **gen_contexts)
 		const char *obj = file_append_path(dir, "__c3_syntax_check.o");
 		FOREACH(GenContext *, c, gen_contexts)
 		{
-			const char *cmd = str_printf("\"%s\" %s -c \"%s\" -o \"%s\"", cc, flags, c->c_filename, obj);
+			scratch_buffer_clear();
+			scratch_buffer_append_cmd_argument(cc);
+			scratch_buffer_printf(" %s -c ", flags);
+			scratch_buffer_append_cmd_argument(c->c_filename);
+			scratch_buffer_append(" -o ");
+			scratch_buffer_append_cmd_argument(obj);
+			const char *cmd = scratch_buffer_to_string();
 			if (compiler.build.print_linking) puts(cmd);
-			if (system(cmd) != 0) error_exit("The generated C failed the syntax check: %s", cmd);
+			if (!run_cmd(cmd)) error_exit("The generated C failed the syntax check: %s", cmd);
 		}
 		file_delete_file(obj);
 		return;
 	}
-	const char *cmd   = str_printf("\"%s\" %s %s", cc, is_cl ? "/Zs" : "-fsyntax-only", flags);
-	const char *files = "";
+	// The files go in a response file, as cmd.exe takes at most 8191 characters.
+	const char *rsp = file_append_path(dir, "__c3_syntax_check.rsp");
+	FILE *f         = file_open_write(rsp);
+	if (!f) error_exit("Failed to write '%s'.", rsp);
+	// cl.exe reads it in the ANSI code page without a byte order mark.
+	if (is_cl) fputs("\xef\xbb\xbf", f);
 	FOREACH(GenContext *, c, gen_contexts)
 	{
-		files = str_printf("%s \"%s\"", files, c->c_filename);
+		scratch_buffer_clear();
+#if PLATFORM_WINDOWS
+		// gcc reads '\' as an escape and cl.exe does not, but both take '/'.
+		for (const char *p = c->c_filename; *p; p++) scratch_buffer_append_char(*p == '\\' ? '/' : *p);
+#else
+		scratch_buffer_append_in_quote(c->c_filename);
+#endif
+		fprintf(f, "\"%s\"\n", scratch_buffer_to_string());
 	}
-	// cmd.exe takes at most 8191 characters, so a longer list goes in a response file, which every supported C
-	// compiler reads. Its paths use '/': gcc reads '\\' there as an escape.
-	if (strlen(cmd) + strlen(files) > C_MAX_COMMAND_LINE)
-	{
-		const char *rsp = file_append_path(dir, "__c3_syntax_check.rsp");
-		FILE *f         = fopen(rsp, "wb");
-		if (!f) error_exit("Failed to write '%s'.", rsp);
-		FOREACH(GenContext *, c, gen_contexts)
-		{
-			fputc('"', f);
-			for (const char *p = c->c_filename; *p; p++) fputc(*p == '\\' ? '/' : *p, f);
-			fputs("\"\n", f);
-		}
-		fclose(f);
-		files = str_printf(" \"@%s\"", rsp);
-	}
-	cmd = str_printf("%s%s", cmd, files);
+	fclose(f);
+	scratch_buffer_clear();
+	scratch_buffer_append_cmd_argument(cc);
+	scratch_buffer_printf(" %s %s", is_cl ? "/Zs" : "-fsyntax-only", flags);
+	scratch_buffer_append_cmd_argument(str_printf("@%s", rsp));
+	const char *cmd = scratch_buffer_to_string();
 	if (compiler.build.print_linking) puts(cmd);
-	if (system(cmd) != 0)
+	if (!run_cmd(cmd))
 	{
 		error_exit("The generated C failed the syntax check: %s", cmd);
 	}

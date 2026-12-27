@@ -27,6 +27,7 @@ const char *project_default_keys[][2] = {
 		{"debug-info", "Debug level: none, line-tables, full."},
 		{"dependencies", "C3 library dependencies for all targets."},
 		{"dependency-search-paths", "The C3 library search paths."},
+		{"emit-stdlib", "Output files for the standard library."},
 		{"env", "Environment variables (NAME=value) set for the 'exec' scripts of all targets."},
 		{"exec", "Scripts run for all targets."},
 		{"features", "Features enabled for all targets."},
@@ -93,9 +94,11 @@ const char *project_default_keys[][2] = {
 		{"vendor", "Vendor specific extensions, ignored by c3c."},
 		{"version", "Version using semantic versioning."},
 		{"warnings", "Warnings used for all targets."},
+		{"win64-simd-array", "Pass SIMD vectors as arrays on Win64."},
 		{"wincrt", "Windows CRT linking: none, static-debug, static, dynamic-debug (default if debug info enabled), dynamic (default)."},
 		{"windef", "Windows def file, used as an alternative to dllexport when exporting a DLL."},
-		{"win-sdk", "Set the path to Windows system library files for cross compilation."},
+		{"win-debug", "Windows debug output: codeview (default) or dwarf."},
+		{"win-sdk", "Set the path to Windows system library files, or '<sdk dir>;<vs dir>' for the Windows SDK and Visual Studio library directories."},
 		{"win-subsystem", "Windows subsystem: console (default), windows (default if @winmain present), native, posix, boot, efi-app, efi-boot, efi-rom or efi-runtime."},
 		{"x86-stack-struct-return", "Return structs on the stack for x86."},
 		{"x86cpu", "Set general level of x64 cpu: baseline, ssse3, sse4, avx1, avx2-v1, avx2-v2 (Skylake/Zen1+), avx512 (Icelake/Zen4+), native."},
@@ -106,7 +109,7 @@ const char *project_default_keys[][2] = {
 
 const int project_default_keys_count = ELEMENTLEN(project_default_keys);
 
-const char* project_deprecated_target_keys[] = { "xxxxxxxxxx" };
+const char* project_deprecated_target_keys[] = { "iossdk", "macossdk", "win-vs-dirs", "winsdk" };
 const char* project_target_keys[][2] = {
 		{"android-api", "Set Android API version."},
 		{"android-ndk", "Set the NDK directory location."},
@@ -133,6 +136,7 @@ const char* project_target_keys[][2] = {
 		{"dependency-search-paths", "Additional C3 library search paths for the target."},
 		{"dependency-search-paths-override", "C3 library search paths for this target, overriding global settings."},
 		{"depends-on", "Targets that are built before this target, in the order listed."},
+		{"emit-stdlib", "Output files for the standard library."},
 		{"env", "Additional environment variables (NAME=value) set for the 'exec' scripts of the target."},
 		{"env-override", "Environment variables (NAME=value) set for the 'exec' scripts of the target, overriding global settings."},
 		{"exec", "Additional scripts to run for the target."},
@@ -174,6 +178,7 @@ const char* project_target_keys[][2] = {
 		{"output", "Output location, relative to project file."},
 		{"panic-msg", "Turn panic message output on or off."},
 		{"panicfn", "Override the panic function."},
+		{"riscv-cpu", "Set general level of RISC-V cpu: `rvi`, `rvimac`, `rvimafc`, `rvgc` or `rvgcv`."},
 		{"template", "Use a template configuration from a library, format 'library/template'."},
 		{"quiet", "Silence unnecessary output."},
 		{"reloc", "Relocation model: none, pic, PIC, pie, PIE."},
@@ -207,9 +212,11 @@ const char* project_target_keys[][2] = {
 		{"vendor", "Vendor specific extensions, ignored by c3c."},
 		{"version", "Version using semantic versioning."},
 		{"warnings", "Warnings used for all targets."},
+		{"win64-simd-array", "Pass SIMD vectors as arrays on Win64."},
 		{"wincrt", "Windows CRT linking: none, static-debug, static, dynamic-debug (default if debug info enabled), dynamic (default)."},
 		{"windef", "Windows def file, used as an alternative to dllexport when exporting a DLL."},
-		{"win-sdk", "Set the path to Windows system library files for cross compilation."},
+		{"win-debug", "Windows debug output: codeview (default) or dwarf."},
+		{"win-sdk", "Set the path to Windows system library files, or '<sdk dir>;<vs dir>' for the Windows SDK and Visual Studio library directories."},
 		{"win-subsystem", "Windows subsystem: console (default), windows (default if @winmain present), native, posix, boot, efi-app, efi-boot, efi-rom or efi-runtime."},
 		{"x86-stack-struct-return", "Return structs on the stack for x86."},
 		{"x86cpu", "Set general level of x64 cpu: baseline, ssse3, sse4, avx1, avx2-v1, avx2-v2 (Skylake/Zen1+), avx512 (Icelake/Zen4+), native."},
@@ -590,13 +597,10 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 	WinDebug win_debug = GET_SETTING(WinDebug , "win-debug", win_debug_type, "`codeview` or `dwarf`.");
 	if (win_debug != WIN_DEBUG_DEFAULT) target->feature.win_debug = win_debug;
 
-	// winsdk
-	target->win.vs_dirs = get_string(context, json, "win-vs-dirs", target->win.vs_dirs);
-
-
-	// winsdk
+	// win-sdk
+	target->win.sdk = get_string(context, json, "winsdk", target->win.sdk);
+	target->win.sdk = get_string(context, json, "win-vs-dirs", target->win.sdk);
 	target->win.sdk = get_string(context, json, "win-sdk", target->win.sdk);
-	if (!target->win.sdk) target->win.sdk = get_string(context, json, "winsdk", NULL);
 
 	// windef
 	target->win.def = get_string(context, json, "windef", target->win.def);
