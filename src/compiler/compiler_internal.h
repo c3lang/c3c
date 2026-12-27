@@ -1120,22 +1120,12 @@ typedef struct
 typedef struct
 {
 	AsmArgKind kind : 8;
-	unsigned short index : 16;
+	unsigned short index : 16; // Index in the operands list in the block
 	AsmOffsetType offset_type : 6;
 	bool neg_offset : 1;
-	bool resolved : 1;
+	bool neg_idx : 1;
 	union
 	{
-		struct {
-			union
-			{
-				const char *name;
-				Decl *ident_decl;
-			};
-			bool copy_output : 1;
-			bool early_clobber : 1;
-			bool is_input : 1;
-		} ident;
 		ExprId expr_id;
 		struct {
 			ExprId base;
@@ -1144,7 +1134,6 @@ typedef struct
 		};
 		struct {
 			uint64_t value;
-			int bits;
 			bool is_neg;
 		};
 		union
@@ -1612,11 +1601,22 @@ typedef struct
 
 typedef struct
 {
+	AsmArgKind kind : 8;       // REGVAR, MEMVAR or VALUE
+	bool is_input : 1;
+	bool is_output : 1;
+	bool early_clobber : 1;
+	bool is_changed : 1;       // The variable is written to, either directly or by address
+	unsigned short number;     // The number in the asm template
+	ExprId expr_id;
+	Decl *decl;                // The variable, NULL for other expressions, including `(foo)` which is a copy
+} AsmOperand;
+
+typedef struct
+{
 	Clobbers clobbers;
 	AstId asm_stmt;
 	Ast **labels;
-	ExprAsmArg **output_vars;
-	ExprAsmArg **input;
+	AsmOperand **operands;
 } AsmInlineBlock;
 
 typedef struct
@@ -1870,6 +1870,7 @@ typedef struct
 	bool ensures : 1;
 	bool pure : 1;
 	bool in_no_eval : 1;
+	bool skip_static_checks : 1;
 	bool is_naked_fn : 1;
 	bool ignore_deprecation : 1;
 	SourceLocId in_if_resolution;
@@ -2189,6 +2190,7 @@ typedef struct
 	PanicVariant *panic_variants;
 	Decl *io_error_file_not_found;
 	Decl *main;
+	bool asm_uses_stack; // Some inline asm needs to be protected from overwriting the red zone
 	Decl *decl_stack[MAX_GLOBAL_DECL_STACK];
 	Decl **decl_stack_bottom;
 	Decl **decl_stack_top;
@@ -2545,7 +2547,6 @@ void print_asm_list(PlatformTarget *target);
 AsmRegister *asm_reg_by_name(PlatformTarget *target, const char *name);
 AsmInstruction *asm_instr_by_name(const char *name);
 INLINE const char *asm_clobber_by_index(int index);
-bool asm_clobber_is_register(int index);
 INLINE AsmRegister *asm_reg_by_index(int index);
 
 AsmRegister *asm_reg_by_index(int index);
@@ -2638,6 +2639,7 @@ INLINE bool decl_poison(Decl *decl);
 INLINE bool decl_is_struct_type(Decl *decl);
 INLINE bool decl_is_user_defined_type(Decl *decl);
 INLINE Decl *decl_flatten(Decl *decl);
+INLINE bool decl_may_be_missing(Decl *decl);
 INLINE TypeInfo *decl_find_method_target(Decl *decl);
 INLINE TypeInfo *decl_find_target_if_method(Decl *decl);
 INLINE bool decl_skip_benchtest_function(Decl *decl);
@@ -4098,6 +4100,12 @@ INLINE Decl *decl_flatten(Decl *decl)
 	return decl;
 }
 
+INLINE bool decl_may_be_missing(Decl *decl)
+{
+	decl = decl_flatten(decl);
+	return decl->is_weak_link && (decl->is_extern || decl->unit->is_interface_file);
+}
+
 INLINE TypeInfo *decl_find_method_target(Decl *decl)
 {
 	return type_infoptr(decl->func_decl.type_parent);
@@ -4885,6 +4893,21 @@ INLINE void expr_rewrite_const_float(Expr *expr, Type *type, Real d)
 	expr->resolve_status = RESOLVE_DONE;
 }
 
+INLINE bool asm_target_is_x86(void)
+{
+	return compiler.platform.arch == ARCH_TYPE_X86 || compiler.platform.arch == ARCH_TYPE_X86_64;
+}
+
+INLINE bool asm_target_is_aarch64(void)
+{
+	return compiler.platform.arch == ARCH_TYPE_AARCH64 || compiler.platform.arch == ARCH_TYPE_AARCH64_BE;
+}
+
+INLINE bool asm_target_is_riscv(void)
+{
+	return compiler.platform.arch == ARCH_TYPE_RISCV32 || compiler.platform.arch == ARCH_TYPE_RISCV64;
+}
+
 INLINE const char *asm_clobber_by_index(int index)
 {
 	return compiler.platform.clobber_name_list[index];
@@ -4952,6 +4975,7 @@ INLINE int arg_bits_max(AsmArgBits bits, int limit)
 	if (limit >= 16 && (bits & ARG_BITS_16)) return 16;
 	if (limit >= 12 && (bits & ARG_BITS_12)) return 12;
 	if (limit >= 8 && (bits & ARG_BITS_8)) return 8;
+	if (limit >= 6 && (bits & ARG_BITS_6)) return 6;
 	if (limit >= 5 && (bits & ARG_BITS_5)) return 5;
 	return 0;
 }

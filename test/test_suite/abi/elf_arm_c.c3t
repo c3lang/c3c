@@ -1,0 +1,22 @@
+// #target: elf-arm
+// #backend: c
+// #opt: --use-stdlib=no
+module arm;
+
+struct Mixed { char a; ulong b; short c; double d; char e; int128 f; char g; float16 h; }
+$assert Mixed::size == 64;
+$assert Mixed::alignment == 8;
+
+int g_init;
+tlocal int g_tls = 3;
+int? g_opt = 4;
+
+fn void setup() @init(2000) { g_init = 1; }
+fn void teardown() @finalizer { g_init = 0; }
+
+fn double calc(Mixed* m, int128 x, uint n) @export("calc")
+{
+	m.f = x * m.f + n;
+	m.d += (double)(long)m.b;
+	return m.d + (double)(g_init + g_tls + (g_opt ?? 0));
+}

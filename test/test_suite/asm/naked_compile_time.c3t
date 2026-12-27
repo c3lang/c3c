@@ -1,0 +1,29 @@
+// #target: macos-x64
+module test;
+
+fn int foo() @naked @export("foo")
+{
+	const int BAR = 1;
+	var $x = BAR + 1;
+	$if $x == 2:
+		asm { movl $eax, ($x); }
+	$else
+		int y = 1;
+	$endif
+	$for var $i = 3; $i < 5; $i++:
+		$if $i > 3:
+			asm { addl $eax, ($i); }
+		$endif
+	$endfor
+	asm { ret; }
+}
+
+/* #expect: test.ll
+
+define i32 @foo() #0 {
+entry:
+  call void asm sideeffect "movl $$2, %eax\0A", "~{flags},~{dirflag},~{fpsr}"()
+  call void asm sideeffect "addl $$4, %eax\0A", "~{flags},~{dirflag},~{fpsr}"()
+  call void asm sideeffect "ret \0A", "~{flags},~{dirflag},~{fpsr}"()
+  unreachable
+}

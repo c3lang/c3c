@@ -1097,6 +1097,7 @@ static bool linker_setup(const char ***args_ref, const char **files_to_link, int
 			}
 			break;
 		case OS_TYPE_NONE:
+		case OS_TYPE_ELFIAMCU:
 			break;
 	}
 
@@ -1187,6 +1188,7 @@ static Linker linker_find_linker_type(void)
 		case OS_UNSUPPORTED:
 		case OS_TYPE_UNKNOWN:
 		case OS_TYPE_NONE:
+		case OS_TYPE_ELFIAMCU:
 		case OS_TYPE_FREEBSD:
 		case OS_TYPE_LINUX:
 		case OS_TYPE_NETBSD:
@@ -1481,10 +1483,13 @@ const char *cc_compiler(const char *cc, const char *file, const char *out_name, 
 	{
 		add_plain_arg("-target");
 		add_plain_arg(compiler.platform.target_triple);
-		add_plain_arg("-isysroot");
-		add_plain_arg(compiler.build.ios.sysroot);
+		if (compiler.build.ios.sysroot)
+		{
+			add_plain_arg("-isysroot");
+			add_plain_arg(compiler.build.ios.sysroot);
+		}
 	}
-		
+
 	if (compiler.platform.os == OS_TYPE_ANDROID && compiler.build.arch_os_target != default_target && cc_is_clang(cc))
 	{
 		add_plain_arg(str_printf("--target=%s", compiler.platform.target_triple));
@@ -1562,6 +1567,12 @@ bool dynamic_lib_linker(const char *output_file, const char **files, int file_co
 	return true;
 #endif
 #else
+	// lld rejects tcc's relocations in read-only data, tcc links them.
+	if (compiler.build.backend == BACKEND_C && compiler.build.linker_type == LINKER_TYPE_NOT_SET && cc_is_tcc(find_c_compiler()))
+	{
+		platform_linker(output_file, files, file_count);
+		return true;
+	}
 	INFO_LOG("Using linker directly.");
 	const char **args = NULL;
 	if (compiler.build.linker_type == LINKER_TYPE_CUSTOM) vec_add(args, compiler.build.custom_linker_path);

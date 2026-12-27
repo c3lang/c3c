@@ -18,7 +18,6 @@ fn ulong to_ulong(char[8]*) @naked @noinline
     	movq $rax, [$rax];
 		ret;
 	}
-	unreachable();
 }
 
 fn ulong to_ulong2(char[8]* buf)
@@ -31,7 +30,7 @@ fn ulong to_ulong2(char[8]* buf)
 
 define i64 @test.to_ulong(ptr %0) #1 {
 entry:
-  call void asm sideeffect "movq %rdi, -8(%rsp)\0Amovq -8(%rsp), %rax\0Amovq (%rax), %rax\0Aret \0A", "~{rax},~{memory},~{flags},~{dirflag},~{fpsr}"()
+  call void asm sideeffect "movq %rdi, -8(%rsp)\0Amovq -8(%rsp), %rax\0Amovq (%rax), %rax\0Aret \0A", "~{flags},~{dirflag},~{fpsr}"()
   unreachable
 }
 attributes #0 = { nounwind ssp uwtable "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="x86-64-v2" "target-features"="+avx,+pclmul,+xsave" }

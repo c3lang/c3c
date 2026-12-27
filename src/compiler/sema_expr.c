@@ -44,6 +44,7 @@ typedef struct
 typedef struct
 {
 	bool in_no_eval;
+	bool skip_static_checks;
 	InliningSpan *old_inlining;
 	Decl *generic_instance;
 } ContextSwitchState;
@@ -220,8 +221,9 @@ static inline bool sema_create_const_tags(SemaContext *context, Expr *expr_tags,
 static inline ContextSwitchState context_switch_state_push(SemaContext *context, SemaContext *new_context)
 {
 
-	ContextSwitchState state = { .in_no_eval = new_context->call_env.in_no_eval, .old_inlining = new_context->inlined_at, .generic_instance = new_context->generic_instance };
+	ContextSwitchState state = { .in_no_eval = new_context->call_env.in_no_eval, .skip_static_checks = new_context->call_env.skip_static_checks, .old_inlining = new_context->inlined_at, .generic_instance = new_context->generic_instance };
 	new_context->call_env.in_no_eval = context->call_env.in_no_eval;
+	new_context->call_env.skip_static_checks = context->call_env.skip_static_checks;
 	new_context->inlined_at = context->inlined_at;
 	return state;
 }
@@ -229,6 +231,7 @@ static inline ContextSwitchState context_switch_state_push(SemaContext *context,
 static inline void context_switch_stat_pop(SemaContext *swapped, ContextSwitchState state)
 {
 	swapped->call_env.in_no_eval = state.in_no_eval;
+	swapped->call_env.skip_static_checks = state.skip_static_checks;
 	swapped->inlined_at = state.old_inlining;
 	swapped->generic_instance = state.generic_instance;
 }
@@ -436,6 +439,10 @@ static inline bool expr_both_const_foldable(Expr *left, Expr *right, BinaryOp op
 				case BINARYOP_BIT_AND:
 				case BINARYOP_BIT_OR:
 				case BINARYOP_BIT_XOR:
+				case BINARYOP_GT:
+				case BINARYOP_GE:
+				case BINARYOP_LT:
+				case BINARYOP_LE:
 				case BINARYOP_NE:
 				case BINARYOP_EQ:
 				case BINARYOP_AND:
@@ -452,14 +459,15 @@ static inline bool expr_both_const_foldable(Expr *left, Expr *right, BinaryOp op
 		case CONST_STRING:
 			if (op != BINARYOP_EQ && op != BINARYOP_NE) return false;
 			return a == b || b == CONST_SLICE || b == CONST_BYTES || b == CONST_STRING;
-		case CONST_ENUM:
 		case CONST_FAULT:
 		case CONST_TYPEID:
 		case CONST_REF:
 			break;
 		case CONST_POINTER:
 			if (op == BINARYOP_SUB) return true;
-			break;
+			FALLTHROUGH;
+		case CONST_ENUM:
+			return a == b && op >= BINARYOP_GT && op <= BINARYOP_EQ;
 		case CONST_SLICE:
 			if (op != BINARYOP_EQ && op != BINARYOP_NE) return false;
 			return b == CONST_BYTES || b == CONST_STRING;
@@ -1189,6 +1197,7 @@ static inline bool sema_expr_analyse_ternary(SemaContext *context, Type *infer_t
 	CondResult path = COND_MISSING;
 	bool is_const = expr->ternary_expr.is_const;
 	bool success;
+	bool old_static_checks = context->call_env.skip_static_checks;
 	// Normal
 	if (left)
 	{
@@ -1202,7 +1211,9 @@ static inline bool sema_expr_analyse_ternary(SemaContext *context, Type *infer_t
 		{
 			SCOPE_START(left->loc);
 			{
+				if (path == COND_FALSE) context->call_env.skip_static_checks = true;
 				success = sema_analyse_maybe_dead_expr(context, left, !is_left, infer_type);
+				context->call_env.skip_static_checks = old_static_checks;
 			}
 			SCOPE_END;
 			if (!success) return expr_poison(expr);
@@ -1253,7 +1264,9 @@ static inline bool sema_expr_analyse_ternary(SemaContext *context, Type *infer_t
 	{
 		SCOPE_START(right->loc);
 		{
+			if (path == COND_TRUE) context->call_env.skip_static_checks = true;
 			success = sema_analyse_maybe_dead_expr(context, right, !is_right, infer_type);
+			context->call_env.skip_static_checks = old_static_checks;
 		}
 		SCOPE_END;
 		if (!success) return expr_poison(expr);
@@ -2808,7 +2821,7 @@ TOO_FEW_ARGUMENTS:
 
 static inline bool sema_call_check_contract_param_match(SemaContext *context, Decl *param, Expr *expr)
 {
-	if (param->var.not_null && expr_is_const_pointer(expr) && !expr->const_expr.ptr)
+	if (param->var.not_null && expr_is_const_pointer(expr) && !expr->const_expr.ptr && !context->call_env.skip_static_checks)
 	{
 		RETURN_SEMA_ERROR(expr, "You may not pass null to the '&' parameter.");
 	}
@@ -2879,6 +2892,7 @@ static inline bool sema_call_analyse_func_invocation(SemaContext *context, Decl 
 	DeclId contract_id = decl->docs;
 
 	if (!sema_has_require(contract_id)) goto SKIP_CONTRACTS;
+	if (context->call_env.skip_static_checks) goto SKIP_CONTRACTS;
 	bool is_safe = safe_mode_enabled();
 	SemaContext temp_context;
 	bool success = false;
@@ -3340,7 +3354,7 @@ static inline bool sema_analyse_macro_params(SemaContext *context, SemaContext *
 					RETURN_SEMA_ERROR(param->var.init_expr, "Expected a pointer, slice or interface value for '%s'.", param->name);
 				}
 			}
-			if (param->var.not_null && param_type && (param_type->type_kind == TYPE_POINTER || param_type->type_kind == TYPE_SLICE || param_type->type_kind == TYPE_INTERFACE || param_type->type_kind == TYPE_ANY))
+			if (param->var.not_null && !context->call_env.skip_static_checks && param_type && (param_type->type_kind == TYPE_POINTER || param_type->type_kind == TYPE_INTERFACE || param_type->type_kind == TYPE_ANY))
 			{
 				Expr *expr = expr_variable(param);
 				Expr *binary = expr_new_expr(EXPR_BINARY, expr);
@@ -7230,7 +7244,7 @@ TYPE_CALL:
 
 bool sema_expr_rewrite_insert_deref(SemaContext *context, Expr *original)
 {
-	if (expr_is_const_pointer(original) && !original->const_expr.ptr && !context->call_env.in_no_eval)
+	if (expr_is_const_pointer(original) && !original->const_expr.ptr && !context->call_env.in_no_eval && !context->call_env.skip_static_checks)
 	{
 		RETURN_SEMA_ERROR(original, "This value is known to be null so you cannot dereference it.");
 	}
@@ -9554,20 +9568,41 @@ FAIL:
 
 static bool sema_expr_analyse_and_or(SemaContext *context, Expr *expr, Expr *left, Expr *right, bool *failed_ref)
 {
-	if (!sema_binary_analyse_subexpr(context, left, right)) return false;
-	if (!cast_explicit_checkable(context, left, type_bool, failed_ref) || !cast_explicit_checkable(context, right, type_bool, failed_ref)) return false;
-
-	if (expr_both_const_foldable(left, right, BINARYOP_AND))
+	if (!sema_analyse_expr_rvalue(context, left)) return false;
+	if (!cast_explicit_checkable(context, left, type_bool, failed_ref)) return false;
+	bool check_rhs = true;
+	if (expr_is_const_bool(left))
 	{
 		if (expr->binary_expr.operator == BINARYOP_AND)
 		{
-			expr_replace(expr, left);
-			expr->const_expr.b &= right->const_expr.b;
+			if (!left->const_expr.b) check_rhs = false;
+		}
+		else
+		{
+			if (left->const_expr.b) check_rhs = false;
+		}
+	}
+	// Suppress static analysis checks on nullability
+	bool old_static_checks = context->call_env.skip_static_checks;
+	if (!check_rhs)
+	{
+		context->call_env.skip_static_checks = true;
+	}
+	bool success = sema_analyse_expr_rvalue(context, right) && cast_explicit_checkable(context, right, type_bool, failed_ref);
+	context->call_env.skip_static_checks = old_static_checks;
+	if (!success) return false;
+
+	if (expr_both_const_foldable(left, right, BINARYOP_AND))
+	{
+		if (check_rhs)
+		{
+			expr_replace(expr, right);
+			expr->const_expr.b = right->const_expr.b;
 		}
 		else
 		{
 			expr_replace(expr, left);
-			expr->const_expr.b |= right->const_expr.b;
+			expr->const_expr.b = left->const_expr.b;
 		}
 	}
 	expr->type = type_add_optional(type_bool, IS_OPTIONAL(left) || IS_OPTIONAL(right));
@@ -10072,7 +10107,7 @@ NEXT:
 	}
 
 	// 7. Do constant folding.
-	if (expr_both_const_foldable(left, right, BINARYOP_EQ))
+	if (expr_both_const_foldable(left, right, expr->binary_expr.operator))
 	{
 		expr->const_expr.b = expr_const_compare(&left->const_expr, &right->const_expr, expr->binary_expr.operator);
 		expr->const_expr.const_kind = CONST_BOOL;
@@ -10124,7 +10159,7 @@ static inline bool sema_expr_analyse_deref(SemaContext *context, Expr *expr, boo
 		switch (inner->const_expr.const_kind)
 		{
 			case CONST_POINTER:
-				if (!inner->const_expr.ptr)
+				if (!inner->const_expr.ptr && !context->call_env.skip_static_checks)
 				{
 					if (failed_ref) goto ON_FAILED;
 					RETURN_SEMA_ERROR(inner, "Dereferencing null is not allowed, did you do it by mistake?");
@@ -10140,7 +10175,7 @@ static inline bool sema_expr_analyse_deref(SemaContext *context, Expr *expr, boo
 				if (inner->type->type_kind != TYPE_POINTER) break;
 				Type *inner_type = type_get_indexed_type(inner->type);
 				if (!type_kind_is_any_integer(type_flatten(inner_type)->type_kind)) break;
-				if (!inner->const_expr.bytes.len)
+				if (!inner->const_expr.bytes.len && !context->call_env.skip_static_checks)
 				{
 					RETURN_SEMA_ERROR(inner, "You cannot dereference an empty constant array or slice.");
 				}
@@ -10402,7 +10437,7 @@ RETRY:;
 	if (inner->expr_kind == EXPR_IDENTIFIER)
 	{
 		Decl *ident = inner->ident_expr;
-		if (decl_is_global_ref(ident))
+		if (decl_is_global_ref(ident) && !decl_may_be_missing(ident))
 		{
 			expr_rewrite_const_ref(expr, ident);
 			return true;

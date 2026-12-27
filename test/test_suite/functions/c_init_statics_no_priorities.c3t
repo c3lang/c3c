@@ -1,0 +1,31 @@
+// #target: elf-avr
+// #backend: c
+// #opt: --use-stdlib=no
+module avr;
+
+int g;
+bool ok;
+
+enum Kind : (uptr v) { ONE { -(uptr)&g } }
+
+fn bool check(Kind k)
+{
+	static uptr s = -(uptr)&g;
+	return s == -(uptr)&g && k.v == s;
+}
+fn void start() @init(1) { ok = check(ONE); }
+
+/* #expect: avr.c
+
+__C3_STATICS_INIT_FN void __c3_init_avr__Kind__assoc_v(void) {
+__C3_STATICS_INIT_FN void __c3_init_statics_avr__check(void) {
+
+// #expect: __c3_runtime.c
+
+void __C3_RUN_INITS(void) {
+	extern void __c3_init_avr__Kind__assoc_v(void);
+	__c3_init_avr__Kind__assoc_v();
+	extern void __c3_init_statics_avr__check(void);
+	__c3_init_statics_avr__check();
+	extern void avr__start(void);
+	avr__start();

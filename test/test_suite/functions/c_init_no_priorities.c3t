@@ -1,0 +1,24 @@
+// #target: elf-avr
+// #backend: c
+// #opt: --use-stdlib=no
+module avr;
+
+int g_ran;
+
+fn void second() @init { g_ran = g_ran * 10 + 2; }
+fn void first() @init(2000) { g_ran = 1; }
+fn void last() @finalizer(2000) { g_ran = 0; }
+fn void before() @finalizer { g_ran = 5; }
+
+/* #expect: __c3_runtime.c
+
+void __C3_RUN_INITS(void) {
+	extern void avr__first(void);
+	avr__first();
+	extern void avr__second(void);
+	avr__second();
+void __C3_RUN_FINIS(void) {
+	extern void avr__before(void);
+	avr__before();
+	extern void avr__last(void);
+	avr__last();

@@ -327,6 +327,7 @@ static LinkLibc libc_from_arch_os(ArchOsTarget target)
 		case WASM64:
 		case MCU_X86:
 		case ELF_AARCH64:
+		case ELF_ARM:
 		case ELF_RISCV32:
 		case ELF_RISCV64:
 		case ELF_X86:
@@ -940,9 +941,9 @@ BUILD:
 	{
 		error_exit("'-M' can only be used when building an executable, a library or object files.");
 	}
-	if (target->arch_os_target == ANDROID_ARM && target->backend != BACKEND_C)
+	if ((target->arch_os_target == ANDROID_ARM || target->arch_os_target == ELF_ARM) && target->backend != BACKEND_C)
 	{
-		error_exit("'android-arm' is only supported by the C backend, use '--backend=c' or set \"backend\" to \"c\" in project.json.");
+		error_exit("'%s' is only supported by the C backend, use '--backend=c' or set \"backend\" to \"c\" in project.json.", arch_os_target[target->arch_os_target]);
 	}
 	if (target->backend == BACKEND_C)
 	{

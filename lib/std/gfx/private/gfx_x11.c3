@@ -1263,6 +1263,9 @@ fn X11SelectionPaste? _start_paste() @local
 <*
  Handle an event of the window the clipboard is pasted into.
 
+ @param [&inout] paste
+ @param [&in] event
+
  @return "True when everything has arrived"
 *>
 fn bool? _continue_paste(X11SelectionPaste* paste, XEvent* event) @local

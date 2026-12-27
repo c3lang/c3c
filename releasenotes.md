@@ -37,6 +37,14 @@
 - Add `@interrupt` for interrupt handlers on x86/x64, RISC-V and AVR, working similar to the GCC extension. #253
 - Add first implementation of `-M <file>` to write a dependency map as Makefile rules: the files each output depends on, based on the live code. For make, ninja and similar. Known limitations: rebuilding may change lambda names and so dependencies are not exact #1926
 - Introduce `<.FOO>` and make generics de-grouped. `--use-old-generics=yes` re-enables the old behaviour on non-stdlib code.
+- Inline asm can use `[&foo + offset]` and `[&foo + index * scale]`. #1927
+- Inline asm validates the size of registers in addresses, and a stack pointer index is swapped with the base when possible. #2463
+- Inline asm can use names with paths.
+- `@naked` functions may only contain asm statements and compile time code.
+- Support for `elf-arm` (Cortex-M) on the C backend. `elf-xtensa` works with the C backend without LLVM support for it.
+- C backend: the generated C no longer includes `<stdint.h>`, `<stddef.h>` or `<stdbool.h>`.
+- Changing the stack or frame pointer in x86/x64 inline asm, for example with `push`, requires `asm @align`.
+- Inline asm adds compare, `lea`, shift and rotate instructions for x86/x64. #2485
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -127,6 +135,39 @@
 - Reads could be moved past inline asm that writes to the same memory due to missing memory clobber.
 - `$$syscall` on AArch64 and 32-bit x86 were missing clobbers. 
 - `$$syscall` did not compile on 32-bit x86.
+- Registers overwritten by x64, AArch64 and RISC-V inline asm were in some cases not marked as clobbered.
+- Negative constants in inline asm were passed as unsigned.
+- Several inline asm instructions had the wrong operand sizes, or did not mark operands and registers as changed.
+- AArch64 inline asm used 64 bit registers for 32 bit variables.
+- Constants too large for a 32 bit register in AArch64 inline asm were silently truncated.
+- `[foo - bar]` in inline asm was compiled as `[foo + bar]`.
+- Inline asm was corrupted when an argument contained a runtime check. #2625
+- Inline asm could use the wrong operand for a variable that was both read and written, or written more than once.
+- Inline asm could silently use old values for a changed variable used both by value and by address.
+- Writing to a global in another module or an unwrapped optional in inline asm crashed the compiler.
+- The C backend ignored asm in `$for` and `$foreach` in `@naked` functions.
+- LLVM: `@init` and `@finalizer` crashed the compiler for AVR.
+- LLVM: `$$compare_exchange` on floating point values crashed the compiler.
+- C backend: `@finalizer` did not run with tcc, nor `@init` in a static library. #3775
+- C backend: the fault of a global optional was thread local.
+- C backend: calling an `@init` function directly did nothing.
+- C backend: static initializers lost the upper half of 128-bit bitstructs, and some constant addresses were zero or did not compile.
+- C backend: addresses in over-aligned members of packed structs were missing in other threads' thread locals, or did not compile.
+- C backend: slices in struct and array constants could dangle after the block that assigned them.
+- C backend: some different `@init` and `@finalizer` priorities, e.g. 1 and 2, ran as if they were the same.
+- C backend: compiling for iOS without an SDK crashed the compiler.
+- C backend: comparing with a value that never returns, e.g. `a == FAULT~!!`, crashed the compiler.
+- C backend: arithmetic on vectors of `void*` did not compile with cl.exe.
+- C backend: objects from cl.exe and clang-cl asked for the static C runtime regardless of `--wincrt`.
+- C backend: dynamic libraries did not link with tcc.
+- C backend: panic backtraces started with the panic functions.
+- C backend: `elf-avr` had the wrong `double` size, and did not compile with avr-gcc, nor `int128` with clang.
+- `elf-avr` structs had padding, unlike LLVM and C.
+- `mcu-x86` crashed the compiler.
+- Inline asm using the stack could overwrite local variables, even with `@align`.
+- `@weaklink` incorrectly treated as non-null.
+- Comparison for <> between global references were could incorrectly get folded at compile time.
+- `[&in]` was incorrectly handled for slices.
 - `net::ipv4_from_str` and `net::ipv6_from_str` accepted overflowing groups: `127.0.0.4294967297` was read as `127.0.0.1`, and `::100000001` as `::1`. `net::ipv4toint` checked no group bound at all and read `1.256.1.1` as `2.0.1.1`.
 - `net::ipv6_from_str` accepted a single leading or trailing `:`, e.g. `1::2:`.
 

@@ -628,11 +628,6 @@ static void copy_expr_asm_arg(CopyStruct *c, ExprAsmArg *arg)
 {
 	switch (arg->kind)
 	{
-		case ASM_ARG_MEMADDR:
-		case ASM_ARG_REGVAR:
-		case ASM_ARG_MEMVAR:
-			if (arg->resolved) fixup_decl(c, &arg->ident.ident_decl);
-			return;
 		case ASM_ARG_REG:
 		case ASM_ARG_INT:
 			return;
@@ -640,23 +635,27 @@ static void copy_expr_asm_arg(CopyStruct *c, ExprAsmArg *arg)
 			MACRO_COPY_EXPRID(arg->base);
 			MACRO_COPY_EXPRID(arg->idx);
 			return;
+		case ASM_ARG_MEMADDR:
+		case ASM_ARG_REGVAR:
+		case ASM_ARG_MEMVAR:
 		case ASM_ARG_VALUE:
 			MACRO_COPY_EXPRID(arg->expr_id);
 			return;
 	}
 	UNREACHABLE_VOID
 }
-static ExprAsmArg **copy_expr_asm_arg_list(CopyStruct *c, ExprAsmArg **args)
+static AsmOperand **copy_asm_operand_list(CopyStruct *c, AsmOperand **operands)
 {
-	ExprAsmArg **new_args = NULL;
-	FOREACH(ExprAsmArg *, arg, args)
+	AsmOperand **new_operands = NULL;
+	FOREACH(AsmOperand *, operand, operands)
 	{
-		ExprAsmArg *new_arg = MALLOCS(ExprAsmArg);
-		*new_arg = *arg;
-		copy_expr_asm_arg(c, new_arg);
-		vec_add(new_args, new_arg);
+		AsmOperand *new_operand = MALLOCS(AsmOperand);
+		*new_operand = *operand;
+		MACRO_COPY_EXPRID(new_operand->expr_id);
+		fixup_decl(c, &new_operand->decl);
+		vec_add(new_operands, new_operand);
 	}
-	return new_args;
+	return new_operands;
 }
 
 Ast *ast_copy_deep(CopyStruct *c, Ast *source)
@@ -695,9 +694,7 @@ RETRY:
 				*block = *ast->asm_block_stmt.block;
 				ast->asm_block_stmt.block = block;
 				MACRO_COPY_ASTID(block->asm_stmt);
-				MACRO_COPY_AST_LIST(block->labels);
-				block->input = copy_expr_asm_arg_list(c, block->input);
-				block->output_vars = copy_expr_asm_arg_list(c, block->output_vars);
+				block->operands = copy_asm_operand_list(c, block->operands);
 			}
 			break;
 		case AST_ASM_STMT:

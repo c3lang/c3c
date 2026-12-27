@@ -8,11 +8,11 @@ fn void main(String[] args)
 	{
 		slt $t0, $t1, x;
 		slti $a0, $a1, -2048;
-		sltiu $a0, $a1, 4095u;
+		sltiu $a0, $a1, 2047;
 		seqz $s0, $zero;
 	}
 }
 
 /* #expect: test.ll
 
-"slt t0, t1, $0\0Aslti a0, a1, -2048\0Asltiu a0, a1, 4095\0Aseqz s0, zero\0A", "r,~{x5},~{x8},~{x10},~{memory}"(i32 %2)
+"slt t0, t1, $0\0Aslti a0, a1, -2048\0Asltiu a0, a1, 2047\0Aseqz s0, zero\0A", "r,~{x5},~{x8},~{x10},~{memory}"(i32 %2)

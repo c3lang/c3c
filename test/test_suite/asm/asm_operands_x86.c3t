@@ -1,0 +1,17 @@
+// #target: linux-x86
+module test;
+
+fn void clobbers(int x, char c, int y) @export
+{
+	asm
+	{
+		movl $ebx, x;
+		movb c, 1;
+		movl x, [&y + $esi * 2];
+		movl $cr0, $eax;
+	}
+}
+
+/* #expect: test.ll
+
+asm sideeffect "movl $0, %ebx\0Amovb $$1, $1\0Amovl ($2,%esi,2), $0\0Amovl %eax, %cr0\0A", "=r,=&q,r,0,~{ebx},~{memory},~{flags},~{dirflag},~{fpsr}"(ptr %y, i32 %3)

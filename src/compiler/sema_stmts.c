@@ -79,6 +79,7 @@ bool sema_scope_check_locals(SemaContext *context, DynamicScope old_scope)
 
 static inline bool sema_analyse_asm_stmt(SemaContext *context, Ast *stmt)
 {
+	if (stmt->asm_block_stmt.is_aligned) compiler.context.asm_uses_stack = true;
 	if (stmt->asm_block_stmt.is_string) return sema_analyse_asm_string_stmt(context, stmt);
 	// Check for support
 	if (!asm_is_supported(compiler.platform.arch))
@@ -686,6 +687,7 @@ static inline bool sema_analyse_block_exit_stmt(SemaContext *context, Ast *state
  */
 INLINE bool sema_check_not_stack_variable_escape(SemaContext *context, Expr *expr)
 {
+	if (type_flatten(expr->type) == type_bool) return true;
 	Expr *outer = expr;
 	expr = sema_dive_into_expression(expr);
 	bool allow_pointer = false;
@@ -722,6 +724,7 @@ CHECK_ACCESS:
 			TypeKind kind = type_flatten(expr->type)->type_kind;
 			if (kind == TYPE_POINTER || kind == TYPE_SLICE) return true;
 		}
+		if (expr->access_resolved_expr.ref->decl_kind == DECL_FUNC) return true;
 		expr = expr->access_resolved_expr.parent;
 	}
 	if (expr->expr_kind != EXPR_IDENTIFIER) return true;
@@ -3579,6 +3582,30 @@ bool sema_analyse_contracts(SemaContext *context, Decl *contract, Expr **require
 	return true;
 }
 
+static bool sema_check_naked_body(SemaContext *context, AstId current)
+{
+	while (current)
+	{
+		Ast *stmt = ast_next(&current);
+		switch (stmt->ast_kind)
+		{
+			case AST_ASM_BLOCK_STMT:
+			case AST_NOP_STMT:
+				continue;
+			case AST_CT_COMPOUND_STMT:
+				if (!sema_check_naked_body(context, stmt->ct_compound_stmt)) return false;
+				continue;
+			case AST_DECLARE_STMT:
+				if (stmt->declare_stmt->var.kind == VARDECL_CONST) continue;
+				break;
+			default:
+				break;
+		}
+		RETURN_SEMA_ERROR(stmt, "'@naked' functions may only contain asm statements.");
+	}
+	return true;
+}
+
 bool sema_analyse_function_body(SemaContext *context, Decl *func, int macro_depth_start)
 {
 	// Stop if it's already poisoned.
@@ -3690,6 +3717,7 @@ bool sema_analyse_function_body(SemaContext *context, Decl *func, int macro_dept
 		}
 NEXT:
 		if (!sema_analyse_compound_statement_no_scope(context, body)) return false;
+		if (is_naked && !sema_check_naked_body(context, body->compound_stmt.first_stmt)) return false;
 		ASSERT_SPAN(func,context->active_scope.depth == 1);
 		if (!context->active_scope.end_jump.active)
 		{

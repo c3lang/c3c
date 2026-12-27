@@ -1,0 +1,54 @@
+// #target: macos-aarch64
+// #opt: --warn-deadcode=no
+module test;
+extern int a @weaklink;
+extern int b @weaklink;
+extern fn void f() @weaklink;
+
+fn bool is_missing() @export => &a == null;
+fn bool is_found() @export => &a != null;
+fn bool not_a() @export => !&a;
+fn bool cast_a() @export => (bool)&a;
+fn bool not_f() @export => !&f;
+fn bool same() @export => &a == &b;
+fn int if_a() @export
+{
+	if (&a) return 1;
+	return 0;
+}
+fn int if_f() @export
+{
+	if (&f) return 1;
+	return 0;
+}
+
+/* #expect: test.ll
+
+@a = extern_weak global i32, align 4
+declare extern_weak void @f()
+
+define zeroext i8 @test__is_missing()
+  %eq = icmp eq ptr @a, null
+
+define zeroext i8 @test__is_found()
+  %ne = icmp ne ptr @a, null
+
+define zeroext i8 @test__not_a()
+  icmp eq ptr @a, null
+
+define zeroext i8 @test__cast_a()
+  icmp ne ptr @a, null
+
+define zeroext i8 @test__not_f()
+  icmp eq ptr @f, null
+
+define zeroext i8 @test__same()
+  icmp eq ptr @a, @b
+
+define i32 @test__if_a()
+  icmp ne ptr @a, null
+  br i1
+
+define i32 @test__if_f()
+  icmp ne ptr @f, null
+  br i1

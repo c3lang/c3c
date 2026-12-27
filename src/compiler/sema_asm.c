@@ -1,14 +1,19 @@
-// Copyright (c) 2022-2025 Christoffer Lerno and contributors. All rights reserved.
+// Copyright (c) 2022-2026 Christoffer Lerno and contributors. All rights reserved.
 // Use of this source code is governed by a LGPLv3.0
 // a copy of which can be found in the LICENSE file.
 
 #include "sema_internal.h"
 #include "compiler/asm/x86.h"
+#include "compiler/asm/riscv.h"
 
+
+#define MAX_ASM_OPERANDS 256
+
+static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType *arg_type, Expr *expr);
 static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineBlock *block, Ast *asm_stmt);
 
 // Add a single clobber to a block.
-static inline void sema_add_clobber(AsmInlineBlock *block, unsigned index)
+static inline void sema_add_clobber(AsmInlineBlock *block, int index)
 {
 	clobbers_add(&block->clobbers, index);
 }
@@ -22,235 +27,252 @@ static inline void sema_add_clobbers(AsmInlineBlock *block, Clobbers *clobbers)
 	}
 }
 
-static inline Type *max_supported_imm_int(bool is_signed, AsmArgType arg)
+
+static bool asm_reg_is_stack_pointer(AsmRegister *reg)
+{
+	switch (compiler.platform.arch)
+	{
+		case ARCH_TYPE_X86:
+		case ARCH_TYPE_X86_64:
+			return reg->clobber_index == X86_RSP;
+		case ARCH_TYPE_RISCV32:
+		case ARCH_TYPE_RISCV64:
+			return reg->clobber_index == RISCV_X2;
+		default:
+			// The index is shared with the zero register.
+			return str_eq(reg->name, "$sp");
+	}
+}
+
+// Pushing overwrites locals in the red zone, and LLVM saves rbp by pushing it before the asm.
+static bool sema_asm_uses_stack(AsmInlineBlock *block)
+{
+	return asm_target_is_x86() && (block->clobbers.mask[0] & (1ULL << X86_RSP | 1ULL << X86_RBP));
+}
+
+static AsmArgBits asm_address_bits(void)
+{
+	switch (compiler.platform.arch)
+	{
+		case ARCH_TYPE_X86:
+		case ARCH_TYPE_RISCV32: return ARG_BITS_32;
+		case ARCH_TYPE_X86_64:  return ARG_BITS_32 | ARG_BITS_64;
+		default:                return ARG_BITS_64;
+	}
+}
+
+
+static inline Type *max_supported_imm_int(bool is_signed, AsmArgType *arg)
 {
 	// We don't support i128 as imm ints as no targets do.
-	if (is_signed)
-	{
-		int bits = arg_bits_max(arg.imm_arg_ibits, 64);
-		if (!bits)
-		{
-			bits = arg_bits_max(arg.imm_arg_ubits, 64);
-			if (!bits) return NULL;
-			return type_int_unsigned_by_bitsize(next_highest_power_of_2(bits));
-		}
-		return type_int_signed_by_bitsize(next_highest_power_of_2(bits));
-	}
-	int bits = arg_bits_max(arg.imm_arg_ubits, 64);
-	if (!bits) return NULL;
-	return type_int_unsigned_by_bitsize(next_highest_power_of_2(bits));
+	int ibits = arg_bits_max(arg->imm_arg_ibits, 64);
+	int ubits = arg_bits_max(arg->imm_arg_ubits, 64);
+	if (!ibits && !ubits) return NULL;
+	if (!ubits || (is_signed && ibits)) return type_int_signed_by_bitsize(next_highest_power_of_2(ibits));
+	return type_int_unsigned_by_bitsize(next_highest_power_of_2(ubits));
 }
 
-static inline Decl *sema_resolve_external_symbol(SemaContext *context, Expr *expr, const char *name)
+/**
+ * Add the use of an operand, a variable uses the same operand for the entire block. decl is NULL for expressions.
+ */
+static bool sema_asm_add_operand(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr, Decl *decl)
 {
-	Decl *decl = sema_resolve_symbol(context, name, NULL, expr->loc);
-	if (!decl) return NULL;
-
-	if (decl->decl_kind != DECL_VAR)
+	// The compiler may use any register or the stack to pass an operand, which isn't saved in a naked function.
+	if (context->call_env.is_naked_fn)
 	{
-		SEMA_ERROR(expr, "Expected a global or local variable.");
-		return NULL;
+		RETURN_SEMA_ERROR(expr, "Variables and expressions can't be used in the asm of a '@naked' function.");
 	}
-	if (IS_OPTIONAL(decl))
+	ExprAsmArg *arg = &expr->expr_asm_arg;
+	bool is_read = !arg_type->is_write || arg_type->is_readwrite;
+	AsmOperand *operand = NULL;
+	FOREACH_IDX(i, AsmOperand *, other, block->operands)
 	{
-		SEMA_ERROR(expr, "Optional variables are not allowed in asm.");
-		return NULL;
+		// Anything already written may not share a register with something that is still used, like a value or an address.
+		if (other->is_output && (is_read || arg->kind == ASM_ARG_MEMVAR)) other->early_clobber = true;
+		if (!decl || other->decl != decl || other->kind != arg->kind) continue;
+		operand = other;
+		arg->index = i;
 	}
-	if (decl->var.kind == VARDECL_PARAM && context->call_env.is_naked_fn && !(context->active_scope.flags & SCOPE_MACRO))
+	if (!operand)
 	{
-		SEMA_ERROR(expr, "Function parameters in '@naked' functions may not be directly referenced.");
-		return NULL;
+		arg->index = vec_size(block->operands);
+		if (arg->index == MAX_ASM_OPERANDS) RETURN_SEMA_ERROR(expr, "Too many operands in the asm block.");
+		operand = CALLOCS(AsmOperand);
+		operand->kind = arg->kind;
+		operand->expr_id = arg->expr_id;
+		operand->decl = decl;
+		vec_add(block->operands, operand);
 	}
-	return decl;
-}
-static inline bool sema_reg_int_supported_type(AsmArgType arg, Type *type)
-{
-	ASSERT(type_flatten(type) == type);
-	BitSize bits = type_bit_size(type);
-	return next_highest_power_of_2(arg_bits_max(arg.ireg_bits, (int)bits)) == bits;
-}
-
-
-static inline bool sema_reg_float_supported_type(AsmArgType arg, Type *type)
-{
-	ASSERT(type_flatten(type) == type);
-	if (!arg.float_bits) return false;
-	return type_bit_size(type) == next_highest_power_of_2(arg_bits_max(arg.float_bits, 0));
-}
-
-static inline bool sema_check_npot_imm_fits(Int imm, AsmArgType arg_type)
-{
-	// Check if actually an immediate. If not, just move along.
-	if (arg_type.imm_arg_ibits == 0 && arg_type.imm_arg_ubits == 0) return true;
-	// See if we can do a direct comparison
-	bool direct_compare = int_fits(imm, TYPE_I64);
-	int64_t val = direct_compare ? int_to_i64(imm) : 0;
-
-	// The signed case
-	if (arg_type.imm_arg_ibits > 0)
+	if (is_read && (!operand->is_output || arg->kind == ASM_ARG_MEMVAR)) operand->is_input = true;
+	if (arg_type->is_write)
 	{
-		if (arg_type.imm_arg_ibits & ARG_BITS_20)
-		{
-			if (!direct_compare) return false;
-			return val >= INT20_MIN && val <= INT20_MAX;
-		}
-		if (arg_type.imm_arg_ibits & ARG_BITS_12)
-		{
-			if (!direct_compare) return false;
-			return val >= INT12_MIN && val <= INT12_MAX;
-		}
-		if (arg_type.imm_arg_ibits & ARG_BITS_5)
-		{
-			if (!direct_compare) return false;
-			return val >= INT5_MIN && val <= INT5_MAX;
-		}
-		return true;
-	}
-	ASSERT(arg_type.imm_arg_ubits > 0);
-	if (arg_type.imm_arg_ubits & ARG_BITS_20)
-	{
-		if (!direct_compare) return false;
-		return val >= 0 && val <= UINT20_MAX;
-	}
-	if (arg_type.imm_arg_ubits & ARG_BITS_12)
-	{
-		if (!direct_compare) return false;
-		return val >= 0 && val <= UINT12_MAX;
-	}
-	if (arg_type.imm_arg_ubits & ARG_BITS_5)
-	{
-		if (!direct_compare) return false;
-		return val >= 0 && val <= UINT5_MAX;
+		operand->is_output = operand->is_changed = true;
+		if (arg_type->is_early_clobber) operand->early_clobber = true;
 	}
 	return true;
 }
-
-static inline bool sema_check_asm_arg_const_int(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType arg_type, Expr *expr, Expr *int_expr)
+static inline bool sema_asm_imm_fits(Int i, AsmArgType *arg_type)
 {
-	bool is_signed = type_kind_is_signed(int_expr->const_expr.ixx.type);
-	Type *type = max_supported_imm_int(is_signed, arg_type);
+	// There are no targets with more than 64 bit immediates.
+	int ibits = arg_bits_max(arg_type->imm_arg_ibits, 64);
+	int ubits = arg_bits_max(arg_type->imm_arg_ubits, 64);
+	// 64 bit instructions sign extend smaller immediates.
+	if (!i.i.high && ibits && (arg_type->ireg_bits & ARG_BITS_64) && i.i.low >= (uint64_t)(INT64_MIN >> (64 - ibits))) return true;
+	if (int_is_neg(i)) return ibits && int_fits(i, TYPE_I64) && int_to_i64(i) >= INT64_MIN >> (64 - ibits);
+	if (i.i.high) return false;
+	if (ubits && i.i.low <= UINT64_MAX >> (64 - ubits)) return true;
+	return ibits && i.i.low <= (uint64_t)INT64_MAX >> (64 - ibits);
+}
+
+static inline bool sema_check_asm_arg_const_int(SemaContext *context, AsmInstruction *instr, AsmArgType *arg_type, Expr *expr, Expr *int_expr)
+{
+	Int i = int_expr->const_expr.ixx;
+	Type *type = max_supported_imm_int(type_kind_is_signed(i.type), arg_type);
 	if (!type)
 	{
 		RETURN_SEMA_ERROR(expr, "'%s' does not support a direct integer constant here.", instr->name);
-		return false;
 	}
-	Int i = int_expr->const_expr.ixx;
-	int max_bits = arg_bits_max(arg_type.imm_arg_ibits > arg_type.imm_arg_ubits ? arg_type.imm_arg_ibits : arg_type.imm_arg_ubits, 0);
-	if (!int_fits(i, type->type_kind) || !sema_check_npot_imm_fits(i, arg_type))
+	if (!sema_asm_imm_fits(i, arg_type))
 	{
-		SEMA_ERROR(expr, "'%s' expected %s limited to %d bits.", instr->name, type_quoted_error_string(type), max_bits);
-		return false;
-	}
-	// Because we assume max 64 bit imm, we can do this simple cast for signed values.
-	expr->expr_asm_arg.is_neg = false;
-	expr->expr_asm_arg.bits = max_bits;
-	if (is_signed)
-	{
-		expr->expr_asm_arg.is_neg = i128_is_neg(int_expr->const_expr.ixx.i);
-		switch (type->type_kind)
-		{
-			case TYPE_I8:
-				i.i.low &= 0xFF;
-				break;
-			case TYPE_I16:
-				i.i.low &= 0xFFFF;
-				break;
-			case TYPE_I32:
-				i.i.low &= 0xFFFFFFFF;
-				break;
-			default:
-				break;
-		}
+		RETURN_SEMA_ERROR(expr, "'%s' expected %s limited to %d bits.", instr->name, type_quoted_error_string(type),
+				  arg_bits_max(type_is_signed(type) ? arg_type->imm_arg_ibits : arg_type->imm_arg_ubits, 64));
 	}
 	expr->expr_asm_arg.kind = ASM_ARG_INT;
+	expr->expr_asm_arg.is_neg = int_is_neg(i);
 	expr->expr_asm_arg.value = i.i.low;
 	expr->type = type;
 	return true;
 }
 
-static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType arg_type, Expr *expr);
-
-static inline bool sema_check_asm_arg_addr(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType arg_type, Expr *expr)
+static inline bool sema_check_asm_address_reg(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, bool is_write, Expr *expr, int *bits)
 {
-	// This is an argument [rdx + rsi * 2 + 1] etc
-	if (!arg_type.is_address)
+	AsmArgType address_type = { .ireg_bits = asm_address_bits() }; // NOLINT
+	switch (expr->expr_asm_arg.kind)
+	{
+		case ASM_ARG_REG:
+		{
+			AsmRegister *reg = asm_reg_by_name(&compiler.platform, expr->expr_asm_arg.reg.name);
+			if (reg && !(reg->bits & address_type.ireg_bits)) RETURN_SEMA_ERROR(expr, "'%s' has the wrong size to be used in an address.", reg->name);
+			break;
+		}
+		case ASM_ARG_REGVAR:
+		case ASM_ARG_MEMADDR:
+			break;
+		default:
+			RETURN_SEMA_ERROR(expr, "A register was expected here.");
+	}
+	if (!sema_check_asm_arg(context, block, instr, &address_type, expr)) return false;
+	if (expr->expr_asm_arg.kind == ASM_ARG_VALUE && is_write)
+	{
+		AsmOperand *operand = block->operands[expr->expr_asm_arg.index];
+		Decl *decl = operand->decl;
+		if (decl && decl->var.kind == VARDECL_CONST) RETURN_SEMA_ERROR(expr, "A constant can't be written to.");
+		operand->is_changed = true;
+	}
+	*bits = expr->expr_asm_arg.kind == ASM_ARG_REG
+		? arg_bits_max(expr->expr_asm_arg.reg.ref->bits, 0)
+		: (int)type_bit_size(expr->type);
+	return true;
+}
+
+INLINE bool asm_is_stack_pointer(Expr *expr)
+{
+	return expr->expr_asm_arg.kind == ASM_ARG_REG && asm_reg_is_stack_pointer(expr->expr_asm_arg.reg.ref);
+}
+// This is an argument [rdx + rsi * 2 + 1] etc
+static inline bool sema_check_asm_arg_addr(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType *arg_type, Expr *expr)
+{
+	if (!arg_type->is_address)
 	{
 		RETURN_SEMA_ERROR(expr, "An address cannot appear in this slot.");
 	}
 	ExprAsmArg *asm_arg = &expr->expr_asm_arg;
 	Expr *base = exprptr(asm_arg->base);
-	ASSERT(base->expr_kind == EXPR_ASM);
-	ExprAsmArg *base_arg = &base->expr_asm_arg;
-	AsmArgType address_size = { .ireg_bits = ARG_BITS_16 | ARG_BITS_32 | ARG_BITS_64 }; // NO_LINT
-	int bit_size = 0;
-	switch (base_arg->kind)
+	int base_bits;
+	if (!sema_check_asm_address_reg(context, block, instr, arg_type->is_write, base, &base_bits)) return false;
+	if (base->expr_asm_arg.kind == ASM_ARG_REGVAR)
 	{
-		case ASM_ARG_REG:
-			// Here the register, or the variable in a register provides the address
-			// so `movl [foo], 1` which is taking the address in `foo`
-			if (!sema_check_asm_arg(context, block, instr, address_size, base)) return false;
-			bit_size = arg_bits_max(base_arg->reg.ref->bits, 0);
-			break;
-		case ASM_ARG_REGVAR:
-			if (!sema_check_asm_arg(context, block, instr, address_size, base)) return false;
-			bit_size = type_bit_size(base_arg->ident.ident_decl->type);
-			break;
-		case ASM_ARG_MEMADDR:
-			// Here we have [&foo] BUT it's not a direct address. This is not allowed.
-			RETURN_SEMA_ERROR(expr, "An &foo cannot appear as parts of an address with offset. Place it in a register first.");
-		case ASM_ARG_ADDR:
-		case ASM_ARG_MEMVAR:
-		case ASM_ARG_VALUE:
-		case ASM_ARG_INT:
-			RETURN_SEMA_ERROR(expr, "A register was expected here.");
+		Decl *decl = block->operands[base->expr_asm_arg.index]->decl;
+		if (arg_type->is_write && decl->var.in_param && !decl->var.out_param)
+		{
+			RETURN_SEMA_ERROR(base, "'in' parameters may not be assigned to.");
+		}
+		if ((!arg_type->is_write || arg_type->is_readwrite) && decl->var.out_param && !decl->var.in_param)
+		{
+			RETURN_SEMA_ERROR(base, "'out' parameters may not be read.");
+		}
 	}
+	bool is_x86 = asm_target_is_x86();
 	Expr *index = exprptrzero(asm_arg->idx);
 	if (index)
 	{
-		ExprAsmArg *index_arg = &index->expr_asm_arg;
-		switch (index_arg->kind)
+		if (asm_target_is_riscv())
 		{
-			case ASM_ARG_REG:
-				if (!sema_check_asm_arg(context, block, instr, address_size, index)) return false;
-				if (bit_size != arg_bits_max(index_arg->reg.ref->bits, 0))
-				{
-					RETURN_SEMA_ERROR(expr, "Index register size (%d) does not match base register size (%d).", bit_size, arg_bits_max(index_arg->reg.ref->bits, 0));
-				}
-				break;
-			case ASM_ARG_REGVAR:
-				if (!sema_check_asm_arg(context, block, instr, address_size, index)) return false;
-				if (bit_size != type_bit_size(index_arg->ident.ident_decl->type))
-				{
-					RETURN_SEMA_ERROR(expr, "Index size (%d) does not match base register size (%d).", bit_size, type_bit_size(index_arg->ident.ident_decl->type));
-				}
-				break;
-			case ASM_ARG_MEMADDR:
-			case ASM_ARG_ADDR:
-			case ASM_ARG_MEMVAR:
-			case ASM_ARG_VALUE:
-			case ASM_ARG_INT:
-			default:
-				RETURN_SEMA_ERROR(expr, "Expected a register here.");
+			RETURN_SEMA_ERROR(index, "RISC-V addresses can't have an index, only a constant offset.");
 		}
-	}
-	if ((compiler.platform.arch == ARCH_TYPE_RISCV32 || 
-		compiler.platform.arch == ARCH_TYPE_RISCV64) &&
-		asm_arg->offset)
-	{
-		if ((asm_arg->neg_offset && asm_arg->offset > abs(INT12_MIN)) ||
-			(!asm_arg->neg_offset && asm_arg->offset > INT12_MAX))
+		int index_bits;
+		if (!sema_check_asm_address_reg(context, block, instr, arg_type->is_write, index, &index_bits)) return false;
+		if (base_bits != index_bits)
 		{
-			RETURN_SEMA_ERROR(expr, "RISC-V offset limited to 12-bits signed.");
+			RETURN_SEMA_ERROR(expr, "The index register size (%d) does not match the base register size (%d).", index_bits, base_bits);
+		}
+		switch (asm_arg->offset_type)
+		{
+			case ASM_SCALE_1:
+			case ASM_SCALE_2:
+			case ASM_SCALE_4:
+			case ASM_SCALE_8:
+				break;
+			case ASM_SCALE_SHL:
+				// The parser places the shift in the offset
+				if (asm_arg->offset < 0 || asm_arg->offset > 3) RETURN_SEMA_ERROR(expr, "The index may only be shifted by 0-3.");
+				asm_arg->offset_type = ASM_SCALE_1 + (AsmOffsetType)asm_arg->offset;
+				asm_arg->offset = 0;
+				break;
+			default:
+				RETURN_SEMA_ERROR(expr, "The index can't be shifted right on this target.");
+		}
+		if (asm_arg->neg_idx) RETURN_SEMA_ERROR(expr, "The index can't be subtracted on this target.");
+		if (is_x86 && asm_is_stack_pointer(index))
+		{
+			if (asm_arg->offset_type != ASM_SCALE_1 || asm_is_stack_pointer(base))
+			{
+				RETURN_SEMA_ERROR(index, "The stack pointer can't be used as an index.");
+			}
+			ExprId old_base = asm_arg->base;
+			asm_arg->base = asm_arg->idx;
+			asm_arg->idx = old_base;
 		}
 	}
 
-	REMINDER("check if addressing mode is supported");
 	block->clobbers.memory = true;
+
+	int64_t offset = asm_arg->offset;
+	switch (compiler.platform.arch)
+	{
+		case ARCH_TYPE_RISCV32:
+		case ARCH_TYPE_RISCV64:
+			if (offset < 0 || offset > (asm_arg->neg_offset ? -INT12_MIN : INT12_MAX))
+			{
+				RETURN_SEMA_ERROR(expr, "RISC-V offset limited to 12-bits signed.");
+			}
+			break;
+		case ARCH_TYPE_X86:
+		case ARCH_TYPE_X86_64:
+			if (offset < 0 || offset > (asm_arg->neg_offset ? -(int64_t)INT32_MIN : INT32_MAX))
+			{
+				RETURN_SEMA_ERROR(expr, "The offset is limited to 32 bits signed.");
+			}
+			break;
+		default:
+			if (offset && index) RETURN_SEMA_ERROR(expr, "An address can't have both an index and an offset on this target.");
+			break;
+	}
 	return true;
 }
 
 // Check if this argument is a valid register
-static inline bool sema_check_asm_arg_reg(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType arg_type, Expr *expr)
+static inline bool sema_check_asm_arg_reg(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
 	const char *name = expr->expr_asm_arg.reg.name;
 	AsmRegister *reg = expr->expr_asm_arg.reg.ref = asm_reg_by_name(&compiler.platform, name);
@@ -260,297 +282,172 @@ static inline bool sema_check_asm_arg_reg(SemaContext *context, AsmInlineBlock *
 	switch (reg->type)
 	{
 		case ASM_REG_INT:
-			is_valid = (arg_type.ireg_bits & reg->bits) != 0;
+			is_valid = (arg_type->ireg_bits & reg->bits) != 0;
 			break;
 		case ASM_REG_FLOAT:
-			is_valid = (arg_type.float_bits & reg->bits) != 0;
+			is_valid = (arg_type->float_bits & reg->bits) != 0;
+			break;
+		case ASM_REG_CTRL:
+			is_valid = arg_type->is_ctrl;
 			break;
 		case ASM_REF_FVEC:
 		case ASM_REG_IVEC:
-			is_valid = (arg_type.vec_bits & reg->bits) != 0;
+			is_valid = (arg_type->vec_bits & reg->bits) != 0;
 			break;
 	}
-	// This could probably be improved to say what sizes are allowed.
+	for (int i = 0; i < MAX_ASM_FIXED_REGS; i++)
+	{
+		if (arg_type->fixed_regs[i] == reg) is_valid = true;
+	}
 	if (!is_valid)
 	{
+		if (arg_type->fixed_regs[0]) RETURN_SEMA_ERROR(expr, "'%s' is not valid in this slot, only specific registers like '%s' are.", reg->name, arg_type->fixed_regs[0]->name);
 		RETURN_SEMA_ERROR(expr, "'%s' is not valid in this slot.", reg->name);
 	}
 	// If we're writing to the register, then it needs to be clobbered.
-	if (arg_type.is_write)
+	if (arg_type->is_write)
 	{
 		sema_add_clobber(block, reg->clobber_index);
 	}
 	return true;
 }
 
-static inline ExprAsmArg *asm_reg_find_decl(ExprAsmArg **args, Decl *decl, AsmArgKind kind)
+static bool sema_asm_check_type(SemaContext *context, AsmArgType *arg_type, Expr *expr, Type *original_type)
 {
-	FOREACH(ExprAsmArg *, val, args)
-	{
-		if (val->kind == kind && val->ident.ident_decl == decl) return val;
-	}
-	return NULL;
-
-}
-static inline void asm_reg_add_output(AsmInlineBlock *block, ExprAsmArg *arg)
-{
-	Decl *decl = arg->ident.ident_decl;
-
-	// Check if this is already in the outputs
-	ExprAsmArg *out = asm_reg_find_decl(block->output_vars, decl, arg->kind);
-	if (out)
-	{
-		// Just copy
-		arg->ident = out->ident;
-	}
-	else
-	{
-		// Add a new
-		int out_count = vec_size(block->output_vars);
-		if (out_count > 0xFFFF) error_exit("Too many output vars.");
-		arg->index = out_count;
-		vec_add(block->output_vars, arg);
-
-		// Ignore for memvar
-		if (arg->kind == ASM_ARG_MEMVAR) return;
-
-		// It might be in the inputs
-		ExprAsmArg *in = asm_reg_find_decl(block->input, decl, arg->kind);
-		if (in)
-		{
-			// It is, so make the in a copy.
-			in->ident.copy_output = true;
-			in->index = arg->index;
-		}
-	}
-
-}
-
-static inline void asm_add_input(AsmInlineBlock *block, ExprAsmArg *arg)
-{
-	int in_count = vec_size(block->input);
-	if (in_count > 0xFFFF) error_exit("Too many input vars.");
-	arg->index = in_count;
-	vec_add(block->input, arg);
-}
-
-static inline void asm_reg_add_input(AsmInlineBlock *block, ExprAsmArg *arg)
-{
-	Decl *decl = arg->ident.ident_decl;
-
-	// 1. It might be an output var, if so then copy the index.
-	ExprAsmArg *out = arg->kind == ASM_ARG_MEMVAR ? NULL : asm_reg_find_decl(block->output_vars, decl, arg->kind);
-	if (out)
-	{
-		arg->ident.copy_output = true;
-		out->ident.copy_output = true;
-		arg->index = out->index;
-		goto ADD_CLOBBER;
-	}
-
-	// 2. Look through existing inputs, if it's found then copy the index.
-	ExprAsmArg *in = asm_reg_find_decl(block->input, decl, arg->kind);
-	if (in)
-	{
-		arg->index = in->index;
-	}
-	else
-	{
-		asm_add_input(block, arg);
-	}
-ADD_CLOBBER:;
-	FOREACH(ExprAsmArg *, val, block->output_vars) val->ident.early_clobber = true;
-}
-
-static inline bool sema_check_asm_var(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType arg_type, Expr *expr)
-{
-	ExprAsmArg *arg = &expr->expr_asm_arg;
-	const char *name = arg->ident.name;
-	Decl *decl = sema_resolve_external_symbol(context, expr, name);
-	if (!decl) return false;
-
-	ASSERT(arg->kind == ASM_ARG_REGVAR);
-	arg->ident.ident_decl = decl;
-	bool is_write = arg_type.is_write;
-	bool is_read = !arg_type.is_write || arg_type.is_readwrite;
-	arg->ident.is_input = !is_write;
-	decl_used(decl);
-	if (is_read)
-	{
-		decl_read(decl);
-		if (decl->var.out_param)
-		{
-			RETURN_SEMA_ERROR(expr, "An 'out' variable may not be read from.");
-		}
-		asm_reg_add_input(block, arg);
-	}
-	if (is_write)
-	{
-		decl_write(decl);
-		if (decl->var.in_param)
-		{
-			RETURN_SEMA_ERROR(expr, "An 'in' variable may not be written to.");
-		}
-		asm_reg_add_output(block, arg);
-	}
-	Type *type = type_flatten(decl->type);
-	if (type_is_pointer_type(type))
-	{
-		type = type_uptr->canonical;
-	}
+	Type *type = type_flatten(original_type);
+	if (type_is_pointer_type(type)) type = type_uptr->canonical;
+	expr->type = type;
+	AsmArgBits bits;
 	if (type_is_integer(type))
 	{
-		if (!arg_type.ireg_bits)
-		{
-			if (arg_type.is_address)
-			{
-				RETURN_SEMA_ERROR(expr, "You need to pass the variable by address.");
-			}
-			RETURN_SEMA_ERROR(expr, "An integer variable was not expected here.");
-		}
-		if (!sema_reg_int_supported_type(arg_type, type))
-		{
-			int bits = arg_bits_max(arg_type.ireg_bits, 0);
-			ASSERT(bits);
-			RETURN_SEMA_ERROR(expr, "%s is not supported in this position, convert it to a valid type, like %s.",
-					   type_quoted_error_string(decl->type), type_quoted_error_string(type_int_signed_by_bitsize(bits)));
-		}
-		return true;
+		bits = arg_type->ireg_bits;
 	}
+	else if (type_is_float(type))
+	{
+		bits = arg_type->float_bits;
+	}
+	else
+	{
+		RETURN_SEMA_ERROR(expr, "%s is not supported as an argument.", type_quoted_error_string(original_type));
+	}
+	if (!bits)
+	{
+		if (arg_type->fixed_regs[0]) RETURN_SEMA_ERROR(expr, "This slot only accepts specific registers, like '%s'.", arg_type->fixed_regs[0]->name);
+		if (arg_type->is_address) RETURN_SEMA_ERROR(expr, "The value needs to be in memory here, use the address of a variable, like '[&foo]'.");
+		RETURN_SEMA_ERROR(expr, "%s was not expected here.", type_is_integer(type) ? "An integer" : "A floating point value");
+	}
+	int size = (int)type_bit_size(type);
+	if (arg_bits_max(bits, size) == size) return true;
 	if (type_is_float(type))
 	{
-		if (!arg_type.float_bits)
-		{
-			if (arg_type.is_address) RETURN_SEMA_ERROR(expr, "You need to pass the variable by address.");
-			RETURN_SEMA_ERROR(expr, "A floating point variable was not expected here.");
-		}
-		if (!sema_reg_float_supported_type(arg_type, type))
-		{
-			RETURN_SEMA_ERROR(expr, "%s is not supported in this position, convert it to a valid type.",
-			                  type_quoted_error_string(decl->type));
-		}
-		return true;
-
+		RETURN_SEMA_ERROR(expr, "%s is not supported in this position, convert it to a valid type.",
+		                  type_quoted_error_string(original_type));
 	}
-	RETURN_SEMA_ERROR(expr, "%s is not supported as an argument.", type_quoted_error_string(decl->type));
+	RETURN_SEMA_ERROR(expr, "%s is not supported in this position, convert it to a valid type, like %s.",
+	                  type_quoted_error_string(original_type), type_quoted_error_string(type_int_signed_by_bitsize(arg_bits_max(bits, 64))));
+}
+
+// Resolve the identifier in `foo`, `&foo` and `[&foo]`
+static inline Decl *sema_analyse_asm_ident(SemaContext *context, AsmInlineBlock *block, Expr *expr)
+{
+	Expr *ident = exprptr(expr->expr_asm_arg.expr_id);
+	if (!sema_analyse_expr(context, ident, EVAL_PLAIN)) return NULL;
+	if (IS_OPTIONAL(ident))
+	{
+		SEMA_ERROR(expr, "Optional variables are not allowed in asm.");
+		return NULL;
+	}
+	if (ident->expr_kind == EXPR_IDENTIFIER)
+	{
+		Decl *decl = ident->ident_expr;
+		if (decl->decl_kind == DECL_VAR) return decl;
+	}
+	SEMA_ERROR(expr, "Expected a global or local variable.");
+	return NULL;
+}
+// This is handling a plain foo
+static inline bool sema_check_asm_var(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
+{
+	Decl *decl = sema_analyse_asm_ident(context, block, expr);
+	if (!decl) return false;
+	if (!sema_asm_check_type(context, arg_type, expr, decl->type)) return false;
+	if (arg_type->is_write) decl_write(decl);
+	return sema_asm_add_operand(context, block, arg_type, expr, decl);
 }
 
 // This is handling [&foo]
-static inline bool sema_check_asm_memvar(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType arg_type, Expr *expr)
+static inline bool sema_check_asm_memvar(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
-	ExprAsmArg *arg = &expr->expr_asm_arg;
-	const char *name = arg->ident.name;
-	Decl *decl = sema_resolve_external_symbol(context, expr, name);
+	if (!arg_type->is_address) RETURN_SEMA_ERROR(expr, "This slot does not accept an address.");
+	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
-	ASSERT(arg->kind == ASM_ARG_MEMVAR);
-	arg->ident.ident_decl = decl;
-	bool is_write = arg_type.is_write;
-	bool is_read = !arg_type.is_write || arg_type.is_readwrite;
-	arg->ident.is_input = !is_write;
-	decl_used(decl);
-	if (is_read)
+	if (arg_type->is_write)
 	{
-		decl_read(decl);
-		if (decl->var.out_param && !decl->var.in_param)
-		{
-			RETURN_SEMA_ERROR(expr, "An 'out' variable may not be read from.");
-		}
-		asm_reg_add_input(block, arg);
-	}
-	if (is_write)
-	{
+		if (decl->var.kind == VARDECL_CONST) RETURN_SEMA_ERROR(expr, "A constant can't be written to.");
 		decl_write(decl);
-		if (decl->var.in_param && !decl->var.out_param)
-		{
-			RETURN_SEMA_ERROR(expr, "An 'in' variable may not be written to.");
-		}
-		asm_reg_add_output(block, arg);
 	}
-	if (!arg_type.is_address) RETURN_SEMA_ERROR(expr, "This slot does not accept an address.");
-	return true;
+	decl_addr(decl);
+	expr->type = decl->type;
+	return sema_asm_add_operand(context, block, arg_type, expr, decl);
+}
+
+static Expr *sema_asm_addr_of(SemaContext *context, Expr *ident)
+{
+	Expr *addr = expr_new(EXPR_UNARY, ident->loc);
+	addr->unary_expr = (ExprUnary) { .operator = UNARYOP_ADDR, .expr = ident };
+	return sema_analyse_expr_rvalue(context, addr) ? addr : NULL;
 }
 
 // This is pure &foo
-static inline bool sema_check_asm_arg_addrof_var(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType arg_type, Expr *expr)
+static inline bool sema_check_asm_arg_addrof(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
 	ExprAsmArg *arg = &expr->expr_asm_arg;
-	const char *name = arg->ident.name;
-	Decl *decl = sema_resolve_external_symbol(context, expr, name);
+	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
-	ASSERT(arg->kind == ASM_ARG_MEMADDR);
-	arg->ident.ident_decl = decl;
-	if (arg_type.is_write || arg_type.is_readwrite)
+	if (arg_type->is_write)
 	{
 		RETURN_SEMA_ERROR(expr, "This slot is written to, you can't use an address for that, maybe you intended [&foo] or similar?");
 	}
-	arg->ident.is_input = true;
-	decl_used(decl);
-
-	if (decl->var.out_param && !decl->var.in_param)
-	{
-		RETURN_SEMA_ERROR(expr, "An 'out' variable may not be read from.");
-	}
-	asm_reg_add_input(block, arg);
-	if (!arg_type.is_address)
-	{
-		RETURN_SEMA_ERROR(expr, "This slot does not accept an address.");
-	}
-	return true;
+	Expr *addr = sema_asm_addr_of(context, exprptr(arg->expr_id));
+	if (!addr) return false;
+	if (!sema_asm_check_type(context, arg_type, expr, addr->type)) return false;
+	arg->kind = ASM_ARG_VALUE;
+	arg->expr_id = exprid(addr);
+	return sema_asm_add_operand(context, block, arg_type, expr, decl);
 }
 
-static inline bool sema_check_asm_arg_value(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType arg_type, Expr *expr)
+static inline bool sema_check_asm_arg_value(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType *arg_type, Expr *expr)
 {
 	Expr *inner = exprptr(expr->expr_asm_arg.expr_id);
 	if (!sema_analyse_expr_rvalue(context, inner)) return false;
-	if (expr_is_const_int(inner)) return sema_check_asm_arg_const_int(context, block, instr, arg_type, expr, inner);
-	if (arg_type.is_write)
+	if (IS_OPTIONAL(inner)) RETURN_SEMA_ERROR(expr, "Optional values are not allowed in asm.");
+	if (expr_is_const_int(inner)) return sema_check_asm_arg_const_int(context, instr, arg_type, expr, inner);
+	if (arg_type->is_write)
 	{
 		RETURN_SEMA_ERROR(expr, "This position is written to, you can't use an expression for that.");
 	}
-	Type *type = type_flatten(inner->type);
-	if (type_is_pointer_type(type)) type = type_uptr->canonical;
-	if (type_is_integer(type))
-	{
-		if (!sema_reg_int_supported_type(arg_type, type))
-		{
-			RETURN_SEMA_ERROR(expr, "%s is not valid for this slot.", type_quoted_error_string(inner->type));
-		}
-		asm_reg_add_input(block, &expr->expr_asm_arg);
-		expr->type = type;
-		return true;
-	}
-	if (type_is_float(type))
-	{
-		if (!sema_reg_float_supported_type(arg_type, type))
-		{
-			RETURN_SEMA_ERROR(expr, "%s is not valid for this slot.", type_quoted_error_string(inner->type));
-		}
-		asm_reg_add_input(block, &expr->expr_asm_arg);
-		expr->type = type;
-		return true;
-	}
-	RETURN_SEMA_ERROR(expr, "%s is not valid for this slot.", type_quoted_error_string(inner->type));
-	UNREACHABLE
+	if (!sema_asm_check_type(context, arg_type, expr, inner->type)) return false;
+	return sema_asm_add_operand(context, block, arg_type, expr, NULL);
 }
-static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType arg_type, Expr *expr)
+
+static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType *arg_type, Expr *expr)
 {
-	expr->expr_asm_arg.resolved = true;
 	switch (expr->expr_asm_arg.kind)
 	{
 		case ASM_ARG_INT:
 			UNREACHABLE
 		case ASM_ARG_REG:
-			return sema_check_asm_arg_reg(context, block, instr, arg_type, expr);
+			return sema_check_asm_arg_reg(context, block, arg_type, expr);
 		case ASM_ARG_ADDR:
 			return sema_check_asm_arg_addr(context, block, instr, arg_type, expr);
 		case ASM_ARG_VALUE:
 			return sema_check_asm_arg_value(context, block, instr, arg_type, expr);
 		case ASM_ARG_REGVAR:
-			return sema_check_asm_var(context, block, instr, arg_type, expr);
+			return sema_check_asm_var(context, block, arg_type, expr);
 		case ASM_ARG_MEMVAR:
-			return sema_check_asm_memvar(context, block, instr, arg_type, expr);
+			return sema_check_asm_memvar(context, block, arg_type, expr);
 		case ASM_ARG_MEMADDR:
-			return sema_check_asm_arg_addrof_var(context, block, instr, arg_type, expr);
+			return sema_check_asm_arg_addrof(context, block, arg_type, expr);
 	}
 	UNREACHABLE
 }
@@ -568,6 +465,22 @@ static inline bool sema_analyse_asm_label(SemaContext *context, AsmInlineBlock *
 	return true;
 }
 
+// A register holds a copy of the variable, so changes aren't visible to the memory and vice versa.
+static inline bool sema_check_asm_shared_vars(SemaContext *context, AsmInlineBlock *block)
+{
+	FOREACH(AsmOperand *, var, block->operands)
+	{
+		if (var->kind != ASM_ARG_REGVAR) continue;
+		FOREACH(AsmOperand *, other, block->operands)
+		{
+			if (other->decl != var->decl || other->kind == ASM_ARG_REGVAR || (!var->is_changed && !other->is_changed)) continue;
+			const char *name = var->decl->name;
+			RETURN_SEMA_ERROR(exprptr(var->expr_id), "'%s' is changed in the asm block, so it can't be used both by value and by address, either always use '%s' or '[&%s]'.", name, name, name);
+		}
+	}
+	return true;
+}
+
 bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
 {
 	AsmInlineBlock *block = stmt->asm_block_stmt.block;
@@ -582,6 +495,54 @@ bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
 			continue;
 		}
 		if (!sema_analyse_asm_instruction(context, block, ast)) return false;
+		if (sema_asm_uses_stack(block) && !stmt->asm_block_stmt.is_aligned && !context->call_env.is_naked_fn)
+		{
+			RETURN_SEMA_ERROR(ast, "Changing the stack or frame pointer requires 'asm @align', as it may otherwise overwrite local variables.");
+		}
+	}
+	if (context->call_env.is_naked_fn)
+	{
+		block->clobbers = (Clobbers) { 0 };
+	}
+
+	if (!sema_check_asm_shared_vars(context, block)) return false;
+
+	// In the template the outputs come first, then the inputs.
+	int number = 0;
+	FOREACH(AsmOperand *, output, block->operands)
+	{
+		if (output->is_output) output->number = number++;
+	}
+	FOREACH(AsmOperand *, input, block->operands)
+	{
+		if (!input->is_output) input->number = number++;
+	}
+	return true;
+}
+
+// The first register decides if an AArch64 instruction is 32 or 64 bits.
+static bool sema_check_asm_aarch64_imm(SemaContext *context, AsmInstruction *instr, Expr **args)
+{
+	if (!args) return true;
+	Expr *first = args[0];
+	switch (first->expr_asm_arg.kind)
+	{
+		case ASM_ARG_REG:
+			if (first->expr_asm_arg.reg.ref->bits != ARG_BITS_32) return true;
+			break;
+		case ASM_ARG_REGVAR:
+		case ASM_ARG_VALUE:
+			if (type_bit_size(type_flatten(first->type)) != 32) return true;
+			break;
+		default:
+			return true;
+	}
+	FOREACH(Expr *, arg, args)
+	{
+		ExprAsmArg *imm = &arg->expr_asm_arg;
+		if (imm->kind != ASM_ARG_INT) continue;
+		if (imm->is_neg ? (int64_t)imm->value >= INT32_MIN : imm->value <= UINT32_MAX) continue;
+		RETURN_SEMA_ERROR(arg, "'%s' expected %s limited to 32 bits.", instr->name, type_quoted_error_string(imm->is_neg ? type_int : type_uint));
 	}
 	return true;
 }
@@ -602,15 +563,23 @@ static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineB
 						  instr->name, expected_params);
 	}
 
-	// Sema check each argument.
-	for (int i = arg_count; i > 0; i--)
+	// Sema check each argument, first the ones that are read and then the ones that are written.
+	bool memory_operands = false;
+	for (int i = 0; i < arg_count * 2; i++)
 	{
-		if (!sema_check_asm_arg(context, block, instr, instr->param[i - 1], args[i - 1])) return false;
+		Expr *arg = args[i % arg_count];
+		AsmArgType *param = &instr->param[i % arg_count];
+		if (param->is_write != (i >= arg_count)) continue;
+		if (!sema_check_asm_arg(context, block, instr, param, arg)) return false;
+		AsmArgKind kind = arg->expr_asm_arg.kind;
+		if (kind != ASM_ARG_ADDR && kind != ASM_ARG_MEMVAR) continue;
+		if (memory_operands) RETURN_SEMA_ERROR(arg, "'%s' can only have a single memory operand.", instr->name);
+		memory_operands = true;
 	}
+
+	if (asm_target_is_aarch64() && !sema_check_asm_aarch64_imm(context, instr, args)) return false;
 
 	// Add clobbers
 	sema_add_clobbers(block, &instr->mask);
 	return true;
 }
-
-

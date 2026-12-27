@@ -128,6 +128,7 @@ struct RunSettings
 	bool no_deprecation;
 	List{String} opts;
 	String arch;
+	String backend;
 	List{RunFile*} input_files;
 	List{RunFile*} output_files;
 	RunFile* current_file;
@@ -338,6 +339,8 @@ fn bool parse_header_directive(int* line_no, String line, RunSettings* settings,
 			if (!is_output) settings.opts.push(value);
 		case "target":
 			if (!is_output) settings.arch = value;
+		case "backend":
+			if (!is_output) settings.backend = value;
 		case "deprecation":
 			if (!is_output) settings.no_deprecation = value == "no";
 		case "file":
@@ -544,6 +547,13 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 	defer foreach (r : settings.input_files) r.close();
 
 	if (context.only_skipped && !found_skip_directive)
+	{
+		context.skip_count.add(1);
+		return true;
+	}
+
+	// `#backend: c` is for what only that backend supports.
+	if (settings.backend && settings.backend != (context.backend ?: "llvm"))
 	{
 		context.skip_count.add(1);
 		return true;

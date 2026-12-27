@@ -10,13 +10,13 @@ fn CpuId x86_cpuid(uint eax, uint ecx = 0)
 	uint ebx;
 	asm
 	{
-		movl $eax, eax;
-		movl $ecx, ecx;
+		movl $eax, [&eax];
+		movl $ecx, [&ecx];
 		cpuid;
-		movl eax, $eax;
-		movl ebx, $ebx;
-		movl ecx, $ecx;
-		movl edx, $edx;
+		movl [&eax], $eax;
+		movl [&ebx], $ebx;
+		movl [&ecx], $ecx;
+		movl [&edx], $edx;
 	}
 	return { eax, ebx, ecx, edx };
 }

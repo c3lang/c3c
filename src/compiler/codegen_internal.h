@@ -241,6 +241,7 @@ static inline bool expr_is_vector_index_or_swizzle(Expr *expr)
 }
 
 const char *codegen_create_asm(Ast *ast);
+const char *codegen_asm_reg_constraint(Type *type);
 
 extern const char * const benchmark_fns_var_name;
 extern const char * const benchmark_names_var_name;

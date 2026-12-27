@@ -112,10 +112,12 @@ macro ElementType? qselect_old(ListType list, sz low, sz high, sz k, CmpFn cmp, 
 }
 
 <*
-@require low <= k : "kth smallest element is smaller than lower bounds"
-@require k <= high : "kth smallest element is larger than upper bounds"
-@require low >= 0 : "lower bound must be non-negative"
-@require high < list_len(list) : "upper bound must be within list length"
+ @param [&in] list
+ 
+ @require low <= k : "kth smallest element is smaller than lower bounds"
+ @require k <= high : "kth smallest element is larger than upper bounds"
+ @require low >= 0 : "lower bound must be non-negative"
+ @require high < list_len(list) : "upper bound must be within list length"
 *>
 fn ElementType qselect(ListType list, sz low, sz high, sz k, CmpFn cmp, Context context) @noinline
 {

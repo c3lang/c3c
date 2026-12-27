@@ -1,0 +1,37 @@
+// #target: linux-aarch64
+module test;
+
+fn void addresses(int[4]* p, long i) @export
+{
+	int[4] a;
+	int x;
+	asm
+	{
+		ldr x, [&a + 4];
+		ldr x, [p - 4];
+		ldr x, [p + i * 4];
+		ldr x, [p + i];
+	}
+}
+
+fn void exclusive(long* p, long x) @export
+{
+	int status;
+	asm { stlxr status, x, [p]; }
+}
+
+fn void clobbers(long x) @export
+{
+	asm
+	{
+		mov $x0, x;
+		mov $x8, 93;
+		svc 0;
+	}
+}
+
+/* #expect: test.ll
+
+asm sideeffect "ldr ${0:w}, [$1,4]\0Aldr ${0:w}, [$2,-4]\0Aldr ${0:w}, [$2,$3,lsl #2]\0Aldr ${0:w}, [$2,$3]\0A", "=&r,r,r,r,~{memory}"(ptr %a, ptr %0, i64 %1)
+asm sideeffect "stlxr ${0:w}, $1, [$2]\0A", "=&r,r,r,~{memory}"(i64 %1, ptr %0)
+asm sideeffect "mov x0, $0\0Amov x8, 93\0Asvc 0\0A", "r,~{cc},~{x0},~{x1},~{x8},~{memory}"(i64 %0)

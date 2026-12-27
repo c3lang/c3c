@@ -1,0 +1,51 @@
+// #target: linux-x64
+module test;
+
+fn void addresses(int[4]* p, long i, uint u) @export
+{
+	int[4] a;
+	int x;
+	asm
+	{
+		movl x, [&a + 0];
+		movl x, [&a + i * 4 + 8];
+		movl x, [p - 4];
+		movl x, [p + i << 3];
+		movl x, [i + $rsp];
+		movl x, [u];
+	}
+}
+
+fn void immediates(long l) @export
+{
+	asm
+	{
+		movq l, -1;
+		addq l, -0x80000000;
+		movq l, 0xFFFFFFFFFFFFFFFF;
+	}
+}
+
+fn void stack(long l) @export
+{
+	asm @align
+	{
+		pushq l;
+		popq l;
+	}
+}
+
+fn void shift(int x) @export
+{
+	asm
+	{
+		shll x, $cl;
+	}
+}
+
+/* #expect: test.ll
+
+asm sideeffect "movl ($1), $0\0Amovl 8($1,$2,4), $0\0Amovl -4($3), $0\0Amovl ($3,$2,8), $0\0Amovl (%rsp,$2,1), $0\0Amovl ($4), $0\0A", "=&r,r,r,r,r,~{memory},~{flags},~{dirflag},~{fpsr}"(ptr %a, i64 %1, ptr %0, i32 %2)
+asm sideeffect "movq $$-1, $0\0Aaddq $$-2147483648, $0\0Amovq $$18446744073709551615, $0\0A", "=&r,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"()
+asm sideeffect alignstack "pushq $0\0Apopq $0\0A", "=r,0,~{rsp},~{memory},~{flags},~{dirflag},~{fpsr}"(i64 %1)
+asm sideeffect "shll %cl, $0\0A", "=r,0,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"(i32 %1)

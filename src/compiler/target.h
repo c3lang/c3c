@@ -10,6 +10,7 @@
 #define ASM_INSTRUCTION_MASK (ASM_INSTRUCTION_MAX - 1)
 #define ASM_REGISTER_MAX 4096
 #define ASM_REGISTER_MASK (ASM_REGISTER_MAX - 1)
+#define MAX_ASM_FIXED_REGS 3
 
 typedef struct
 {
@@ -19,14 +20,25 @@ typedef struct
 
 typedef struct
 {
+	const char *name;
+	AsmRegisterType type;
+	AsmArgBits bits;
+	int clobber_index;
+} AsmRegister;
+
+typedef struct
+{
 	bool is_write : 1;
 	bool is_readwrite : 1;
+	bool is_early_clobber : 1;
 	bool is_address : 1;
+	bool is_ctrl : 1;
 	AsmArgBits imm_arg_ubits : 16;
 	AsmArgBits imm_arg_ibits : 16;
 	AsmArgBits ireg_bits : 16;
 	AsmArgBits float_bits : 16;
 	AsmArgBits vec_bits : 16;
+	AsmRegister *fixed_regs[MAX_ASM_FIXED_REGS]; // Specific registers accepted
 } AsmArgType;
 
 #define CPU_FEATURE_WORDS 3
@@ -44,17 +56,9 @@ typedef struct
 
 typedef struct
 {
-	char string[1024];
+	char string[4096];
 	int constraint_len;
 } ClobberList;
-
-typedef struct
-{
-	const char *name;
-	AsmRegisterType type;
-	AsmArgBits bits;
-	int clobber_index;
-} AsmRegister;
 
 typedef struct
 {

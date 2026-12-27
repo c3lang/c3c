@@ -1,0 +1,17 @@
+// #target: mcu-x86
+// #opt: --use-stdlib=no
+module mcu;
+
+struct Mixed { char a; ulong b; char c; double d; char e; int128 f; }
+$assert Mixed::size == 44;
+$assert Mixed::alignment == 4;
+
+Mixed g_mixed @export("g_mixed");
+
+fn long to_long(double d) @export("to_long") => (long)d;
+
+fn int128 calc(Mixed* m, double d) @export("calc")
+{
+	m.d += d;
+	return m.f * m.a + (long)m.b;
+}

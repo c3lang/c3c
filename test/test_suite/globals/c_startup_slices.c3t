@@ -1,0 +1,20 @@
+// #target: linux-x64
+// #backend: c
+module startup;
+
+int g;
+struct Node { uptr key; int[] list; }
+Node[2] nodes = { { -(uptr)&g, { 1, 2 } }, { 5, { 6, 7 } } };
+
+fn int[] list(int i) @export => nodes[i].list;
+
+/* #expect: startup.c
+
+	static int32_t ___var_6[2] = {0};
+	static int32_t ___var_8[2] = {0};
+___var_6[0] = (int32_t)1LL;
+___var_6[1] = (int32_t)2LL;
+__c3_slice_int32_t ___var_5 = (__c3_slice_int32_t){ .ptr = ___var_6, .len = 2 };
+___var_1.ptr[0].list_ = ___var_5;
+__c3_slice_int32_t ___var_7 = (__c3_slice_int32_t){ .ptr = ___var_8, .len = 2 };
+___var_1.ptr[1].list_ = ___var_7;

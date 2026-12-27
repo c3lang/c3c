@@ -107,35 +107,6 @@ static void sema_trace_stmt_chain_liveness(Module *m, AstId astid)
 	}
 	REMINDER("Optimize to ignore after return");
 }
-static void sema_trace_expr_asm_arg(Module *m, ExprAsmArg *arg)
-{
-	switch (arg->kind)
-	{
-		case ASM_ARG_ADDR:
-			sema_trace_exprid_liveness(m, arg->base);
-			sema_trace_exprid_liveness(m, arg->idx);
-			return;
-		case ASM_ARG_REG:
-		case ASM_ARG_INT:
-			return;
-		case ASM_ARG_MEMADDR:
-		case ASM_ARG_MEMVAR:
-		case ASM_ARG_REGVAR:
-			sema_trace_decl_liveness(m, arg->ident.ident_decl);
-			return;
-		case ASM_ARG_VALUE:
-			sema_trace_exprid_liveness(m, arg->expr_id);
-			return;
-	}
-	UNREACHABLE_VOID
-}
-static void sema_trace_asm_arg_list(Module *m, ExprAsmArg **list)
-{
-	FOREACH(ExprAsmArg *, asm_arg, list)
-	{
-		sema_trace_expr_asm_arg(m, asm_arg);
-	}
-}
 
 static void sema_trace_stmt_liveness(Module *m, Ast *ast)
 {
@@ -146,16 +117,14 @@ static void sema_trace_stmt_liveness(Module *m, Ast *ast)
 		case AST_POISONED:
 		case CT_AST:
 		case AST_FOREACH_STMT:
+		case AST_ASM_STMT:
+		case AST_ASM_LABEL:
 			assert_print_line(ast->loc);
 			error_exit("Unexpected liveness checking of AST node %d.", ast->ast_kind);
-		case AST_ASM_STMT:
-			sema_trace_expr_list_liveness(m, ast->asm_stmt.args);
-			return;
 		case AST_DEFER_STMT:
 			sema_trace_stmt_liveness(m, astptr(ast->defer_stmt.body));
 			return;
 		case AST_NOP_STMT:
-		case AST_ASM_LABEL:
 			return;
 		case AST_CT_COMPOUND_STMT:
 			sema_trace_stmt_chain_liveness(m, ast->ct_compound_stmt);
@@ -179,15 +148,18 @@ static void sema_trace_stmt_liveness(Module *m, Ast *ast)
 			}
 			return;
 		case AST_ASM_BLOCK_STMT:
+		{
 			if (ast->asm_block_stmt.is_string)
 			{
 				sema_trace_exprid_liveness(m, ast->asm_block_stmt.asm_string);
 				return;
 			}
-			sema_trace_stmt_chain_liveness(m, ast->asm_block_stmt.block->asm_stmt);
-			sema_trace_asm_arg_list(m, ast->asm_block_stmt.block->input);
-			sema_trace_asm_arg_list(m, ast->asm_block_stmt.block->output_vars);
+			FOREACH(AsmOperand *, operand, ast->asm_block_stmt.block->operands)
+			{
+				sema_trace_exprid_liveness(m, operand->expr_id);
+			}
 			return;
+		}
 		case AST_ASSERT_STMT:
 		{
 			Expr *e = exprptr(ast->assert_stmt.expr);
@@ -311,6 +283,7 @@ RETRY:
 		case EXPR_NAMED_EVAL_ARGUMENT:
 		case UNRESOLVED_EXPRS:
 		case EXPR_LAMBDA:
+		case EXPR_ASM:
 			assert_print_line(expr->loc);
 			error_exit("Unexpected liveness checking of expr node %d.", expr->expr_kind);
 		case EXPR_TWO:
@@ -334,9 +307,6 @@ RETRY:
 			sema_trace_decl_liveness(m, expr->access_resolved_expr.ref);
 			expr = expr->access_resolved_expr.parent;
 			goto RETRY;
-		case EXPR_ASM:
-			sema_trace_expr_asm_arg(m, &expr->expr_asm_arg);
-			return;
 		case EXPR_BINARY:
 		case EXPR_BITASSIGN:
 			sema_trace_expr_liveness(m, exprptr(expr->binary_expr.left));

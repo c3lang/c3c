@@ -258,17 +258,18 @@ static inline bool parse_asm_addr(ParseContext *c, ExprAsmArg *asm_arg)
 			PRINT_ERROR_HERE("Expected + or - here.");
 			return false;
 	}
-	if (type == TOKEN_MINUS) asm_arg->neg_offset = true;
 
 	// If it's an integer, then it's [foo + 123] or [foo - 213]
 	if (tok_is(c, TOKEN_INTEGER))
 	{
+		asm_arg->neg_offset = type == TOKEN_MINUS;
 		if (!parse_asm_offset(c, asm_arg)) return false;
 		CONSUME_OR_RET(TOKEN_RBRACKET, false);
 		return true;
 	}
 
 	// Otherwise we expect the index.
+	asm_arg->neg_idx = type == TOKEN_MINUS;
 	ASSIGN_EXPRID_OR_RET(asm_arg->idx, parse_asm_expr(c), false);
 
 	// We got [foo + bar] or [foo - bar]
@@ -299,12 +300,6 @@ static inline bool parse_asm_addr(ParseContext *c, ExprAsmArg *asm_arg)
 	// [foo + bar * 4]
 	if (try_consume(c, TOKEN_RBRACKET)) return true;
 
-	if (asm_arg->neg_offset)
-	{
-		PRINT_ERROR_HERE("Addressing cannot both have a negated index and an offset.");
-		return false;
-	}
-
 	switch (c->tok)
 	{
 		case TOKEN_MINUS:
@@ -323,12 +318,36 @@ static inline bool parse_asm_addr(ParseContext *c, ExprAsmArg *asm_arg)
 	CONSUME_OR_RET(TOKEN_RBRACKET, false);
 	return true;
 }
+
+
+/**
+ * asm_ident ::= path? (IDENT | CONST_IDENT)
+ */
+static inline Expr *parse_asm_ident(ParseContext *c)
+{
+	SourceLoc start = c->span;
+	Path *path;
+	if (!parse_path_prefix(c, &path)) return poisoned_expr;
+	if (!tok_is(c, TOKEN_IDENT) && !tok_is(c, TOKEN_CONST_IDENT))
+	{
+		PRINT_ERROR_HERE("Expected a name here.");
+		return poisoned_expr;
+	}
+	Expr *ident = expr_new_loc(EXPR_UNRESOLVED_IDENTIFIER, &start);
+	ident->unresolved_ident_expr.ident = symstr(c);
+	ident->unresolved_ident_expr.is_const = tok_is(c, TOKEN_CONST_IDENT);
+	ident->unresolved_ident_expr.path = path;
+	advance(c);
+	RANGE_EXTEND_PREV(ident);
+	return ident;
+}
+
 /**
  * asm_expr ::= asm_addr | asm_reg | asm_regvar | asm_addrof | asm_argvalue
  * asm_reg = CT_IDENT | CT_CONST_IDENT (register name)
- * asm_regvar = IDENT (variable)
- * asm_addof = '&' IDENT (variable address)
- * asm_argvalue = ('-'? INTEGER) | CONST_IDENT | FLOAT | '(' expr ')'
+ * asm_regvar = path? IDENT (variable)
+ * asm_addof = '&' path? (IDENT | CONST_IDENT) (variable address)
+ * asm_argvalue = ('-'? INTEGER) | path? CONST_IDENT | FLOAT | '(' expr ')'
  */
 static inline Expr *parse_asm_expr(ParseContext *c)
 {
@@ -350,19 +369,18 @@ static inline Expr *parse_asm_expr(ParseContext *c)
 			PRINT_ERROR_HERE("Compile time variables need to be wrapped in () inside an asm block.");
 			return poisoned_expr;
 		case TOKEN_IDENT:
-			expr->expr_asm_arg.kind = ASM_ARG_REGVAR;
-			expr->expr_asm_arg.ident.name = c->data.string;
-			advance(c);
+		{
+			ASSIGN_EXPR_OR_RET(Expr *ident, parse_asm_ident(c), poisoned_expr);
+			expr->expr_asm_arg.kind = ident->unresolved_ident_expr.is_const ? ASM_ARG_VALUE : ASM_ARG_REGVAR;
+			expr->expr_asm_arg.expr_id = exprid(ident);
+			RANGE_EXTEND_PREV(expr);
 			return expr;
+		}
 		case TOKEN_AMP:
 			expr->expr_asm_arg.kind = ASM_ARG_MEMADDR;
 			advance(c);
-			expr->expr_asm_arg.ident.name = c->data.string;
-			if (!try_consume(c, TOKEN_IDENT))
-			{
-				PRINT_ERROR_HERE("Expected a variable name after '&', like '&foo'.");
-				return poisoned_expr;
-			}
+			ASSIGN_EXPRID_OR_RET(expr->expr_asm_arg.expr_id, parse_asm_ident(c), poisoned_expr);
+			RANGE_EXTEND_PREV(expr);
 			return expr;
 		case TOKEN_MINUS:
 			expr->expr_asm_arg.kind = ASM_ARG_VALUE;
@@ -390,7 +408,7 @@ static inline Expr *parse_asm_expr(ParseContext *c)
 /*
  * asm_label | asm_stmt
  * asm_label     ::= CONST_IDENT ':'
- * asm_stmt      ::= IDENT | int ('.' IDENT) )? asm_expr_list? ';'
+ * asm_stmt      ::= (IDENT | 'int') ('.' IDENT)? asm_expr_list? ';'
  * asm_expr_list ::= asm_expr (',' asm_expr)* ','?
  */
 static inline Ast *parse_asm_stmt(ParseContext *c)
@@ -404,6 +422,7 @@ static inline Ast *parse_asm_stmt(ParseContext *c)
 		TRY_CONSUME_OR_RET(TOKEN_COLON, "Expected a ':' to terminate the label.", poisoned_ast);
 		return asm_stmt;
 	}
+	Expr **list = NULL;
 	if (!tok_is(c, TOKEN_IDENT) && !tok_is(c, TOKEN_INT))
 	{
 		PRINT_ERROR_HERE("Expected an asm instruction here.");
@@ -421,7 +440,6 @@ static inline Ast *parse_asm_stmt(ParseContext *c)
 		asm_stmt->asm_stmt.variant = symstr(c);
 		advance_and_verify(c, TOKEN_IDENT);
 	}
-	Expr **list = NULL;
 	while (!try_consume(c, TOKEN_EOS))
 	{
 		ASSIGN_EXPR_OR_RET(Expr *expr, parse_asm_expr(c), poisoned_ast);
@@ -430,6 +448,7 @@ static inline Ast *parse_asm_stmt(ParseContext *c)
 		if (!expect(c, TOKEN_EOS)) return poisoned_ast;
 	}
 	asm_stmt->asm_stmt.args = list;
+	RANGE_EXTEND_PREV(asm_stmt);
 	return asm_stmt;
 }
 

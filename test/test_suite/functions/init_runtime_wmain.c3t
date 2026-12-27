@@ -6,7 +6,5 @@ fn int main(String[] args) => counter == 42 ? 0 : 1;
 
 /* #expect: init_wmain.c
 
-static void __c3_init_runtime(void) {
-	init_wmain__setup();
+__C3_INIT_ENTRY(init_wmain__setup, ".CRT$XCU")
 int32_t wmain(int32_t
-	__c3_init_runtime();

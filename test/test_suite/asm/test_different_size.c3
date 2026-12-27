@@ -4,7 +4,7 @@ fn int main()
 {
     asm
     {
-        movl $eax, [$ax+$ecx]; // #error: Index register size (16) does not match base register size (32)
+        movl $eax, [$ax+$ecx]; // #error: '$ax' has the wrong size to be used in an address
     }
     return 0;
 }

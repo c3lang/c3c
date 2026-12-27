@@ -38,10 +38,9 @@ Design:
 - The C compiler checks C3's layout at compile time (__C3_ASSERT_LAYOUT): the basic types in __c3_runtime.h, and every
   struct and union in its file.
 - A packed struct is laid out under #pragma pack(1), with C3's gaps as padding fields and designated initializers.
-  Members whose C type has an alignment attribute (int128, @simd, @align structs) are bytes, as #pragma pack can't
-  lower that alignment on Windows. Their constants are written as bytes; one holding an address is built with stores
-  at runtime (c_emit_const_stores). Loads and stores through an address less aligned than its C type (CValue.align)
-  go through memcpy, as LLVM loads with a lower alignment.
+  Members whose C type has an alignment attribute (int128, @simd, @align structs) have a packed copy of that type,
+  T__p, as #pragma pack can't lower that alignment on Windows. Loads and stores through an address less aligned than
+  its C type (CValue.align) go through memcpy, as LLVM loads with a lower alignment.
 - An extern C function is declared with C3's types, which differ from the C library's (`uint8_t *` for `char *`), so
   C calls it through a name of its own, __C3_EXT(sym), bound to the symbol by an asm label (c_runtime.h); cl.exe and
   wasm use the symbol itself.
@@ -49,27 +48,41 @@ Design:
   go through an unsigned type (c_int_wrap_type).
 - @init, @finalizer and runtime global initializers are constructors (__C3_INIT / __C3_INIT_ENTRY): GNU
   constructor attributes, also on every prototype as gcc drops the priority otherwise, or MSVC's .CRT$XC* table with
-  LLVM's section names for Windows, where a finalizer registers itself with atexit.
+  LLVM's section names for Windows, where a finalizer registers itself with atexit. Where constructors have no
+  priorities (AVR, tcc), each one runs the whole program's list, once and in order (__C3_RUN_INITS).
 - Every C3 link unit emits the runtime and std definitions, so they merge: weak under GNU, and under cl
   __declspec(selectany) data and __inline functions, which cl emits as pick-any COMDATs, as LLVM's weak_odr on Windows.
 - Function attributes (@inline, @noinline, @noreturn, @naked, @section) are c_runtime.h macros. @inline is
   clang's always_inline and cl.exe's __forceinline only on the definition; gcc fails to compile an always_inline
   call it can't inline, which LLVM's per-call always-inline never does. A naked function holds only its asm.
-- Atomics are the GNU __atomic builtins, always seq_cst. c_runtime.h maps them to tcc's <stdatomic.h>, MSVC
+- c_runtime.h includes no C library headers for its types: a cross compiler may have none or find the host's.
+- Atomics are the GNU __atomic builtins, always seq_cst. c_runtime.h maps them to tcc's builtins, MSVC
   intrinsics or C11 <stdatomic.h>.
 
 Known issues:
 
-1. cl.exe: inline assembly is emitted as GNU extended asm, which cl.exe rejects (#error). A compiler with neither
-   GNU constructors nor MSVC's .CRT$XC* table never runs @finalizer, and runs @init and runtime global initializers
-   only from an entry point (__c3_init_runtime), so a C3 static library linked into a C program gets none.
+1. cl.exe: inline assembly is emitted as GNU extended asm, which cl.exe rejects (#error).
 
 2. tcc miscompiles structs aligned to 32 or more passed by value (the callee reads zeros); not worked around, as the
    C must not depend on the compiler.
+
+3. tcc looks for a shared library in every directory before a static one, so a system's libfoo.so wins over a
+   project's libfoo.a. Pass the static library by its path.
+
+4. clang 23 for AVR, linked with avr-gcc's libgcc: 64-bit double < and <= are wrong, and so are arguments passed on
+   the stack on the atmega2560 (not on the atmega1280). Plain C fails the same way; avr-gcc is fine.
+
+5. Inline asm with tcc has several problems, all from tcc itself:
+   - On x86, a value passed in a register does not compile: tcc doesn't know the "l" constraint. We need it for gcc,
+     which may pick the stack pointer for "r".
+   - A thread local used as an operand is silently wrong: tcc accesses the wrong address, or loses the value written.
+   - @naked functions do not compile: tcc ignores the naked attribute, and with a prologue their `ret` would crash.
+   - `${:uid}` in an asm string does not compile: tcc has no `%=`.
 */
 
 static HTable c_decl_name_cache;
 static HTable c_positional_name_owner;
+static const char **c_statics_startup_functions;
 
 const char *c_intern(const char *str)
 {
@@ -144,10 +157,6 @@ static const char *c_extname_identifier(const char *extname)
 
 const char *c_get_decl_asm_name(Decl *decl)
 {
-	if (!decl)
-	{
-		return NULL;
-	}
 	decl = c_decl_unwrap(decl);
 	if (decl->has_extname && decl->extname)
 	{
@@ -270,11 +279,6 @@ static const char *c_compute_decl_name(Decl *decl)
 	if (decl->has_extname && decl->extname)
 	{
 		return c_check_collision(c_extname_identifier(decl->extname));
-	}
-
-	if (!decl->unit || !decl->unit->module)
-	{
-		return c_check_collision(c_sanitize_name(decl->name));
 	}
 
 	scratch_buffer_push();
@@ -429,17 +433,11 @@ static void c_write_mapped_lines(FILE *f, GenContext *c, const char *bytes, size
 
 void c_print(GenContext *c, const char *str)
 {
-	if (!str)
-	{
-		return;
-	}
 	c_write_bytes(c, (const uint8_t *)str, strlen(str));
 }
 
-void c_printf(GenContext *c, const char *fmt, ...)
+static void c_vprintf(GenContext *c, const char *fmt, va_list args)
 {
-	va_list args;
-	va_start(args, fmt);
 	if (c->buffer)
 	{
 		char buf[1024];
@@ -447,11 +445,7 @@ void c_printf(GenContext *c, const char *fmt, ...)
 		va_copy(copy, args);
 		int n = vsnprintf(buf, sizeof(buf), fmt, copy);
 		va_end(copy);
-		if (n <= 0)
-		{
-			va_end(args);
-			return;
-		}
+		if (n <= 0) return;
 		if ((size_t)n < sizeof(buf))
 		{
 			byte_buffer_write(c->buffer, (const uint8_t *)buf, (size_t)n);
@@ -468,7 +462,27 @@ void c_printf(GenContext *c, const char *fmt, ...)
 	{
 		vfprintf(c->file, fmt, args);
 	}
+}
+
+void c_printf(GenContext *c, const char *fmt, ...)
+{
+	va_list args;
+	va_start(args, fmt);
+	c_vprintf(c, fmt, args);
 	va_end(args);
+}
+
+// Declares a new variable of `type` initialized with the formatted C expression, as the result `value`.
+VariableId c_emit_value(GenContext *c, CValue *value, Type *type, const char *fmt, ...)
+{
+	VariableId id = c_emit_temp_var(c, value, type);
+	PRINTF("%s ___var_%d = ", c_type_name(c, type), id);
+	va_list args;
+	va_start(args, fmt);
+	c_vprintf(c, fmt, args);
+	va_end(args);
+	PRINT(";\n");
+	return id;
 }
 
 void c_emit_string_chars(GenContext *c, const char *bytes, ArrayIndex len)
@@ -563,15 +577,26 @@ void c_emit_panic(GenContext *c, const char *message, SourceLocId loc, Expr **ar
 	VariableId arr_var = c_emit_alloca_array(c, type_any, num_args);
 	for (int i = 0; i < num_args; i++)
 	{
-		CValue arg_val = {0};
-		c_emit_expr(c, &arg_val, args[i]);
-		c_value_rvalue(c, &arg_val);
+		CValue arg_val = c_emit_rvalue(c, args[i]);
 		// The typeid comes from the type as written, not the lowered one, so that e.g. a String prints as text.
-		if (arg_val.kind != CV_ADDRESS) c_value_addr(c, &arg_val);
+		if (arg_val.var) arg_val.var = c_value_in_memory(c, &arg_val);
 		PRINTF("___var_%d[%d] = (__c3_any__){ .ptr = (void*)&___var_%d, .typeid = (c3typeid_t)&%s };\n",
 		       arr_var, i, arg_val.var, c_typeid_ref(c, type_no_optional(args[i]->type)));
 	}
 	c_emit_panic_call(c, panic_fn_desc[PANIC_FN_ASSERT_VIOLATION].format, loc, message, str_printf("___var_%d", arr_var), num_args);
+}
+
+// Declares the panic arguments for `texts` from number `count` on, and returns the next number.
+static int c_emit_panic_texts(GenContext *c, const char **texts, int text_count, const char **typeids, int count)
+{
+	for (int i = 0; i < text_count; i++)
+	{
+		PRINTF("%s __c3_panic_arg%d = { ", c_type_name(c, type_get_slice(type_char)), count);
+		c_emit_string_ptr_len(c, texts[i]);
+		PRINT(" };\n");
+		typeids[count++] = c_typeid_ref(c, type_string);
+	}
+	return count;
 }
 
 // Emit a compiler generated panic. `texts` and `values` hold the counts given by `panic_fn_desc[id]`.
@@ -601,32 +626,14 @@ void c_emit_panic_fn(GenContext *c, PanicFunction id, SourceLocId loc, const cha
 	int count = 0;
 	for (int i = 0; i < value_count; i++)
 	{
-		if (i == 1)
-		{
-			for (int j = 0; j < text_count; j++)
-			{
-				PRINTF("%s __c3_panic_arg%d = { ", c_type_name(c, type_get_slice(type_char)), count);
-				c_emit_string_ptr_len(c, texts[j]);
-				PRINT(" };\n");
-				typeids[count++] = c_typeid_ref(c, type_string);
-			}
-		}
+		if (i == 1) count = c_emit_panic_texts(c, texts, text_count, typeids, count);
 		// Integers are widened to 64 bits, as the LLVM backend does.
 		Type *type = c_safe_type_lower(values[i].type);
 		if (type_is_integer(type) && type_bit_size(type) <= 64) type = type_is_unsigned(type) ? type_ulong : type_long;
 		PRINTF("%s __c3_panic_arg%d = %s;\n", c_type_name(c, type), count, c_scalar_convert_str(c, type, values[i].type, str_printf("(%s)", values[i].expr)));
 		typeids[count++] = c_typeid_ref(c, type);
 	}
-	if (value_count <= 1)
-	{
-		for (int j = 0; j < text_count; j++)
-		{
-			PRINTF("%s __c3_panic_arg%d = { ", c_type_name(c, type_get_slice(type_char)), count);
-			c_emit_string_ptr_len(c, texts[j]);
-			PRINT(" };\n");
-			typeids[count++] = c_typeid_ref(c, type_string);
-		}
-	}
+	if (value_count <= 1) count = c_emit_panic_texts(c, texts, text_count, typeids, count);
 	PRINTF("__c3_any__ __c3_panic_args[%d] = {", count);
 	for (int i = 0; i < count; i++)
 	{
@@ -648,34 +655,22 @@ void c_emit_panic_if(GenContext *c, const char *cond, PanicFunction id, SourceLo
 	PRINT("}\n");
 }
 
+static void c_traverse_decls(GenContext *c, Decl **decls, CDeclVisitor visitor, void *userdata);
+
 static void c_traverse_decl(GenContext *c, Decl *d, CDeclVisitor visitor, void *userdata)
 {
 	if (!d)
 	{
 		return;
 	}
-	if (d->decl_kind == DECL_GROUP)
-	{
-		FOREACH(Decl *, gd, d->decl_list)
-		{
-			c_traverse_decl(c, gd, visitor, userdata);
-		}
-		return;
-	}
 	if (d->decl_kind == DECL_GENERIC)
 	{
-		FOREACH(Decl *, inst, d->generic_decl.instances)
-		{
-			c_traverse_decl(c, inst, visitor, userdata);
-		}
+		c_traverse_decls(c, d->generic_decl.instances, visitor, userdata);
 		return;
 	}
 	if (d->decl_kind == DECL_GENERIC_INSTANCE)
 	{
-		FOREACH(Decl *, gd, d->instance_decl.generated_decls)
-		{
-			c_traverse_decl(c, gd, visitor, userdata);
-		}
+		c_traverse_decls(c, d->instance_decl.generated_decls, visitor, userdata);
 		return;
 	}
 	d = c_decl_unwrap(d);
@@ -713,85 +708,50 @@ static void c_traverse_decl(GenContext *c, Decl *d, CDeclVisitor visitor, void *
 	}
 	if (d->decl_kind == DECL_INTERFACE && d->interface_methods)
 	{
-		FOREACH(Decl *, im, d->interface_methods)
-		{
-			c_traverse_decl(c, im, visitor, userdata);
-		}
+		c_traverse_decls(c, d->interface_methods, visitor, userdata);
 	}
 	if (decl_has_interface(d) && d->method_table && d->method_table->methods)
 	{
-		FOREACH(Decl *, m, d->method_table->methods)
-		{
-			c_traverse_decl(c, m, visitor, userdata);
-		}
+		c_traverse_decls(c, d->method_table->methods, visitor, userdata);
 	}
+}
+
+static void c_traverse_decls(GenContext *c, Decl **decls, CDeclVisitor visitor, void *userdata)
+{
+	FOREACH(Decl *, d, decls) c_traverse_decl(c, d, visitor, userdata);
 }
 
 static void c_traverse_unit(GenContext *c, CompilationUnit *unit, CDeclVisitor visitor, void *userdata)
 {
-	if (!unit)
-	{
-		return;
-	}
-	FOREACH(Decl *, t, unit->types)
-	{
-		c_traverse_decl(c, t, visitor, userdata);
-	}
-	FOREACH(Decl *, v, unit->vars)
-	{
-		c_traverse_decl(c, v, visitor, userdata);
-	}
-	FOREACH(Decl *, f, unit->functions)
-	{
-		c_traverse_decl(c, f, visitor, userdata);
-	}
-	FOREACH(Decl *, m, unit->methods)
-	{
-		c_traverse_decl(c, m, visitor, userdata);
-	}
-	FOREACH(Decl *, l, unit->lambdas)
-	{
-		c_traverse_decl(c, l, visitor, userdata);
-	}
-	FOREACH(Decl *, e, unit->enums)
-	{
-		c_traverse_decl(c, e, visitor, userdata);
-	}
-	FOREACH(Decl *, g, unit->generic_decls)
-	{
-		c_traverse_decl(c, g, visitor, userdata);
-	}
-	if (unit->main_function)
-	{
-		c_traverse_decl(c, unit->main_function, visitor, userdata);
-	}
+	c_traverse_decls(c, unit->types, visitor, userdata);
+	c_traverse_decls(c, unit->vars, visitor, userdata);
+	c_traverse_decls(c, unit->functions, visitor, userdata);
+	c_traverse_decls(c, unit->methods, visitor, userdata);
+	c_traverse_decls(c, unit->lambdas, visitor, userdata);
+	c_traverse_decls(c, unit->enums, visitor, userdata);
+	c_traverse_decls(c, unit->generic_decls, visitor, userdata);
+	if (unit->main_function) c_traverse_decl(c, unit->main_function, visitor, userdata);
 }
 
 void c_traverse_all_modules(GenContext *c, CDeclVisitor visitor, void *userdata)
 {
 	FOREACH(Module *, mod, compiler.context.module_list)
 	{
-		if (!mod)
-		{
-			continue;
-		}
 		FOREACH(CompilationUnit *, unit, mod->units)
 		{
 			c_traverse_unit(c, unit, visitor, userdata);
 		}
 	}
-	FOREACH(Decl *, ext, compiler.context.method_extension_list)
-	{
-		c_traverse_decl(c, ext, visitor, userdata);
-	}
-	FOREACH(Decl *, ug, compiler.context.unregistered_generic_decls)
-	{
-		c_traverse_decl(c, ug, visitor, userdata);
-	}
-	FOREACH(Decl *, ums, compiler.context.unregistered_method_specializations)
-	{
-		c_traverse_decl(c, ums, visitor, userdata);
-	}
+	c_traverse_decls(c, compiler.context.method_extension_list, visitor, userdata);
+	c_traverse_decls(c, compiler.context.unregistered_generic_decls, visitor, userdata);
+	c_traverse_decls(c, compiler.context.unregistered_method_specializations, visitor, userdata);
+}
+
+static bool c_function_def_is_emitted(Decl *decl, bool only_used)
+{
+	if (!decl || !decl->func_decl.body || decl->is_extern || decl->replacement) return false;
+	if (decl_skip_benchtest_function(decl)) return false;
+	return !only_used || decl->is_live;
 }
 
 static bool c_module_has_live_code(Module *module)
@@ -802,34 +762,21 @@ static bool c_module_has_live_code(Module *module)
 	}
 	FOREACH(CompilationUnit *, unit, module->units)
 	{
-		if (!unit)
-		{
-			continue;
-		}
 		if (unit->main_function && unit->main_function->is_synthetic)
 		{
 			return true;
 		}
 		FOREACH(Decl *, d, unit->functions)
 		{
-			if (d && !d->is_extern && !d->replacement && d->func_decl.body && d->is_live)
-			{
-				return true;
-			}
+			if (c_function_def_is_emitted(d, true)) return true;
 		}
 		FOREACH(Decl *, d, unit->methods)
 		{
-			if (d && !d->is_extern && !d->replacement && d->func_decl.body && d->is_live)
-			{
-				return true;
-			}
+			if (c_function_def_is_emitted(d, true)) return true;
 		}
 		FOREACH(Decl *, d, unit->lambdas)
 		{
-			if (d && !d->is_extern && !d->replacement && d->func_decl.body && d->is_live)
-			{
-				return true;
-			}
+			if (c_function_def_is_emitted(d, true)) return true;
 		}
 		FOREACH(Decl *, d, unit->vars)
 		{
@@ -857,6 +804,64 @@ static void visit_links(GenContext *c, Decl *d, void *ud)
 	decl_append_links_to_global_during_codegen(d);
 }
 
+CStartupInit c_startup_init(GenContext *c, Decl *var)
+{
+	if (var->var.is_threadlocal)
+	{
+		print_error_at(var->var.init_expr->loc, "The C backend can't initialize a thread local with this value, as C has no constant for it.");
+		exit_compiler(EXIT_FAILURE);
+	}
+	return (CStartupInit){ c_decl_lvalue_str(c, var), c_decl_fault_ref(c, var), c_decl_type(var), var->var.init_expr };
+}
+
+// A constructor assigning constants C can't write statically. It runs before every @init: those start at priority 102
+// and .CRT$XCA00001.
+static void c_emit_startup_function(GenContext *c, const char *linkage, const char *name, CStartupInit *inits)
+{
+	ByteBuffer body;
+	byte_buffer_init(&body, 0);
+	ByteBuffer *prev_buf      = c->buffer;
+	CLocalVar *prev_locals    = c->function_locals;
+	c->buffer                 = &body;
+	c->function_locals        = NULL;
+	c->cur_ret                = (CRet){0};
+	c->catch                  = NO_CATCH;
+	c->defer_error_var        = NULL;
+	c->current_block_live     = true;
+	c->in_startup             = true;
+	FOREACH(CStartupInit, init, inits)
+	{
+		PRINT("{\n");
+		COptionalAssign assign;
+		c_optional_assign_begin(c, &assign, init.fault_ref, init.value);
+		CValue val = c_emit_rvalue(c, init.value);
+		c_emit_store(c, init.lvalue, init.type, &val);
+		c_optional_assign_end(c, &assign);
+		PRINT("}\n");
+	}
+	c->in_startup = false;
+	c->buffer     = prev_buf;
+	PRINTF("__C3_INIT(101)\n%svoid %s(void) {\n", linkage, name);
+	c_emit_local_var_declarations(c);
+	c_write_bytes(c, body.bytes.ptr, body.write_idx);
+	byte_buffer_free(&body);
+	PRINT("}\n");
+	// Keep the function's statics whose address an initializer took.
+	FOREACH(CLocalVar, lv, c->function_locals)
+	{
+		if (lv.is_static && !lv.is_alloca) vec_add(prev_locals, lv);
+	}
+	c->function_locals = prev_locals;
+	PRINTF("__C3_INIT_ENTRY(%s, \".CRT$XCA00000\")\n", name);
+}
+
+// The startup function of a function's statics or an enum's associated values.
+void c_emit_statics_startup_function(GenContext *c, const char *name, CStartupInit *inits)
+{
+	c_emit_startup_function(c, "__C3_STATICS_INIT_FN ", name, inits);
+	vec_add(c_statics_startup_functions, name);
+}
+
 static void visit_global_def(GenContext *c, Decl *d, void *ud)
 {
 	(void)ud;
@@ -873,16 +878,8 @@ static void visit_global_def(GenContext *c, Decl *d, void *ud)
 	if (d->decl_kind == DECL_ENUM && d->enums.parameters && d->enums.values && !d->is_extern)
 	{
 		int num_values = vec_size(d->enums.values);
-		if (num_values == 0)
-		{
-			return;
-		}
 		FOREACH(Decl *, p, d->enums.parameters)
 		{
-			if (!p || !p->name)
-			{
-				continue;
-			}
 			const char *arr_name = c_get_enum_assoc_name(d, p);
 			if (htable_get(&c->emitted_global_defs, (void *)arr_name))
 			{
@@ -892,15 +889,23 @@ static void visit_global_def(GenContext *c, Decl *d, void *ud)
 			ASSERT(p->type);
 			Type *ptype = c_safe_type_lower(p->type);
 			c_emit_type_forward_decl(c, ptype);
-			PRINTF("const %s %s[%d] = {\n", c_type_name(c, ptype), arr_name, num_values);
-			for (int i = 0; i < num_values; i++)
+			if (!c_enum_assoc_is_static(d, p))
 			{
-				Decl *ev         = d->enums.values[i];
-				Expr *assoc_expr = (ev && ev->enum_constant.associated && p->var.index < vec_size(ev->enum_constant.associated))
-				                       ? ev->enum_constant.associated[p->var.index]
-				                       : NULL;
+				CStartupInit *inits = NULL;
+				FOREACH_IDX(i, Decl *, ev, d->enums.values)
+				{
+					vec_add(inits, ((CStartupInit){ str_printf("%s[%d]", arr_name, i), NULL, ptype, ev->enum_constant.associated[p->var.index] }));
+				}
+				const char *startup = str_printf("__c3_init_%s", arr_name);
+				PRINTF("%s %s[%d] = {0};\n", c_type_name(c, ptype), arr_name, num_values);
+				c_emit_statics_startup_function(c, startup, inits);
+				continue;
+			}
+			PRINTF("const %s %s[%d] = {\n", c_type_name(c, ptype), arr_name, num_values);
+			FOREACH(Decl *, ev, d->enums.values)
+			{
 				PRINT("\t");
-				c_emit_const_init_expr(c, assoc_expr, ptype);
+				c_emit_const_init_expr(c, ev->enum_constant.associated[p->var.index], ptype);
 				PRINT(",\n");
 			}
 			PRINT("};\n");
@@ -908,19 +913,12 @@ static void visit_global_def(GenContext *c, Decl *d, void *ud)
 	}
 }
 
-static bool c_function_def_is_emitted(Decl *decl, bool only_used)
-{
-	if (!decl || !decl->func_decl.body || decl->is_extern || decl->replacement) return false;
-	if (decl_skip_benchtest_function(decl)) return false;
-	return !only_used || decl->is_live;
-}
-
 // C allows one prototype per symbol. The file's definitions are declared first, so a symbol defined here gets its
 // definition's signature; a call through an extern declaration of it with another signature casts to that one (as
 // LLVM calls each declaration's own function type).
 static void c_try_declare_function_def(GenContext *c, Decl *decl, bool only_used)
 {
-	if (c_function_def_is_emitted(decl, only_used)) c_emit_function_decl(c, decl, true);
+	if (c_function_def_is_emitted(decl, only_used)) c_emit_function_decl(c, decl);
 }
 
 static void c_try_emit_function_def(GenContext *c, Decl *decl, bool only_used)
@@ -935,47 +933,40 @@ static void c_try_emit_function_def(GenContext *c, Decl *decl, bool only_used)
 	c_emit_function(c, decl);
 }
 
-static Decl **c_collect_and_sort_init_functions(void)
+static uint32_t c_structor_priority(Decl *fn)
 {
-	Decl **init_funcs = NULL;
+	return fn->func_decl.priority ? fn->func_decl.priority : MAX_PRIORITY;
+}
+
+// The program's @init (or @finalizer) functions in the order they run: finalizers run in reverse.
+static Decl **c_collect_structors(bool finalizers)
+{
+	Decl **fns = NULL;
 	FOREACH(Module *, mod, compiler.context.module_list)
 	{
-		if (!mod)
-		{
-			continue;
-		}
 		FOREACH(CompilationUnit *, unit, mod->units)
 		{
-			if (!unit)
-			{
-				continue;
-			}
 			FOREACH(Decl *, d, unit->functions)
 			{
-				if (d && d->decl_kind == DECL_FUNC && d->func_decl.attr_init && !d->is_extern)
-				{
-					vec_add(init_funcs, d);
-				}
+				if (!d || d->decl_kind != DECL_FUNC || d->is_extern) continue;
+				if (finalizers ? d->func_decl.attr_finalizer : d->func_decl.attr_init) vec_add(fns, d);
 			}
 		}
 	}
-
-	int init_count = vec_size(init_funcs);
-	for (int i = 0; i < init_count - 1; i++)
+	int count = vec_size(fns);
+	for (int i = 1; i < count; i++)
 	{
-		for (int j = i + 1; j < init_count; j++)
+		Decl *fn = fns[i];
+		int j    = i;
+		for (; j > 0; j--)
 		{
-			uint32_t p_i = init_funcs[i]->func_decl.priority ? init_funcs[i]->func_decl.priority : MAX_PRIORITY;
-			uint32_t p_j = init_funcs[j]->func_decl.priority ? init_funcs[j]->func_decl.priority : MAX_PRIORITY;
-			if (p_j < p_i)
-			{
-				Decl *tmp     = init_funcs[i];
-				init_funcs[i] = init_funcs[j];
-				init_funcs[j] = tmp;
-			}
+			uint32_t before = c_structor_priority(fns[j - 1]);
+			if (finalizers ? before >= c_structor_priority(fn) : before <= c_structor_priority(fn)) break;
+			fns[j] = fns[j - 1];
 		}
+		fns[j] = fn;
 	}
-	return init_funcs;
+	return fns;
 }
 
 // The functions a file defines, in the order they are emitted.
@@ -1027,6 +1018,32 @@ static const char *c_module_init_globals_name(Module *module)
 {
 	if (!c_module_has_live_code(module) || !c_collect_runtime_inits(&module, 1, strip_unused())) return NULL;
 	return str_printf("__c3_init_globals_%s", c_sanitize_name(module->name->module));
+}
+
+// For __C3_UNORDERED_STRUCTORS (c_runtime.h): the functions its constructors and destructors call. They run the global
+// initializers and every @init, or every @finalizer, once and in order. A single module has one global initializer.
+void c_emit_unordered_structors(GenContext *c, const char *single_init_globals)
+{
+	PRINT("#if defined(__C3_UNORDERED_STRUCTORS)\n");
+	for (int finalizers = 0; finalizers < 2; finalizers++)
+	{
+		const char **names = NULL;
+		if (!finalizers)
+		{
+			FOREACH(const char *, name, c_statics_startup_functions) vec_add(names, name);
+			if (single_init_globals) vec_add(names, single_init_globals);
+			FOREACH(Module *, m, compiler.build.single_module == SINGLE_MODULE_ON ? NULL : compiler.context.module_list)
+			{
+				const char *name = c_module_init_globals_name(m);
+				if (name) vec_add(names, name);
+			}
+		}
+		FOREACH(Decl *, fn, c_collect_structors(finalizers)) vec_add(names, c_get_decl_name(fn));
+		PRINTF("void __C3_RUN_%s(void) {\n\tstatic bool done = false;\n\tif (done) return;\n\tdone = true;\n", finalizers ? "FINIS" : "INITS");
+		FOREACH(const char *, name, names) PRINTF("\textern void %s(void);\n\t%s();\n", name, name);
+		PRINT("}\n");
+	}
+	PRINT("#endif\n\n");
 }
 
 static GenContext *c_gen_module(Module *module, int num)
@@ -1136,88 +1153,21 @@ static GenContext *c_gen_module(Module *module, int num)
 
 	const char *init_globals_name = module ? c_module_init_globals_name(module) : "__c3_init_globals_all";
 	const char *init_linkage      = !module ? "static " : (module_should_weaken(module) ? "__c3_weak_fn " : "");
-	if (vec_size(runtime_inits) > 0)
+	if (runtime_inits)
 	{
-		ByteBuffer body_buf;
-		byte_buffer_init(&body_buf, 0);
-		ByteBuffer *prev_buf = c->buffer;
-		c->buffer            = &body_buf;
-
-		c->cur_ret                  = (CRet){0};
-		c->catch                    = NO_CATCH;
-		c->defer_error_var          = NULL;
-		c->current_break_label      = 0;
-		c->current_continue_label   = 0;
-		c->current_block_live       = true;
-		c->function_locals          = NULL;
 		memset(c->local_vars.entries, 0, (c->local_vars.mask + 1) * sizeof(HTEntry *));
 		memset(c->local_fault_vars.entries, 0, (c->local_fault_vars.mask + 1) * sizeof(HTEntry *));
 		memset(c->declared_vars.entries, 0, (c->declared_vars.mask + 1) * sizeof(HTEntry *));
-
-		FOREACH(Decl *, var, runtime_inits)
-		{
-			PRINT("{\n");
-			COptionalAssign assign;
-			c_optional_assign_begin(c, &assign, c_decl_fault_ref(c, var), var->var.init_expr);
-			CValue val = {0};
-			c_emit_expr(c, &val, var->var.init_expr);
-			c_value_rvalue(c, &val);
-			c_emit_store(c, c_get_decl_name(var), c_decl_type(var), &val);
-			c_optional_assign_end(c, &assign);
-			PRINT("}\n");
-		}
-
-		c->buffer = prev_buf;
-
-		PRINT("__C3_INIT(101)\n");
-		PRINTF("%svoid %s(void) {\n", init_linkage, init_globals_name);
-		PRINT("\tstatic bool initialized = false;\n");
-		PRINT("\tif (initialized) return;\n");
-		PRINT("\tinitialized = true;\n");
-
-		c_emit_local_var_declarations(c);
-
-		if (body_buf.write_idx > 0)
-		{
-			c_write_bytes(c, body_buf.bytes.ptr, body_buf.write_idx);
-		}
-		byte_buffer_free(&body_buf);
-		// Before every @init, which starts at .CRT$XCA00001.
-		PRINTF("}\n__C3_INIT_ENTRY(%s, \".CRT$XCA00000\")\n\n", init_globals_name);
-	}
-
-	Decl *main = compiler.context.main;
-	if (!module || (main && main->unit->module == module))
-	{
-		// Only called by the entry point of this file. Each link unit has its own.
-		PRINT("static void __c3_init_runtime(void) {\n");
-		PRINT("\tstatic bool initialized = false;\n");
-		PRINT("\tif (initialized) return;\n");
-		PRINT("\tinitialized = true;\n");
-		if (!module)
-		{
-			if (runtime_inits) PRINTF("\t%s();\n", init_globals_name);
-		}
-		else
-		{
-			FOREACH(Module *, m, compiler.context.module_list)
-			{
-				const char *name = c_module_init_globals_name(m);
-				if (name) PRINTF("\textern void %s(void);\n\t%s();\n", name, name);
-			}
-		}
-
-		Decl **init_funcs = c_collect_and_sort_init_functions();
-		int init_count    = vec_size(init_funcs);
-		for (int i = 0; i < init_count; i++)
-		{
-			c_emit_function_decl(c, init_funcs[i], false);
-			PRINTF("\t%s();\n", c_get_decl_name(init_funcs[i]));
-		}
-		PRINT("}\n\n");
+		c->function_locals = NULL;
+		CStartupInit *inits = NULL;
+		FOREACH(Decl *, var, runtime_inits) vec_add(inits, c_startup_init(c, var));
+		c_emit_startup_function(c, init_linkage, init_globals_name, inits);
+		PRINT("\n");
 	}
 
 	c_visit_function_defs(c, modules, mod_count, only_used, c_try_emit_function_def);
+
+	if (!module) c_emit_unordered_structors(c, runtime_inits ? init_globals_name : NULL);
 
 	// The file: type declarations, the types its code names in full, other declarations, dispatchers, code.
 	c->record_types = false;
@@ -1259,6 +1209,8 @@ static const char *c_backend_build_cflags(const char *cc)
 	if (is_cl)
 	{
 		scratch_buffer_append(has_warn_flags ? "/nologo " : "/nologo /w ");
+		// The linker gets the C runtime --wincrt asks for, so the objects must not name another.
+		scratch_buffer_append("/Zl ");
 		if (!compiler.build.cflags || !strstr(compiler.build.cflags, "/std:"))
 		{
 			scratch_buffer_append("/std:c11 ");
@@ -1278,12 +1230,30 @@ static const char *c_backend_build_cflags(const char *cc)
 			scratch_buffer_append("-w -Wno-incompatible-pointer-types ");
 		}
 		scratch_buffer_append("-fno-builtin -fno-strict-aliasing ");
+		if (compiler.platform.arch == ARCH_TYPE_X86_64 && compiler.context.asm_uses_stack) scratch_buffer_append("-mno-red-zone -fno-omit-frame-pointer ");
 
 		if (is_clang && compiler.build.arch_os_target != default_target)
 		{
 			scratch_buffer_append("--target=");
 			scratch_buffer_append(compiler.platform.target_triple);
 			scratch_buffer_append(" ");
+		}
+		bool is_bare_metal = compiler.platform.os == OS_TYPE_NONE || compiler.platform.os == OS_TYPE_UNKNOWN || compiler.platform.os == OS_TYPE_ELFIAMCU;
+		if (is_bare_metal && !arch_is_wasm(compiler.platform.arch) && !link_libc())
+		{
+			// No <fenv.h>: a cross compiling clang finds the host's libc.
+			scratch_buffer_append("-ffreestanding ");
+		}
+		if (compiler.build.arch_os_target == MCU_X86)
+		{
+			// A Pentium without FPU, passing doubles in registers. clang 23 crashes on -mno-80387 (float to 64-bit integer).
+			scratch_buffer_append("-m32 -miamcu -march=pentium ");
+			scratch_buffer_append(is_clang ? "-Xclang -target-feature -Xclang +soft-float " : "-mno-80387 ");
+		}
+		if (is_clang && compiler.build.arch_os_target == ELF_ARM)
+		{
+			// Without an OS there is no thread pointer.
+			scratch_buffer_append("-femulated-tls ");
 		}
 		if (compiler.build.bsd_sysroot && os_is_bsd(compiler.platform.os))
 		{
@@ -1365,6 +1335,11 @@ static const char *c_backend_build_cflags(const char *cc)
 	if (compiler.platform.arch == ARCH_TYPE_AARCH64 && compiler.platform.cpu && !is_cl && !is_tcc)
 	{
 		scratch_buffer_printf("-mcpu=%s ", compiler.platform.cpu);
+	}
+	if (compiler.platform.arch == ARCH_TYPE_AVR)
+	{
+		// C3's double is 64 bits; by default avr-gcc and clang make it 32.
+		scratch_buffer_append("-mdouble=64 ");
 	}
 	bool is_riscv = compiler.platform.arch == ARCH_TYPE_RISCV32 || compiler.platform.arch == ARCH_TYPE_RISCV64;
 	if (is_riscv && !is_cl && !is_tcc)
@@ -1597,6 +1572,7 @@ void **c_gen(Module **modules, int module_count)
 	c_needed_typeids_vec = NULL;
 	c_recording_typeids = true;
 
+	c_statics_startup_functions = NULL;
 	const char *dir = compiler.build.object_file_dir ? compiler.build.object_file_dir : ".";
 	scratch_buffer_clear();
 	scratch_buffer_append(dir);

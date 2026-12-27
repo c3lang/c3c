@@ -1,0 +1,17 @@
+// #target: linux-x64
+module test;
+
+fn void immediate(long x, int y) @export
+{
+	asm
+	{
+		addq x, -7;
+		addl y, -7;
+		orq x, 0xFFFFFFFFFFFFFFF0;
+		movb $al, 200;
+	}
+}
+
+/* #expect: test.ll
+
+asm sideeffect "addq $$-7, $0\0Aaddl $$-7, $1\0Aorq $$18446744073709551600, $0\0Amovb $$200, %al\0A"

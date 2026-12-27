@@ -39,32 +39,15 @@ static const BuiltinMap simple_builtins_table[] = {
     {BUILTIN_COPYSIGN, "__builtin_copysign"},
 };
 
-static const char *c_vec_elem_operand(GenContext *c, CValue *arg, int k)
+static const char *c_vec_elem_operand(CValue *arg, int k)
 {
-	Type *t  = arg->type ? type_flatten(arg->type) : NULL;
-	bool ptr = (t && t->type_kind == TYPE_POINTER) || (arg->kind == CV_ADDRESS);
-	if (ptr && t && t->pointer)
-	{
-		t = type_flatten(t->pointer);
-	}
-	if (c_type_is_vec_or_arr(t))
-	{
-		return str_printf("___var_%d%sptr[%d]", arg->var, c_arrow(arg), k);
-	}
-	if (ptr)
-	{
-		return str_printf("*(%s*)___var_%d", c_type_name(c, t), arg->var);
-	}
-	return str_printf("___var_%d", arg->var);
+	return str_printf(c_type_is_vec_or_arr(type_flatten(arg->type)) ? "___var_%d.ptr[%d]" : "___var_%d", arg->var, k);
 }
 
-static inline int c_get_const_int_arg(Expr *expr, int def_val)
+static inline int c_get_const_int_arg(Expr *expr)
 {
-	if (expr && expr->expr_kind == EXPR_CONST && expr->const_expr.const_kind == CONST_INTEGER)
-	{
-		return (int)expr->const_expr.ixx.i.low;
-	}
-	return def_val;
+	ASSERT(expr_is_const_int(expr));
+	return (int)expr->const_expr.ixx.i.low;
 }
 
 // The unsigned integer type holding the bits of the float type `type`.
@@ -100,9 +83,6 @@ static void c_emit_builtin_gather_load(GenContext *c, CValue *value, Type *retur
 {
 	int temp            = c_emit_temp_var(c, value, return_type);
 	const char *tn      = c_type_name(c, return_type);
-	c_value_rvalue(c, &c_args[0]);
-	c_value_rvalue(c, &c_args[1]);
-	c_value_rvalue(c, &c_args[2]);
 	Type *flat_ret      = type_flatten(return_type);
 	int len             = c_type_is_vec_or_arr(flat_ret) ? (int)flat_ret->array.len : 0;
 	Type *elem_type     = flat_ret ? flat_ret->array.base : type_void;
@@ -127,9 +107,6 @@ static void c_emit_builtin_gather_load(GenContext *c, CValue *value, Type *retur
 
 static void c_emit_builtin_scatter_store(GenContext *c, CValue *value, Expr **args, CValue *c_args, bool is_scatter)
 {
-	c_value_rvalue(c, &c_args[0]);
-	c_value_rvalue(c, &c_args[1]);
-	c_value_rvalue(c, &c_args[2]);
 	Type *flat_val      = type_flatten(args[1]->type);
 	int len             = c_type_is_vec_or_arr(flat_val) ? (int)flat_val->array.len : 0;
 	Type *elem_type     = flat_val ? flat_val->array.base : type_void;
@@ -150,7 +127,7 @@ static void c_emit_builtin_scatter_store(GenContext *c, CValue *value, Expr **ar
 	c_value_set_void(value);
 }
 
-static bool c_try_emit_table_builtin(GenContext *c, CValue *value, Type *return_type, BuiltinFunction bfn, CValue *c_args, int arg_idx, bool has_return)
+static bool c_try_emit_table_builtin(GenContext *c, CValue *value, Type *return_type, BuiltinFunction bfn, CValue *c_args, int arg_idx)
 {
 	for (size_t i = 0; i < sizeof(simple_builtins_table) / sizeof(simple_builtins_table[0]); i++)
 	{
@@ -159,25 +136,17 @@ static bool c_try_emit_table_builtin(GenContext *c, CValue *value, Type *return_
 			continue;
 		}
 		// Vectors call the function per lane. float16 and bfloat go through double.
-		Type *flat_ret = has_return && return_type ? type_flatten(return_type) : NULL;
-		bool is_vec    = c_type_is_vec_or_arr(flat_ret);
+		Type *flat_ret   = type_flatten(return_type);
+		bool is_vec      = c_type_is_vec_or_arr(flat_ret);
 		const char *call = str_printf("%s(", simple_builtins_table[i].c_fn);
 		for (int j = 0; j < arg_idx; j++)
 		{
-			if (!is_vec) c_value_rvalue(c, &c_args[j]);
 			Type *arg_t = c_safe_type_lower(c_args[j].type);
 			if (c_type_is_vec_or_arr(arg_t)) arg_t = arg_t->array.base;
 			const char *arg = is_vec ? str_printf("$%d", j) : str_printf("___var_%d", c_args[j].var);
 			call = str_printf("%s%s%s", call, j ? ", " : "", c_half_to_f64_str(arg_t, arg));
 		}
 		call = str_printf("%s)", call);
-		if (!has_return)
-		{
-			c_value_set_void(value);
-			PRINTF("%s;\n", call);
-			return true;
-		}
-		c_emit_type_forward_decl(c, return_type);
 		int temp = c_emit_temp_var(c, value, return_type);
 		if (is_vec)
 		{
@@ -296,8 +265,6 @@ static void c_emit_sat_shl_lane(GenContext *c, const char *dst, Type *t, const c
 // Saturating builtins, as LLVM's intrinsics: lane by lane for vectors.
 static void c_emit_builtin_sat(GenContext *c, CValue *value, Type *rtype, BuiltinFunction op, CValue *a, CValue *b)
 {
-	c_value_rvalue(c, a);
-	c_value_rvalue(c, b);
 	int temp = c_emit_temp_var(c, value, rtype);
 	PRINTF("%s ___var_%d = {0};\n", c_type_name(c, rtype), temp);
 	bool is_vec = c_type_is_vec_or_arr(rtype);
@@ -335,51 +302,17 @@ static void c_emit_builtin_reduce(GenContext *c, CValue *value, Type *rtype, Bui
 	}
 
 	Type *vt    = type_flatten(vec_arg->type);
-	bool is_ptr = false;
-	if (vt && vt->type_kind == TYPE_POINTER && vt->pointer)
-	{
-		is_ptr = true;
-		vt     = type_flatten(vt->pointer);
-	}
-	if (vec_arg->kind == CV_ADDRESS)
-	{
-		is_ptr = true;
-	}
-
-	bool is_vec = c_type_is_vec_or_arr(vt);
-	int len     = is_vec ? c_type_aggregate_len(vt) : 1;
-
-	if (!is_vec)
-	{
-		if (acc_arg)
-		{
-			c_value_rvalue(c, acc_arg);
-			c_value_rvalue(c, vec_arg);
-			PRINTF("%s ___var_%d = (%s)(___var_%d + ___var_%d);\n", tn, temp, tn, acc_arg->var, vec_arg->var);
-		}
-		else if (is_ptr)
-		{
-			PRINTF("%s ___var_%d = *(%s*)___var_%d;\n", tn, temp, tn, vec_arg->var);
-		}
-		else
-		{
-			c_value_rvalue(c, vec_arg);
-			PRINTF("%s ___var_%d = ___var_%d;\n", tn, temp, vec_arg->var);
-		}
-		return;
-	}
-
-	const char *arrow = c_arrow(vec_arg);
+	ASSERT(c_type_is_vec_or_arr(vt));
+	int len = c_type_aggregate_len(vt);
 	int start_k       = 1;
 	if (acc_arg)
 	{
-		c_value_rvalue(c, acc_arg);
 		PRINTF("%s ___var_%d = ___var_%d;\n", tn, temp, acc_arg->var);
 		start_k = 0;
 	}
 	else
 	{
-		PRINTF("%s ___var_%d = ___var_%d%sptr[0];\n", tn, temp, vec_arg->var, arrow);
+		PRINTF("%s ___var_%d = ___var_%d.ptr[0];\n", tn, temp, vec_arg->var);
 	}
 
 	const char *acc = str_printf("___var_%d", temp);
@@ -388,7 +321,7 @@ static void c_emit_builtin_reduce(GenContext *c, CValue *value, Type *rtype, Bui
 		BinaryOp comp_op = (op == BUILTIN_REDUCE_MIN) ? BINARYOP_LT : BINARYOP_GT;
 		for (int k = start_k; k < len; k++)
 		{
-			const char *lane = str_printf("___var_%d%sptr[%d]", vec_arg->var, arrow, k);
+			const char *lane = str_printf("___var_%d.ptr[%d]", vec_arg->var, k);
 			PRINTF("if (%s) %s = %s;\n", c_binary_str(comp_op, rtype, lane, acc), acc, lane);
 		}
 		return;
@@ -406,7 +339,7 @@ static void c_emit_builtin_reduce(GenContext *c, CValue *value, Type *rtype, Bui
 	}
 	for (int k = start_k; k < len; k++)
 	{
-		PRINTF("%s = %s;\n", acc, c_binary_str(bin_op, rtype, acc, str_printf("___var_%d%sptr[%d]", vec_arg->var, arrow, k)));
+		PRINTF("%s = %s;\n", acc, c_binary_str(bin_op, rtype, acc, str_printf("___var_%d.ptr[%d]", vec_arg->var, k)));
 	}
 }
 
@@ -424,7 +357,7 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		c_args[i] = (CValue){0};
 		if (args[i])
 		{
-			c_emit_expr(c, &c_args[i], args[i]);
+			c_args[i] = c_emit_rvalue(c, args[i]);
 			c_ensure_cvalue_var(c, &c_args[i], args[i]->type);
 		}
 	}
@@ -432,7 +365,7 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 	Type *return_type = c_safe_type_lower(expr->type);
 	bool has_return   = (return_type->type_kind != TYPE_VOID && !expr->call_expr.no_return);
 
-	if (c_try_emit_table_builtin(c, value, return_type, builtin, c_args, num_args, has_return))
+	if (c_try_emit_table_builtin(c, value, return_type, builtin, c_args, num_args))
 	{
 		free(c_args);
 		return;
@@ -442,28 +375,20 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 	{
 		case BUILTIN_MEMCOPY:
 		case BUILTIN_MEMCOPY_INLINE:
-			c_value_rvalue(c, &c_args[2]);
 			PRINTF("__c3_memcpy((void*)___var_%d, (void*)___var_%d, (size_t)___var_%d);\n", c_args[0].var, c_args[1].var, c_args[2].var);
 			c_value_set_void(value);
 			break;
 		case BUILTIN_MEMMOVE:
-			c_value_rvalue(c, &c_args[2]);
 			PRINTF("__c3_memmove((void*)___var_%d, (void*)___var_%d, (size_t)___var_%d);\n", c_args[0].var, c_args[1].var, c_args[2].var);
 			c_value_set_void(value);
 			break;
 		case BUILTIN_MEMSET:
 		case BUILTIN_MEMSET_INLINE:
-			c_value_rvalue(c, &c_args[1]);
-			c_value_rvalue(c, &c_args[2]);
 			PRINTF("__c3_memset((void*)___var_%d, (int)___var_%d, (size_t)___var_%d);\n", c_args[0].var, c_args[1].var, c_args[2].var);
 			c_value_set_void(value);
 			break;
 		case BUILTIN_SYSCALL:
 		{
-			for (int i = 0; i < num_args; i++)
-			{
-				c_value_rvalue(c, &c_args[i]);
-			}
 			int temp = c_emit_temp_var(c, value, return_type);
 			PRINTF("%s ___var_%d = __c3_syscall(%s, ", c_type_name(c, return_type), temp, c_type_name(c, return_type));
 			for (int i = 0; i < num_args; i++)
@@ -477,24 +402,14 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			PRINT(");\n");
 			break;
 		}
-		case BUILTIN_ANY_MAKE:
-		{
-			c_value_rvalue(c, &c_args[1]);
-			int temp = c_emit_temp_var(c, value, type_any);
-			PRINTF("__c3_any__ ___var_%d = (__c3_any__){ .ptr = (void*)___var_%d, .typeid = (c3typeid_t)___var_%d };\n",
-			       temp, c_args[0].var, c_args[1].var);
-			break;
-		}
 		case BUILTIN_MATRIX_MUL:
 		{
-			int M = c_get_const_int_arg(args[2], 4);
-			int K = c_get_const_int_arg(args[3], 4);
-			int N = c_get_const_int_arg(args[4], 4);
+			int M = c_get_const_int_arg(args[2]);
+			int K = c_get_const_int_arg(args[3]);
+			int N = c_get_const_int_arg(args[4]);
 			int temp       = c_emit_temp_var(c, value, return_type);
 			const char *tn = c_type_name(c, return_type);
 			PRINTF("%s ___var_%d = {0};\n", tn, temp);
-			const char *arrow0 = c_arrow(&c_args[0]);
-			const char *arrow1 = c_arrow(&c_args[1]);
 
 			for (int col = 0; col < N; col++)
 			{
@@ -508,9 +423,9 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 						{
 							PRINT(" + ");
 						}
-						PRINTF("(___var_%d%sptr[%d] * ___var_%d%sptr[%d])",
-						       c_args[0].var, arrow0, k * M + row,
-						       c_args[1].var, arrow1, col * K + k);
+						PRINTF("(___var_%d.ptr[%d] * ___var_%d.ptr[%d])",
+						       c_args[0].var, k * M + row,
+						       c_args[1].var, col * K + k);
 					}
 					PRINT(";\n");
 				}
@@ -519,18 +434,17 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		}
 		case BUILTIN_MATRIX_TRANSPOSE:
 		{
-			int M = c_get_const_int_arg(args[1], 4);
-			int N = c_get_const_int_arg(args[2], 4);
+			int M = c_get_const_int_arg(args[1]);
+			int N = c_get_const_int_arg(args[2]);
 			int temp       = c_emit_temp_var(c, value, return_type);
 			const char *tn = c_type_name(c, return_type);
 			PRINTF("%s ___var_%d = {0};\n", tn, temp);
-			const char *arrow0 = c_arrow(&c_args[0]);
 			for (int r = 0; r < M; r++)
 			{
 				for (int c_idx = 0; c_idx < N; c_idx++)
 				{
-					PRINTF("___var_%d.ptr[%d] = ___var_%d%sptr[%d];\n",
-					       temp, r * N + c_idx, c_args[0].var, arrow0, c_idx * M + r);
+					PRINTF("___var_%d.ptr[%d] = ___var_%d.ptr[%d];\n",
+					       temp, r * N + c_idx, c_args[0].var, c_idx * M + r);
 				}
 			}
 			break;
@@ -559,24 +473,22 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 				PRINTF("%s ___var_%d;\n", tn, temp);
 				for (int k = 0; k < len; k++)
 				{
-					const char *a0  = c_vec_elem_operand(c, &c_args[0], k);
+					const char *a0  = c_vec_elem_operand(&c_args[0], k);
 					const char *cur = str_printf("___var_%d.ptr[%d]", temp, k);
 					PRINTF("%s = %s;\n", cur, a0);
 					for (int a = 1; a < num_args; a++)
 					{
-						const char *next = c_vec_elem_operand(c, &c_args[a], k);
+						const char *next = c_vec_elem_operand(&c_args[a], k);
 						PRINTF("if (%s) %s = %s;\n", c_binary_str(op, lane_t, next, cur), cur, next);
 					}
 				}
 			}
 			else
 			{
-				c_value_rvalue(c, &c_args[0]);
 				PRINTF("%s ___var_%d = ___var_%d;\n", tn, temp, c_args[0].var);
 				const char *cur = str_printf("___var_%d", temp);
 				for (int a = 1; a < num_args; a++)
 				{
-					c_value_rvalue(c, &c_args[a]);
 					const char *next = str_printf("___var_%d", c_args[a].var);
 					PRINTF("if (%s) %s = %s;\n", c_binary_str(op, return_type, next, cur), cur, next);
 				}
@@ -585,19 +497,8 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		}
 		case BUILTIN_SELECT:
 		{
-			int temp       = c_emit_temp_var(c, value, return_type);
-			const char *tn = c_type_name(c, return_type);
-			c_value_rvalue(c, &c_args[0]);
-			c_value_rvalue(c, &c_args[1]);
-			c_value_rvalue(c, &c_args[2]);
-			if (c_type_is_aggregate(return_type))
-			{
-				c_emit_lanewise(c, temp, return_type, "$0 ? $1 : $2", c_args, 3);
-			}
-			else
-			{
-				PRINTF("%s ___var_%d = ___var_%d ? ___var_%d : ___var_%d;\n", tn, temp, c_args[0].var, c_args[1].var, c_args[2].var);
-			}
+			int temp = c_emit_temp_var(c, value, return_type);
+			c_emit_lanewise(c, temp, return_type, "$0 ? $1 : $2", c_args, 3);
 			break;
 		}
 		case BUILTIN_GATHER:
@@ -616,7 +517,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		{
 			int temp       = c_emit_temp_var(c, value, return_type);
 			const char *tn = c_type_name(c, return_type);
-			c_value_rvalue(c, &c_args[0]);
 			Type *vec          = type_flatten(args[0]->type);
 			int len            = c_type_is_vec_or_arr(vec) ? (int)vec->array.len : 0;
 			PRINTF("%s ___var_%d = %s;\n", tn, temp, c_type_zero_literal(return_type));
@@ -633,7 +533,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		{
 			int temp       = c_emit_temp_var(c, value, return_type);
 			const char *tn = c_type_name(c, return_type);
-			c_value_rvalue(c, &c_args[0]);
 			Type *arg0_type    = type_flatten(args[0]->type);
 			BitSize bits       = type_bit_size(arg0_type);
 			const char *u_tn   = c_type_name(c, type_int_unsigned_by_bitsize(bits));
@@ -649,11 +548,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			int first_mask   = is_swizzle2 ? 2 : 1;
 			int temp         = c_emit_temp_var(c, value, return_type);
 			const char *tn   = c_type_name(c, return_type);
-			c_value_rvalue(c, &c_args[0]);
-			if (is_swizzle2)
-			{
-				c_value_rvalue(c, &c_args[1]);
-			}
 			Type *flat     = type_flatten(args[0]->type);
 			int components = (int)flat->array.len;
 			PRINTF("%s ___var_%d;\n", tn, temp);
@@ -684,8 +578,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			BinaryOp op    = (builtin == BUILTIN_EXACT_ADD) ? BINARYOP_ADD : (builtin == BUILTIN_EXACT_SUB) ? BINARYOP_SUB
 			               : (builtin == BUILTIN_EXACT_MUL) ? BINARYOP_MULT : (builtin == BUILTIN_EXACT_DIV) ? BINARYOP_DIV
 			                                                                                                 : BINARYOP_MOD;
-			c_value_rvalue(c, &c_args[0]);
-			c_value_rvalue(c, &c_args[1]);
 			PRINTF("%s ___var_%d = %s;\n", tn, temp,
 			       c_binary_str(op, return_type, str_printf("___var_%d", c_args[0].var), str_printf("___var_%d", c_args[1].var)));
 			break;
@@ -694,7 +586,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		{
 			int temp       = c_emit_temp_var(c, value, return_type);
 			const char *tn = c_type_name(c, return_type);
-			c_value_rvalue(c, &c_args[0]);
 			PRINTF("%s ___var_%d = %s;\n", tn, temp, c_int_neg_str(return_type, str_printf("___var_%d", c_args[0].var)));
 			break;
 		}
@@ -702,8 +593,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		case BUILTIN_OVERFLOW_SUB:
 		case BUILTIN_OVERFLOW_MUL:
 		{
-			c_value_rvalue(c, &c_args[0]);
-			c_value_rvalue(c, &c_args[1]);
 			Type *flag_type   = c_type_is_vec_or_arr(return_type) ? return_type : type_bool;
 			int temp          = c_emit_temp_var(c, value, flag_type);
 			BinaryOp op       = (builtin == BUILTIN_OVERFLOW_SUB) ? BINARYOP_SUB : (builtin == BUILTIN_OVERFLOW_MUL) ? BINARYOP_MULT : BINARYOP_ADD;
@@ -730,7 +619,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		case BUILTIN_POPCOUNT:
 		case BUILTIN_BSWAP:
 		{
-			c_value_rvalue(c, &c_args[0]);
 			int temp = c_emit_temp_var(c, value, return_type);
 			if (c_type_is_vec_or_arr(return_type))
 			{
@@ -744,7 +632,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		}
 		case BUILTIN_BITREVERSE:
 		{
-			c_value_rvalue(c, &c_args[0]);
 			int temp = c_emit_temp_var(c, value, return_type);
 			PRINTF("%s ___var_%d;\n", c_type_name(c, return_type), temp);
 			if (c_type_is_vec_or_arr(return_type))
@@ -764,7 +651,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		case BUILTIN_FSHR:
 		{
 			bool is_left = builtin == BUILTIN_FSHL;
-			for (int i = 0; i < 3; i++) c_value_rvalue(c, &c_args[i]);
 			int a          = c_args[0].var;
 			int b          = c_args[1].var;
 			int temp       = c_emit_temp_var(c, value, return_type);
@@ -801,7 +687,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			}
 			else
 			{
-				c_value_rvalue(c, &c_args[0]);
 				if (type_is_float(return_type))
 				{
 					const char *x = c_half_to_f64_str(return_type, str_printf("___var_%d", c_args[0].var));
@@ -819,36 +704,32 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		case BUILTIN_EXPECT:
 		case BUILTIN_EXPECT_WITH_PROBABILITY:
 			// The probability is a hint only.
-			c_value_rvalue(c, &c_args[0]);
-			c_value_rvalue(c, &c_args[1]);
 			if (c_type_is_int128(return_type))
 			{
 				// __builtin_expect takes a long.
-				PRINTF("%s ___var_%d = ___var_%d;\n", c_type_name(c, return_type), c_emit_temp_var(c, value, return_type), c_args[0].var);
+				c_emit_value(c, value, return_type, "___var_%d", c_args[0].var);
 				break;
 			}
-			PRINTF("%s ___var_%d = __builtin_expect(___var_%d, ___var_%d);\n", c_type_name(c, return_type), c_emit_temp_var(c, value, return_type), c_args[0].var, c_args[1].var);
+			c_emit_value(c, value, return_type, "__builtin_expect(___var_%d, ___var_%d)", c_args[0].var, c_args[1].var);
 			break;
 		case BUILTIN_PREFETCH:
 			PRINTF("__builtin_prefetch((void*)___var_%d);\n", c_args[0].var);
 			c_value_set_void(value);
 			break;
 		case BUILTIN_FRAMEADDRESS:
-			PRINTF("%s ___var_%d = __builtin_frame_address(0);\n", c_type_name(c, return_type), c_emit_temp_var(c, value, return_type));
+			c_emit_value(c, value, return_type, "__builtin_frame_address(0)");
 			break;
 		case BUILTIN_RETURNADDRESS:
-			PRINTF("%s ___var_%d = __builtin_return_address(0);\n", c_type_name(c, return_type), c_emit_temp_var(c, value, return_type));
+			c_emit_value(c, value, return_type, "__builtin_return_address(0)");
 			break;
 		case BUILTIN_VOLATILE_LOAD:
 		{
-			int temp       = c_emit_temp_var(c, value, return_type);
 			const char *tn = c_type_name(c, return_type);
-			PRINTF("%s ___var_%d = *(volatile %s*)___var_%d;\n", tn, temp, tn, c_args[0].var);
+			c_emit_value(c, value, return_type, "*(volatile %s*)___var_%d", tn, c_args[0].var);
 			break;
 		}
 		case BUILTIN_VOLATILE_STORE:
 		{
-			c_value_rvalue(c, &c_args[1]);
 			Type *vt = c_expr_type(args[1]);
 			PRINTF("*(volatile %s*)___var_%d = ___var_%d;\n", c_type_name(c, vt), c_args[0].var, c_args[1].var);
 			c_value_set_void(value);
@@ -865,8 +746,7 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		case BUILTIN_UNALIGNED_STORE:
 		{
 			Type *vt            = c_expr_type(args[1]);
-			const char *src_ref = (c_args[1].kind == CV_ADDRESS) ? "(void*)" : "&";
-			PRINTF("__c3_memcpy((void*)___var_%d, %s___var_%d, sizeof(%s));\n", c_args[0].var, src_ref, c_args[1].var, c_type_name(c, vt));
+			PRINTF("__c3_memcpy((void*)___var_%d, &___var_%d, sizeof(%s));\n", c_args[0].var, c_args[1].var, c_type_name(c, vt));
 			c_value_set_void(value);
 			break;
 		}
@@ -895,7 +775,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		}
 		case BUILTIN_ATOMIC_STORE:
 		{
-			c_value_rvalue(c, &c_args[1]);
 			Type *vt = c_expr_type(args[1]);
 			if (type_is_float(vt))
 			{
@@ -933,7 +812,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			                                                                               : (builtin == BUILTIN_ATOMIC_FETCH_NAND)     ? "__atomic_fetch_nand"
 			                                                                               : (builtin == BUILTIN_ATOMIC_FETCH_EXCHANGE) ? "__atomic_exchange_n"
 			                                                                                                                            : "__atomic_fetch_add";
-			c_value_rvalue(c, &c_args[1]);
 			if (type_is_float(return_type) && (builtin == BUILTIN_ATOMIC_FETCH_ADD || builtin == BUILTIN_ATOMIC_FETCH_SUB))
 			{
 				BinaryOp op = builtin == BUILTIN_ATOMIC_FETCH_SUB ? BINARYOP_SUB : BINARYOP_ADD;
@@ -956,7 +834,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			int temp       = c_emit_temp_var(c, value, return_type);
 			const char *tn = c_type_name(c, return_type);
 			const char *op = (builtin == BUILTIN_ATOMIC_FETCH_MIN) ? "<" : ">";
-			c_value_rvalue(c, &c_args[1]);
 			if (type_is_float(return_type))
 			{
 				c_emit_atomic_float_cas(c, temp, tn, return_type, c_args[0].var, c_args[1].var, builtin == BUILTIN_ATOMIC_FETCH_MIN ? BINARYOP_LT : BINARYOP_GT);
@@ -980,8 +857,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 		}
 		case BUILTIN_COMPARE_EXCHANGE:
 		{
-			c_value_rvalue(c, &c_args[1]);
-			c_value_rvalue(c, &c_args[2]);
 			int temp       = c_emit_temp_var(c, value, return_type);
 			const char *tn = c_type_name(c, return_type);
 			if (type_is_float(return_type))
@@ -1017,7 +892,7 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			c_value_set_void(value);
 			break;
 		case BUILTIN_SYSCLOCK:
-			PRINTF("%s ___var_%d = __c3_sysclock();\n", c_type_name(c, return_type), c_emit_temp_var(c, value, return_type));
+			c_emit_value(c, value, return_type, "__c3_sysclock()");
 			break;
 		case BUILTIN_REDUCE_ADD:
 		case BUILTIN_REDUCE_FADD:
@@ -1032,7 +907,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			break;
 		case BUILTIN_REVERSE:
 		{
-			c_value_rvalue(c, &c_args[0]);
 			int temp = c_emit_temp_var(c, value, return_type);
 			int len  = (int)type_flatten(args[0]->type)->array.len;
 			PRINTF("%s ___var_%d;\n", c_type_name(c, return_type), temp);
@@ -1043,10 +917,9 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			break;
 		}
 		case BUILTIN_GET_ROUNDING_MODE:
-			PRINTF("%s ___var_%d = __c3_get_rounding_mode();\n", c_type_name(c, return_type), c_emit_temp_var(c, value, return_type));
+			c_emit_value(c, value, return_type, "__c3_get_rounding_mode()");
 			break;
 		case BUILTIN_SET_ROUNDING_MODE:
-			c_value_rvalue(c, &c_args[0]);
 			PRINTF("__c3_set_rounding_mode((int)___var_%d);\n", c_args[0].var);
 			c_value_set_void(value);
 			break;
@@ -1056,7 +929,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			// LLVM atomicrmw uinc_wrap: old >= v ? 0 : old + 1; udec_wrap: old == 0 || old > v ? v : old - 1.
 			int temp       = c_emit_temp_var(c, value, return_type);
 			const char *tn = c_type_name(c, return_type);
-			c_value_rvalue(c, &c_args[1]);
 			int v = c_args[1].var;
 			PRINTF("%s ___var_%d;\n", tn, temp);
 			PRINT("{\n");
@@ -1096,7 +968,6 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 			}
 			else
 			{
-				c_value_rvalue(c, &c_args[0]);
 				snprintf(index_str, sizeof(index_str), "___var_%d", c_args[0].var);
 			}
 			if (builtin == BUILTIN_WASM_MEMORY_SIZE)
@@ -1104,12 +975,11 @@ void c_emit_builtin_call(GenContext *c, CValue *value, Expr *expr)
 				PRINTF("%s ___var_%d = (%s)__builtin_wasm_memory_size(%s);\n", tn, temp, tn, index_str);
 				break;
 			}
-			c_value_rvalue(c, &c_args[1]);
 			PRINTF("%s ___var_%d = (%s)__builtin_wasm_memory_grow(%s, ___var_%d);\n", tn, temp, tn, index_str, c_args[1].var);
 			break;
 		}
 		default:
-			// Builtins folded or rewritten by sema (str_*, sprintf, rnd, widestring, veccomp*) and llrint/llround
+			// Builtins folded or rewritten by sema (any_make, str_*, sprintf, rnd, widestring, veccomp*) and llrint/llround
 			// (no builtin name) never reach codegen.
 			UNREACHABLE_VOID
 	}
