@@ -13,12 +13,12 @@ fn void before() @finalizer { g_ran = 5; }
 /* #expect: __c3_runtime.c
 
 void __C3_RUN_INITS(void) {
-	extern void avr__first(void);
+	extern void avr__first(void) __asm__("avr.first");
 	avr__first();
-	extern void avr__second(void);
+	extern void avr__second(void) __asm__("avr.second");
 	avr__second();
 void __C3_RUN_FINIS(void) {
-	extern void avr__before(void);
+	extern void avr__before(void) __asm__("avr.before");
 	avr__before();
-	extern void avr__last(void);
+	extern void avr__last(void) __asm__("avr.last");
 	avr__last();
