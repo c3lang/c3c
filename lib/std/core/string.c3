@@ -653,11 +653,7 @@ fn sz? String.index_of_char_from(self, char character, sz start_index)
 *>
 fn sz? String.rindex_of_char(self, char character)
 {
-	foreach_r (i, c : self)
-	{
-		if (c == character) return i;
-	}
-	return NOT_FOUND~;
+	return string_rindex_of_char(self, character);
 }
 
 <*
@@ -678,12 +674,7 @@ fn sz? String.index_of(self, String substr)
 	if (!needed) return 0;
 	if (self.len < needed) return NOT_FOUND~;
 	if (needed == 1) return self.index_of_char(substr[0]) @inline;
-	char first = substr[0];
-	foreach (i, c: self[..^needed])
-	{
-		if (c == first && self[i : needed] == substr) return i;
-	}
-	return NOT_FOUND~;
+	return string_index_of(self, substr);
 }
 
 <*
@@ -701,15 +692,9 @@ fn sz? String.rindex_of(self, String substr)
 {
 	sz needed = substr.len;
 	if (needed == 0) return self.len;
-	if (self.len >= needed)
-	{
-		char first = substr[0];
-		foreach_r (i, c: self[..^needed])
-		{
-			if (c == first && self[i : needed] == substr) return i;
-		}
-	}
-	return NOT_FOUND~;
+	if (self.len < needed) return NOT_FOUND~;
+	if (needed == 1) return self.rindex_of_char(substr[0]) @inline;
+	return string_rindex_of(self, substr);
 }
 
 <*
@@ -958,7 +943,7 @@ fn Char32[]? String.to_temp_utf32(self) => self.to_utf32(tmem);
 *>
 fn void String.convert_to_lower(self)
 {
-	foreach (&c : self) if (c.is_upper() @pure) *c += 'a' - 'A';
+	string_flip_case(self, 'A');
 }
 
 <*
@@ -989,7 +974,7 @@ fn String String.to_lower_tcopy(self)
 *>
 fn void String.convert_to_upper(self)
 {
-	foreach (&c : self) if (c.is_lower() @pure) *c -= 'a' - 'A';
+	string_flip_case(self, 'a');
 }
 
 <*
