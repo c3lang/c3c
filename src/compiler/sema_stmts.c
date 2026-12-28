@@ -1104,6 +1104,10 @@ RESOLVE_EXPRS:;
 		if (!sema_analyse_expr_rvalue(context, fail)) return false;
 		if (!type_is_optional(fail->type))
 		{
+			if (expr_is_unwrapped_ident(fail))
+			{
+				RETURN_SEMA_ERROR(fail, "'%s' is already unwrapped, so you cannot use 'catch' on it again.", fail->ident_expr->name);
+			}
 			RETURN_SEMA_ERROR(fail, "This expression is not optional, did you add it by mistake?");
 		}
 	}

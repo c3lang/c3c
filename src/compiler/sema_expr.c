@@ -8183,7 +8183,8 @@ bool sema_expr_analyse_assign_right_side(SemaContext *context, Expr *expr, Type 
 	{
 		if (is_unwrapped_var)
 		{
-			RETURN_SEMA_ERROR(exprptr(expr->binary_expr.left), "The variable is unwrapped in this context, if you don't want to unwrap it, use () around the variable to suppress unwrapping, like 'catch err = (x)' and 'try (x)'.");
+			RETURN_SEMA_ERROR(exprptr(expr->binary_expr.left), "'%s' has been unwrapped, so it has type %s here and can't be assigned an optional. Unwrap the right-hand side using '!' or '!!', or assign it to a new optional variable.",
+			                  exprptr(expr->binary_expr.left)->ident_expr->name, type_quoted_error_string(left_type));
 		}
 		if (!left_type) left_type = type_no_optional(right->type);
 		CHECK_ON_DEFINED(failed_ref);
