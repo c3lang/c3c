@@ -459,6 +459,7 @@ fn GfxMouse*? create_standard_mouse(GfxMouseIcon mouse)
 	GfxSurface* surface = mem::new(GfxSurface);
 	surface.size = { (int)cursor_image.width, (int)cursor_image.height };
 	surface.native.wl_buffer = cursor_buffer;
+	surface.native.hotspot = { (int)cursor_image.hotspot_x, (int)cursor_image.hotspot_y };
 	return (GfxMouse*)surface;
 }
 
@@ -569,8 +570,7 @@ fn void window_destroy_platform(GfxWindow* win)
 	if (win.src.layer_surface) zwlr_layer_surface_v1_destroy(win.src.layer_surface);
 	if (win.src.decoration) zxdg_toplevel_decoration_v1_destroy(win.src.decoration);
 	if (win.src.xdg_toplevel) xdg_toplevel_destroy(win.src.xdg_toplevel);
-	wl_surface_destroy(win.src.custom_cursor_surface);
-	if (win.src.locked_pointer) zwp_locked_pointer_v1_destroy(win.src.locked_pointer);
+	if (win.src.confined_pointer) zwp_confined_pointer_v1_destroy(win.src.confined_pointer);
 	if (win.src.xdg_surface) xdg_surface_destroy(win.src.xdg_surface);
 	wl_surface_destroy(win.src.surface);
 }
@@ -673,16 +673,14 @@ fn void window_set_capture_mouse_platform(GfxWindow* win, bool capture)
 
 	if (!capture)
 	{
-		if (win.src.locked_pointer) zwp_locked_pointer_v1_destroy(win.src.locked_pointer);
-		win.src.locked_pointer = null;
+		if (win.src.confined_pointer) zwp_confined_pointer_v1_destroy(win.src.confined_pointer);
+		win.src.confined_pointer = null;
 		return;
 	}
 
-	if (win.src.locked_pointer || !ctx.wl_pointer) return;
+	if (win.src.confined_pointer || !ctx.wl_pointer) return;
 
-	win.src.locked_pointer = zwp_pointer_constraints_v1_lock_pointer(ctx.constraint_manager, win.src.surface, ctx.wl_pointer, null, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
-	static ZwpLockedPointerV1Listener listener = { .locked = &_pointer_locked_cb, .unlocked = &_unlocked_noop_cb };
-	zwp_locked_pointer_v1_add_listener(win.src.locked_pointer, &listener, null);
+	win.src.confined_pointer = zwp_pointer_constraints_v1_confine_pointer(ctx.constraint_manager, win.src.surface, ctx.wl_pointer, null, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
 }
 
 fn void window_set_floating(GfxWindow* win, bool floating) {}
@@ -740,11 +738,13 @@ fn void window_set_mouse_passthrough(GfxWindow* win, bool passthrough) {}
 
 fn void window_set_mouse_platform(GfxWindow* win, GfxMouse* mouse)
 {
+	// Applied when the pointer enters.
+	if (ctx.mouse_owner != win) return;
 	GfxSurface* surface = (GfxSurface*)mouse;
-	win.src.using_custom_cursor = true;
-	wl_surface_attach(win.src.custom_cursor_surface, surface.native.wl_buffer, 0, 0);
-	wl_surface_damage(win.src.custom_cursor_surface, 0, 0, ...surface.size);
-	wl_surface_commit(win.src.custom_cursor_surface);
+	wl_pointer_set_cursor(ctx.wl_pointer, ctx.mouse_enter_serial, ctx.cursor_surface, ...surface.native.hotspot);
+	wl_surface_attach(ctx.cursor_surface, surface.native.wl_buffer, 0, 0);
+	wl_surface_damage(ctx.cursor_surface, 0, 0, ...surface.size);
+	wl_surface_commit(ctx.cursor_surface);
 }
 
 fn void window_set_name(GfxWindow* win, String name)
@@ -1172,8 +1172,6 @@ fn void _init_base_surface(GfxWindow* win) @local
 	};
 	wl_surface_add_listener(win.src.surface, &listener, win);
 	wl_surface_set_user_data(win.src.surface, win);
-
-	win.src.custom_cursor_surface = wl_compositor_create_surface(ctx.compositor);
 }
 
 fn void _bind_xdg_shell(GfxWindow* win, String name, GfxWindowFlags flags) @local => @pool()
@@ -1598,7 +1596,6 @@ fn void _seat_name_cb(void* data, WlProxy* seat, ZString name) @local {}
 fn void _surface_leave_cb(void* data, WlProxy* surface, WlProxy* output) @local {}
 fn void _surface_pref_scale_cb(void* data, WlProxy* surface, int scale) @local {}
 fn void _surface_pref_transform_cb(void* data, WlProxy* surface, uint transform) @local {}
-fn void _unlocked_noop_cb(void* data, WlProxy* p) @local {}
 fn void _output_desc_cb(void* data, WlProxy* output, ZString description) @local {}
 fn void _shm_format_cb(void* data, WlProxy* shm, uint format) @local {}
 
@@ -1902,17 +1899,9 @@ fn void _pointer_enter_cb(void* data, WlProxy* pointer, uint serial, WlProxy* su
 	win.internal.mouse_inside = true;
 	gfx::_gfx.window_state.mouse_enter = true;
 	ctx.mouse_owner = win;
+	win.show_mouse(!win.is_mouse_hidden());
 	window_set_raw_mouse_mode_platform(win, win.internal.raw_mouse || gfx::_gfx.raw_mouse);
 	if (win.internal.capture_mouse && win.internal.in_focus) window_set_capture_mouse_platform(win, true);
-
-	if (win.src.using_custom_cursor)
-	{
-		wl_pointer_set_cursor(pointer, serial, win.src.custom_cursor_surface, 0, 0);
-	}
-	else
-	{
-		win.set_mouse_default();
-	}
 
 	int x = (int)surface_x.to_double();
 	int y = (int)surface_y.to_double();
@@ -1933,11 +1922,6 @@ fn void _pointer_leave_cb(void* data, WlProxy* pointer, uint serial, WlProxy* su
 	gfx::_mouse_notify_callback(win, win.internal.last_mouse, false);
 }
 
-fn void _pointer_locked_cb(void* data, WlProxy* locked_pointer) @local
-{
-	wl_pointer_set_cursor(ctx.wl_pointer, ctx.mouse_enter_serial, null, 0, 0);
-}
-
 fn void _pointer_motion_cb(void* data, WlProxy* pointer, uint time, WlFixed x, WlFixed y) @local
 {
 	GfxWindow* win = ctx.mouse_owner;
@@ -1951,7 +1935,7 @@ fn void _rel_pointer_motion_cb(void* data, WlProxy* rel_pointer, uint time_hi, u
 {
 	GfxWindow* win = ctx.mouse_owner;
 	if (!win) return;
-	gfx::_raw_motion_callback(win, { (float)dx.to_double(), (float)dy.to_double() });
+	gfx::_raw_motion_callback(win, { (float)dx_unaccel.to_double(), (float)dy_unaccel.to_double() });
 }
 
 fn void _seat_capabilities_cb(void* data, WlProxy* seat, uint capabilities) @local

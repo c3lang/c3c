@@ -223,8 +223,7 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 		WlProxy* xdg_surface;
 		WlProxy* xdg_toplevel;
 		WlProxy* decoration;
-		WlProxy* locked_pointer;
-		WlProxy* custom_cursor_surface;
+		WlProxy* confined_pointer;
 		GfxMonitorNode* active_monitor;
 		uint decoration_mode;
 		bool pending_activated;
@@ -234,7 +233,6 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 		bool maximized;
 		bool minimized;
 		bool configured;
-		bool using_custom_cursor;
 	}
 }
 
@@ -251,6 +249,8 @@ struct GfxNativeImage
 		void* pool;      // wl_shm_pool* (Wayland)
 		int fd;          // Wayland
 		void* wl_buffer; // wl_buffer* (Wayland)
+		<* Hotspot of a cursor (Wayland) *>
+		GfxPoint hotspot;
 	}
 	struct @feat(WIN32)
 	{
@@ -2476,7 +2476,7 @@ fn bool GfxWindow.is_minimized(&self)
 }
 
 <*
- Confine the mouse to the window, or release it.
+ Confine the mouse to the window, or release it. On macOS and WASM it is locked in place instead.
 
  @param capture : "True to capture the mouse"
 *>
@@ -2510,6 +2510,8 @@ fn void GfxWindow.set_raw_mouse_mode(&self, bool enabled)
 
 <*
  Capture the mouse and switch to raw motion in one call.
+
+ For mouse look in games, also hide the cursor with show_mouse(false) and read MOUSE_RAW_MOTION events.
 
  @param enabled : "True to capture and use raw motion, false to undo both"
 *>
@@ -2640,10 +2642,16 @@ fn void GfxWindow.set_mouse(&self, GfxMouse* mouse)
 }
 
 <*
- Release a cursor created with create_mouse().
+ Release a cursor created with create_mouse(). Windows using it go back to the arrow.
 *>
 fn void GfxMouse.free_mouse(&self)
 {
+	foreach (win : _gfx.windows)
+	{
+		if (win.internal.is_collected || win.internal.mouse != self) continue;
+		win.internal.mouse = _gfx.standard_mice[GfxMouseIcon.NORMAL];
+		win.show_mouse(!win.is_mouse_hidden());
+	}
 	return _free_mouse(self);
 }
 
