@@ -6,12 +6,12 @@ module avr;
 int g;
 bool ok;
 
-enum Kind : (uptr v) { ONE { -(uptr)&g } }
+enum Kind : (uptr v) { ONE { (uptr)&g + 4 } }
 
 fn bool check(Kind k)
 {
-	static uptr s = -(uptr)&g;
-	return s == -(uptr)&g && k.v == s;
+	static uptr s = (uptr)&g + 4;
+	return s == (uptr)&g + 4 && k.v == s;
 }
 fn void start() @init(1) { ok = check(ONE); }
 

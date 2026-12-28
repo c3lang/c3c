@@ -1286,8 +1286,10 @@ static inline void *__c3_find_method(c3typeid_t type, __c3_uint128 selector)
 #if defined(__FLT16_MANT_DIG__) && (defined(__SSE2__) || !(defined(__i386__) || defined(__x86_64__)))
 #define __C3_HAS_F16 1
 #endif
-// clang has the type since version 15 but no macro for it, and initializes it from a constant since 17.
-#if defined(__C3_HAS_F16) && (defined(__BFLT16_MANT_DIG__) || (defined(__clang__) && __clang_major__ >= 17))
+// clang has the type since version 15 but no macro for it, and initializes it from a constant since 17. On 32-bit ARM it
+// needs FP registers.
+#if defined(__C3_HAS_F16) && (defined(__BFLT16_MANT_DIG__) || \
+    (defined(__clang__) && __clang_major__ >= 17 && (!defined(__arm__) || defined(__ARM_FP))))
 #define __C3_HAS_BF16 1
 #endif
 #if defined(__C3_HAS_F16)

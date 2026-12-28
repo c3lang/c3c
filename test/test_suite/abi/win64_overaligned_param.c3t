@@ -19,6 +19,6 @@ define dllexport i32 @oa_consume(ptr align 128 %0)
 
 /* #expect: oa.c
 
-int32_t oa_consume(oa__Big* ___ref_
+int32_t oa_consume(oa__Big$* ___ref_
 __c3_memcpy(&b_,
 oa_consume(&___var_

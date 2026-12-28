@@ -2,7 +2,7 @@
 module test;
 
 int g;
-tlocal uptr a = -(uptr)&g; // #error: can't initialize a thread local
+tlocal uptr a = (uptr)&g + 4; // #error: can't initialize a thread local
 fn uptr f()
 {
 	return a;
