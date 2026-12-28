@@ -54,7 +54,6 @@ Type *type_string = &t.string;
 Type *type_cint;
 Type *type_cuint;
 
-static int size_slice;
 static AlignSize alignment_slice;
 static AlignSize max_alignment_vector;
 
@@ -509,7 +508,7 @@ TypeSize type_size(Type *type)
 			if (type_size(type->array.base) > (ArrayIndex)MAX_ARRAY_SIZE / type->array.len) return type->size = MAX_ARRAY_SIZE + 1;
 			return type->size = type_size(type->array.base) * type->array.len;
 		case TYPE_SLICE:
-			return type->size = size_slice;
+			return type->size = t.uptr.canonical->builtin.bytesize * 2;
 	}
 	UNREACHABLE
 }
@@ -1672,7 +1671,6 @@ void type_setup(PlatformTarget *target)
 	type_create_alias("iptr", &t.iptr, type_int_signed_by_bitsize(target->width_pointer));
 
 	alignment_slice = MAX(type_abi_alignment(&t.voidstar), type_abi_alignment(t.usz.canonical));
-	size_slice = (int)(alignment_slice * 2);
 	type_init("fault", &t.fault, TYPE_ANYFAULT, target->width_pointer, target->align_pointer);
 	type_chars = type_get_slice(type_char);
 	type_wildcard_optional = type_get_optional(type_wildcard);
