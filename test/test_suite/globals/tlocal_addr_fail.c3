@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 tlocal int g_tls;
 tlocal int[3] g_tls_arr;
 struct TlsFoo { int x; int[2] y; }

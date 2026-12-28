@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // TODO string str = "hello";
 char* str2 = "hello";
 String str3 = "hello";

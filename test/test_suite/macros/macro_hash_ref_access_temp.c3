@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 struct Foo { int a; }
 struct OvGet { Foo[2] f; }

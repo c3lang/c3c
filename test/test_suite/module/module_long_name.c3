@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module a1234567890123456789012345678901; // #error: The module name is too long
 
 fn void main()

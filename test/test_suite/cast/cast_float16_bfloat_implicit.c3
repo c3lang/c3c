@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // float16 and bfloat are both 16 bits wide but neither contains the other: float16 has more

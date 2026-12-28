@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 struct Foo @tag("a", true) @tag("b", false)
 {
 	int a;

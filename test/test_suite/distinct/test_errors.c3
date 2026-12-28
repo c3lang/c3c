@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 typedef Int2 @constinit  = int;

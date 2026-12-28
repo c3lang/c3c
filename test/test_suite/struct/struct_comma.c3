@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 import std::io;
 
  struct Test

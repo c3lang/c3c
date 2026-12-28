@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 
 const DEFAULT_MOD @private = "ctrl";

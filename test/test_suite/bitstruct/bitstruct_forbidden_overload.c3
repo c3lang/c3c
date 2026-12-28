@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 bitstruct Foo : uint
 {
 	bool test : 2;

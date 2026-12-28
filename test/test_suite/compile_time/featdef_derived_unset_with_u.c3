@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #opt: -U
 // #opt: B
 module test;

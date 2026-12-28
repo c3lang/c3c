@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #file: gen.c3
 <*
  @require $$FILE == "gen2.c3" && $$MODULE == "gen2" && ($$LINE == 3 || $$LINE == 5)

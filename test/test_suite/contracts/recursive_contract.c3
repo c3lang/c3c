@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module abc_faults;
 
 <* @require test(3) *>

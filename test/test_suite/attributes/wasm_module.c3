@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 fn void test() @wasm("hello", "world") { } // #error: Specifying a wasm import module
 extern fn void test2() @wasm("a", "b", "c"); // #error: Too many arguments to

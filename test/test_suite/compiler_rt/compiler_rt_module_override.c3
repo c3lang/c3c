@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #opt: --compiler-rt-module
 // #opt: my::rt
 module compiler_rt::not_special;

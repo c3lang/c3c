@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module compiler_rt::gen;
 faultdef BAD;
 fn int? may(int x) { if (x < 0) return BAD~; return x; }

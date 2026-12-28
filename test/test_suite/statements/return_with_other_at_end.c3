@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 fn int testReturnWithOtherAtEnd()
 {
     int i = 0;

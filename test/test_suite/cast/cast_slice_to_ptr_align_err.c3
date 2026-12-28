@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // The alignment of the pointee goes up (4 -> 16), so an implicit conversion must be rejected.

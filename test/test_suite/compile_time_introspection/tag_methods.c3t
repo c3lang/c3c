@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 struct MyStruct { int a @tag("a", 0); }
 fn void main(String[] args) {
 	$foreach $member : MyStruct::members:

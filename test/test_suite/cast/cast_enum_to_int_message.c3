@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 enum Foo { A, B, C }

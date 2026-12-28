@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module vecpointer;
 
 fn void pointer_add_sub_diff()

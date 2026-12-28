@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn void foo(int a, int b, bool c = false) {}
 fn void foo2(int a, int b, bool c) {}
 

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn int main()
 {
   @foo(;int x = 2) // #error: Macro body parameters should

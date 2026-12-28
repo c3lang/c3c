@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: linux-aarch64
 module test;
 extern fn float? printf(char*,...);

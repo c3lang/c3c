@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // A distinct type over an enum is converted to with an explicit cast, like a distinct type over an

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Foo { int[<3>] v; }
 fn Foo rf() => {};
 fn int[<3>] rv() => { 1, 2, 3 };

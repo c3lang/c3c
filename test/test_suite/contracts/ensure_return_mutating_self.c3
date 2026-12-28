@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 struct Foo { int a; }
 <* @param [out] self *>
 fn int Foo.set_out(&self) { self.a = 1; return 1; }

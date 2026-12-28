@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #file: a.c3
 module foo <Type> @local;
 struct Foo { Type a; }

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 struct Foo { int x; int[2] arr; }
 const char[4] CA = "AAA";

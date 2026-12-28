@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 alias SegFaulter = fn void(char);
 alias SegFaulter2 = fn void(...);
 

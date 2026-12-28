@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: netbsd-x64
 char[*] foob = x"a0";
 char[*] fooz = x"00aabbccddeeff";

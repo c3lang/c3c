@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn int a() @asmname("") => 3; // #error: '@asmname' requires a non-empty name.
 fn int b() @cname("") => 3; // #error: '@cname' requires a non-empty name.
 int c @asmname("") = 1; // #error: '@asmname' requires a non-empty name.

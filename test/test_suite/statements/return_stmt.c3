@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 fn void testNoReturn()
 {
     int i = 0;

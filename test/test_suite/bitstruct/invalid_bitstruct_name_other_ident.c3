@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 bitstruct test : int // #error: Names of bitstructs must start with an uppercase letter.
 {
     int a : 1..3;

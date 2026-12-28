@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Col { RED, GREEN }
 struct Foo { int x; }
 const int BAR = 1;

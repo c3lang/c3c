@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn int a() => 1;
 
 fn void if_ct_if(int x)

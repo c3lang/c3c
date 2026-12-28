@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 struct Foo { int[3] arr; int a; }
 fn Foo rf() => {};
 fn int[3] ra() => {};

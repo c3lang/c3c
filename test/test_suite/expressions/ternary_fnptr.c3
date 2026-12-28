@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 alias Func = fn void();
 enum Cmd : uint (Func handler)
 {

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 macro @deferred(; @body()) { defer @body(); }
 
 fn void foo()

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // A silent probe of an untyped list that cannot convert must answer false and print nothing.

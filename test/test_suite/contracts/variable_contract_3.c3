@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 <* @require [a] a < 0 *>
 fn int test(int x, int a)
 {

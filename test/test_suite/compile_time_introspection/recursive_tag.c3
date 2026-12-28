@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Test @tag("test", Test.FOO) {FOO} // #error: Recursive definition of 'Test'
 
 attrmacro @Test(Foo val);

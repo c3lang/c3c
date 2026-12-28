@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 // See issue #1159
 
 bitstruct Foo : int {

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void test9()
 {
     foreach_r (int a : { [2] = 1 }) foo();

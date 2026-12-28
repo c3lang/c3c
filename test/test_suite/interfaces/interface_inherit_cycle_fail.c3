@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 interface SelfRef : SelfRef {} // #error: Recursive definition of 'SelfRef'
 interface CycleA : CycleB {} // #error: Recursive definition of 'CycleA'
 interface CycleB : CycleA {}

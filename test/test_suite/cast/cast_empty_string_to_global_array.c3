@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 module test;
 
 // The same for globals and constants. This is a separate file because an error in a global

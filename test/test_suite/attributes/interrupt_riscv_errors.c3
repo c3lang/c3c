@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: elf-riscv32
 module test;
 fn void a(int x) @interrupt {} // #error: may not take any parameters on this target

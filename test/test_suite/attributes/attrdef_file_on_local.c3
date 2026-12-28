@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 attrmacro @Fi = @tag("file", $$FILE);
 attrmacro @Def(file = $$FILE) = @tag("file", file);

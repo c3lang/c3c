@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Abc
 {
 	Foo[4] x; // #error: Arrays of structs with flexible array members

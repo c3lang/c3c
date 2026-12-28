@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #target: windows-x64
 module init_other;
 int[2] arr = { 1, 2 };

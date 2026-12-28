@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 macro @only_return() { return; }
 macro void @only_return_void() { return; }
 

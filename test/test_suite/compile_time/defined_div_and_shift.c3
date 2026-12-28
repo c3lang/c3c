@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 
 const int FOO = 0;
 const int BAR = 2;

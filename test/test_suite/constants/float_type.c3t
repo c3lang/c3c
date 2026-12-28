@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: macos-x64
 module test;
 uint f0 = $Typeof(1.0f)::size;

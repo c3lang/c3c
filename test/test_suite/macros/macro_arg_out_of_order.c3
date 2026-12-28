@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test_2212;
 
 macro test(int a = 123, int $b = 10, int c = -9,)

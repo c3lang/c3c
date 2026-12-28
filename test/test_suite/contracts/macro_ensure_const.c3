@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 int g = 1;
 
 <* @ensure g > 0 *>

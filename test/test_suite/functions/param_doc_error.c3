@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 <*
 @param some 1      *> // #error: parameter name
 

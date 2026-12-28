@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 enum Colour { RED, GREEN, BLUE }
 fn void main()
 {

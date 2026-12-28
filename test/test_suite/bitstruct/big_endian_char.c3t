@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 bitstruct Instruction : char @bigendian
 {
 	ushort count : 4..7;

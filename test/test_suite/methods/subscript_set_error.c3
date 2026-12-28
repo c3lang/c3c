@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn int main(String[] args)
 {
 	MyArray a = {{1, 4, 3, 6, 5}};

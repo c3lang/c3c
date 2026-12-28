@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 excuse ABC;
 
 typedef Foo1 = Error;

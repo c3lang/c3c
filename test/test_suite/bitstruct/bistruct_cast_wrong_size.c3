@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module bug_repro;
 
 bitstruct Edge_Flags : char

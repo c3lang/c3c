@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 struct Foo { inline int[] x; }
 struct Baz { inline int[4] a; }

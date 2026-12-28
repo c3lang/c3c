@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #file: file1.c3
 module baz;
 import bar;

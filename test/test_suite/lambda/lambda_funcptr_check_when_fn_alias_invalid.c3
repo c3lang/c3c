@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 alias FooFn = fn FooFn(); // #error: Recursive definition of 'FooFn'
 enum Foo : (FooFn f)
 {

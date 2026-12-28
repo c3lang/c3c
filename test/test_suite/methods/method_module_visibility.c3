@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test_local @local;
 
 struct LocalFoo { int a; }

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 <* @ensure return == $y *>
 macro int ct_param(int x, int $y) { return x; }
 

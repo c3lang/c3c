@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn int? foo()
 { return 1; }
 

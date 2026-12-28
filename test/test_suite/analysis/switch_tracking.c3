@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #opt: --warn-bugs=error
 // #opt: --warn-deadcode=no
 module test @export;

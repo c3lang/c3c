@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 
 <*
  @require $defined(list[0]) : "list needs to be indexable"
