@@ -428,7 +428,7 @@ fn GfxWindow*? _create_window(String name, int x, int y, int w, int h, GfxWindow
 	if (!_gfx.root) set_root_window(win);
 
 	win.bounds = { x, y, w, h };
-	win.internal.mouse = _gfx.standard_mice[GfxMouseIcon.NORMAL.ordinal];
+	win.internal.mouse = _gfx.standard_mice[GfxMouseIcon.NORMAL];
 	win.internal.flags = flags;
 	win.internal.enabled_events = ALL_EVENTS;
 	_window_create_platform(win, name, flags, platform_data)!;
