@@ -21,6 +21,25 @@ bool c_type_is_half(Type *type)
 	return c_half_name(type) != NULL;
 }
 
+// The C type of a parameter or return value of `type`.
+const char *c_arg_type_name(GenContext *c, Type *type)
+{
+	const char *name = c_half_name(type);
+	return name ? str_printf("__c3_%s_arg", name) : c_type_name(c, type);
+}
+
+// The value `x` of `type` as passed in a call, and back.
+const char *c_to_arg_str(Type *type, const char *x)
+{
+	const char *name = c_half_name(type);
+	return name ? str_printf("__c3_%s_to_arg(%s)", name, x) : x;
+}
+const char *c_from_arg_str(Type *type, const char *x)
+{
+	const char *name = c_half_name(type);
+	return name ? str_printf("__c3_%s_from_arg(%s)", name, x) : x;
+}
+
 // `x` of `type` as a double when `type` is float16 or bfloat, otherwise `x`.
 const char *c_half_to_f64_str(Type *type, const char *x)
 {

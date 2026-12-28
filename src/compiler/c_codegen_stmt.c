@@ -616,7 +616,7 @@ static void c_emit_return_value(GenContext *c, bool has_ret, CValue ret_val)
 			ASSERT(strcmp(tname, c_type_name(c, c_safe_type_lower(ret_val.type))) == 0);
 			value = str_printf("___var_%d", ret_val.var);
 		}
-		PRINTF("%s%s;\n", ret.optional ? "*___ret_out = " : "return ", value);
+		PRINTF("%s%s;\n", ret.optional ? "*___ret_out = " : "return ", ret.optional ? value : c_to_arg_str(ret.value, value));
 	}
 	if (ret.optional)
 	{

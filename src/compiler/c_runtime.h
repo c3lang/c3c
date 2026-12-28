@@ -126,6 +126,42 @@ typedef size_t uintptr_t;
 #define __c3_weak_fn __attribute__((weak))
 #endif
 
+// An extern `@weaklink` declaration: a missing symbol has a null address. Windows has no such symbols.
+#if defined(_WIN32)
+#define __c3_weak_extern
+#else
+#define __c3_weak_extern __attribute__((weak))
+#endif
+
+// cl.exe has no asm labels, so the linker resolves an undefined `name` to `other` instead.
+#if defined(__C3_MSVC)
+#define __C3_ALTERNATE_NAME(name, other) __pragma(comment(linker, "/alternatename:" name "=" other))
+#else
+#define __C3_ALTERNATE_NAME(name, other)
+#endif
+
+// A definition shared with LLVM objects under a symbol cl.exe can't spell: `name`, which is only declared, resolves to
+// LLVM's `symbol`, and that to cl.exe's own definition when no LLVM object has one. lld only follows the second step if
+// something else refers to `symbol`, hence the /include.
+#if defined(__C3_MSVC)
+#define __C3_SHARED_NAME(name, symbol) \
+	__C3_ALTERNATE_NAME(#name, symbol) __C3_ALTERNATE_NAME(symbol, #name "$def") __pragma(comment(linker, "/include:" symbol))
+#define __C3_SHARED_DEF(name) name##$def
+#else
+#define __C3_SHARED_NAME(name, symbol)
+#define __C3_SHARED_DEF(name) name
+#endif
+
+// The symbol LLVM objects use for a name starting with `$`, which gcc's assembler takes for a number unless it is quoted.
+// cl.exe has no asm labels and mingw's gcc breaks quoted ones, so there the C name is the symbol.
+#if defined(__C3_MSVC) || (defined(_WIN32) && !defined(__clang__) && !defined(__TINYC__))
+#define __C3_DOLLAR_SYM(name)
+#elif defined(__clang__) || defined(__TINYC__)
+#define __C3_DOLLAR_SYM(name) __asm__(name)
+#else
+#define __C3_DOLLAR_SYM(name) __asm__("\"" name "\"")
+#endif
+
 // The parameter list of a variadic function without named parameters: C23 spells it `(...)`; before C23 only the
 // unprototyped `()` declares such a function (C23 reads `()` as `(void)`).
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
@@ -302,15 +338,18 @@ typedef struct {
 	size_t len;
 } c3string_t;
 
-typedef struct c3type_info__ {
-	uint8_t kind;
-	const struct c3type_info__ *parentof;
-	void *dtable;
-	size_t size;
-	const struct c3type_info__ *inner;
+// What a typeid points to, with LLVM's layout. `names` has the names of an enum's values.
+#define __C3_TYPE_INFO_FIELDS \
+	uint8_t kind; \
+	const struct c3type_info__ *parentof; \
+	struct __c3_method__ *methods; \
+	size_t size; \
+	const struct c3type_info__ *inner; \
 	size_t len;
-	const char *name;
-	const c3string_t *names;
+
+typedef struct c3type_info__ {
+	__C3_TYPE_INFO_FIELDS
+	c3string_t names[];
 } c3type_info_t;
 
 typedef const c3type_info_t* c3typeid_t;
@@ -1201,13 +1240,95 @@ static inline __c3_uint128 __c3_u128_fshr(__c3_uint128 a, __c3_uint128 b, __c3_u
 	return n ? __c3_u128_or(__c3_u128_shl(a, 128 - n), __c3_u128_lshr(b, n)) : b;
 }
 
+/* --- Interface Methods --- */
+
+// An @dynamic method in the list of its type, with LLVM's layout. The selector is a hash of the method's name.
+typedef struct __c3_method__ {
+	void *fn;
+	struct __c3_method__ *next;
+	__c3_uint128 selector;
+} __c3_method_t;
+
+// `next` of a method that isn't in the list yet.
+#define __C3_METHOD_UNREGISTERED ((__c3_method_t *)(uintptr_t)-1)
+
+// Every link unit defining the method registers it, but it goes in the list once.
+static inline void __c3_register_method(c3type_info_t *type, __c3_method_t *method)
+{
+	if (method->next != __C3_METHOD_UNREGISTERED) return;
+	__c3_method_t **last = &type->methods;
+	while (*last) last = &(*last)->next;
+	method->next = NULL;
+	*last = method;
+}
+
+// The function an interface call on a value of `type` runs, or NULL.
+static inline void *__c3_find_method(c3typeid_t type, __c3_uint128 selector)
+{
+	for (; type; type = type->parentof)
+	{
+		for (__c3_method_t *method = type->methods; method; method = method->next)
+		{
+			if (__c3_u128_eq(method->selector, selector)) return method->fn;
+		}
+	}
+	return NULL;
+}
+
 /* --- 16-bit Floats --- */
 
-// float16 and bfloat keep their own layout and are computed in double, as LLVM promotes them on targets without
-// 16-bit float arithmetic; double holds every result of float16 or bfloat + - * / exactly enough to round once.
+// float16 and bfloat are the C compiler's own types where it has them, which gives them LLVM's calling convention, also
+// inside structs and vectors. They are computed in double, as LLVM promotes them on targets without 16-bit float
+// arithmetic; double holds every result of float16 or bfloat + - * / exactly enough to round once.
 // Generated code only uses them through the helpers below. Both have a sign bit and `mant` stored mantissa bits.
+// __C3_F16_INIT and __C3_BF16_INIT are constants, given as bits and as a double.
+// gcc defines the macros on x86 without SSE2 too, but rejects the types there.
+#if defined(__FLT16_MANT_DIG__) && (defined(__SSE2__) || !(defined(__i386__) || defined(__x86_64__)))
+#define __C3_HAS_F16 1
+#endif
+// clang has the type since version 15 but no macro for it, and initializes it from a constant since 17.
+#if defined(__C3_HAS_F16) && (defined(__BFLT16_MANT_DIG__) || (defined(__clang__) && __clang_major__ >= 17))
+#define __C3_HAS_BF16 1
+#endif
+#if defined(__C3_HAS_F16)
+typedef _Float16 __c3_f16;
+#define __C3_F16_INIT(bits, value) (__c3_f16)(value)
+#else
 typedef struct { __c3_aligned(2) uint16_t bits; } __c3_f16;
+#define __C3_F16_INIT(bits, value) { bits }
+#endif
+#if defined(__C3_HAS_BF16)
+typedef __bf16 __c3_bf16;
+#define __C3_BF16_INIT(bits, value) (__c3_bf16)(value)
+#else
 typedef struct { __c3_aligned(2) uint16_t bits; } __c3_bf16;
+#define __C3_BF16_INIT(bits, value) { bits }
+#endif
+
+// The type a parameter or return value is passed as. Without 16-bit floats the struct would go in an integer register,
+// so where LLVM uses a float register it is the low half of a float. At -O0 clang converts a __bf16 it passes with
+// __truncsfbf2, which may be the very function being compiled, but not a _Float16, which goes in the same register.
+// The functions taking or returning a __bf16 must be inlined for that reason.
+#if defined(__C3_MSVC) || (defined(__TINYC__) && (defined(__x86_64__) || defined(__aarch64__))) || defined(__ARM_PCS_VFP)
+#define __C3_HALF_ARG float
+#endif
+#if defined(__C3_HAS_F16) || !defined(__C3_HALF_ARG)
+typedef __c3_f16 __c3_f16_arg;
+#else
+typedef __C3_HALF_ARG __c3_f16_arg;
+#endif
+#if defined(__clang__) && defined(__C3_HAS_F16)
+typedef _Float16 __c3_bf16_arg;
+#elif defined(__C3_HAS_BF16) || !defined(__C3_HALF_ARG)
+typedef __c3_bf16 __c3_bf16_arg;
+#else
+typedef __C3_HALF_ARG __c3_bf16_arg;
+#endif
+#define __C3_HALF_FN static inline __attribute__((always_inline))
+__C3_HALF_FN __c3_f16_arg __c3_f16_to_arg(__c3_f16 x) { __c3_f16_arg r = {0}; __c3_memcpy(&r, &x, 2); return r; }
+__C3_HALF_FN __c3_bf16_arg __c3_bf16_to_arg(__c3_bf16 x) { __c3_bf16_arg r = {0}; __c3_memcpy(&r, &x, 2); return r; }
+__C3_HALF_FN __c3_f16 __c3_f16_from_arg(__c3_f16_arg x) { __c3_f16 r; __c3_memcpy(&r, &x, 2); return r; }
+__C3_HALF_FN __c3_bf16 __c3_bf16_from_arg(__c3_bf16_arg x) { __c3_bf16 r; __c3_memcpy(&r, &x, 2); return r; }
 
 static inline double __c3_half_to_f64(uint16_t h, int mant) {
 	int exp_bits  = 15 - mant;
@@ -1275,10 +1396,10 @@ static inline double __c3_i128_to_f64_sticky(__c3_int128 x) {
 	return (__c3_u128_hi(x) >> 63) ? -__c3_u128_to_f64_sticky(__c3_u128_neg(x)) : __c3_u128_to_f64_sticky(x);
 }
 
-static inline double __c3_f16_to_f64(__c3_f16 x) { return __c3_half_to_f64(x.bits, 10); }
-static inline double __c3_bf16_to_f64(__c3_bf16 x) { return __c3_half_to_f64(x.bits, 7); }
-static inline __c3_f16 __c3_f64_to_f16(double d) { __c3_f16 r; r.bits = __c3_f64_to_half(d, 10); return r; }
-static inline __c3_bf16 __c3_f64_to_bf16(double d) { __c3_bf16 r; r.bits = __c3_f64_to_half(d, 7); return r; }
+__C3_HALF_FN double __c3_f16_to_f64(__c3_f16 x) { uint16_t bits; __c3_memcpy(&bits, &x, 2); return __c3_half_to_f64(bits, 10); }
+__C3_HALF_FN double __c3_bf16_to_f64(__c3_bf16 x) { uint16_t bits; __c3_memcpy(&bits, &x, 2); return __c3_half_to_f64(bits, 7); }
+__C3_HALF_FN __c3_f16 __c3_f64_to_f16(double d) { __c3_f16 r; uint16_t bits = __c3_f64_to_half(d, 10); __c3_memcpy(&r, &bits, 2); return r; }
+__C3_HALF_FN __c3_bf16 __c3_f64_to_bf16(double d) { __c3_bf16 r; uint16_t bits = __c3_f64_to_half(d, 7); __c3_memcpy(&r, &bits, 2); return r; }
 
 /* --- System --- */
 
