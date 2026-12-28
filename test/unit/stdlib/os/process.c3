@@ -359,7 +359,13 @@ fn void test_spawn_failure_fd_leak() @feat(POSIX)
 
 	for (int i = 0; i < 10; i++)
 	{
-		test::@error(process::spawn({ "fake_command" }), process::FAILED_TO_START_PROCESS);
+		$if env::ANDROID:
+			// Bionic's posix_spawn doesn't report exec failures to the parent,
+			// so fail while setting up stderr instead.
+			test::@error(process::spawn({ "sh" }, err: process::bind(-1)), process::FAILED_TO_BIND_STDERR);
+		$else
+			test::@error(process::spawn({ "fake_command" }), process::FAILED_TO_START_PROCESS);
+		$endif
 	}
 
 	test::eq(posix::pipe(&after), 0);
