@@ -1,11 +1,11 @@
 // #target: windows-x64
 module init_other;
 int[2] arr = { 1, 2 };
-uptr foo = -(uptr)&arr;
+uptr foo = (uptr)&arr + 4;
 
 module init_main;
 import init_other;
-fn int main(String[] args) => init_other::foo == -(uptr)&init_other::arr ? 0 : 1;
+fn int main(String[] args) => init_other::foo == (uptr)&init_other::arr + 4 ? 0 : 1;
 
 /* #expect: init_other.c
 

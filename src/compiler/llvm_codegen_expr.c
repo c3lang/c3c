@@ -380,7 +380,7 @@ LLVMValueRef llvm_emit_const_padding(GenContext *c, AlignSize size)
 static inline LLVMValueRef llvm_emit_add_int(GenContext *c, Type *type, LLVMValueRef left, LLVMValueRef right, SourceLocId loc)
 {
 	// Implement trap on integer wrap (not recommended!)
-	if (compiler.build.feature.trap_on_wrap && !type_kind_is_real_vector(type->type_kind))
+	if (compiler.build.feature.trap_on_wrap && !llvm_is_global_eval(c) && !type_kind_is_real_vector(type->type_kind))
 	{
 		LLVMTypeRef type_to_use = llvm_get_type(c, type->canonical);
 		LLVMValueRef args[2] = { left, right };
@@ -649,7 +649,7 @@ void llvm_emit_convert_value_from_coerced(GenContext *c, BEValue *result, LLVMTy
 
 static inline LLVMValueRef llvm_emit_sub_int(GenContext *c, Type *type, LLVMValueRef left, LLVMValueRef right, SourceLocId loc)
 {
-	if (compiler.build.feature.trap_on_wrap && !type_kind_is_real_vector(type->type_kind))
+	if (compiler.build.feature.trap_on_wrap && !llvm_is_global_eval(c) && !type_kind_is_real_vector(type->type_kind))
 	{
 		LLVMTypeRef type_to_use = llvm_get_type(c, type);
 		LLVMValueRef args[2] = { left, right };
@@ -2486,7 +2486,7 @@ static inline void llvm_emit_deref(GenContext *c, BEValue *value, Expr *inner, T
 	AlignSize alignment = type_abi_alignment(type);
 	bool is_const = expr_is_const_pointer(inner);
 	if (is_const) alignment = type_min_alignment_size((ByteSize)inner->const_expr.ptr, alignment);
-	if (safe_mode_enabled() && !is_const) llvm_emit_panic_deref_check(c, llvm_value_raw(*value), alignment, inner);
+	if (safe_mode_enabled() && !is_const && !llvm_is_global_eval(c)) llvm_emit_panic_deref_check(c, llvm_value_raw(*value), alignment, inner);
 	llvm_value_set_address_from_pointer(c, value, llvm_value_raw(*value), type, alignment);
 }
 
@@ -2643,7 +2643,7 @@ static void llvm_emit_trap_negative(GenContext *c, Expr *expr, BEValue *index_va
 
 static void llvm_emit_trap_zero(GenContext *c, Type *type, LLVMValueRef value, PanicFunction id, SourceLocId loc)
 {
-	if (!safe_mode_enabled()) return;
+	if (!safe_mode_enabled() || llvm_is_global_eval(c)) return;
 
 	ASSERT(type == type_flatten(type));
 
@@ -2672,7 +2672,7 @@ static void llvm_emit_trap_zero(GenContext *c, Type *type, LLVMValueRef value, P
 
 static void llvm_emit_trap_invalid_shift(GenContext *c, LLVMValueRef value, Type *type, bool is_signed_amount, SourceLocId loc)
 {
-	if (!safe_mode_enabled()) return;
+	if (!safe_mode_enabled() || llvm_is_global_eval(c)) return;
 	BEValue val;
 	type = type_flatten(type);
 	BitSize amount_bits = type_size(type_flat_is_vector(type) ? type->array.base : type) * 8;
@@ -3243,6 +3243,19 @@ static void llvm_emit_logical_and_or(GenContext *c, BEValue *be_value, Expr *exp
 	llvm_emit_expr(c, be_value, exprptr(expr->binary_expr.left));
 	llvm_value_rvalue(c, be_value);
 
+	if (llvm_is_global_eval(c))
+	{
+		BEValue rhs;
+		llvm_emit_expr(c, &rhs, exprptr(expr->binary_expr.right));
+		llvm_value_rvalue(c, &rhs);
+		LLVMValueRef left_value = llvm_value_raw(*be_value);
+		LLVMValueRef right_value = llvm_value_raw(rhs);
+		llvm_value_set(be_value, op == BINARYOP_AND
+			? LLVMBuildAnd(c->builder, left_value, right_value, "")
+			: LLVMBuildOr(c->builder, left_value, right_value, ""), type_bool);
+		return;
+	}
+
 	LLVMBasicBlockRef lhs_end_block = llvm_get_current_block_if_in_use(c);
 
 	LLVMValueRef result_on_skip = LLVMConstInt(c->bool_type, op == BINARYOP_AND ? 0 : 1, 0);
@@ -3434,7 +3447,7 @@ static void llvm_emit_any_comparison(GenContext *c, BEValue *result, BEValue *lh
 
 static inline LLVMValueRef llvm_emit_mult_int(GenContext *c, Type *type, LLVMValueRef left, LLVMValueRef right, SourceLocId loc)
 {
-	if (compiler.build.feature.trap_on_wrap && !type_kind_is_real_vector(type->type_kind))
+	if (compiler.build.feature.trap_on_wrap && !llvm_is_global_eval(c) && !type_kind_is_real_vector(type->type_kind))
 	{
 		LLVMTypeRef type_to_use = llvm_get_type(c, type);
 		LLVMValueRef args[2] = { left, right };
@@ -4303,12 +4316,12 @@ void llvm_emit_binary(GenContext *c, BEValue *be_value, Expr *expr, BEValue *lhs
 			val = is_unsigned
 				  ? LLVMBuildLShr(c->builder, lhs_value, rhs_value, "lshr")
 				  : LLVMBuildAShr(c->builder, lhs_value, rhs_value, "ashr");
-			val = LLVMBuildFreeze(c->builder, val, "");
+			if (!llvm_is_global_eval(c)) val = LLVMBuildFreeze(c->builder, val, "");
 			break;
 		case BINARYOP_SHL:
 			rhs_value = llvm_emit_shift_amount(c, rhs_value, rhs_type, lhs_value, lhs_type, expr->loc);
 			val = LLVMBuildShl(c->builder, lhs_value, rhs_value, "shl");
-			val = LLVMBuildFreeze(c->builder, val, "");
+			if (!llvm_is_global_eval(c)) val = LLVMBuildFreeze(c->builder, val, "");
 			break;
 		case BINARYOP_BIT_AND:
 			if (lhs.type->type_kind == TYPE_ARRAY)
