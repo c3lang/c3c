@@ -117,6 +117,13 @@ fn void? init_platform(String class_name, GfxInitOption flags)
 	if (!ctx.helper_window) return gfx::X11_WINDOW_CREATION_FAILED~;
 
 	dload_cursor_xi_ext();
+	if (xi_query_version_fn)
+	{
+		// From 2.1, raw motion is also sent to the root window during our own grab.
+		int major = 2;
+		int minor = 0;
+		xi_query_version_fn(ctx.display, &major, &minor);
+	}
 
 	Pixmap blank = xCreateBitmapFromData(ctx.display, xDefaultRootWindow(ctx.display), &&(char[1]){}, 1, 1);
 	if (blank)
@@ -907,7 +914,7 @@ fn void window_set_opacity(GfxWindow* win, float opacity)
 fn void window_set_raw_mouse_mode_platform(GfxWindow* win, bool state)
 {
 	char[4] mask;
-	if (state) xi_set_mask((char*)&mask, 6 /* XI_RawMotion */);
+	if (state) xi_set_mask((char*)&mask, 17 /* XI_RawMotion */);
 	XIEventMask em;
 	em.deviceid = 1; // XIAllMasterDevices
 	em.mask_len = 4;
@@ -1691,15 +1698,8 @@ fn void _handle_present(GfxWindow* win) @local
 
 fn void _handle_event() @local
 {
-	static Vec2 delta = {};
-
 	XEvent e;
 	xNextEvent(ctx.display, &e);
-
-	if (e.type != 35 /* GenericEvent */)
-	{
-		delta = {};
-	}
 
 	if (e.type == ctx.xrandr_event_base + 1 /* RRNotify */)
 	{
@@ -1729,14 +1729,14 @@ fn void _handle_event() @local
 			XIRawEvent* raw = (XIRawEvent*)e.xcookie.data;
 			if (raw.valuators.mask_len != 0)
 			{
+				Vec2 delta;
 				int index = 0;
 				if (xi_mask_is_set(raw.valuators.mask, 0))
 				{
-					delta.x += (float)raw.raw_values[index];
+					delta.x = (float)raw.raw_values[index];
 					index++;
 				}
-				if (xi_mask_is_set(raw.valuators.mask, 1)) delta.y += (float)raw.raw_values[index];
-				gfx::_gfx.vector = delta;
+				if (xi_mask_is_set(raw.valuators.mask, 1)) delta.y = (float)raw.raw_values[index];
 				gfx::_raw_motion_callback(gfx::_gfx.root, delta);
 			}
 		}

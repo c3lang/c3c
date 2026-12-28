@@ -119,6 +119,7 @@
 - `std::gfx` copied text lost its last character on Windows, and its start could be corrupted on 32-bit Linux and BSD.
 - `std::gfx` used freed monitors after one was disconnected, and still listed it in the `MONITOR_DISCONNECTED` callback.
 - `std::gfx` on X11 did not notice monitors being connected or disconnected, and could drop all of them while a new one was being configured.
+- `std::gfx` on X11 never sent raw mouse motion.
 - `std::gfx` keys and mouse buttons could stay pressed after their window was destroyed or, on Wayland, after the mouse left it.
 - `std::gfx` on Wayland always reported Caps Lock, Num Lock and Scroll Lock as on.
 - Creating many `std::gfx` windows invalidated the pointers to the earlier ones.
