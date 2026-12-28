@@ -194,7 +194,7 @@ static void sa_analyse_functions(Decl **functions)
 	FOREACH(Decl *, func, functions)
 	{
 		if (func->decl_kind != DECL_FUNC || !func->func_decl.body || !func->is_body_checked) continue;
-		if (!func->is_live) continue;
+		if (!func->is_live || func->func_decl.attr_noanalysis) continue;
 		sa_analyse_function(&context, func);
 	}
 }
@@ -415,6 +415,12 @@ static void sa_analyse_macro_return(SAContext *c, Ast *stmt)
 
 static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
 {
+	Decl *macro = expr->macro_block.macro;
+	if (macro && macro->func_decl.attr_noanalysis)
+	{
+		c->skip_function = true;
+		return SA_UNKNOWN;
+	}
 	int write_counts[MAX_PARAMS];
 	FOREACH_IDX(i, Decl *, arg, expr->macro_block.arguments)
 	{

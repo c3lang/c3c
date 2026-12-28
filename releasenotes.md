@@ -47,6 +47,7 @@
 - Inline asm adds compare, `lea`, shift and rotate instructions for x86/x64. #2485
 - Improved error message when trying to assign a new Optional value to an already unwrapped variable #3794
 - Inline asm supports labels, and jumps and branches to them. #888
+- Add `@noanalysis` attribute to suppress static analysis.
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
