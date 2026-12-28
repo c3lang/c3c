@@ -699,7 +699,7 @@ void c_emit_binary_op(GenContext *c, CValue *value, BinaryOp op, Type *expr_type
 		return;
 	}
 
-	if (compiler.build.feature.trap_on_wrap && left_t && right_t && type_is_integer(left_t) && type_is_integer(right_t) &&
+	if (compiler.build.feature.trap_on_wrap && !c->in_startup && left_t && right_t && type_is_integer(left_t) && type_is_integer(right_t) &&
 	    !c_type_is_aggregate(expr_type) && (op == BINARYOP_ADD || op == BINARYOP_SUB || op == BINARYOP_MULT))
 	{
 		const char *bname = c_overflow_builtin_name(op, left_t);

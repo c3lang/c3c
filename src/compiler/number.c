@@ -130,6 +130,17 @@ INLINE ConstInitializer *expr_const_array_init_at(ConstInitializer *init, ArrayI
 	UNREACHABLE;
 }
 
+bool const_vector_is_folded(ConstInitializer *init)
+{
+	ArrayIndex len = init->type->canonical->array.len;
+	for (ArrayIndex i = 0; i < len; i++)
+	{
+		ConstInitializer *element = expr_const_array_init_at(init, i);
+		if (element && element->kind == CONST_INIT_VALUE && !expr_is_const(element->init_value)) return false;
+	}
+	return true;
+}
+
 INLINE void swap_to_zero_to_left(ConstInitializer **left_ref, ConstInitializer **right_ref)
 {
 	ConstInitializer *right = *right_ref;
