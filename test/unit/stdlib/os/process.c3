@@ -350,3 +350,19 @@ fn void test_spawn_command_line_too_long_after_quoting() @test @feat(WIN32)
 	arg.append_char_repeat('"', 16383);
 	test::@error(process::spawn({ "cmd.exe", "/c", "rem", arg.str_view() }), process::COMMAND_LINE_TOO_LONG);
 }
+
+fn void test_spawn_failure_fd_leak() @feat(POSIX)
+{
+	CInt[2] before, after;
+	test::eq(posix::pipe(&before), 0);
+	foreach (fd : before) libc::close(fd);
+
+	for (int i = 0; i < 10; i++)
+	{
+		test::@error(process::spawn({ "fake_command" }), process::FAILED_TO_START_PROCESS);
+	}
+
+	test::eq(posix::pipe(&after), 0);
+	foreach (fd : after) libc::close(fd);
+	test::eq(after, before);
+}
