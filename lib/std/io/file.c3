@@ -169,13 +169,13 @@ fn void? File.close(&self) @inline @dynamic @maydiscard
 			case ECONNRESET:
 			case EBADF: return io::FILE_NOT_VALID~;
 			case EINTR: return io::INTERRUPTED~;
+			case EFBIG:
 			case EDQUOT:
+			case ENOSPC: return io::OUT_OF_SPACE~;
 			case EFAULT:
 			case EAGAIN:
-			case EFBIG:
 			case ENETDOWN:
 			case ENETUNREACH:
-			case ENOSPC:
 			case EIO: return io::INCOMPLETE_WRITE~;
 			default: return io::UNKNOWN_ERROR~;
 		}
@@ -273,13 +273,13 @@ fn char[]? load_path_temp(Path path) => load_temp((String)path);
 <*
  Save the data to a file. Not atomic.
 
- @return? io::write_all!
 *>
 fn void? save(String filename, char[] data)
 {
 	File file = open(filename, "wb")!;
-	defer (void)file.close();
+	defer catch (void)file.close();
 	io::write_all(&file, data)!;
+	return file.close();
 }
 
 <*
@@ -287,5 +287,5 @@ fn void? save(String filename, char[] data)
 *>
 fn void? File.flush(&self) @dynamic
 {
-	libc::fflush(self.file);
+	return os::native_fflush(self.file);
 }

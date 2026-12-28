@@ -72,10 +72,7 @@ fn long? native_ftell(CFile file) @inline
 fn sz? native_fwrite(CFile file, char[] buffer) @inline
 {
 	sz len = (sz)libc::fwrite(buffer.ptr, 1u, (usz)buffer.len, file);
-	if (!len && buffer.len)
-	{
-		if (libc::ferror(file)) return file_open_errno()~;
-	}
+	if (len < buffer.len) return file_open_errno()~;
 	return len;
 }
 
