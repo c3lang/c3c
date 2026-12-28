@@ -350,11 +350,11 @@ run_bsd_cross_compile() {
         mkdir -p "$REAL_ROOT_DIR/.cache"
         if [ ! -f "$CACHE_TXZ" ]; then
             echo "Downloading FreeBSD base.txz..."
-            if command -v wget &> /dev/null; then
-                wget -q -O "$CACHE_TXZ" https://archive.freebsd.org/old-releases/amd64/15.0-RELEASE/base.txz
-            else
-                curl -fsSL -o "$CACHE_TXZ" https://archive.freebsd.org/old-releases/amd64/15.0-RELEASE/base.txz
-            fi
+            # A release moves from the main server to the archive when it is no longer supported.
+            local TXZ_PATH="amd64/15.2-RELEASE/base.txz"
+            curl -fsSL --connect-timeout 20 --retry 2 -o "$CACHE_TXZ" "https://download.freebsd.org/releases/$TXZ_PATH" ||
+                curl -fsSL --connect-timeout 20 --retry 2 -o "$CACHE_TXZ" "https://archive.freebsd.org/old-releases/$TXZ_PATH" ||
+                { rm -f "$CACHE_TXZ"; echo "ERROR: FreeBSD base.txz download failed"; exit 1; }
         fi
         echo "Extracting sysroot files to .cache/freebsd-sysroot..."
         mkdir -p "$SYSROOT_DIR"
