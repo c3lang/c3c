@@ -353,9 +353,8 @@ fn void test_spawn_command_line_too_long_after_quoting() @test @feat(WIN32)
 
 fn void test_spawn_failure_fd_leak() @feat(POSIX)
 {
-	CInt[2] before, after;
-	test::eq(posix::pipe(&before), 0);
-	foreach (fd : before) libc::close(fd);
+	int leaked;
+	for (int fd = 0; fd < 1024; fd++) if (os::fcntl((NativeSocket)fd, os::F_GETFD) != -1) leaked--;
 
 	for (int i = 0; i < 10; i++)
 	{
@@ -368,7 +367,6 @@ fn void test_spawn_failure_fd_leak() @feat(POSIX)
 		$endif
 	}
 
-	test::eq(posix::pipe(&after), 0);
-	foreach (fd : after) libc::close(fd);
-	test::eq(after, before);
+	for (int fd = 0; fd < 1024; fd++) if (os::fcntl((NativeSocket)fd, os::F_GETFD) != -1) leaked++;
+	test::eq(leaked, 0);
 }
