@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 module test;
 
 // The alignment of the pointee goes down (16 -> 4), which is always safe, so this must compile.

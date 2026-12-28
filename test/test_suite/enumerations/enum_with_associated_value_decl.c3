@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Test2 : (usz a, usz b) {
   FOO {4, 5, },
 }

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module std::test;
 fn void unaligned_load_store(void* dst, void* src) @nostrip
 {

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module main;
 
 char[] one_mb2 = { [0..(1024*1024)-1] = 0xA5 };

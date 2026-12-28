@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #opt: --warn-methodvisibility=error
 module test @local;
 

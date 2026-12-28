@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module std::core::runtime;
 
 excuse INVALID_CHOICE @if(false);

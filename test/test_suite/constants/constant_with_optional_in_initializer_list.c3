@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 excuse { BAD_READ, OUT_OF_MEMORY }
 fn void main()
 {

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 macro @foo4(;@body)
 {
     @body; // #error: must be followed by ()

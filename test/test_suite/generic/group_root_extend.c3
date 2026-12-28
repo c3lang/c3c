@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 struct Foo <Type> { Type a; }
 fn void a() <.Foo> @init {}

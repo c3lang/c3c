@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 const int[3] GLOBAL_ARR = { 1, 2, 3 };
 

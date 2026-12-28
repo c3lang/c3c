@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 macro foo($a) @const
 {
 	int a = $a;

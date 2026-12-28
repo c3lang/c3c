@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // An inline distinct integer converts like the integer it wraps. A signed one must never convert

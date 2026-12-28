@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 const typeid A = Abc::typeid;
 alias Abc @weak = int;
 alias Abc = double;

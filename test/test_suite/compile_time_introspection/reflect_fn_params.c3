@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn int foo(int a, double b = 2) => a;
 macro int @mac(int x, y, #e, $c) => x;
 macro inferred(x) => x;

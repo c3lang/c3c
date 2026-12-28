@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Pair { int[2] a; }
 
 int[4] g_arr = { 1, 2, 3, 4 };

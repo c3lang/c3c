@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 import std;
 macro void test(int[2][6] a)
 {

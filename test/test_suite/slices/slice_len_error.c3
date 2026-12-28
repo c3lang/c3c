@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 int[8][8] a;
 fn void main()
 {

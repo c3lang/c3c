@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 interface Foo { fn void foo(); }
 interface Bar : Foo { fn void bar(); }
 

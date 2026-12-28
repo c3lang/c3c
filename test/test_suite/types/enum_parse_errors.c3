@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 enum EnumWithErrorWithMissingName : (int)  // #error: Expected a member name here
 {

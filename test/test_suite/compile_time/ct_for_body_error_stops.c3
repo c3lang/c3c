@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 alias Fp = fn void();
 alias Gp = fn int();
 

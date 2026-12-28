@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 int[*] foo = {1,2,3};
 fn int* bar(int index)
 {

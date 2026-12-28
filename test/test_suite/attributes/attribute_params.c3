@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 attrmacro @Foo() = @inline; // #error: At least one parameter was expected
 attrmacro @Bar = @inline;
 

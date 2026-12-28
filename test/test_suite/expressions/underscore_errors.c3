@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void main()
 {
 	int a = 1___0; // #error: consecutive

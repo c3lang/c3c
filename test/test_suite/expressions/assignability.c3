@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 alias Number = int;
 
 fn void test1()

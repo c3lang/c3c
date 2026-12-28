@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 struct Foo { int a; }
 struct Bar { int a; }
 fn void Bar.xyz(&self) @tag("footag", 123) {}

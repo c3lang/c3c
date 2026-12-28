@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 extern int a @weaklink;
 extern int b @weaklink;

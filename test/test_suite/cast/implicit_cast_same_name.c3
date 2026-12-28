@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module foo::a;
 struct Lexer { int a; }
 fn void foo(Lexer *lex) {}

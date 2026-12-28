@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 bitstruct Test : char
 {
 	char type : 0..2;

@@ -117,7 +117,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache
-          key: ${{ runner.os }}-freebsd-sysroot-15.0-extracted
+          key: ${{ runner.os }}-freebsd-sysroot-15.2-extracted
 
       - name: Run Unified Tests
         shell: bash
@@ -234,7 +234,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache
-          key: ${{ runner.os }}-freebsd-sysroot-15.0-extracted
+          key: ${{ runner.os }}-freebsd-sysroot-15.2-extracted
 
       - name: Run Unified Tests
         shell: bash
@@ -330,7 +330,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache
-          key: ${{ runner.os }}-freebsd-sysroot-15.0-extracted
+          key: ${{ runner.os }}-freebsd-sysroot-15.2-extracted
       - name: Run Unified Tests
         run: ./scripts/tools/ci_tests.sh "./build/c3c"
 
@@ -616,7 +616,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache
-          key: ${{ runner.os }}-freebsd-sysroot-15.0-extracted
+          key: ${{ runner.os }}-freebsd-sysroot-15.2-extracted
       - name: Run Unified Tests
         run: ./scripts/tools/ci_tests.sh "./build-debug/c3c"
 

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 <* @require [a] a > 0 : "test" *> // #error: Invalid constraint - '@require' with variable references is only valid for functions, macros and function types.
 struct Foo <Test>
 {

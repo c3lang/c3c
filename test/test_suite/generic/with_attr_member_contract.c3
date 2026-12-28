@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 <* @require Type::size > 1 *>
 struct Foo <Type> { Type a; }

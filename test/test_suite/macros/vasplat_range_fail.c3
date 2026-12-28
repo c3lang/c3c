@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 macro int @from_end(...) { int[*] x = { 7, ...$vaarg[^5..] }; return x.len; } // #error: Start index exceeds the number of parameters (2)
 macro int @reversed(...) { int[*] x = { 7, ...$vaarg[2..0], 8 }; return x.len; } // #error: The end index is before the start index
 macro int @past_end(...) { int[*] x = { 7, ...$vaarg[0..2] }; return x.len; } // #error: End index would exceed the number of parameters

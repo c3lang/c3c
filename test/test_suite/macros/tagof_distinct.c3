@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 macro @foo(#type)
 {
 	return $Typeof(#type)::has_tag("hello");

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 bitstruct BitField : char
 {
   int a : 0..2;

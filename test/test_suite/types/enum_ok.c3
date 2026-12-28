@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum EnumTest : long
 {
     VALUE1,

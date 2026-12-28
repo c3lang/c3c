@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 const int[] CS = { 1, 2, 3 };
 
 <* @param [out] p *>

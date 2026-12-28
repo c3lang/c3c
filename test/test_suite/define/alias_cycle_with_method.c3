@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 alias Aa = Aa; // #error: Recursive definition of 'Aa'
 fn int Aa.x() => 0;
 

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 const int[3] CA = { 1, 2, 3 };
 const int[] CS = { 1, 2, 3 };
 

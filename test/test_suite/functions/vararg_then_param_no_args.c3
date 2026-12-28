@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void b(int... x, int a) {}
 fn void c(int a, int... x, int y) {}
 fn void d(int a, int b, int... x, int y) {}

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 alias Vec4 = int[<4>] @simd;

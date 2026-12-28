@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 macro foo(...)
 {
 	$vaarg["hello"]; // #error: Expected the argument index here

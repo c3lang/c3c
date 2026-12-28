@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // An interface named through an alias is the same interface: a struct implementing it converts

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 struct Abc
 {

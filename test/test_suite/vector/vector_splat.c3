@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 const char LIM = 26;
 fn void take(char[<4>] v) {}
 fn char[<4>] ret(char c) => c;

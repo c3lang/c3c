@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 tlocal int g_tls;
 
 fn void test()

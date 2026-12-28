@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Abc : char { ABC }
 
 fn void foo()

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: elf-x64
 module test;
 fn void handler(void* f) @interrupt {}

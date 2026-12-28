@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #file: gen2.c3
 module gen2 <Type>;
 macro gm() => LINE2;

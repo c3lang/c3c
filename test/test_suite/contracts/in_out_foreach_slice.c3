@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 <* @param [out] s *>
 fn int f(int[] s)
 {

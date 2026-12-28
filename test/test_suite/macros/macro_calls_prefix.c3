@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 macro foo(a, $b, $Type) {}
 
 macro @foo2(a, $b, $Type) {}

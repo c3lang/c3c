@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: macos-aarch64
 module gen <Type>;
 

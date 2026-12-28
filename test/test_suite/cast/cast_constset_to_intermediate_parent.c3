@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 constset Lone : int { A = 1 }

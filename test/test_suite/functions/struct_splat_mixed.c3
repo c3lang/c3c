@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct ParentType { int a; }
 struct ChildType  { ParentType b;}
 const ChildType ABC2 = {     };

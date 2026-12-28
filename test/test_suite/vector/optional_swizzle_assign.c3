@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void assign_optional_swizzle()
 {
 	int[<4>]? vector = {};

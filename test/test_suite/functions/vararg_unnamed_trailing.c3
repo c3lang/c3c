@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn void print(int... nums, String test) { }
 macro void mprint(int... nums, String test) { }
 

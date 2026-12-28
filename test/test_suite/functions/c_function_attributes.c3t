@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: linux-x64
 module fa;
 extern fn void stop();

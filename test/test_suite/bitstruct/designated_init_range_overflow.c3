@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 enum Row : int { A, B, C, D, E, F }
 
 int[3][6] m = {

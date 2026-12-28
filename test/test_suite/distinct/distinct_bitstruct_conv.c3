@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 typedef Foo = int;
 
 bitstruct Bar : Foo

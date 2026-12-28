@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Foo { int x; }
 <* @param [out] f *>
 fn void bar(Foo* f)

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 fn void foo() @inline @noinline // #error: cannot be combined
 {}

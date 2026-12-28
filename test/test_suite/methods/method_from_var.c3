@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 alias NodeNotifyHandler = fn void(TreeView* this, TreeNode* node, String prop, void* data);
 fn void TreeView.nodeNotifyHandler(TreeView* this, TreeNode* node, String prop, void* data)  {}
 

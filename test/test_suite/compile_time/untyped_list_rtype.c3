@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 
 
 macro $Typeof({}) foo2() { return {}; }

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 module arithmetics;
 
 fn void testAdd(int a, int b)

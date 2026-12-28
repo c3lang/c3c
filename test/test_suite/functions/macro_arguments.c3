@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 fn void foo1(int #foo) { } // #error: Only regular parameters are allowed for functions.
 

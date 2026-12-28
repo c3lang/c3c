@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 faultdef OOPS;
 
 fn void test_bool()

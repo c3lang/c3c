@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 typedef Foo = int;
 
 fn int Foo.fadd(&self, int x) @operator([]) { return 1; }

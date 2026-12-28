@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // @warnings{no-unused}
 module test;
 

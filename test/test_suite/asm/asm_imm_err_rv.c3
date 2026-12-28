@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: elf-riscv32
 module test;
 

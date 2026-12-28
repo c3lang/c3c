@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 int ofek;
 const OFKEOK = 2;
 typedef Helo = int;

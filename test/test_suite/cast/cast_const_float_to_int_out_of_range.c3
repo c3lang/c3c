@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // A constant float is truncated towards zero when it is cast to an integer. If the truncated value

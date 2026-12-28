@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module generic_module_enum <N>;
 
 enum Foo : char (String s)

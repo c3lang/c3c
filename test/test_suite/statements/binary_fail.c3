@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void test()
 {
     float a;

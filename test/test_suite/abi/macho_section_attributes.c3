@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: macos-x64
 
 int foo @section("foo,   12345678901234567      "); // #error: Mach-o requires the section to be at the most 16 characters

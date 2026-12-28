@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test_repro;
 
 macro void trigger_crash(int x)

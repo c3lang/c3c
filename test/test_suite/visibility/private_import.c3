@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module foo;
 
 fn void hidden() @private

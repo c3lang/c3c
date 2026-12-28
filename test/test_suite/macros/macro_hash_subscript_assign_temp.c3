@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 struct In { int[2] v; }
 fn int In.get(&self, usz i) @operator([]) => self.v[i];

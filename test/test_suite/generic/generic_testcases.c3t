@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: macos-aarch64
 module the_generic <THE_CONST, Type>;
 struct Abc

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: linux-x64
 module std::test;
 fn void unaligned_store(int* p)
