@@ -596,11 +596,7 @@ fn sz String.count(self, String substr)
 *>
 fn sz? String.index_of_char(self, char character)
 {
-	foreach (i, c : self)
-	{
-		if (c == character) return i;
-	}
-	return NOT_FOUND~;
+	return string_index_of_char_from(self, character, 0);
 }
 
 <*
@@ -632,20 +628,17 @@ fn sz? String.index_of_chars(String self, char[] characters)
  @param [in] self
  @param character : "The character to look for"
  @param start_index : "The index to start with, may exceed max index."
- @pure
- @ensure return < self.len
+
  @return "the index of the character"
  @return? NOT_FOUND : "if the character cannot be found starting from the start_index"
+
+ @require start_index >= 0 : "The start index may not be negative"
+ @ensure return < self.len
+ @pure
 *>
 fn sz? String.index_of_char_from(self, char character, sz start_index)
 {
-	sz len = self.len;
-	if (len <= start_index) return NOT_FOUND~;
-	for (sz i = start_index; i < len; i++)
-	{
-		if (self[i] == character) return i;
-	}
-	return NOT_FOUND~;
+	return string_index_of_char_from(self, character, start_index);
 }
 
 <*
@@ -1552,3 +1545,4 @@ fn String? Splitter.next(&self)
 		return self.string[current..];
 	}
 }
+

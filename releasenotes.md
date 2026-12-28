@@ -184,6 +184,7 @@
 - `LinkedList` searches and `==` now compare elements using `equals`, like `List` and `LinkedList.remove`. This changes the result for types where `==` differs from `equals`, `less` or `compare_to`, such as `DString` and pointers to types with such methods, which were compared by identity.
 - `mergesort` sorting speed is improved.
 - Add `gfx::request_clipboard`, which gets the clipboard in a `CLIPBOARD_RECEIVED` event instead of waiting for it.
+- Faster String.index_of_char.
 
 ## 0.8.7 Change list
 
