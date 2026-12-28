@@ -178,6 +178,15 @@ fn void partial_write() @test
 	int a = 0x11223344;
 	asm { movb [&a], 0x55; }
 	assert(a == 0x11223355);
+	int b = 42;
+	asm
+	{
+		cmpl b, 0;
+		jne DONE;
+		movl [&a], 7;
+	DONE:
+	}
+	assert(a == 0x11223355);
 }
 
 fn void many_addresses() @test
@@ -372,6 +381,148 @@ fn void stack_keeps_locals() @test
 	assert(push_and_change(1) == 213);
 	assert(move_stack_pointer(1) == 203);
 	assert(push_in_string(1) == 203);
+}
+
+module test::inline_asm::x64_labels @feat(X86_64);
+
+fn void loops() @test
+{
+	long n = 10;
+	long sum = 0;
+	asm
+	{
+		movq $rcx, n;
+	LOOP:
+		addq sum, $rcx;
+		decq $rcx;
+		jnz LOOP;
+	}
+	assert(sum == 55 && n == 10);
+	sum = 0;
+	asm
+	{
+		movq $rcx, 4;
+	AGAIN:
+		addq sum, 3;
+		loop AGAIN;
+	}
+	assert(sum == 12);
+}
+
+fn int max_asm(int a, int b) @noinline
+{
+	int res = a;
+	asm
+	{
+		cmpl b, a;
+		jle DONE;
+		movl res, b;
+	DONE:
+	}
+	return res;
+}
+
+fn void skipped_write() @test
+{
+	assert(max_asm(1, 2) == 2);
+	assert(max_asm(5, 2) == 5);
+	assert(max_asm(-5, -7) == -5);
+}
+
+macro int count_bits(uint value)
+{
+	int count = 0;
+	uint v = value;
+	asm
+	{
+	NEXT:
+		testl v, v;
+		je DONE;
+		movl $eax, v;
+		decl $eax;
+		notl $eax;
+		notl v;
+		orl v, $eax;
+		notl v;
+		incl count;
+		jmp NEXT;
+	DONE:
+	}
+	return count;
+}
+
+// The same label several times in a function
+fn void labels_in_macros() @test
+{
+	assert(count_bits(0) + count_bits(1) == 1);
+	assert(count_bits(0xF0F0) == 8);
+	for (uint i = 0; i < 4; i++) assert(count_bits(i) == (int)i.popcount());
+}
+
+fn void address_of_label() @test
+{
+	int a = 1;
+	asm
+	{
+		leaq $rax, [&TARGET];
+		jmp $rax;
+		movl a, 5;
+	TARGET:
+		addl a, 1;
+	}
+	assert(a == 2);
+}
+
+fn int sum_steps(int count, int step, int* last_count) @noinline
+{
+	int sum = 0;
+	int last = step;
+	asm
+	{
+	LOOP:
+		addl sum, step;
+		decl count;
+		movl last, count;
+		jne LOOP;
+	}
+	*last_count = last;
+	return sum;
+}
+
+// 'last' and 'step' start with the same value, but can't share a register because of the loop
+fn void loop_keeps_input() @test
+{
+	int last;
+	assert(sum_steps(4, 7, &last) == 28);
+	assert(last == 0);
+}
+
+fn int fibonacci(int n) @noinline
+{
+	int a = 0;
+	int b = 1;
+	int t;
+	asm
+	{
+	LOOP:
+		cmpl n, 0;
+		je DONE;
+		movl t, a;
+		addl t, b;
+		movl a, b;
+		movl b, t;
+		decl n;
+		jmp LOOP;
+	DONE:
+	}
+	return a;
+}
+
+fn void loop_with_many_variables() @test
+{
+	assert(fibonacci(0) == 0);
+	assert(fibonacci(1) == 1);
+	assert(fibonacci(20) == 6765);
 }
 
 module test::inline_asm::other_module;

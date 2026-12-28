@@ -630,6 +630,8 @@ static void copy_expr_asm_arg(CopyStruct *c, ExprAsmArg *arg)
 	{
 		case ASM_ARG_REG:
 		case ASM_ARG_INT:
+		case ASM_ARG_LABEL:
+		case ASM_ARG_MEMLABEL:
 			return;
 		case ASM_ARG_ADDR:
 			MACRO_COPY_EXPRID(arg->base);

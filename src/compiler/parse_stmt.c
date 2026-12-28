@@ -437,7 +437,9 @@ static inline Ast *parse_asm_stmt(ParseContext *c)
 			PRINT_ERROR_HERE("Expected asm instruction variant.");
 			return poisoned_ast;
 		}
-		asm_stmt->asm_stmt.variant = symstr(c);
+		scratch_buffer_clear();
+		scratch_buffer_printf("%s.%s", asm_stmt->asm_stmt.instruction, symstr(c));
+		asm_stmt->asm_stmt.instruction = scratch_buffer_interned();
 		advance_and_verify(c, TOKEN_IDENT);
 	}
 	while (!try_consume(c, TOKEN_EOS))

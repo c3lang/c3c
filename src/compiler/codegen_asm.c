@@ -3,6 +3,11 @@
 // a copy of which can be found in the LICENSE file.
 #include "codegen_internal.h"
 
+static void codegen_asm_label(const char *label)
+{
+	scratch_buffer_printf("${:private}%s.${:uid}", label);
+}
+
 static void codegen_asm_int(ExprAsmArg *arg)
 {
 	if (arg->is_neg)
@@ -100,6 +105,13 @@ static void codegen_asm_arg(AsmInlineBlock *block, Expr *expr)
 		case ASM_ARG_MEMVAR:
 			codegen_asm_reg(block, expr);
 			return;
+		case ASM_ARG_LABEL:
+			codegen_asm_label(arg->label);
+			return;
+		case ASM_ARG_MEMLABEL:
+			codegen_asm_label(arg->label);
+			if (compiler.platform.arch == ARCH_TYPE_X86_64) scratch_buffer_append("(%rip)");
+			return;
 		case ASM_ARG_ADDR:
 			codegen_asm_address(block, arg);
 			return;
@@ -119,18 +131,24 @@ const char *codegen_create_asm(Ast *ast)
 		Ast *stmt = astptr(next);
 		if (stmt->ast_kind == AST_ASM_LABEL)
 		{
-			scratch_buffer_printf("${:private}%s.${:uid}:\n", stmt->asm_label);
+			codegen_asm_label(stmt->asm_label);
+			scratch_buffer_append(":\n");
 			continue;
 		}
 		scratch_buffer_append(stmt->asm_stmt.instruction);
 		scratch_buffer_append_char(' ');
 		bool is_x86 = asm_target_is_x86();
 		int arg_count = vec_size(stmt->asm_stmt.args);
+		AsmInstruction *instr = asm_instr_by_name(stmt->asm_stmt.instruction);
 		for (int i = 0; i < arg_count; i++)
 		{
 			if (i > 0) scratch_buffer_append(", ");
-			// AT&T syntax has the arguments in reverse order.
-			codegen_asm_arg(block, stmt->asm_stmt.args[is_x86 ? arg_count - 1 - i : i]);
+			// AT&T syntax has the arguments in reverse order, and uses '*' for indirect jumps and calls.
+			int index = is_x86 ? arg_count - 1 - i : i;
+			Expr *arg = stmt->asm_stmt.args[index];
+			AsmArgKind kind = arg->expr_asm_arg.kind;
+			if (is_x86 && instr->param[index].is_label && kind != ASM_ARG_LABEL) scratch_buffer_append_char('*');
+			codegen_asm_arg(block, arg);
 		}
 		scratch_buffer_append_char('\n');
 	}

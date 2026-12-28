@@ -1,0 +1,34 @@
+// #target: linux-aarch64
+// #opt: --use-stdlib=no
+module test;
+
+fn int loop(int n) @export
+{
+	int sum = 0;
+	asm
+	{
+	LOOP:
+		cbz n, END;
+		add sum, sum, n;
+		subs n, n, 1;
+		b.ne LOOP;
+	END:
+	}
+	return sum;
+}
+
+fn void jumps(void* p) @export
+{
+	asm
+	{
+		blr p;
+		adr $x0, END;
+		b END;
+	END:
+	}
+}
+
+/* #expect: test.ll
+
+asm sideeffect "${:private}LOOP.${:uid}:\0Acbz ${0:w}, ${:private}END.${:uid}\0Aadd ${1:w}, ${1:w}, ${0:w}\0Asubs ${0:w}, ${0:w}, 1\0Ab.ne ${:private}LOOP.${:uid}\0A${:private}END.${:uid}:\0A", "=&r,=&r,0,1,~{cc},~{memory}"(i32 %1, i32 %2)
+asm sideeffect "blr $0\0Aadr x0, ${:private}END.${:uid}\0Ab ${:private}END.${:uid}\0A${:private}END.${:uid}:\0A", "r,~{cc},~{x0},~{x1},~{x2},~{x3},~{x4},~{x5},~{x6},~{x7},~{x8},~{x9},~{x10},~{x11},~{x12},~{x13},~{x14},~{x15},~{x16},~{x17},~{x18},

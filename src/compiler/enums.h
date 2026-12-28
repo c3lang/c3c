@@ -679,6 +679,8 @@ typedef enum
 	ASM_ARG_MEMVAR,  // [&foo]
 	ASM_ARG_VALUE,   // -1, (expr), 1, 3.0
 	ASM_ARG_INT,     // Converted from VALUE
+	ASM_ARG_LABEL,   // Converted from VALUE, label as a branch target
+	ASM_ARG_MEMLABEL,// Converted from MEMVAR, [&LABEL]
 } AsmArgKind;
 
 typedef enum
