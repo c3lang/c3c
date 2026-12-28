@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void test1()
 {
 	while (1) defer foo(); // #error: Looping over a raw 'defer'

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 int x = 3;
 
 fn void test()

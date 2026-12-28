@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn int main(String[] args)
 {
 	const double[4] ONE = { 1.0, 1.0, 1.0, 1.0 };

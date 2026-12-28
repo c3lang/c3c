@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module gen <Type, COUNT>;
 const int SZ = Type::size * COUNT;
 attrmacro @Body = @align(Type::size * 2);

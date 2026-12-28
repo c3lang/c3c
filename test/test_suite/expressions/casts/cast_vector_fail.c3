@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module foo;
 import std;
 fn void test(float[<4>] @simd* x)

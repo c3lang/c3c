@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn int main()
 {
 	int a;

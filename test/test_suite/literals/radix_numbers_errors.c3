@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 0o8 // #error: An expression starting with '0o' should be followed by octal numbers (0-7).
 
 0o% // #error: An expression starting with '0o' should be followed by octal numbers (0-7).

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 bitstruct Foo1 : char
 {
     int a : 2..5;

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn int test1()
 {
 	int[<2>] v = { .xyz = 2 }; // #error: The 'z' component is not present in a vector of length 2, did you assume a longer vector?

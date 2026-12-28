@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 typedef MyInt = int;
 typedef MyConstInt @constinit = int;
 alias MyVec = MyInt[<4>];

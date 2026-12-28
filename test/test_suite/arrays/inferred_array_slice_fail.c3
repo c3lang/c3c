@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 import std;
 macro  test(int[1][1] a) {
 	var b = a;

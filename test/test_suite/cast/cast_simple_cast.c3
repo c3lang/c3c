@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 alias Xy = int;
 typedef Xz = inline int;
 fn int main()

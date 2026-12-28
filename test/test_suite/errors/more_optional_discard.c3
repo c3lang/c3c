@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module abc;
 
 macro int mtest1(int a) @nodiscard { return 0; }

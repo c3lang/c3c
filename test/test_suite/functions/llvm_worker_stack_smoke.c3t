@@ -1,2 +1,4 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 // #opt: -O1 
 fn uint boom(uint a) @noinline => a + 1;

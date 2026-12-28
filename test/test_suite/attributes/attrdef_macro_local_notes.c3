@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 attrmacro @Ex = @export("foo"); // #error: '@export' is not a valid local variable attribute
 

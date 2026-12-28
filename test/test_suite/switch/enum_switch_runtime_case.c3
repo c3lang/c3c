@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Foo { A, B, C }
 
 fn int runtime_case(Foo e, Foo x) // #error: Missing return statement

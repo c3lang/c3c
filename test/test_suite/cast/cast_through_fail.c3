@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: wasm32
 fn int main()
 {

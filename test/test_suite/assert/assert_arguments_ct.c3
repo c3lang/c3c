@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 import std;
 macro @test(#e1, #e2) {
     assert(

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: macos-x64
 // Struct-in-union bug #2087
 module test;

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 struct Foo <Type> { Type a; }
 fn void a() <Type> @init {} // #error: A function with '@init' cannot create a generic group

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // this test stress-tests the compiler ability to handle complex comments
 
 /* first of all, I wanna say that <* linux *> is the best OS ever!

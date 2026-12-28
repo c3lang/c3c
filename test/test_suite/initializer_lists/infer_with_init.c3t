@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #target: windows-x64
 module test;
 const int[*] X = (int[*]) { 1, 2, 3 };

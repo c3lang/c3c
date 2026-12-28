@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 module test;
 
 // A silent probe must answer false, and print nothing, for a conversion that is an error

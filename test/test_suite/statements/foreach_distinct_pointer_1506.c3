@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 typedef Type @constinit = char*;
 fn usz Type.len(str)
 {

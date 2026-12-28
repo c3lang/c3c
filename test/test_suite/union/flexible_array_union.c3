@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 union Zee
 {
     int z;

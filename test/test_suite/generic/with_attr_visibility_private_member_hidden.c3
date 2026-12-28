@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module foo;
 struct Foo <Type> { Type a; }
 struct Baz <.Foo> @private { Type b; }

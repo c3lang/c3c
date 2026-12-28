@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 struct Vector4 @packed @align(4)
 {
 	inline float[<4>] value;

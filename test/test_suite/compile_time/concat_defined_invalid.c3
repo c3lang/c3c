@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Col { RED }
 faultdef BAD;
 

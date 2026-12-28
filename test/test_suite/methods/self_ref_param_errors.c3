@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Foo { int x; }
 
 fn void Foo.bar(&self = null) {} // #error: A self parameter cannot have a default value

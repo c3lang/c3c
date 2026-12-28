@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Test : int (int kindof, int qname)
 {
 	FOO {1, 2}

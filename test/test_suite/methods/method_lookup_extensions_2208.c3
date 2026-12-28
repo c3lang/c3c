@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module okok;
 fn void main() {}
 module foo @private;

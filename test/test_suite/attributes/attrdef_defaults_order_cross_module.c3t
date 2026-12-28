@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #file: b.c3
 module aaa;
 import zzz;

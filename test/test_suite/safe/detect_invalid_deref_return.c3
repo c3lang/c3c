@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn int[] test1()
 {
 	int[3] x;

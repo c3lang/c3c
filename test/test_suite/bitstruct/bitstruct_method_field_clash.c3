@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 bitstruct Flags : char
 {
 	bool foo;

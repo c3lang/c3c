@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 fn void test()
 {
     int[6] feok2 = { 1, 8, 100, 293, 23982, 34};

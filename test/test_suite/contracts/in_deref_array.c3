@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 <* @param [in] s *>
 fn void in_deref_not_pointee(String* s, int[]* sp)
 {

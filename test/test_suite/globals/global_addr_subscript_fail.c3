@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Inner { char c; long l; }
 
 Inner[3] g_inners;

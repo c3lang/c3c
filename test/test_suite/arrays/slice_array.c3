@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 typedef Bar = inline void;
 
 struct Foo

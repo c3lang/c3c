@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 extern fn int printf(char* fmt, ...);
 
 extern fn int? err();

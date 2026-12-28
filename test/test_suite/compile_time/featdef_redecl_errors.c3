@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 $featdef MACOS; // #error: is a built-in feature and cannot be redeclared
 $featdef A;

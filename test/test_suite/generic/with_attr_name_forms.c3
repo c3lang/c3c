@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 fn Type get(Type t) <Type> => t;
 const SIZE <.get> = Type::size;

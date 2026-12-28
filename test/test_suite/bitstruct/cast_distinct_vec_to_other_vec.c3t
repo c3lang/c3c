@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 typedef Foo = char[<4>];
 
 fn int main()

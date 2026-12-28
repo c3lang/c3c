@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module foo;
 int a, b, c @private;
 int d, e @local;

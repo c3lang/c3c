@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 alias Abc = fn void();
 typedef Foo @constinit = inline Abc;
 struct Bar

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 alias Number2 = Number1; // #error: Recursive definition of 'Number2'
 alias Number1 = Number2;
 

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #file: a.c3
 module test;
 struct Baz <.Foo> { Type b; }

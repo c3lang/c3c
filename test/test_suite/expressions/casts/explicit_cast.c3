@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 alias Number8 = char;
 alias Number32 = int;
 typedef DNumber32 = int;

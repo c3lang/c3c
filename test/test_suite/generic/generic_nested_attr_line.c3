@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module attrs;
 attrmacro @Inner(l = $$LINE) = @tag("l", l);
 attrmacro @Outer = @Inner;

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #opt: --use-old-generics=yes
 // #file: a.c3
 module test;

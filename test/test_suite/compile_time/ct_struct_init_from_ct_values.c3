@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 struct Aa { int[4] a; }
 macro Aa[] c($nodes, int $target)
 {

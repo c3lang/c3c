@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #file: gen.c3
 module gen <Type>;
 attrmacro @Al(x) = @align(x); // #error: Alignment must be a power of two

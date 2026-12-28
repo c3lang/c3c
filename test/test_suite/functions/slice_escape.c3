@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn int* test()
 {
 	int[3] x = { 1, 2, 4 };

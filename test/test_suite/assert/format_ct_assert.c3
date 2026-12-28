@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn void main()
 {
 	$error "Foo %s", 1; // #error: Foo 1

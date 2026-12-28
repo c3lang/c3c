@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 int x = 1;
 
 fn int test(int a = x) => a;

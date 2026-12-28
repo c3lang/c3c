@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 alias Fp = fn int();
 
 macro m()

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 bitstruct Foo : int
 {
 	int a : 0..15;

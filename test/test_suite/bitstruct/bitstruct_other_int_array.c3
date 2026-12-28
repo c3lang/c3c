@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 bitstruct Foo2 : int[2] // #error: The type of the bitstruct cannot be 'int[2]' but must be an
 {
     bool enable_version;

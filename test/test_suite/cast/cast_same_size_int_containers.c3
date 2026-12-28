@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // Converting between a signed and an unsigned integer of the same size needs an explicit cast

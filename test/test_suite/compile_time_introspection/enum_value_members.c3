@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 struct Bar { int x; double y; }
 enum Abc : char (long val, Bar b) { ABC { 1, { 2, 3.0 } } }
 

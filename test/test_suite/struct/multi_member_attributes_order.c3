@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 $featdef ABC;
 
 struct Foo1

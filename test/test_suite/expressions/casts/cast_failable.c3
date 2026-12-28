@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 excuse FOO;
 
 fn void test()

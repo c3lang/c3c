@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 typedef OnlyIdx = int[];
 fn int OnlyIdx.get(self, sz i) @operator([]) => 0;
 typedef OnlyLen = int[];

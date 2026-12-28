@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void test()
 {
 	int int = 4; // #error: A type cannot be used as a variable name

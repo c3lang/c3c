@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void foo1(int... x;) {} // #error: Expected ')'
 fn void foo2(... x;) {} // #error: Expected ')'
 fn void foo3(... x;) {} // #error: Expected ')'

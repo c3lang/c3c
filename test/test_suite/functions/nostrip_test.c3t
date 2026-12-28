@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module std::io::fileinfo @test;
 fn void test_native_is_file() @nostrip
 {

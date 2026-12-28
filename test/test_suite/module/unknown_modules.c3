@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 import foo;    // #error: No module named 'foo' could be found

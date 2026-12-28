@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 attrmacro @FOO = @test; // #error: Expected an
 attrmacro 1 = @test; // #error: Expected an

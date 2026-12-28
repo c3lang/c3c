@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module struct2;
 
 struct Foo1

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 <* @deprecated *>
 module foo <Type>;
 struct Foo { Type a; }

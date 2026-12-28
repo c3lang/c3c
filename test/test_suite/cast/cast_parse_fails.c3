@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Foo { int a; }
 
 fn void test2()
