@@ -2,6 +2,46 @@
 // #target: linux-x64
 module test;
 
+fn void missing_label()
+{
+	asm { jmp FOO; } // #error: There is no label 'FOO' in this asm block.
+}
+
+fn void duplicate_label()
+{
+	asm
+	{
+	FOO:
+		nop;
+	FOO: // #error: Duplicate ASM label 'FOO'.
+		nop;
+	}
+}
+
+fn void label_from_other_block()
+{
+	asm { FOO: nop; }
+	asm { jmp FOO; } // #error: There is no label 'FOO' in this asm block.
+}
+
+fn void label_as_value()
+{
+	asm
+	{
+	FOO:
+		movq $rax, FOO; // #error: A label can't be used in this slot.
+	}
+}
+
+fn void label_address_as_value()
+{
+	asm
+	{
+	FOO:
+		movq $rax, &FOO; // #error: The address of a label can't be used here, use 'LABEL' to jump to it, or '[&LABEL]' for the memory at the label.
+	}
+}
+
 fn void address_16()
 {
 	asm { movl $eax, [$bx]; } // #error: '$bx' has the wrong size to be used in an address.
@@ -119,6 +159,19 @@ fn void changed_memory()
 	{
 		movl [&x], 5;
 		movl y, x; // #error: 'x' is changed in the asm block, so it can't be used both by value and by address
+	}
+}
+
+fn void changed_in_loop()
+{
+	int x = 10;
+	int y;
+	asm
+	{
+	LOOP:
+		movl y, [&x];
+		subl x, 1; // #error: 'x' is changed in the asm block, so it can't be used both by value and by address
+		jne LOOP;
 	}
 }
 

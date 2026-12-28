@@ -1,0 +1,33 @@
+// #target: linux-x64
+// #opt: --use-stdlib=no
+module test;
+
+fn int loop(int n) @export
+{
+	int sum = 0;
+	asm
+	{
+	LOOP:
+		addl sum, n;
+		decl n;
+		jnz LOOP;
+	}
+	return sum;
+}
+
+fn void jumps(void* p) @export
+{
+	asm
+	{
+		jmp p;
+		jmp [p + 8];
+		leaq $rax, [&END];
+		jmp $rax;
+	END:
+	}
+}
+
+/* #expect: test.ll
+
+asm sideeffect "${:private}LOOP.${:uid}:\0Aaddl $0, $1\0Adecl $0\0Ajnz ${:private}LOOP.${:uid}\0A", "=&r,=&r,0,1,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"(i32 %1, i32 %2)
+asm sideeffect "jmp *$0\0Ajmp *8($0)\0Aleaq ${:private}END.${:uid}(%rip), %rax\0Ajmp *%rax\0A${:private}END.${:uid}:\0A", "r,~{rax},~{memory},~{flags},~{dirflag},~{fpsr}"(ptr %0)

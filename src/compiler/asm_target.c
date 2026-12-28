@@ -146,6 +146,14 @@ INLINE AsmArgType decode_arg_type(PlatformTarget *target, const char **desc)
 					goto NEXT;
 				}
 				error_exit("Unexpected string %s", &(*desc)[-1]);
+			case 'l':
+				if (memcmp("label", &(*desc)[-1], 5) == 0)
+				{
+					arg_type.is_label = true;
+					*desc += 4;
+					goto NEXT;
+				}
+				error_exit("Unexpected string %s", &(*desc)[-1]);
 			case 'c':
 				if (memcmp("ctrl", &(*desc)[-1], 4) == 0)
 				{
@@ -302,31 +310,30 @@ static void init_asm_aarch64(PlatformTarget *target)
 	reg_instr_clob(target, "adcs", cc_flag_mask, "w:r32/r64, r32/r64, r32/r64");
 	reg_instr(target, "add", "w:r32/r64, r32/r64, immu12/r32/r64");
 	reg_instr_clob(target, "adds", cc_flag_mask, "w:r32/r64, r32/r64, immu12/r32/r64");
-	reg_instr(target, "adr", "w:r64, imm32");
+	reg_instr(target, "adr", "w:r64, label/imm32");
 	reg_instr(target, "adrp", "w:r64, imm64");
 	reg_instr(target, "and", "w:r32/r64, r32/r64, imm64/r32/r64");
 	reg_instr_clob(target, "ands", cc_flag_mask, "w:r32/r64, r32/r64, imm64/r32/r64");
 	reg_instr(target, "asr", "w:r32/r64, r32/r64, immu6/r32/r64");
-	reg_instr(target, "b", "imm64");
-	reg_instr(target, "beq", "imm64");
-	reg_instr(target, "bne", "imm64");
-	reg_instr(target, "bcs", "imm64");
-	reg_instr(target, "bcc", "imm64");
-	reg_instr(target, "bge", "imm64");
-	reg_instr(target, "blt", "imm64");
-	reg_instr(target, "bgt", "imm64");
-	reg_instr(target, "ble", "imm64");
+	reg_instr(target, "b", "label/imm64");
+	reg_instr(target, "b.al", "label/imm64");
+	static const char *conditions[] = { "eq", "ne", "cs", "hs", "cc", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le" };
+	for (int i = 0; i < (int)ELEMENTLEN(conditions); i++)
+	{
+		reg_instr(target, str_printf("b.%s", conditions[i]), "label/imm64");
+		reg_instr(target, str_printf("b%s", conditions[i]), "label/imm64");
+	}
 	reg_instr(target, "bfi", "rw:r32/r64, r32/r64, immu6, immu8");
 	reg_instr(target, "bfm", "rw:r32/r64, r32/r64, immu6, immu6");
 	reg_instr(target, "bfxil", "rw:r32/r64, r32/r64, immu6, immu8");
 	reg_instr(target, "bic", "w:r32/r64, r32/r64, r32/r64");
 	reg_instr_clob(target, "bics", cc_flag_mask, "w:r32/r64, r32/r64, r32/r64");
-	reg_instr_clob(target, "bl", call_mask, "imm64");
+	reg_instr_clob(target, "bl", call_mask, "label/imm64");
 	reg_instr_clob(target, "blr", call_mask, "r64");
 	reg_instr(target, "br", "r64");
 	reg_instr(target, "brk", "immu16");
-	reg_instr(target, "cbnz", "r32/r64, imm64");
-	reg_instr(target, "cbz", "r32/r64, imm64");
+	reg_instr(target, "cbnz", "r32/r64, label/imm64");
+	reg_instr(target, "cbz", "r32/r64, label/imm64");
 	reg_instr_clob(target, "cfinv", cc_flag_mask, NULL);
 	reg_instr(target, "cls", "w:r32/r64, r32/r64");
 	reg_instr(target, "clz", "w:r32/r64, r32/r64");
@@ -418,6 +425,8 @@ static void init_asm_aarch64(PlatformTarget *target)
 	reg_instr(target, "sxtb", "w:r32/r64, r32");
 	reg_instr(target, "sxth", "w:r32/r64, r32");
 	reg_instr(target, "sxtw", "w:r64, r32");
+	reg_instr(target, "tbnz", "r32/r64, immu6, label/imm64");
+	reg_instr(target, "tbz", "r32/r64, immu6, label/imm64");
 	reg_instr_clob(target, "tst", cc_flag_mask, "r32/r64, r32/r64/imm64");
 	reg_instr(target, "ubfiz", "w:r32/r64, r32/r64, immu6, immu8");
 	reg_instr(target, "ubfm", "w:r32/r64, r32/r64, immu6, immu6");
@@ -512,6 +521,7 @@ static void init_asm_riscv(PlatformTarget *target)
 	reg_instr(target, "li", is_rv64 ? "w:r64, imm64" : "w:r64, imm32");
 	reg_instr(target, "lui", "w:r64, immu20");
 	reg_instr(target, "auipc", "w:r64, immu20");
+	reg_instr(target, "la", "w:r64, label");
 	reg_instr(target, "mv", "w:r64, r64");
 	if (is_rv64) reg_instr(target, "ld", "w:r64, mem");
 	reg_instr(target, "lw", "w:r64, mem");
@@ -529,10 +539,28 @@ static void init_asm_riscv(PlatformTarget *target)
 	reg_instr(target, "ebreak", NULL);
 	reg_instr_clob(target, "ecall", ecall_mask, NULL);
 	// Jump
-	reg_instr(target, "j", "immi32");
-	reg_instr_clob(target, "jal", call_mask, "w:r64, immi32");
+	reg_instr(target, "j", "label/immi32");
+	reg_instr_clob(target, "jal", call_mask, "w:r64, label/immi32");
 	reg_instr_clob(target, "jalr", call_mask, "w:r64, r64, immi12");
+	reg_instr(target, "jr", "r64");
 	reg_instr(target, "ret", NULL);
+	// Branch
+	reg_instr(target, "beq", "r64, r64, label/immi16");
+	reg_instr(target, "bne", "r64, r64, label/immi16");
+	reg_instr(target, "blt", "r64, r64, label/immi16");
+	reg_instr(target, "bge", "r64, r64, label/immi16");
+	reg_instr(target, "bltu", "r64, r64, label/immi16");
+	reg_instr(target, "bgeu", "r64, r64, label/immi16");
+	reg_instr(target, "bgt", "r64, r64, label/immi16");
+	reg_instr(target, "ble", "r64, r64, label/immi16");
+	reg_instr(target, "bgtu", "r64, r64, label/immi16");
+	reg_instr(target, "bleu", "r64, r64, label/immi16");
+	reg_instr(target, "beqz", "r64, label/immi16");
+	reg_instr(target, "bnez", "r64, label/immi16");
+	reg_instr(target, "blez", "r64, label/immi16");
+	reg_instr(target, "bgez", "r64, label/immi16");
+	reg_instr(target, "bltz", "r64, label/immi16");
+	reg_instr(target, "bgtz", "r64, label/immi16");
 	// Set
 	reg_instr(target, "slt", "w:r64, r64, r64");
 	reg_instr(target, "slti", "w:r64, r64, immi12");
@@ -635,6 +663,7 @@ static void init_asm_x86(PlatformTarget* target)
 	// The BSDs return 64 bit results in eax and edx.
 	if (!is_x64 && target->os != OS_TYPE_LINUX) clobbers_add(&int_mask, X86_RDX);
 	Clobbers rdi_mask = clobbers_make(X86_RDI, -1);
+	Clobbers rcx_mask = clobbers_make(X86_RCX, -1);
 
 	if (!is_x64)
 	{
@@ -722,6 +751,18 @@ static void init_asm_x86(PlatformTarget* target)
 		reg_instr_clob(target, str_printf("%sl", shifts[i]), cc_flag_mask, "rw:r32/mem, $cl/immu8");
 		if (is_x64) reg_instr_clob(target, str_printf("%sq", shifts[i]), cc_flag_mask, "rw:r64/mem, $cl/immu8");
 	}
+
+	// Jumps
+	reg_instr(target, "jmp", is_x64 ? "label/r64/mem" : "label/r32/mem");
+	static const char *jumps[] = {
+		"ja", "jae", "jb", "jbe", "jc", "je", "jg", "jge", "jl", "jle", "jna", "jnae", "jnb", "jnbe", "jnc", "jne", "jng",
+		"jnge", "jnl", "jnle", "jno", "jnp", "jns", "jnz", "jo", "jp", "jpe", "jpo", "js", "jz", "jecxz"
+	};
+	for (int i = 0; i < (int)ELEMENTLEN(jumps); i++) reg_instr(target, jumps[i], "label");
+	if (is_x64) reg_instr(target, "jrcxz", "label");
+	reg_instr_clob(target, "loop", rcx_mask, "label");
+	reg_instr_clob(target, "loope", rcx_mask, "label");
+	reg_instr_clob(target, "loopne", rcx_mask, "label");
 
 	reg_instr_clob(target, "cbtw", rax_mask, NULL);
 	reg_instr_clob(target, "cwtl", rax_mask, NULL);
@@ -1014,6 +1055,12 @@ static void arm_arg_to_scratch(AsmArgType type)
 	{
 		if (has_print) scratch_buffer_append("/");
 		scratch_append_bits("v", type.vec_bits);
+		has_print = true;
+	}
+	if (type.is_label)
+	{
+		if (has_print) scratch_buffer_append("/");
+		scratch_buffer_append("label");
 		has_print = true;
 	}
 	if (type.is_ctrl)

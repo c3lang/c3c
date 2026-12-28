@@ -1127,6 +1127,7 @@ typedef struct
 	union
 	{
 		ExprId expr_id;
+		const char *label;
 		struct {
 			ExprId base;
 			ExprId idx;
@@ -1595,7 +1596,6 @@ typedef struct
 typedef struct
 {
 	const char *instruction;
-	const char *variant;
 	Expr **args;
 } AstAsmStmt;
 
@@ -1617,6 +1617,7 @@ typedef struct
 	AstId asm_stmt;
 	Ast **labels;
 	AsmOperand **operands;
+	bool has_jumps : 1;
 } AsmInlineBlock;
 
 typedef struct

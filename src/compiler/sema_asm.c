@@ -72,6 +72,15 @@ static inline Type *max_supported_imm_int(bool is_signed, AsmArgType *arg)
 	return type_int_unsigned_by_bitsize(next_highest_power_of_2(ubits));
 }
 
+static inline Ast *sema_asm_find_label(AsmInlineBlock *block, const char *name)
+{
+	FOREACH(Ast *, label, block->labels)
+	{
+		if (label->asm_label == name) return label;
+	}
+	return NULL;
+}
+
 /**
  * Add the use of an operand, a variable uses the same operand for the entire block. decl is NULL for expressions.
  */
@@ -365,6 +374,15 @@ static inline Decl *sema_analyse_asm_ident(SemaContext *context, AsmInlineBlock 
 	SEMA_ERROR(expr, "Expected a global or local variable.");
 	return NULL;
 }
+
+// Get the label if the argument has the name of one.
+static inline Ast *sema_asm_label_from_ident(AsmInlineBlock *block, Expr *expr)
+{
+	Expr *ident = exprptr(expr->expr_asm_arg.expr_id);
+	if (ident->expr_kind != EXPR_UNRESOLVED_IDENTIFIER || !ident->unresolved_ident_expr.is_const || ident->unresolved_ident_expr.path) return NULL;
+	return sema_asm_find_label(block, ident->unresolved_ident_expr.ident);
+}
+
 // This is handling a plain foo
 static inline bool sema_check_asm_var(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
@@ -379,6 +397,13 @@ static inline bool sema_check_asm_var(SemaContext *context, AsmInlineBlock *bloc
 static inline bool sema_check_asm_memvar(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
 	if (!arg_type->is_address) RETURN_SEMA_ERROR(expr, "This slot does not accept an address.");
+	Ast *label = sema_asm_label_from_ident(block, expr);
+	if (label)
+	{
+		expr->expr_asm_arg.kind = ASM_ARG_MEMLABEL;
+		expr->expr_asm_arg.label = label->asm_label;
+		return true;
+	}
 	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
 	if (arg_type->is_write)
@@ -402,6 +427,10 @@ static Expr *sema_asm_addr_of(SemaContext *context, Expr *ident)
 static inline bool sema_check_asm_arg_addrof(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
 	ExprAsmArg *arg = &expr->expr_asm_arg;
+	if (sema_asm_label_from_ident(block, expr))
+	{
+		RETURN_SEMA_ERROR(expr, "The address of a label can't be used here, use 'LABEL' to jump to it, or '[&LABEL]' for the memory at the label.");
+	}
 	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
 	if (arg_type->is_write)
@@ -419,6 +448,19 @@ static inline bool sema_check_asm_arg_addrof(SemaContext *context, AsmInlineBloc
 static inline bool sema_check_asm_arg_value(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType *arg_type, Expr *expr)
 {
 	Expr *inner = exprptr(expr->expr_asm_arg.expr_id);
+	Ast *label = sema_asm_label_from_ident(block, expr);
+	if (label)
+	{
+		if (!arg_type->is_label) RETURN_SEMA_ERROR(expr, "A label can't be used in this slot.");
+		expr->expr_asm_arg.kind = ASM_ARG_LABEL;
+		expr->expr_asm_arg.label = label->asm_label;
+		return true;
+	}
+	if (arg_type->is_label && !arg_type->imm_arg_ibits && inner->expr_kind == EXPR_UNRESOLVED_IDENTIFIER && inner->unresolved_ident_expr.is_const && !inner->unresolved_ident_expr.path)
+	{
+		RETURN_SEMA_ERROR(expr, "There is no label '%s' in this asm block.", inner->unresolved_ident_expr.ident);
+	}
+
 	if (!sema_analyse_expr_rvalue(context, inner)) return false;
 	if (IS_OPTIONAL(inner)) RETURN_SEMA_ERROR(expr, "Optional values are not allowed in asm.");
 	if (expr_is_const_int(inner)) return sema_check_asm_arg_const_int(context, instr, arg_type, expr, inner);
@@ -435,6 +477,8 @@ static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *bloc
 	switch (expr->expr_asm_arg.kind)
 	{
 		case ASM_ARG_INT:
+		case ASM_ARG_LABEL:
+		case ASM_ARG_MEMLABEL:
 			UNREACHABLE
 		case ASM_ARG_REG:
 			return sema_check_asm_arg_reg(context, block, arg_type, expr);
@@ -454,14 +498,15 @@ static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *bloc
 
 static inline bool sema_analyse_asm_label(SemaContext *context, AsmInlineBlock *block, Ast *label)
 {
-	FOREACH(Ast *, other, block->labels)
+	Ast *other = sema_asm_find_label(block, label->asm_label);
+	if (other)
 	{
-		if (other->asm_label != label->asm_label) continue;
 		SEMA_ERROR(label, "Duplicate ASM label '%s'.", label->asm_label);
 		SEMA_NOTE(other, "The previous definition was here.");
 		return false;
 	}
 	vec_add(block->labels, label);
+	block->has_jumps = true;
 	return true;
 }
 
@@ -486,14 +531,17 @@ bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
 	AsmInlineBlock *block = stmt->asm_block_stmt.block;
 	if (stmt->asm_block_stmt.is_volatile) block->clobbers.memory = true;
 
+	// Labels may be used before they are defined.
 	for (AstId id = block->asm_stmt; id; id = astptr(id)->next)
 	{
 		Ast *ast = astptr(id);
-		if (ast->ast_kind == AST_ASM_LABEL)
-		{
-			if (!sema_analyse_asm_label(context, block, ast)) return false;
-			continue;
-		}
+		if (ast->ast_kind == AST_ASM_LABEL && !sema_analyse_asm_label(context, block, ast)) return false;
+	}
+
+	for (AstId id = block->asm_stmt; id; id = astptr(id)->next)
+	{
+		Ast *ast = astptr(id);
+		if (ast->ast_kind == AST_ASM_LABEL) continue;
 		if (!sema_analyse_asm_instruction(context, block, ast)) return false;
 		if (sema_asm_uses_stack(block) && !stmt->asm_block_stmt.is_aligned && !context->call_env.is_naked_fn)
 		{
@@ -506,6 +554,16 @@ bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
 	}
 
 	if (!sema_check_asm_shared_vars(context, block)) return false;
+
+	// With jumps a register might be read before it is written or not written at all, so the order of the
+	// instructions no longer says anything, so we need the clobber :(
+	if (block->has_jumps)
+	{
+		FOREACH(AsmOperand *, operand, block->operands)
+		{
+			if (operand->kind == ASM_ARG_REGVAR && operand->is_output) operand->is_input = operand->early_clobber = true;
+		}
+	}
 
 	// In the template the outputs come first, then the inputs.
 	int number = 0;
@@ -572,7 +630,9 @@ static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineB
 		if (param->is_write != (i >= arg_count)) continue;
 		if (!sema_check_asm_arg(context, block, instr, param, arg)) return false;
 		AsmArgKind kind = arg->expr_asm_arg.kind;
-		if (kind != ASM_ARG_ADDR && kind != ASM_ARG_MEMVAR) continue;
+		// A relative jump might skip instructions.
+		if (param->is_label && kind == ASM_ARG_INT) block->has_jumps = true;
+		if (kind != ASM_ARG_ADDR && kind != ASM_ARG_MEMVAR && kind != ASM_ARG_MEMLABEL) continue;
 		if (memory_operands) RETURN_SEMA_ERROR(arg, "'%s' can only have a single memory operand.", instr->name);
 		memory_operands = true;
 	}
