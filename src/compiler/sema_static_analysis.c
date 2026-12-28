@@ -24,6 +24,7 @@ typedef struct
 	SABitSet offset_from_null;
 	SABitSet holds_local_address;
 	SABitSet globals_holding_local_address;
+	SABitSet holds_dropped_pointer;
 	SourceLocId local_address_store_locs[MAX_TRACKED_GLOBALS];
 	bool may_have_exited_earlier;
 	bool is_dead;
@@ -152,6 +153,10 @@ static bool sa_is_local_address(SAContext *c, Expr *expr);
 static bool sa_is_null_or_offset_from_null(SAContext *c, Expr *expr);
 static void sa_report_stored_local_addresses(SAContext *c);
 static int sa_get_write_count(SAContext *c, Expr *expr);
+static bool sa_is_dropped_pointer(SAContext *c, Expr *expr);
+static void sa_set_pointer_dropped(SAContext *c, Expr *expr);
+static void sa_check_dropped_pointer(SAContext *c, Expr *expr, SourceLocId loc, const char *message);
+static void sa_check_dropped_argument(SAContext *c, Decl *param, Expr *arg);
 
 INLINE bool sa_condition_can_narrow(Expr *expr);
 static bool sa_is_expect_builtin(Expr *expr);
@@ -347,10 +352,12 @@ static SAValue sa_analyse_declare(SAContext *c, Decl *decl)
 	{
 		bool is_unchecked_param = init && sa_is_unchecked_param(c, init);
 		bool is_local_address = init && sa_is_local_address(c, init);
+		bool is_dropped_pointer = init && sa_is_dropped_pointer(c, init);
 		sa_set_variable_value(c, variable_index, value);
 		if (is_unchecked_param) c->state.holds_unchecked_param |= 1ULL << variable_index;
 		if (is_local_address) c->state.holds_local_address |= 1ULL << variable_index;
 		if (is_null_or_offset_from_null) c->state.offset_from_null |= 1ULL << variable_index;
+		if (is_dropped_pointer) c->state.holds_dropped_pointer |= 1ULL << variable_index;
 	}
 	return value;
 }
@@ -365,7 +372,9 @@ static void sa_analyse_return(SAContext *c, Ast *stmt)
 		sa_error_at(c, expr->loc, "A pointer to a local variable will be invalid once the function returns. "
 								  "Allocate the data on the heap or temp memory to return a pointer.");
 	}
+	int write_count = expr ? sa_get_write_count(c, expr) : 0;
 	sa_analyse_stmt_chain(c, stmt->return_stmt.cleanup);
+	if (expr && sa_get_write_count(c, expr) == write_count) sa_check_dropped_pointer(c, expr, expr->loc, "The returned pointer has already been dropped.");
 	sa_report_stored_local_addresses(c);
 	bool may_have_exited_earlier = c->state.may_have_exited_earlier;
 	c->state = state_if_optional_has_excuse;
@@ -406,9 +415,13 @@ static void sa_analyse_macro_return(SAContext *c, Ast *stmt)
 
 static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
 {
-	FOREACH(Decl *, arg, expr->macro_block.arguments)
+	int write_counts[MAX_PARAMS];
+	FOREACH_IDX(i, Decl *, arg, expr->macro_block.arguments)
 	{
-		if (!decl_is_defaulted_var(arg)) sa_analyse_declare(c, arg);
+		if (decl_is_defaulted_var(arg)) continue;
+		if (arg->var.init_expr) sa_check_dropped_argument(c, arg, arg->var.init_expr);
+		sa_analyse_declare(c, arg);
+		if (i < MAX_PARAMS && arg->var.init_expr) write_counts[i] = sa_get_write_count(c, arg->var.init_expr);
 	}
 	SAInlinedCall inlined_call = { // NOLINT
 		.block_exit = expr->macro_block.block_exit,
@@ -421,6 +434,12 @@ static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
 	c->inlined_call = inlined_call.outer;
 	if (!c->state.is_dead) inlined_call.return_value = SA_UNKNOWN;
 	c->state = sa_join_states(inlined_call.state_at_return, c->state);
+	FOREACH_IDX(param_index, Decl *, param, expr->macro_block.arguments)
+	{
+		Expr *arg = param->var.init_expr;
+		if (param_index >= MAX_PARAMS || !param->var.drop_param || !arg) continue;
+		if (sa_get_write_count(c, arg) == write_counts[param_index]) sa_set_pointer_dropped(c, arg);
+	}
 	if (expr->macro_block.is_noreturn) c->state.is_dead = true;
 	return sa_simplify_value_for_type(expr, inlined_call.return_value);
 }
@@ -715,7 +734,8 @@ static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
 	c->state.is_dead = true;
 }
 
-static void sa_assign_variable(SAContext *c, Expr *lhs, SAValue value, bool is_unchecked_param, bool is_local_address, bool is_null_or_offset_from_null)
+static void sa_assign_variable(SAContext *c, Expr *lhs, SAValue value, bool is_unchecked_param, bool is_local_address, bool is_null_or_offset_from_null, bool
+                               is_dropped_pointer)
 {
 	if (lhs->expr_kind != EXPR_IDENTIFIER)
 	{
@@ -746,6 +766,7 @@ static void sa_assign_variable(SAContext *c, Expr *lhs, SAValue value, bool is_u
 	if (is_unchecked_param) c->state.holds_unchecked_param |= 1ULL << variable_index;
 	if (is_local_address) c->state.holds_local_address |= 1ULL << variable_index;
 	if (is_null_or_offset_from_null) c->state.offset_from_null |= 1ULL << variable_index;
+	if (is_dropped_pointer) c->state.holds_dropped_pointer |= 1ULL << variable_index;
 }
 
 static void sa_set_variable_value(SAContext *c, SAVariableIndex variable_index, SAValue value)
@@ -755,6 +776,7 @@ static void sa_set_variable_value(SAContext *c, SAVariableIndex variable_index, 
 	c->state.holds_unchecked_param &= ~bit;
 	c->state.holds_local_address &= ~bit;
 	c->state.offset_from_null &= ~bit;
+	c->state.holds_dropped_pointer &= ~bit;
 	c->state.known_zero &= ~bit;
 	c->state.known_not_zero &= ~bit;
 	c->state.known_not_negative &= ~bit;
@@ -821,6 +843,7 @@ static bool sa_states_are_equal(SAState a, SAState b)
 		&& a.known_not_negative == b.known_not_negative && a.known_not_positive == b.known_not_positive
 		&& a.holds_unchecked_param == b.holds_unchecked_param
 		&& a.offset_from_null == b.offset_from_null
+		&& a.holds_dropped_pointer == b.holds_dropped_pointer
 		&& a.holds_local_address == b.holds_local_address && a.globals_holding_local_address == b.globals_holding_local_address
 		&& a.optional_maybe_has_excuse == b.optional_maybe_has_excuse
 		&& a.may_have_exited_earlier == b.may_have_exited_earlier && a.is_dead == b.is_dead;
@@ -837,6 +860,7 @@ static SAState sa_join_states(SAState a, SAState b)
 	a.holds_unchecked_param |= b.holds_unchecked_param;
 	a.holds_local_address &= b.holds_local_address;
 	a.offset_from_null &= b.offset_from_null;
+	a.holds_dropped_pointer &= b.holds_dropped_pointer;
 	a.globals_holding_local_address &= b.globals_holding_local_address;
 	a.optional_maybe_has_excuse |= b.optional_maybe_has_excuse;
 	return a;
@@ -1218,12 +1242,13 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 		case BINARYOP_ASSIGN:
 		{
 			bool is_null_or_offset_from_null = sa_is_null_or_offset_from_null(c, right);
-			if (IS_OPTIONAL(right)) sa_assign_variable(c, left, SA_UNKNOWN, false, false, false);
+			if (IS_OPTIONAL(right)) sa_assign_variable(c, left, SA_UNKNOWN, false, false, false, false);
 			SAValue value = sa_analyse_expr(c, right);
 			bool is_unchecked_param = sa_is_unchecked_param(c, right);
 			bool is_local_address = sa_is_local_address(c, right);
+			bool is_dropped_pointer = sa_is_dropped_pointer(c, right);
 			sa_analyse_expr(c, left);
-			sa_assign_variable(c, left, value, is_unchecked_param, is_local_address, is_null_or_offset_from_null);
+			sa_assign_variable(c, left, value, is_unchecked_param, is_local_address, is_null_or_offset_from_null, is_dropped_pointer);
 			return value;
 		}
 		case BINARYOP_AND:
@@ -1309,7 +1334,7 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 			{
 				value = BOOLTOVAL((lhs == rhs) == (op == BINARYOP_EQ));
 			}
-			if (op > BINARYOP_ASSIGN) sa_assign_variable(c, left, value, false, false, false);
+			if (op > BINARYOP_ASSIGN) sa_assign_variable(c, left, value, false, false, false, false);
 			return value;
 		}
 	}
@@ -1351,6 +1376,7 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 			sa_analyse_varargs(c, expr);
 			varargs_done = true;
 		}
+		if (arg && i < param_count && params[i]) sa_check_dropped_argument(c, params[i], arg);
 		SAValue v = sa_analyse_expr(c, arg);
 		if (arg && arg->expr_kind == EXPR_DECL) arg = arg->decl_expr->var.init_expr;
 		if (i >= MAX_PARAMS) continue;
@@ -1386,6 +1412,14 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 	if (!has_null_argument_error) sa_analyse_call_contracts(c, expr, write_counts);
 	c->state.globals_holding_local_address = 0;
 	if (expr->call_expr.is_optional_return) sa_set_optional_maybe_has_excuse(c, c->state_if_optional_has_excuse);
+	FOREACH_IDX(param_index, Decl *, param, params)
+	{
+		if (param_index >= MAX_PARAMS || !param || !param->var.drop_param) continue;
+		Expr *arg = expr->call_expr.arguments[param_index];
+		if (!arg) continue;
+		if (arg->expr_kind == EXPR_DECL) arg = arg->decl_expr->var.init_expr;
+		if (sa_get_write_count(c, arg) == write_counts[param_index]) sa_set_pointer_dropped(c, arg);
+	}
 	if (no_return) c->state.is_dead = true;
 	return SA_UNKNOWN;
 }
@@ -1393,6 +1427,7 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 static int sa_get_write_count(SAContext *c, Expr *expr)
 {
 	expr = sa_flatten_expr(expr);
+	if (expr->expr_kind == EXPR_PTR_ACCESS) expr = sa_flatten_expr(expr->inner_expr);
 	SAVariableIndex variable_index = expr->expr_kind == EXPR_IDENTIFIER ? sa_find_variable_unless_address_taken(c, expr->ident_expr) : -1;
 	return variable_index < 0 ? 0 : c->write_counts[variable_index];
 }
@@ -1476,7 +1511,7 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 					value = (old & SA_POSITIVE ? SA_ZERO | SA_POSITIVE : 0) | (old & (SA_ZERO | SA_NEGATIVE) ? SA_NEGATIVE : 0);
 				}
 			}
-			sa_assign_variable(c, inner, value, false, false, false);
+			sa_assign_variable(c, inner, value, false, false, false, false);
 			return expr->expr_kind == EXPR_POST_UNARY ? old : value;
 		}
 		case UNARYOP_ADDR:
@@ -1504,6 +1539,7 @@ static SAValue sa_analyse_unary_expr(SAContext *c, Expr *expr)
 				if (c->report_level != SA_REPORT_NOTHING) sa_error_at(c, expr->loc, "This would dereference a null pointer.");
 				return SA_UNKNOWN;
 			}
+			sa_check_dropped_pointer(c, inner, expr->loc, "This would dereference a dropped pointer.");
 			if (sa_can_report_unchecked_param(c, inner))
 			{
 				sa_error_at(c, expr->loc, "This may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
@@ -1527,6 +1563,7 @@ static SAValue sa_analyse_access_expr(SAContext *c, Expr *expr)
 			if (c->report_level != SA_REPORT_NOTHING) sa_error_at(c, expr->loc, "This access would dereference a null pointer.");
 			return SA_UNKNOWN;
 		}
+		sa_check_dropped_pointer(c, pointer, expr->loc, "This access would dereference a dropped pointer.");
 		if (sa_can_report_unchecked_param(c, pointer))
 		{
 			sa_error_at(c, expr->loc, "This access may dereference a null pointer, check it first or mark the parameter non-null with '&'.");
@@ -1559,6 +1596,7 @@ static SAValue sa_analyse_subscript_expr(SAContext *c, Expr *expr)
 			sa_narrow_variable(c, base, SA_POSITIVE);
 		}
 	}
+	sa_check_dropped_pointer(c, base, expr->loc, "This would dereference a dropped pointer.");
 	sa_analyse_index(c, expr);
 	return SA_UNKNOWN;
 }
@@ -1984,7 +2022,9 @@ static void sa_narrow_variable(SAContext *c, Expr *expr, SAValue value)
 		c->state.is_dead = true;
 		return;
 	}
+	SABitSet holds_dropped_pointer = c->state.holds_dropped_pointer;
 	sa_set_variable_value(c, variable_index, narrowed);
+	c->state.holds_dropped_pointer = holds_dropped_pointer;
 }
 
 static bool sa_sign_compare_possible(BinaryOp op, bool truth, int left, int right)
@@ -2247,4 +2287,46 @@ static bool sa_error_at(SAContext *c, SourceLocId loc, const char *message)
 		sema_note_prev_at(loc, "Inlined from here.");
 	}
 	return true;
+}
+
+static SAVariableIndex sa_find_variable_holding_pointer(SAContext *c, Expr *expr)
+{
+	switch (type_flatten(expr->type)->type_kind)
+	{
+		case TYPE_POINTER:
+		case TYPE_SLICE:
+		case TYPE_ANY:
+			break;
+		default:
+			return -1;
+	}
+	expr = sa_flatten_expr(expr);
+	if (expr->expr_kind == EXPR_PTR_ACCESS) expr = sa_flatten_expr(expr->inner_expr);
+	return expr->expr_kind == EXPR_IDENTIFIER ? sa_find_variable_unless_address_taken(c, expr->ident_expr) : -1;
+}
+
+static bool sa_is_dropped_pointer(SAContext *c, Expr *expr)
+{
+	SAVariableIndex variable_index = sa_find_variable_holding_pointer(c, expr);
+	return variable_index >= 0 && BIT_SET(c->state.holds_dropped_pointer & ~c->state.known_zero, variable_index);
+}
+
+static void sa_set_pointer_dropped(SAContext *c, Expr *expr)
+{
+	SAVariableIndex variable_index = sa_find_variable_holding_pointer(c, expr);
+	if (variable_index >= 0) c->state.holds_dropped_pointer |= 1ULL << variable_index;
+}
+
+static void sa_check_dropped_pointer(SAContext *c, Expr *expr, SourceLocId loc, const char *message)
+{
+	if (!sa_can_report_certain_errors(c) || !sa_is_dropped_pointer(c, expr)) return;
+	sa_error_at(c, loc, message);
+	c->state.holds_dropped_pointer &= ~(1ULL << sa_find_variable_holding_pointer(c, expr));
+}
+
+static void sa_check_dropped_argument(SAContext *c, Decl *param, Expr *arg)
+{
+	if (!param->var.in_param && !param->var.out_param && !param->var.init_param && !param->var.own_param && !param->var.drop_param) return;
+	if (arg->expr_kind == EXPR_DECL) arg = arg->decl_expr->var.init_expr;
+	sa_check_dropped_pointer(c, arg, arg->loc, "This pointer has already been dropped.");
 }
