@@ -563,6 +563,7 @@ typedef struct
 	unsigned overload_type : 2;
 	unsigned is_wildcard_overload : 1;
 	OperatorOverload operator : 6;
+	unsigned attr_noanalysis : 1;
 	Signature signature;
 	DeclId param_struct;
 	AstId body;

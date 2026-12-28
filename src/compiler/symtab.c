@@ -490,6 +490,7 @@ void symtab_init(uint32_t capacity)
 	attribute_list[ATTRIBUTE_MUSTINIT] = KW_DEF("@mustinit");
 	attribute_list[ATTRIBUTE_NAKED] = KW_DEF("@naked");
 	attribute_list[ATTRIBUTE_NOALIAS] = KW_DEF("@noalias");
+	attribute_list[ATTRIBUTE_NOANALYSIS] = KW_DEF("@noanalysis");
 	attribute_list[ATTRIBUTE_NODISCARD] = KW_DEF("@nodiscard");
 	attribute_list[ATTRIBUTE_NOINIT] = KW_DEF("@noinit");
 	attribute_list[ATTRIBUTE_NOINLINE] = KW_DEF("@noinline");
