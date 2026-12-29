@@ -1,5 +1,6 @@
 // #target: linux-x64
 // #backend: c
+// #opt: --use-stdlib=no
 module app;
 float16 half = 1.5;
 bfloat[2] brains = { 1, -2 };

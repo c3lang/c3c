@@ -1,5 +1,6 @@
 // #target: linux-x64
 // #backend: c
+// #opt: --use-stdlib=no
 module app;
 int count = 1;
 int? maybe = 2;

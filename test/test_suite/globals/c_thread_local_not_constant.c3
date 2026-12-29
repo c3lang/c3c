@@ -1,4 +1,6 @@
 // #backend: c
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 
 int g;
