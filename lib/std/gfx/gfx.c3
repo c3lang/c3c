@@ -888,6 +888,36 @@ fn void copy_image_data(char* dst_data, int w, int h, GfxFormat dst_format, char
 }
 
 <*
+ Copy a region of an image to the same position in another, converting between pixel formats if they differ.
+
+ Pixels outside the region are left untouched.
+
+ @param [out] dst : "Destination pixel buffer, pointing to the top left of the whole image"
+ @param dst_stride : "Bytes per destination row, including any padding"
+ @param dst_format : "Pixel format to write"
+ @param [in] src : "Source pixel buffer, pointing to the top left of the whole image"
+ @param src_stride : "Bytes per source row, including any padding"
+ @param src_format : "Pixel format of the source"
+ @param rect : "The region to copy in pixels, must be inside both images"
+ @param func : "Optional accelerated converter, null to use the generic path"
+ @require rect.x >= 0 && rect.y >= 0 : "The region may not start outside the image"
+ @require rect.width >= 0 && rect.height >= 0 : "Dimensions may not be negative"
+ @require dst_stride >= ((sz)rect.x + rect.width) * dst_format.channels : "The region is wider than a destination row"
+ @require src_stride >= ((sz)rect.x + rect.width) * src_format.channels : "The region is wider than a source row"
+*>
+fn void copy_image_rect(char* dst, sz dst_stride, GfxFormat dst_format, char* src, sz src_stride, GfxFormat src_format, GfxRect rect, GfxConvertImageDataFn func)
+{
+	dst += rect.y * dst_stride + (sz)rect.x * dst_format.channels;
+	src += rect.y * src_stride + (sz)rect.x * src_format.channels;
+	for (int y = 0; y < rect.height; y++)
+	{
+		copy_image_data(dst, rect.width, 1, dst_format, src, src_format, func);
+		dst += dst_stride;
+		src += src_stride;
+	}
+}
+
+<*
  @require !_gfx.initialized : "Already initialized"
  @require [class_name] class_name.len < 254 : "Class name is too long"
 *>
@@ -2466,7 +2496,22 @@ fn bool GfxWindow.is_hidden(&self)
 *>
 fn void GfxWindow.blit_surface(&self, GfxSurface* surface)
 {
-	_window_blit_surface(self, surface);
+	_window_blit_surface(self, surface, { .size = surface.size });
+}
+
+<*
+ Draw a region of a surface to the same position in the window.
+
+ The surface must already have been drawn in full at the current window size, otherwise the pixels outside the region are undefined.
+ Some platforms draw the entire surface.
+
+ @param [in] surface : "The surface to present"
+ @param rect : "The region to draw in pixels, clipped to the surface"
+ @require surface != null
+*>
+fn void GfxWindow.blit_surface_rect(&self, GfxSurface* surface, GfxRect rect)
+{
+	(void)_window_blit_surface(self, surface, rect.intersection({ .size = surface.size }));
 }
 
 <*

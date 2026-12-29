@@ -422,7 +422,7 @@ fn GfxPoint _get_global_mouse()
 <*
  Blit the surface to the window
 *>
-fn void _window_blit_surface(GfxWindow* win, GfxSurface* surface)
+fn void _window_blit_surface(GfxWindow* win, GfxSurface* surface, GfxRect rect)
 {
 	$switch:
 		$case $feat(MACOS):
@@ -430,14 +430,14 @@ fn void _window_blit_surface(GfxWindow* win, GfxSurface* surface)
 		$case $feat(WASM):
 			return wasm::window_blit_surface(win, surface);
 		$case $feat(WIN32):
-			return win32::window_blit_surface(win, surface);
+			return win32::window_blit_surface(win, surface, rect);
 		$case WAYLAND_ONLY:
-			return wl::window_blit_surface(win, surface);
+			return wl::window_blit_surface(win, surface, rect);
 		$case X11_ONLY:
-			return x11::window_blit_surface(win, surface);
+			return x11::window_blit_surface(win, surface, rect);
 		$case X11_OR_WAYLAND:
-			if (_gfx.use_wayland) return wl::window_blit_surface(win, surface);
-			return x11::window_blit_surface(win, surface);
+			if (_gfx.use_wayland) return wl::window_blit_surface(win, surface, rect);
+			return x11::window_blit_surface(win, surface, rect);
 		$default:
 			unreachable();
 	$endswitch

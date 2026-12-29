@@ -214,6 +214,7 @@
 - Add `gfx::request_clipboard`, which gets the clipboard in a `CLIPBOARD_RECEIVED` event instead of waiting for it.
 - Optimizations to `String` methods: `index_of_char`, `rindex_of_char`, `index_of`, `rindex_of`, `convert_to_upper` and `convert_to_lower`.
 - Optimizations to `String.to_double` and `String.to_float`.
+- Allow blitting to a sub rectangle.
 
 ## 0.8.7 Change list
 
