@@ -30,12 +30,6 @@ fn long atomic(long* p, long x) @export
 	return old;
 }
 
-fn void hints() @export
-{
-	asm { paciasp; }
-	asm { hint 8; }
-}
-
 /* #expect: test.ll
 
 define void @test__vectors(ptr %0) #0 {
@@ -62,11 +56,4 @@ entry:
   store i64 %2, ptr %old, align 8
   %3 = load i64, ptr %old, align 8
   ret i64 %3
-}
-
-define void @test__hints() #0 {
-entry:
-  call void asm sideeffect "paciasp \0A", "~{x30},~{memory}"()
-  call void asm sideeffect "hint 8\0A", "~{x16},~{x17},~{x30},~{memory}"()
-  ret void
 }

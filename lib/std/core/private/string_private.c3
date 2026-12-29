@@ -398,3 +398,54 @@ macro string_flip_case(self, char $first_letter, bool $vectors = $$VECTOR_SIZE >
 		if ((char)(self[i] - $first_letter) < 26) self[i] ^= 0x20;
 	}
 }
+
+<*
+ Load the first 1 - 8 digits of a longer or equally long string, padded with '0' on the left to eight digits.
+
+ @require count > 0 && count <= 8 && count <= len
+*>
+macro ulong load_padded_digits(char* ptr, sz count, sz len) @private
+{
+	ulong value;
+	int padding = (int)(8 - count) * 8;
+	switch
+	{
+		case len >= 8:
+			value = load_eight(ptr) << padding;
+		case len >= 4:
+			uint first = mem::load((uint*)ptr, 1);
+			uint last = mem::load((uint*)(ptr + len - 4), 1);
+			$if env::BIG_ENDIAN:
+				first = bswap(first);
+				last = bswap(last);
+			$endif
+			value = (ulong)first << padding | (ulong)last << 32;
+		default:
+			value = (ulong)ptr[0] << padding | (ulong)ptr[len / 2] << (padding + (int)(len / 2) * 8) | (ulong)ptr[len - 1] << 56;
+	}
+	return value | 0x30303030303030 >> (56 - padding);
+}
+
+<*
+ Convert plain decimal digits, eight at a time.
+
+ @return? MALFORMED_INTEGER : "If there is anything but digits, or the value does not fit"
+*>
+macro decimal_to_integer(char[] digits, bool is_negative, $Type) @private
+{
+	var $Unsigned = $Type::size > 8 ??? uint128 : ulong;
+	sz len = digits.len;
+	if (!len) return MALFORMED_INTEGER~;
+	sz head = (len - 1) % 8 + 1;
+	ulong chunk = load_padded_digits(digits.ptr, head, len);
+	if (!is_eight_digits(chunk)) return MALFORMED_INTEGER~;
+	$Unsigned value = eight_digits(chunk);
+	for (sz i = head; i < len; i += 8)
+	{
+		chunk = load_eight(digits.ptr + i);
+		if (!is_eight_digits(chunk)) return MALFORMED_INTEGER~;
+		value = value.overflow_mul(100000000).overflow_add(eight_digits(chunk)) ?? MALFORMED_INTEGER~!;
+	}
+	if (value > ($Unsigned)$Type::max + ($Unsigned)is_negative) return MALFORMED_INTEGER~;
+	return ($Type)(is_negative ? -value : value);
+}
