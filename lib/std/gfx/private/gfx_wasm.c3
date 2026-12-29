@@ -40,6 +40,11 @@ fn void poll_events_platform()
 		gfx::_pending_resize_w = 0;
 		gfx::_pending_resize_h = 0;
 	}
+	// The queue merges drops, so a second one has to wait for the next poll to keep its own position.
+	while (gfx::_gfx.root && gfx::_pending_drag_events > 0 && !gfx::_gfx.window_state.data_drop)
+	{
+		gfx::_wasm_next_drag_event(gfx::_gfx.root);
+	}
 }
 
 fn void _wait_platform(Duration duration)
@@ -133,7 +138,7 @@ fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flag
 	gfx::gfxJsSetWindowTitle((ZString)name, name.len);
 	gfx::gfxJsSetupWindowListeners(win);
 
-	if (flags.allow_dnd) win.internal.flags.allow_dnd = true;
+	win.set_dnd(flags.allow_dnd);
 
 	gfx::gfxJsSetupDropListeners(win);
 
@@ -146,6 +151,7 @@ fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flag
 fn void window_destroy_platform(GfxWindow* win)
 {
 	gfx::gfxJsRemoveWindowListeners(win);
+	gfx::gfxJsRemoveDropListeners(win);
 }
 
 fn GfxPoint window_fetch_size(GfxWindow* win)
@@ -522,7 +528,7 @@ constset DomKey : inline int
 }
 
 module std::gfx @feat(WASM) @private;
-import std::math, std::time;
+import std::math, std::time, libc;
 import std::gfx::egl @public;
 import std::gfx::wasm @public;
 
@@ -560,15 +566,18 @@ struct WgpuEmscriptenSurfaceSourceCanvasHTMLSelector
 }
 
 
-// Path of the file being dropped. The JS drop listener writes it here before calling _emscripten_on_drop.
-char[512] _drop_path;
-
-// Called by the JS drop listener through the function table, once the dropped file has been written to MEMFS.
-fn void _emscripten_on_drop(int path_len)
+struct WasmDragEvent
 {
-	if (!_gfx.root) return;
-	_data_drop_callback(_gfx.root, _drop_path[:path_len], FILE);
+	int action;
+	int target_x;
+	int target_y;
+	int screen_x;
+	int screen_y;
+	int dropped_paths;
 }
+
+// Written by the JS drag listeners.
+int _pending_drag_events;
 
 fn void handle_key_event_callback(ZString code, uint codepoint, bool press)
 {
@@ -636,6 +645,7 @@ extern fn int emscripten_webgl_create_context(ZString target, EmscriptenWebGLCon
 // Emscripten libc script evaluation (direct C equivalent of EM_ASM)
 extern fn void emscripten_run_script(ZString script) @cname("emscripten_run_script");
 extern fn int emscripten_run_script_int(ZString script) @cname("emscripten_run_script_int");
+extern fn ZString emscripten_run_script_string(ZString script) @cname("emscripten_run_script_string");
 
 // RGFW EM_ASM macros ported directly to emscripten_run_script
 fn double gfxJsDevicePixelRatio() => (double)emscripten_run_script_int("window.devicePixelRatio || 1;");
@@ -704,8 +714,8 @@ fn void gfxJsSetupWindowListeners(GfxWindow* win)
 	emscripten_set_mousedown_callback_on_thread(target_canvas, null, 0, &c3_on_mousedown, thread_ctx);
 	emscripten_set_mouseup_callback_on_thread(target_win, null, 0, &c3_on_mouseup, thread_ctx);
 	emscripten_set_wheel_callback_on_thread(target_canvas, null, 0, &c3_on_wheel, thread_ctx);
-	emscripten_set_focusin_callback_on_thread(target_win, null, 0, &c3_on_focusin, thread_ctx);
-	emscripten_set_focusout_callback_on_thread(target_win, null, 0, &c3_on_focusout, thread_ctx);
+	emscripten_set_focusin_callback_on_thread(target_canvas, null, 0, &c3_on_focusin, thread_ctx);
+	emscripten_set_focusout_callback_on_thread(target_canvas, null, 0, &c3_on_focusout, thread_ctx);
 	emscripten_set_keydown_callback_on_thread(target_win, null, 1, &c3_on_keydown, thread_ctx);
 	emscripten_set_keyup_callback_on_thread(target_win, null, 1, &c3_on_keyup, thread_ctx);
 }
@@ -727,36 +737,170 @@ fn void gfxJsRemoveWindowListeners(GfxWindow* win = null)
 	emscripten_set_mousedown_callback_on_thread(target_canvas, null, 0, null, thread_ctx);
 	emscripten_set_mouseup_callback_on_thread(target_win, null, 0, null, thread_ctx);
 	emscripten_set_wheel_callback_on_thread(target_canvas, null, 0, null, thread_ctx);
-	emscripten_set_focusin_callback_on_thread(target_win, null, 0, null, thread_ctx);
-	emscripten_set_focusout_callback_on_thread(target_win, null, 0, null, thread_ctx);
+	emscripten_set_focusin_callback_on_thread(target_canvas, null, 0, null, thread_ctx);
+	emscripten_set_focusout_callback_on_thread(target_canvas, null, 0, null, thread_ctx);
 	emscripten_set_keydown_callback_on_thread(target_win, null, 1, null, thread_ctx);
 	emscripten_set_keyup_callback_on_thread(target_win, null, 1, null, thread_ctx);
 }
 
-// Dropped files are written to MEMFS under /tmp, and the path is delivered as a FILE drop.
-// The path is handed to C3 through _drop_path and a call to _emscripten_on_drop via the function table.
+<*
+ Each drop gets its own directory under /tmp. The dropped files appear there as read-only files
+ that keep only the browser's File handle, and are read from it on demand.
+*>
 fn void gfxJsSetupDropListeners(GfxWindow* win = null)
 {
+	emscripten_run_script(string::tformat_zstr(`
+		(() => {
+			const canvas = document.querySelector('%s') || Module.canvas;
+			if (!canvas) return;
+			const BLOCK_SIZE = 128 * 1024;
+
+			// A synchronous request on the main thread can only return text. The leading 'x' keeps
+			// a byte order mark at the start of the block from changing how the text is decoded.
+			const readBlock = (file, start, size) => {
+				const url = URL.createObjectURL(new Blob(['x', file.slice(start, start + size)]));
+				const request = new XMLHttpRequest();
+				try {
+					request.open('GET', url, false);
+					request.overrideMimeType('text/plain; charset=x-user-defined');
+					request.send();
+				} catch (error) {
+					throw new FS.ErrnoError(%d);
+				} finally {
+					URL.revokeObjectURL(url);
+				}
+				const text = request.responseText;
+				if (text.length !== size + 1) throw new FS.ErrnoError(%d);
+				const bytes = new Uint8Array(size);
+				for (let i = 0; i < bytes.length; i++) bytes[i] = text.charCodeAt(i + 1);
+				return { start, bytes };
+			};
+
+			const addFile = async (path, file) => {
+				// WasmFS has no nodes to attach a read function to.
+				if (!FS.createNode) {
+					FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+					return;
+				}
+				const node = FS.create(path, 0o444);
+				const memoryOps = node.stream_ops;
+				const read = (stream, buffer, offset, length, position) => {
+					const end = Math.min(position + length, node.usedBytes);
+					let current = position;
+					while (current < end) {
+						const start = Math.floor(current / BLOCK_SIZE) * BLOCK_SIZE;
+						if (stream.dropBlock?.start !== start) {
+							const size = Math.min(BLOCK_SIZE, node.usedBytes - start);
+							stream.dropBlock = readBlock(file, start, size);
+						}
+						const part = stream.dropBlock.bytes.subarray(current - start, end - start);
+						buffer.set(part, offset + current - position);
+						current += part.length;
+					}
+					return current - position;
+				};
+				const mmap = (stream, length, position, prot, flags) => {
+					const contents = new Uint8Array(length);
+					read(stream, contents, 0, length, position);
+					return memoryOps.mmap({ node: { mode: node.mode, contents } }, length, 0, prot, flags);
+				};
+				node.usedBytes = file.size;
+				node.stream_ops = { llseek: memoryOps.llseek, read, mmap };
+			};
+
+			const addEntry = async (path, entry) => {
+				if (entry.isFile) {
+					await addFile(path, await new Promise((resolve, reject) => entry.file(resolve, reject)));
+					return;
+				}
+				FS.mkdir(path);
+				const reader = entry.createReader();
+				while (true) {
+					const children = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+					if (!children.length) return;
+					for (const child of children) {
+						await addEntry(path + '/' + child.name, child).catch(console.error);
+					}
+				}
+			};
+
+			const getPosition = (event) => {
+				const rect = canvas.getBoundingClientRect();
+				return [event.clientX - (rect.left | 0), event.clientY - (rect.top | 0), event.screenX, event.screenY];
+			};
+
+			Module.gfxDragEvents = Module.gfxDragEvents || [];
+			Module.gfxDroppedPaths = Module.gfxDroppedPaths || [];
+			const queueEvent = (action, position, paths) => {
+				Module.gfxDroppedPaths.push(...paths);
+				HEAP32[%d] = Module.gfxDragEvents.push([action, ...position, paths.length]);
+			};
+
+			const onDrag = (action) => (event) => {
+				// Without this the browser opens the dropped file in place of the page.
+				event.preventDefault();
+				if (!canvas.gfxAllowDnd) {
+					event.dataTransfer.dropEffect = 'none';
+					return;
+				}
+				if (event.dataTransfer.types.includes('Files')) queueEvent(action, getPosition(event), []);
+			};
+			canvas.gfxDragListeners?.abort();
+			canvas.gfxDragListeners = new AbortController();
+			const options = { signal: canvas.gfxDragListeners.signal };
+			canvas.addEventListener('dragenter', onDrag(%d), options);
+			canvas.addEventListener('dragover', onDrag(%d), options);
+			canvas.addEventListener('dragleave', onDrag(%d), options);
+			canvas.addEventListener('drop', async (event) => {
+				event.preventDefault();
+				if (typeof FS === 'undefined') return;
+				const position = getPosition(event);
+				// The items are only readable until the first await.
+				const dropped = [...event.dataTransfer.items].filter((item) => item.kind === 'file').map((item) => {
+					const entry = item.webkitGetAsEntry();
+					return entry?.isDirectory ? entry : item.getAsFile();
+				});
+				const paths = [];
+				const names = new Set();
+				let directory;
+				for (const source of dropped) {
+					if (!directory || names.has(source.name)) {
+						Module.gfxDropCount = (Module.gfxDropCount || 0) + 1;
+						directory = '/tmp/drop-' + Module.gfxDropCount;
+						FS.mkdir(directory);
+						names.clear();
+					}
+					names.add(source.name);
+					const path = directory + '/' + source.name;
+					try {
+						await (source instanceof File ? addFile : addEntry)(path, source);
+						paths.push(path);
+					} catch (error) {
+						console.error(error);
+					}
+				}
+				if (paths.length) queueEvent(%d, position, paths);
+			}, options);
+		})();`,
+		_wasm_target(win), (int)Errno.EIO, (int)Errno.EIO, (uptr)&_pending_drag_events / int::size,
+		GfxDndActionType.ENTER.ordinal, GfxDndActionType.MOVE.ordinal, GfxDndActionType.EXIT.ordinal,
+		GfxDndActionType.MOVE.ordinal
+	));
+}
+
+fn void gfxJsRemoveDropListeners(GfxWindow* win)
+{
 	emscripten_run_script(string::tformat_zstr(
-		"var canvas = document.querySelector('%s') || Module.canvas;"
-		"if (canvas) {"
-		"  canvas.addEventListener('dragover', (e) => { e.preventDefault(); return false; }, true);"
-		"  canvas.addEventListener('drop', (e) => {"
-		"    e.preventDefault();"
-		"    if (typeof FS === 'undefined') return;"
-		"    for (const file of e.dataTransfer.files) {"
-		"      file.arrayBuffer().then((buf) => {"
-		"        const path = '/tmp/' + file.name;"
-		"        FS.writeFile(path, new Uint8Array(buf));"
-		"        const bytes = new TextEncoder().encode(path).subarray(0, %d);"
-		"        HEAPU8.set(bytes, %d);"
-		"        HEAPU8[%d + bytes.length] = 0;"
-		"        wasmTable.get(%d)(bytes.length);"
-		"      });"
-		"    }"
-		"  }, true);"
-		"}",
-		_wasm_target(win), (int)_drop_path.len - 1, (int)(uptr)&_drop_path, (int)(uptr)&_drop_path, (int)(uptr)&_emscripten_on_drop
+		"var el = document.querySelector('%s') || Module.canvas; if (el) el.gfxDragListeners?.abort();",
+		_wasm_target(win)
+	));
+}
+
+fn void gfxJsSetAllowDnd(GfxWindow* win, bool allow)
+{
+	emscripten_run_script(string::tformat_zstr(
+		"var el = document.querySelector('%s') || Module.canvas; if (el) el.gfxAllowDnd = %s;",
+		_wasm_target(win), allow
 	));
 }
 
@@ -925,6 +1069,30 @@ fn GfxPoint _wasm_mouse_pos(EmscriptenMouseEvent* e)
 	return _wasm_pos(e.targetX, e.targetY);
 }
 
+fn void _wasm_next_drag_event(GfxWindow* win) => @pool()
+{
+	_pending_drag_events--;
+	WasmDragEvent event;
+	emscripten_run_script(string::tformat_zstr("HEAP32.set(Module.gfxDragEvents.shift(), %d);", (uptr)&event / int::size));
+
+	GfxDndActionType action = (GfxDndActionType)event.action;
+	GfxPoint pos = action == EXIT ? win.internal.last_mouse : _wasm_pos(event.target_x, event.target_y);
+	// Listing a dropped folder takes time, so the mouse may have moved since the drop.
+	if (action != EXIT && !event.dropped_paths)
+	{
+		_global_mouse_x = event.screen_x;
+		_global_mouse_y = event.screen_y;
+		_mouse_motion_callback(win, pos);
+	}
+	_data_drag_callback(win, FILE, action, pos);
+
+	for (int i = 0; i < event.dropped_paths; i++)
+	{
+		ZString path = emscripten_run_script_string("Module.gfxDroppedPaths.shift()");
+		_data_drop_callback(win, path.str_view(), FILE);
+	}
+}
+
 fn int c3_on_mousemove(int event_type, EmscriptenMouseEvent* e, void* user_data)
 {
 	GfxPoint pos = _wasm_mouse_pos(e);
@@ -935,6 +1103,8 @@ fn int c3_on_mousemove(int event_type, EmscriptenMouseEvent* e, void* user_data)
 
 fn int c3_on_mousedown(int event_type, EmscriptenMouseEvent* e, void* user_data)
 {
+	// Returning 1 stops the browser from focusing the canvas itself.
+	gfxJsFocusCanvas(_gfx.root);
 	GfxPoint pos = _wasm_mouse_pos(e);
 	_mouse_motion_callback(_gfx.root, pos);
 	int b = (int)e.button;

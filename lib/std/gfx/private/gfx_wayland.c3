@@ -213,7 +213,8 @@ fn void poll_events_platform()
 	_continue_transfers();
 	_continue_requested_paste();
 
-	if (wl_display_flush(ctx.wl_display) == -1 && libc::errno() != EAGAIN) return;
+	defer _check_connection();
+	wl_display_flush(ctx.wl_display);
 
 	_send_key_repeat_maybe();
 
@@ -239,6 +240,17 @@ fn void poll_events_platform()
 		}
 		if (wl_display_read_events(ctx.wl_display) == -1) return;
 		if (wl_display_dispatch_pending(ctx.wl_display) != 0) return;
+	}
+}
+
+fn void _check_connection() @local
+{
+	if (gfx::_gfx.connection_lost || !wl_display_get_error(ctx.wl_display)) return;
+	gfx::_gfx.connection_lost = true;
+	log::error("The Wayland connection was lost.", category: log::CATEGORY_VIDEO);
+	foreach (win : gfx::_gfx.windows)
+	{
+		if (!win.internal.is_collected && !win.internal.should_close) gfx::_window_close_callback(win);
 	}
 }
 
@@ -273,6 +285,7 @@ fn void? _wait_platform(Duration duration)
 	List{Posix_pollfd} fds;
 	fds.init(mem);
 	defer fds.free();
+	defer _check_connection();
 	defer catch wl_display_cancel_read(ctx.wl_display);
 
 	gfx::_reset_prev_state();
@@ -284,8 +297,8 @@ fn void? _wait_platform(Duration duration)
 			if (wl_display_dispatch_pending(ctx.wl_display) < 0) return io::GENERAL_ERROR~;
 			if (gfx::_gfx.event_len > 0 || ctx.woken) return;
 		}
-		bool needs_flush = wl_display_flush(ctx.wl_display) == -1;
-		if (needs_flush && libc::errno() != EAGAIN) return io::GENERAL_ERROR~;
+		// Any other error is a lost connection, which has to be read to be noticed.
+		bool needs_flush = wl_display_flush(ctx.wl_display) == -1 && libc::errno() == EAGAIN;
 		while (true)
 		{
 			long ms = -1;
@@ -337,8 +350,7 @@ fn void? _wait_platform(Duration duration)
 			Posix_pollfd display = fds[0];
 			if (needs_flush && display.revents & os::POLLOUT)
 			{
-				needs_flush = wl_display_flush(ctx.wl_display) < 0;
-				if (needs_flush && libc::errno() != EAGAIN) return io::GENERAL_ERROR~;
+				needs_flush = wl_display_flush(ctx.wl_display) == -1 && libc::errno() == EAGAIN;
 			}
 			if (display.revents & os::POLLIN)
 			{
@@ -376,6 +388,7 @@ fn void monitor_node_free(GfxMonitorNode* node)
 	foreach (win : gfx::_gfx.windows)
 	{
 		if (win.src.active_monitor == node) win.src.active_monitor = null;
+		if (win.src.role.layer.monitor == &node.mon) win.src.role.layer.monitor = null;
 	}
 	if (node.output) wl_output_release(node.output);
 	if (node.xdg_output) zxdg_output_v1_destroy(node.xdg_output);
@@ -459,6 +472,7 @@ fn GfxMouse*? create_standard_mouse(GfxMouseIcon mouse)
 	GfxSurface* surface = mem::new(GfxSurface);
 	surface.size = { (int)cursor_image.width, (int)cursor_image.height };
 	surface.native.wl_buffer = cursor_buffer;
+	surface.native.hotspot = { (int)cursor_image.hotspot_x, (int)cursor_image.hotspot_y };
 	return (GfxMouse*)surface;
 }
 
@@ -477,6 +491,7 @@ fn GfxPoint get_global_mouse()
 
 fn void window_blit_surface(GfxWindow* win, GfxSurface* surface)
 {
+	if (!win.src.configured) return;
 	GfxPoint min = math::min(win.size, surface.size);
 	surface.native.wl_buffer = wl_shm_pool_create_buffer(surface.native.pool, 0, ...min, surface.size.x * 4, WL_SHM_FORMAT_ARGB8888);
 	gfx::copy_image_data(surface.native.buffer, min.x, min.y, surface.native.format, surface.data, surface.format, surface.convert_fn);
@@ -491,47 +506,55 @@ fn void window_blit_surface(GfxWindow* win, GfxSurface* surface)
 
 fn void window_set_layer_anchor(GfxWindow* win, WlAnchor anchor)
 {
-	if (!win.src.layer_surface) return;
-	zwlr_layer_surface_v1_set_anchor(win.src.layer_surface, (uint)(char)anchor);
-	wl_surface_commit(win.src.surface);
+	win.src.role.layer.anchor = anchor;
+	_update_layer(win);
 }
 
 fn void window_set_layer_exclusive_zone(GfxWindow* win, int zone)
 {
-	if (!win.src.layer_surface) return;
-	zwlr_layer_surface_v1_set_exclusive_zone(win.src.layer_surface, zone);
-	wl_surface_commit(win.src.surface);
+	win.src.role.layer.exclusive_zone = zone;
+	_update_layer(win);
 }
 
 fn void window_set_layer_margin(GfxWindow* win, WlMargin margin)
 {
-	if (!win.src.layer_surface) return;
-	zwlr_layer_surface_v1_set_margin(win.src.layer_surface, margin.top, margin.right, margin.bottom, margin.left);
-	wl_surface_commit(win.src.surface);
+	win.src.role.layer.margin = margin;
+	_update_layer(win);
 }
 
 fn void window_set_layer_keyboard_interactivity(GfxWindow* win, WlKeyboardInteractivity mode)
 {
-	if (!win.src.layer_surface) return;
-	zwlr_layer_surface_v1_set_keyboard_interactivity(win.src.layer_surface, (uint)mode);
-	wl_surface_commit(win.src.surface);
+	win.src.role.layer.keyboard = mode;
+	_update_layer(win);
 }
 
 fn void window_set_layer(GfxWindow* win, WlLayer layer)
 {
-	if (!win.src.layer_surface) return;
-	zwlr_layer_surface_v1_set_layer(win.src.layer_surface, (uint)layer);
-	wl_surface_commit(win.src.surface);
+	win.src.role.layer.layer = layer;
+	_update_layer(win);
 }
 
 fn void window_set_layer_exclusive_edge(GfxWindow* win, WlAnchor edge)
 {
-	if (!win.src.layer_surface) return;
-	if (wl_proxy_get_version(win.src.layer_surface) >= 5)
-	{
-		zwlr_layer_surface_v1_set_exclusive_edge(win.src.layer_surface, (uint)(char)edge);
-		wl_surface_commit(win.src.surface);
-	}
+	win.src.role.exclusive_edge = edge;
+	_update_layer(win);
+}
+
+fn void _update_layer(GfxWindow* win) @local
+{
+	WlProxy* surface = win.src.layer_surface;
+	if (!surface) return;
+	GfxWaylandRole* role = &win.src.role;
+	WlLayerConfig* layer = &role.layer;
+	uint version = wl_proxy_get_version(surface);
+	zwlr_layer_surface_v1_set_size(surface, (uint)role.layer_size.x, (uint)role.layer_size.y);
+	zwlr_layer_surface_v1_set_anchor(surface, (uint)layer.anchor);
+	zwlr_layer_surface_v1_set_exclusive_zone(surface, layer.exclusive_zone);
+	zwlr_layer_surface_v1_set_margin(surface, layer.margin.top, layer.margin.right, layer.margin.bottom, layer.margin.left);
+	zwlr_layer_surface_v1_set_keyboard_interactivity(surface, (uint)layer.keyboard);
+	if (version >= 2) zwlr_layer_surface_v1_set_layer(surface, (uint)layer.layer);
+	if (version >= 5) zwlr_layer_surface_v1_set_exclusive_edge(surface, (uint)role.exclusive_edge);
+	wl_surface_commit(win.src.surface);
 }
 
 fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flags, void* platform_data = null) => @pool()
@@ -543,12 +566,17 @@ fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flag
 	}
 	if (platform_data)
 	{
-		_bind_layer_shell(win, platform_data)!;
+		WlLayerConfig config = *(WlLayerConfig*)platform_data;
+		// The caller may have passed a copy of the monitor.
+		if (config.monitor) config.monitor = config.monitor.node ? &config.monitor.node.mon : null;
+		config.namespace = (config.namespace ?: "gfx-layer").copy(mem);
+		win.src.role = { .is_layer = true, .layer_size = win.size, .layer = config };
 	}
 	else
 	{
-		_bind_xdg_shell(win, name, flags);
+		win.src.role.app_id = name.copy(mem);
 	}
+	_create_role(win)!;
 	_init_graphics_and_show(win, flags)!;
 }
 
@@ -566,13 +594,14 @@ fn void window_destroy_platform(GfxWindow* win)
 		ctx.kb_owner = null;
 		ctx.last_key = 0;
 	}
-	if (win.src.layer_surface) zwlr_layer_surface_v1_destroy(win.src.layer_surface);
-	if (win.src.decoration) zxdg_toplevel_decoration_v1_destroy(win.src.decoration);
-	if (win.src.xdg_toplevel) xdg_toplevel_destroy(win.src.xdg_toplevel);
-	wl_surface_destroy(win.src.custom_cursor_surface);
-	if (win.src.locked_pointer) zwp_locked_pointer_v1_destroy(win.src.locked_pointer);
-	if (win.src.xdg_surface) xdg_surface_destroy(win.src.xdg_surface);
+	_destroy_role(win);
+	if (win.src.confined_pointer) zwp_confined_pointer_v1_destroy(win.src.confined_pointer);
 	wl_surface_destroy(win.src.surface);
+	if (win.src.role.icon) xdg_toplevel_icon_v1_destroy(win.src.role.icon);
+	if (win.src.role.icon_surface) win.src.role.icon_surface.destroy();
+	free(win.src.role.app_id);
+	free(win.src.role.title);
+	free(win.src.role.layer.namespace);
 }
 
 fn GfxPoint window_fetch_size(GfxWindow* win) => win.get_size();
@@ -589,10 +618,58 @@ fn void window_focus(GfxWindow* win) {}
 
 fn void window_hide(GfxWindow* win)
 {
-	wl_surface_attach(win.src.surface, null, 0, 0);
-	wl_surface_commit(win.src.surface);
-	win.src.configured = false;
 	win.internal.flags.hide = true;
+	if (!_has_role(win)) return;
+	GfxEglContext* egl = win.src.ctx.egl;
+	if (win.src.has_swapchain) _wait_for_frames(win);
+	// With vsync, a swap on another thread never ends once the window is unmapped.
+	for (int i = 0; i < 100 && egl && egl.is_swapping; i++) os::poll(null, 0, 1);
+	// Unmapping with a null buffer isn't enough: the compositor only configures the surface
+	// again if it had a buffer, and configures sent before the unmap must not be acked.
+	_destroy_role(win);
+
+	// EGL may have queued frames on the surface. They would hold back removing the buffer, and
+	// are never reported as shown, which the next swap may wait for.
+	if (!egl || egl.wl_surface != win.src.surface) return;
+	if (win.src.confined_pointer) zwp_confined_pointer_v1_destroy(win.src.confined_pointer);
+	win.src.confined_pointer = null;
+	_init_base_surface(win);
+	if (egl::get_current_context() == egl.ctx) egl::set_current_window(win);
+	// The compositor's own leave events don't name the new surface.
+	if (ctx.mouse_owner == win) _pointer_leave_cb(null, ctx.wl_pointer, 0, win.src.surface);
+	if (ctx.kb_owner == win) _keyboard_leave_cb(null, ctx.wl_keyboard, 0, win.src.surface);
+}
+
+<*
+ Wait until the frames already presented are shown. The driver can wait forever for one that
+ is still queued when the window is unmapped. An obscured window may never show them, so the
+ wait is limited.
+
+ @param [&inout] win
+*>
+fn void _wait_for_frames(GfxWindow* win) @local
+{
+	static WlCallbackListener listener = { .done = &_frame_done_cb };
+	bool done;
+	WlProxy* callback = wl_surface_frame(win.src.surface);
+	defer wl_callback_destroy(callback);
+	wl_callback_add_listener(callback, &listener, &done);
+	wl_surface_commit(win.src.surface);
+	Posix_pollfd readable = { .fd = wl_display_get_fd(ctx.wl_display), .events = os::POLLIN };
+	Clock start = clock::now();
+	while (!done && start.to_now().to_ms() < 100)
+	{
+		int events = wl_display_roundtrip(ctx.wl_display);
+		if (events < 0 || !_has_role(win)) return;
+		// Sway shows no frames until a new configure is committed.
+		if (events) wl_surface_commit(win.src.surface);
+		if (!done) os::poll(&readable, 1, 10);
+	}
+}
+
+fn void _frame_done_cb(void* data, WlProxy* callback, uint time) @local
+{
+	*(bool*)data = true;
 }
 
 fn bool window_is_floating(GfxWindow* win) => !win.is_fullscreen() && !window_is_maximized(win);
@@ -610,7 +687,8 @@ fn void window_maximize_platform(GfxWindow* win)
 
 fn void window_minimize_platform(GfxWindow* win)
 {
-	if (!win.src.xdg_toplevel) return;
+	// While show() waits, the focus loss from the last hide() may still arrive.
+	if (!win.src.xdg_toplevel || !win.src.configured) return;
 	if (window_is_maximized(win)) return;
 	win.internal.old_bounds = win.bounds;
 	win.src.minimized = true;
@@ -637,11 +715,8 @@ fn void window_resize_platform(GfxWindow* win, GfxSize size)
 	if (ctx.compositor != null)
 	{
 		if (win.src.xdg_surface) xdg_surface_set_window_geometry(win.src.xdg_surface, 0, 0, ...size);
-		if (win.src.layer_surface)
-		{
-			zwlr_layer_surface_v1_set_size(win.src.layer_surface, (uint)size.x, (uint)size.y);
-			wl_surface_commit(win.src.surface);
-		}
+		win.src.role.layer_size = size;
+		_update_layer(win);
 		if (win.src.ctx.egl && win.src.ctx.egl.egl_window) wl_egl_window_resize(win.src.ctx.egl.egl_window, ...size, 0, 0);
 	}
 }
@@ -654,8 +729,7 @@ fn void window_restore_platform(GfxWindow* win)
 fn void window_set_aspect_ratio(GfxWindow* win, int w, int h)
 {
 	if (w == 0 && h == 0) return;
-	if (!win.src.xdg_toplevel) return;
-	xdg_toplevel_set_max_size(win.src.xdg_toplevel, w, h);
+	window_set_max_size(win, { w, h });
 }
 
 fn void window_set_border(GfxWindow* win, bool border)
@@ -673,85 +747,92 @@ fn void window_set_capture_mouse_platform(GfxWindow* win, bool capture)
 
 	if (!capture)
 	{
-		if (win.src.locked_pointer) zwp_locked_pointer_v1_destroy(win.src.locked_pointer);
-		win.src.locked_pointer = null;
+		if (win.src.confined_pointer) zwp_confined_pointer_v1_destroy(win.src.confined_pointer);
+		win.src.confined_pointer = null;
 		return;
 	}
 
-	if (win.src.locked_pointer || !ctx.wl_pointer) return;
+	if (win.src.confined_pointer || !ctx.wl_pointer) return;
 
-	win.src.locked_pointer = zwp_pointer_constraints_v1_lock_pointer(ctx.constraint_manager, win.src.surface, ctx.wl_pointer, null, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
-	static ZwpLockedPointerV1Listener listener = { .locked = &_pointer_locked_cb, .unlocked = &_unlocked_noop_cb };
-	zwp_locked_pointer_v1_add_listener(win.src.locked_pointer, &listener, null);
+	win.src.confined_pointer = zwp_pointer_constraints_v1_confine_pointer(ctx.constraint_manager, win.src.surface, ctx.wl_pointer, null, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
 }
 
 fn void window_set_floating(GfxWindow* win, bool floating) {}
 
 fn void window_set_fullscreen(GfxWindow* win, bool fullscreen)
 {
+	if (win.src.role.is_layer) return;
+	win.internal.flags.fullscreen = fullscreen;
+	if (fullscreen) win.internal.old_bounds = win.bounds;
 	if (!win.src.xdg_toplevel) return;
 	if (fullscreen)
 	{
-		win.internal.flags.fullscreen = true;
-		win.internal.old_bounds = win.bounds;
 		xdg_toplevel_set_fullscreen(win.src.xdg_toplevel, null);
 	}
 	else
 	{
-		win.internal.flags.fullscreen = false;
 		xdg_toplevel_unset_fullscreen(win.src.xdg_toplevel);
 	}
 }
 
 fn bool window_set_icon(GfxWindow* win, char* data, int w, int h, GfxFormat format, GfxWindowIconType type)
 {
-	if (!win.src.xdg_toplevel) return false;
-
-	if (!ctx.icon_manager || w != h) return false;
+	if (win.src.role.is_layer || !ctx.icon_manager || w != h) return false;
 
 	GfxSurface*? surface = gfx::create_surface(data, w, h, format);
 	if (catch surface) return false;
-	defer surface.destroy();
 	int min_w = w < surface.size.x ? w : surface.size.x;
 	int min_h = h < surface.size.y ? h : surface.size.y;
 	gfx::copy_image_data(surface.native.buffer, min_w, min_h, surface.native.format, surface.data, surface.format, null);
 	WlProxy* icon = xdg_toplevel_icon_manager_v1_create_icon(ctx.icon_manager);
-	if (!icon) return false;
-	defer xdg_toplevel_icon_v1_destroy(icon);
+	if (!icon)
+	{
+		surface.destroy();
+		return false;
+	}
 	surface.native.wl_buffer = wl_shm_pool_create_buffer(surface.native.pool, 0, w, h, w * 4, WL_SHM_FORMAT_ARGB8888);
 	xdg_toplevel_icon_v1_add_buffer(icon, surface.native.wl_buffer, 1);
-	xdg_toplevel_icon_manager_v1_set_icon(ctx.icon_manager, win.src.xdg_toplevel, icon);
+	if (win.src.xdg_toplevel) xdg_toplevel_icon_manager_v1_set_icon(ctx.icon_manager, win.src.xdg_toplevel, icon);
+	if (win.src.role.icon) xdg_toplevel_icon_v1_destroy(win.src.role.icon);
+	if (win.src.role.icon_surface) win.src.role.icon_surface.destroy();
+	win.src.role.icon = icon;
+	win.src.role.icon_surface = surface;
 	return true;
 }
 
 fn void window_set_max_size(GfxWindow* win, GfxSize size)
 {
-	if (!win.src.xdg_toplevel) return;
-	xdg_toplevel_set_max_size(win.src.xdg_toplevel, ...size);
+	win.src.role.max_size = size;
+	if (win.src.xdg_toplevel) xdg_toplevel_set_max_size(win.src.xdg_toplevel, ...size);
 }
 
 fn void window_set_min_size(GfxWindow* win, GfxSize size)
 {
-	if (!win.src.xdg_toplevel) return;
-	xdg_toplevel_set_min_size(win.src.xdg_toplevel, ...size);
+	win.src.role.min_size = size;
+	if (win.src.xdg_toplevel) xdg_toplevel_set_min_size(win.src.xdg_toplevel, ...size);
 }
 
 fn void window_set_mouse_passthrough(GfxWindow* win, bool passthrough) {}
 
 fn void window_set_mouse_platform(GfxWindow* win, GfxMouse* mouse)
 {
+	// Applied when the pointer enters.
+	if (ctx.mouse_owner != win) return;
 	GfxSurface* surface = (GfxSurface*)mouse;
-	win.src.using_custom_cursor = true;
-	wl_surface_attach(win.src.custom_cursor_surface, surface.native.wl_buffer, 0, 0);
-	wl_surface_damage(win.src.custom_cursor_surface, 0, 0, ...surface.size);
-	wl_surface_commit(win.src.custom_cursor_surface);
+	wl_pointer_set_cursor(ctx.wl_pointer, ctx.mouse_enter_serial, ctx.cursor_surface, ...surface.native.hotspot);
+	wl_surface_attach(ctx.cursor_surface, surface.native.wl_buffer, 0, 0);
+	wl_surface_damage(ctx.cursor_surface, 0, 0, ...surface.size);
+	wl_surface_commit(ctx.cursor_surface);
 }
 
 fn void window_set_name(GfxWindow* win, String name)
 {
-	if (ctx.compositor && win.src.xdg_toplevel) @pool()
+	String title = name.copy(mem);
+	free(win.src.role.title);
+	win.src.role.title = title;
+	if (win.src.xdg_toplevel) @pool()
 	{
-		xdg_toplevel_set_title(win.src.xdg_toplevel, name.zstr_copy(tmem));
+		xdg_toplevel_set_title(win.src.xdg_toplevel, title.zstr_copy(tmem));
 	};
 }
 
@@ -761,13 +842,13 @@ fn void window_set_raw_mouse_mode_platform(GfxWindow* win, bool state)
 {
 	if (!ctx.relative_pointer_manager) return;
 
-	if (!state)
+	if (!ctx.wl_pointer || !gfx::_raw_mouse_enabled())
 	{
 		if (ctx.relative_pointer) zwp_relative_pointer_v1_destroy(ctx.relative_pointer);
 		ctx.relative_pointer = null;
 		return;
 	}
-	if (ctx.relative_pointer || !ctx.wl_pointer) return;
+	if (ctx.relative_pointer) return;
 
 	ctx.relative_pointer = zwp_relative_pointer_manager_v1_get_relative_pointer(ctx.relative_pointer_manager, ctx.wl_pointer);
 	static ZwpRelativePointerV1Listener listener = { .relative_motion = &_rel_pointer_motion_cb };
@@ -777,6 +858,13 @@ fn void window_set_raw_mouse_mode_platform(GfxWindow* win, bool state)
 fn void window_show_platform(GfxWindow* win)
 {
 	win.internal.flags.hide = false;
+	if (!_has_role(win))
+	{
+		// A surface can't get a role while it has a buffer.
+		wl_surface_attach(win.src.surface, null, 0, 0);
+		wl_surface_commit(win.src.surface);
+		if (catch _create_role(win)) return;
+	}
 	if (win.src.xdg_surface)
 	{
 		xdg_surface_set_window_geometry(win.src.xdg_surface, 0, 0, ...win.size);
@@ -832,6 +920,7 @@ fn VkSurfaceKHR? window_create_vulkan_surface(GfxWindow* win, VkInstance instanc
 		.surface = win.src.surface
 	};
 	if (proc(instance, &create_info, null, &surface)) return gfx::SURFACE_CREATION_FAILED~;
+	win.src.has_swapchain = true;
 	return surface;
 }
 
@@ -846,7 +935,9 @@ fn WGPUSurface? window_create_wgpu_surface(GfxWindow* window, WGPUInstance insta
 	from_wl.surface = window.src.surface;
 	WgpuSurfaceDescriptor surface_desc;
 	surface_desc.nextInChain = (WgpuChainedStruct*)&from_wl;
-	return gfx::wgpuInstanceCreateSurface(instance, &surface_desc) ?: gfx::SURFACE_CREATION_FAILED~;
+	WGPUSurface surface = gfx::wgpuInstanceCreateSurface(instance, &surface_desc) ?: gfx::SURFACE_CREATION_FAILED~!;
+	window.src.has_swapchain = true;
+	return surface;
 }
 
 // --- Clipboard
@@ -1172,12 +1263,38 @@ fn void _init_base_surface(GfxWindow* win) @local
 	};
 	wl_surface_add_listener(win.src.surface, &listener, win);
 	wl_surface_set_user_data(win.src.surface, win);
-
-	win.src.custom_cursor_surface = wl_compositor_create_surface(ctx.compositor);
 }
 
-fn void _bind_xdg_shell(GfxWindow* win, String name, GfxWindowFlags flags) @local => @pool()
+fn bool _has_role(GfxWindow* win) @local => win.src.xdg_surface || win.src.layer_surface;
+
+<*
+ Create the xdg or layer surface that lets the window be shown. It takes effect at the next commit.
+
+ @param [&inout] win
+*>
+fn void? _create_role(GfxWindow* win) @local
 {
+	if (win.src.role.is_layer) return _bind_layer_shell(win);
+	_bind_xdg_shell(win);
+}
+
+fn void _destroy_role(GfxWindow* win) @local
+{
+	if (win.src.layer_surface) zwlr_layer_surface_v1_destroy(win.src.layer_surface);
+	if (win.src.decoration) zxdg_toplevel_decoration_v1_destroy(win.src.decoration);
+	if (win.src.xdg_toplevel) xdg_toplevel_destroy(win.src.xdg_toplevel);
+	if (win.src.xdg_surface) xdg_surface_destroy(win.src.xdg_surface);
+	win.src.layer_surface = null;
+	win.src.decoration = null;
+	win.src.xdg_toplevel = null;
+	win.src.xdg_surface = null;
+	win.src.configured = false;
+	win.src.minimized = false;
+}
+
+fn void _bind_xdg_shell(GfxWindow* win) @local => @pool()
+{
+	GfxWaylandRole* role = &win.src.role;
 	win.src.xdg_surface = xdg_wm_base_get_xdg_surface(ctx.xdg_wm_base, win.src.surface);
 	static XdgSurfaceListener surface_listener = { .configure = &_xdg_surface_conf_cb };
 
@@ -1185,7 +1302,13 @@ fn void _bind_xdg_shell(GfxWindow* win, String name, GfxWindowFlags flags) @loca
 	xdg_wm_base_set_user_data(ctx.xdg_wm_base, win);
 
 	win.src.xdg_toplevel = xdg_surface_get_toplevel(win.src.xdg_surface);
-	xdg_toplevel_set_app_id(win.src.xdg_toplevel, name.zstr_copy(tmem));
+	xdg_toplevel_set_app_id(win.src.xdg_toplevel, role.app_id.zstr_copy(tmem));
+	if (role.title) xdg_toplevel_set_title(win.src.xdg_toplevel, role.title.zstr_copy(tmem));
+	if (role.min_size != {}) xdg_toplevel_set_min_size(win.src.xdg_toplevel, ...role.min_size);
+	if (role.max_size != {}) xdg_toplevel_set_max_size(win.src.xdg_toplevel, ...role.max_size);
+	// Requested before the first surface commit so the compositor can include it in the first configure.
+	if (win.internal.flags.maximize) xdg_toplevel_set_maximized(win.src.xdg_toplevel);
+	if (win.internal.flags.fullscreen) xdg_toplevel_set_fullscreen(win.src.xdg_toplevel, null);
 	xdg_surface_set_window_geometry(win.src.xdg_surface, 0, 0, win.width, win.height);
 
 	static XdgToplevelListener toplevel_listener = { .configure = &_xdg_toplevel_conf_cb, .close = &_xdg_toplevel_close_cb };
@@ -1199,24 +1322,18 @@ fn void _bind_xdg_shell(GfxWindow* win, String name, GfxWindowFlags flags) @loca
 		static ZxdgToplevelDecorationV1Listener decoration_listener = { .configure = &_xdg_dec_conf_cb };
 
 		zxdg_toplevel_decoration_v1_add_listener(win.src.decoration, &decoration_listener, win);
-		if (flags.no_border) decoration_mode = ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
+		if (win.internal.flags.no_border) decoration_mode = ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
 		zxdg_toplevel_decoration_v1_set_mode(win.src.decoration, decoration_mode);
 	}
 
-	if (ctx.icon_manager) xdg_toplevel_icon_manager_v1_set_icon(ctx.icon_manager, win.src.xdg_toplevel, null);
+	if (ctx.icon_manager) xdg_toplevel_icon_manager_v1_set_icon(ctx.icon_manager, win.src.xdg_toplevel, role.icon);
 }
 
 fn void? _init_graphics_and_show(GfxWindow* win, GfxWindowFlags flags) @local
 {
 	if (!win.internal.flags.transparent) _window_set_opaque(win);
 
-	// Initial toplevel state must be requested before the first surface commit so
-	// the compositor can include it in the initial configure.
-	if (flags.maximize)
-	{
-		win.internal.old_bounds = win.bounds;
-		_toggle_maximized(win, true);
-	}
+	if (flags.maximize) win.internal.old_bounds = win.bounds;
 	wl_surface_commit(win.src.surface);
 
 	if (!_wait_for_configure(win)) return gfx::SURFACE_CREATION_FAILED~;
@@ -1243,6 +1360,7 @@ fn void _layer_surface_conf_cb(void* data, WlProxy* layer_surface, uint serial, 
 	zwlr_layer_surface_v1_ack_configure(layer_surface, serial);
 	GfxWindow* win = data;
 	if (!win) return;
+	win.src.configured = true;
 
 	int new_w = width != 0 ? (int)width : win.width;
 	int new_h = height != 0 ? (int)height : win.height;
@@ -1259,8 +1377,6 @@ fn void _layer_surface_conf_cb(void* data, WlProxy* layer_surface, uint serial, 
 		if (!(win.internal.flags.transparent)) _window_set_opaque(win);
 		gfx::_window_refresh_callback(win, { 0, 0, ...win.size });
 	}
-
-	win.src.configured = true;
 }
 
 fn void _layer_surface_closed_cb(void* data, WlProxy* layer_surface) @local
@@ -1269,8 +1385,9 @@ fn void _layer_surface_closed_cb(void* data, WlProxy* layer_surface) @local
 	if (win && !win.internal.should_close) gfx::_window_close_callback(win);
 }
 
-fn void? _bind_layer_shell(GfxWindow* win, WlLayerConfig* config) @local => @pool()
+fn void? _bind_layer_shell(GfxWindow* win) @local => @pool()
 {
+	WlLayerConfig* config = &win.src.role.layer;
 	if (!ctx.layer_shell) return gfx::WAYLAND_LAYER_SHELL_NOT_SUPPORTED~;
 
 	WlProxy* wl_output = null;
@@ -1279,7 +1396,7 @@ fn void? _bind_layer_shell(GfxWindow* win, WlLayerConfig* config) @local => @poo
 		wl_output = config.monitor.node.output;
 	}
 
-	ZString ns = (config.namespace ?: "gfx-layer").zstr_copy(tmem);
+	ZString ns = config.namespace.zstr_copy(tmem);
 	win.src.layer_surface = zwlr_layer_shell_v1_get_layer_surface(ctx.layer_shell,
 		win.src.surface, wl_output, (uint)config.layer, ns);
 
@@ -1291,11 +1408,7 @@ fn void? _bind_layer_shell(GfxWindow* win, WlLayerConfig* config) @local => @poo
 	};
 	zwlr_layer_surface_v1_add_listener(win.src.layer_surface, &layer_listener, win);
 
-	zwlr_layer_surface_v1_set_size(win.src.layer_surface, (uint)win.width, (uint)win.height);
-	zwlr_layer_surface_v1_set_anchor(win.src.layer_surface, (uint)(char)config.anchor);
-	zwlr_layer_surface_v1_set_exclusive_zone(win.src.layer_surface, config.exclusive_zone);
-	zwlr_layer_surface_v1_set_margin(win.src.layer_surface, config.margin.top, config.margin.right, config.margin.bottom, config.margin.left);
-	zwlr_layer_surface_v1_set_keyboard_interactivity(win.src.layer_surface, (uint)config.keyboard);
+	_update_layer(win);
 }
 
 fn void _toggle_maximized(GfxWindow* win, bool maximized) @local
@@ -1598,7 +1711,6 @@ fn void _seat_name_cb(void* data, WlProxy* seat, ZString name) @local {}
 fn void _surface_leave_cb(void* data, WlProxy* surface, WlProxy* output) @local {}
 fn void _surface_pref_scale_cb(void* data, WlProxy* surface, int scale) @local {}
 fn void _surface_pref_transform_cb(void* data, WlProxy* surface, uint transform) @local {}
-fn void _unlocked_noop_cb(void* data, WlProxy* p) @local {}
 fn void _output_desc_cb(void* data, WlProxy* output, ZString description) @local {}
 fn void _shm_format_cb(void* data, WlProxy* shm, uint format) @local {}
 
@@ -1902,17 +2014,9 @@ fn void _pointer_enter_cb(void* data, WlProxy* pointer, uint serial, WlProxy* su
 	win.internal.mouse_inside = true;
 	gfx::_gfx.window_state.mouse_enter = true;
 	ctx.mouse_owner = win;
+	win.show_mouse(!win.is_mouse_hidden());
 	window_set_raw_mouse_mode_platform(win, win.internal.raw_mouse || gfx::_gfx.raw_mouse);
 	if (win.internal.capture_mouse && win.internal.in_focus) window_set_capture_mouse_platform(win, true);
-
-	if (win.src.using_custom_cursor)
-	{
-		wl_pointer_set_cursor(pointer, serial, win.src.custom_cursor_surface, 0, 0);
-	}
-	else
-	{
-		win.set_mouse_default();
-	}
 
 	int x = (int)surface_x.to_double();
 	int y = (int)surface_y.to_double();
@@ -1933,11 +2037,6 @@ fn void _pointer_leave_cb(void* data, WlProxy* pointer, uint serial, WlProxy* su
 	gfx::_mouse_notify_callback(win, win.internal.last_mouse, false);
 }
 
-fn void _pointer_locked_cb(void* data, WlProxy* locked_pointer) @local
-{
-	wl_pointer_set_cursor(ctx.wl_pointer, ctx.mouse_enter_serial, null, 0, 0);
-}
-
 fn void _pointer_motion_cb(void* data, WlProxy* pointer, uint time, WlFixed x, WlFixed y) @local
 {
 	GfxWindow* win = ctx.mouse_owner;
@@ -1949,9 +2048,9 @@ fn void _pointer_motion_cb(void* data, WlProxy* pointer, uint time, WlFixed x, W
 
 fn void _rel_pointer_motion_cb(void* data, WlProxy* rel_pointer, uint time_hi, uint time_lo, WlFixed dx, WlFixed dy, WlFixed dx_unaccel, WlFixed dy_unaccel) @local
 {
-	GfxWindow* win = ctx.mouse_owner;
+	GfxWindow* win = ctx.kb_owner;
 	if (!win) return;
-	gfx::_raw_motion_callback(win, { (float)dx.to_double(), (float)dy.to_double() });
+	gfx::_raw_motion_callback(win, { (float)dx_unaccel.to_double(), (float)dy_unaccel.to_double() });
 }
 
 fn void _seat_capabilities_cb(void* data, WlProxy* seat, uint capabilities) @local
@@ -1988,9 +2087,9 @@ fn void _seat_capabilities_cb(void* data, WlProxy* seat, uint capabilities) @loc
 		{
 			if (!win.internal.is_collected) window_set_capture_mouse_platform(win, false);
 		}
-		window_set_raw_mouse_mode_platform(null, false);
 		wl_pointer_release(ctx.wl_pointer);
 		ctx.wl_pointer = null;
+		window_set_raw_mouse_mode_platform(null, false);
 	}
 	if (!(capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && ctx.wl_keyboard)
 	{
@@ -2021,6 +2120,7 @@ fn void _xdg_surface_conf_cb(void* data, WlProxy* xdg_surface, uint serial) @loc
 	xdg_surface_ack_configure(xdg_surface, serial);
 	GfxWindow* win = data ?: ctx.kb_owner;
 	if (!win) return;
+	win.src.configured = true;
 
 	if (win.src.activated != win.src.pending_activated) win.src.activated = win.src.pending_activated;
 
@@ -2039,8 +2139,6 @@ fn void _xdg_surface_conf_cb(void* data, WlProxy* xdg_surface, uint serial) @loc
 		if (!(win.internal.flags.transparent)) _window_set_opaque(win);
 		gfx::_window_refresh_callback(win, { 0, 0, ...win.size });
 	}
-
-	win.src.configured = true;
 }
 
 fn void _xdg_toplevel_close_cb(void* data, WlProxy* toplevel) @local
@@ -2128,7 +2226,7 @@ fn bool _wait_for_configure(GfxWindow* win) @local
 	{
 		// Maybe handle close
 		if (wl_display_dispatch(ctx.wl_display) < 0) return false;
-		if (win.internal.is_collected) return false;
+		if (win.internal.is_collected || !_has_role(win)) return false;
 	}
 	return true;
 }

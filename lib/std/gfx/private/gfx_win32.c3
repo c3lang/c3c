@@ -645,8 +645,9 @@ fn void window_set_opacity(GfxWindow* win, float opacity)
 
 fn void window_set_raw_mouse_mode_platform(GfxWindow* win, bool state)
 {
-	Win32_RAWINPUTDEVICE id = {0x01, 0x02, 0, win.src.window};
-	id.dwFlags = state ? 0 : win32::RIDEV_REMOVE;
+	// Without a target window, raw input follows the keyboard focus.
+	Win32_RAWINPUTDEVICE id = { .usUsagePage = 0x01, .usUsage = 0x02 };
+	if (!gfx::_raw_mouse_enabled()) id.dwFlags = win32::RIDEV_REMOVE;
 	win32::registerRawInputDevices(&id, 1, Win32_RAWINPUTDEVICE::size);
 }
 
@@ -1360,10 +1361,14 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 		case win32::WM_QUIT:
 			_window_close_callback(win);
 			return 0;
-		case win32::WM_ACTIVATEAPP:
-			bool in_focus = (wParam & 0xffff) != 0;
-			_window_focus_callback(win, in_focus);
+		case win32::WM_SETFOCUS:
+		case win32::WM_KILLFOCUS:
+			_window_focus_callback(win, message == win32::WM_SETFOCUS);
 			return win32::defWindowProcW(hWnd, message, wParam, lParam);
+		case win32::WM_APP:
+			// Posted when a fullscreen window loses focus. By now it may be hidden, or focused again.
+			if (win.internal.flags.fullscreen && !win.internal.in_focus && !win.is_hidden()) win.minimize();
+			return 0;
 		case win32::WM_MOVE:
 			if (win.internal.capture_mouse) win32::window_set_capture_mouse_platform(win, true);
 			_window_moved_callback(win, _param_to_point(lParam));
@@ -1544,8 +1549,6 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 			if (win.internal.mouse_inside == false) _mouse_notify_callback(win, where, true);
 			_mouse_motion_callback(win, where);
 		case win32::WM_INPUT:
-			if (!(win.internal.raw_mouse || _gfx.raw_mouse)) return win32::defWindowProcW(hWnd, message, wParam, lParam);
-
 			Win32_RAWINPUT raw;
 			uint raw_size = Win32_RAWINPUTHEADER::size + Win32_RAWMOUSE::size;
 			win32::getRawInputData((Win32_HRAWINPUT)lParam, win32::RID_INPUT, &raw, &raw_size, Win32_RAWINPUTHEADER::size);

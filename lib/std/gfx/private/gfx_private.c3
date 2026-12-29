@@ -78,6 +78,7 @@ struct GfxContext
 	GfxDataTransfer* unix_clipboard @feat(LINUX, BSD);
 
 	bool use_wayland @feat(WAYLAND_ENABLED & X11_ENABLED);
+	bool connection_lost @feat(WAYLAND_ENABLED);
 	bool raw_mouse;
 	struct window_state
 	{
@@ -428,7 +429,7 @@ fn GfxWindow*? _create_window(String name, int x, int y, int w, int h, GfxWindow
 	if (!_gfx.root) set_root_window(win);
 
 	win.bounds = { x, y, w, h };
-	win.internal.mouse = _gfx.standard_mice[GfxMouseIcon.NORMAL.ordinal];
+	win.internal.mouse = _gfx.standard_mice[GfxMouseIcon.NORMAL];
 	win.internal.flags = flags;
 	win.internal.enabled_events = ALL_EVENTS;
 	_window_create_platform(win, name, flags, platform_data)!;
@@ -576,7 +577,15 @@ fn void _window_focus_callback(GfxWindow* win, bool in_focus)
 	}
 	else
 	{
-		if (win.internal.flags.fullscreen) win.minimize();
+		if (win.internal.flags.fullscreen)
+		{
+			$if $feat(WIN32):
+				// Minimizing inside WM_KILLFOCUS can hang the app, so do it right after.
+				win32::postMessageW(win.src.window, win32::WM_APP, 0, 0);
+			$else
+				win.minimize();
+			$endif
+		}
 		_release_all_keys(win);
 		event.type = WINDOW_FOCUS_OUT;
 	}
@@ -742,9 +751,21 @@ fn void _window_refresh_callback(GfxWindow* win, GfxRect bounds)
 	if (GfxRepaintFn f = win.repaint_fn) f(win, bounds);
 }
 
+fn bool _raw_mouse_enabled()
+{
+	if (_gfx.raw_mouse) return true;
+	foreach (win : _gfx.windows)
+	{
+		if (!win.internal.is_collected && win.internal.raw_mouse) return true;
+	}
+	return false;
+}
+
 fn void _raw_motion_callback(GfxWindow* win, Vec2 delta)
 {
-	_gfx.vector = delta;
+	if (!win.internal.in_focus) return;
+	if (!win.internal.raw_mouse && !_gfx.raw_mouse) return;
+	_gfx.vector += delta;
 	if (!win.internal.enabled_events.mouse_raw_motion) return;
 	GfxEvent event;
 	event.type = MOUSE_RAW_MOTION;
