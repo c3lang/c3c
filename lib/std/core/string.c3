@@ -1264,6 +1264,12 @@ fn sz String.utf8_codepoints(s)
 *>
 fn IntType? to_integer(String self, int base = 10) <IntType>
 {
+	// Plain decimal digits are by far the most common.
+	if (base == 10 && self.len > 0)
+	{
+		bool negative = IntType::min != 0 && self[0] == '-';
+		if (try result = decimal_to_integer(self[(sz)negative..], negative, IntType)) return result;
+	}
 	sz len = self.len;
 	sz index = 0;
 	char* ptr = self.ptr;
