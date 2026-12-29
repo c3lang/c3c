@@ -1172,7 +1172,7 @@ asm_stmt
 
 asm_instr
 	: asm_mnemonic
-	| asm_mnemonic '.' IDENT
+	| asm_instr '.' IDENT
 	;
 
 asm_mnemonic
