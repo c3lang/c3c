@@ -127,6 +127,10 @@
 - `std::gfx` raw mouse motion went to the wrong window, or stopped, with several windows.
 - `std::gfx` focus on Windows was tracked per app instead of per window.
 - `std::gfx` windows on Emscripten did not get focus when clicked.
+- `std::gfx` on Emscripten could not receive dropped folders, and dropped files with the same name replaced each other.
+- `std::gfx` on Emscripten copied dropped files into memory. They are now read on demand, and are read-only.
+- `std::gfx` on Emscripten sent dropped files twice after recreating a window, and never with `ASYNCIFY`.
+- `std::gfx` on Emscripten did not send `DATA_DRAG` events or update the mouse position while dragging files.
 - `std::gfx` keys and mouse buttons could stay pressed after their window was destroyed or, on Wayland, after the mouse left it.
 - `std::gfx` on Wayland always reported Caps Lock, Num Lock and Scroll Lock as on.
 - Creating many `std::gfx` windows invalidated the pointers to the earlier ones.

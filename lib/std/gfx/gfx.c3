@@ -2014,6 +2014,9 @@ fn void set_queue_events(bool queue)
 <*
  Get the payload of a completed drag-and-drop on this window.
 
+ On Emscripten, dropped files are read-only and stay under /tmp until deleted. Their contents are
+ read from disk when needed, so reading may fail if the original file was changed or removed.
+
  @return "The head of the dropped-item list, or null if this window has no drop"
 *>
 fn GfxDataDropNode* GfxWindow.get_data_drop(&self)
