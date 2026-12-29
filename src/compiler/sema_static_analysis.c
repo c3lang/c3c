@@ -161,6 +161,7 @@ static void sa_check_dropped_argument(SAContext *c, Decl *param, Expr *arg);
 INLINE bool sa_condition_can_narrow(Expr *expr);
 static bool sa_is_expect_builtin(Expr *expr);
 INLINE bool sa_can_report_unchecked_param(SAContext *c, Expr *expr);
+static void sa_set_tested_params_checked(SAContext *c, Expr *expr);
 INLINE SAValue sa_negate_bool(SAValue value);
 INLINE Expr *sa_flatten_expr(Expr *expr);
 static bool sa_cast_keeps_sign(Expr *expr, SAValue value);
@@ -446,6 +447,7 @@ static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
 		if (param_index >= MAX_PARAMS || !param->var.drop_param || !arg) continue;
 		if (sa_get_write_count(c, arg) == write_counts[param_index]) sa_set_pointer_dropped(c, arg);
 	}
+	sa_set_tested_params_checked(c, expr);
 	if (expr->macro_block.is_noreturn) c->state.is_dead = true;
 	return sa_simplify_value_for_type(expr, inlined_call.return_value);
 }
@@ -492,11 +494,12 @@ static void sa_analyse_assert(SAContext *c, Expr *expr, Ast *stmt)
 		sa_analyse_assert(c, exprptr(inner->binary_expr.right), stmt);
 		return;
 	}
+	bool has_param = false;
+	bool only_unchecked_params = sa_uses_only_unchecked_params(c, expr, &has_param) && has_param;
 	SAValue value = sa_analyse_expr(c, expr);
 	if (c->skip_function) return;
 	bool was_dead = c->state.is_dead;
-	bool has_param = false;
-	if (value == SA_UNKNOWN && !is_ensure && sa_can_report_possible_errors(c) && sa_uses_only_unchecked_params(c, expr, &has_param) && has_param)
+	if (value == SA_UNKNOWN && !is_ensure && only_unchecked_params && sa_can_report_possible_errors(c))
 	{
 		sa_error_at(c, loc, "This assertion may fail, check the value first or add an '@require'.");
 	}
@@ -612,6 +615,7 @@ static void sa_analyse_switch(SAContext *c, Ast *stmt)
 {
 	Expr *cond = exprptrzero(stmt->switch_stmt.cond);
 	SAValue value = cond ? sa_analyse_expr(c, cond) : SA_POSITIVE;
+	if (cond) sa_set_tested_params_checked(c, VECLAST(cond->cond_expr));
 	SAJumpTarget jump_target = { .stmt = stmt, .state_at_break.is_dead = true, .outer = c->jump_target };
 	c->jump_target = &jump_target;
 	SAReportLevel old_report_level = c->report_level;
@@ -654,6 +658,7 @@ static void sa_analyse_switch(SAContext *c, Ast *stmt)
 	}
 	c->jump_target = jump_target.outer;
 	c->report_level = old_report_level;
+	if (cond && !stmt->switch_stmt.flow.if_chain && type_flatten(cond->type)->type_kind == TYPE_ENUM) state_if_no_match.is_dead = true;
 	c->state = has_default ? state_after_switch : sa_join_states(state_after_switch, state_if_no_match);
 	if (some_case_exits && !c->state.is_dead) c->state.may_have_exited_earlier = true;
 }
@@ -662,7 +667,12 @@ static void sa_analyse_switch(SAContext *c, Ast *stmt)
 static SAValue sa_match_case(SAContext *c, Ast *stmt, Expr *cond, SAValue value)
 {
 	Expr *expr = exprptr(stmt->case_stmt.expr);
-	if (!cond) return sa_analyse_expr(c, expr);
+	if (!cond)
+	{
+		SAValue match = sa_analyse_expr(c, expr);
+		sa_set_tested_params_checked(c, expr);
+		return match;
+	}
 	Expr *to_expr = exprptrzero(stmt->case_stmt.to_expr);
 	if (!to_expr) return sa_compare_with_case_value(c, BINARYOP_EQ, cond, value, expr);
 	SAValue above = sa_compare_with_case_value(c, BINARYOP_GE, cond, value, expr);
@@ -943,6 +953,7 @@ RETRY:;
 		case EXPR_INT_TO_BOOL:
 		{
 			SAValue inner = sa_analyse_expr(c, expr->int_to_bool_expr.inner);
+			sa_set_tested_params_checked(c, expr);
 			SAValue value = inner == SA_ZERO ? SA_ZERO : (inner & SA_ZERO ? SA_UNKNOWN : SA_POSITIVE);
 			return expr->int_to_bool_expr.negate ? sa_negate_bool(value) : value;
 		}
@@ -1218,6 +1229,10 @@ static SAValue sa_analyse_try_chain_expr(SAContext *c, Expr *expr)
 	c->report_level = old_report_level;
 	SAValue result = c->state.is_dead ? SA_ZERO : (state_if_false.is_dead ? SA_POSITIVE : SA_UNKNOWN);
 	c->state = sa_join_states(c->state, state_if_false);
+	FOREACH(Expr *, link, expr->try_unwrap_chain_expr)
+	{
+		sa_set_tested_params_checked(c, link);
+	}
 	return result;
 }
 
@@ -1279,6 +1294,7 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 			if (lhs == sa_negate_bool(value_if_right_skipped)) c->state.is_dead = true;
 			bool only_one_branch_exits = state_after_right.is_dead != c->state.is_dead;
 			c->state = sa_join_states(state_after_right, c->state);
+			if (lhs != value_if_right_skipped) sa_set_tested_params_checked(c, right);
 			if (lhs == SA_UNKNOWN && only_one_branch_exits) c->state.may_have_exited_earlier = true;
 			if (lhs == value_if_right_skipped || rhs == value_if_right_skipped) return value_if_right_skipped;
 			if (lhs == SA_UNKNOWN || rhs == SA_UNKNOWN) return SA_UNKNOWN;
@@ -1290,6 +1306,7 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 		{
 			SAValue lhs = sa_analyse_expr(c, left);
 			SAValue rhs = sa_analyse_expr(c, right);
+			if (op >= BINARYOP_GT && op <= BINARYOP_EQ) sa_set_tested_params_checked(c, expr);
 			SAValue value = SA_UNKNOWN;
 			Type *flat = type_flatten(left->type);
 			if (flat->type_kind == TYPE_BOOL)
@@ -1420,6 +1437,7 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 	if (!has_null_argument_error) sa_analyse_call_contracts(c, expr, write_counts);
 	c->state.globals_holding_local_address = 0;
 	if (expr->call_expr.is_optional_return) sa_set_optional_maybe_has_excuse(c, c->state_if_optional_has_excuse);
+	sa_set_tested_params_checked(c, expr);
 	FOREACH_IDX(param_index, Decl *, param, params)
 	{
 		if (param_index >= MAX_PARAMS || !param || !param->var.drop_param) continue;
@@ -1457,7 +1475,7 @@ static void sa_analyse_call_contracts(SAContext *c, Expr *expr, int *write_count
 		SAValue value = (BIT_SET(c->state.known_not_negative, variable_index) ? 0 : SA_NEGATIVE)
 			| (BIT_SET(c->state.known_not_zero, variable_index) ? 0 : SA_ZERO)
 			| (BIT_SET(c->state.known_not_positive, variable_index) ? 0 : SA_POSITIVE);
-		if (value != SA_UNKNOWN) sa_narrow_variable(c, decl->var.init_expr, value);
+		if (!BIT_SET(c->state.holds_unchecked_param, variable_index)) sa_narrow_variable(c, decl->var.init_expr, value);
 	}
 }
 
@@ -2088,6 +2106,72 @@ static void sa_narrow_from_comparison(SAContext *c, BinaryOp op, bool truth, Exp
 	sa_narrow_variable(c, right, r);
 }
 
+static void sa_set_tested_params_checked(SAContext *c, Expr *expr)
+{
+RETRY:;
+	switch (expr->expr_kind)
+	{
+		case EXPR_IDENTIFIER:
+		{
+			SAVariableIndex variable_index = sa_find_variable_unless_address_taken(c, expr->ident_expr);
+			if (variable_index >= 0) c->state.holds_unchecked_param &= ~(1ULL << variable_index);
+			return;
+		}
+		case EXPR_RVALUE:
+		case EXPR_RECAST:
+		case EXPR_SLICE_LEN:
+			expr = expr->inner_expr;
+			goto RETRY;
+		case EXPR_EXT_TRUNC:
+			expr = expr->ext_trunc_expr.inner;
+			goto RETRY;
+		case EXPR_INT_TO_BOOL:
+			expr = expr->int_to_bool_expr.inner;
+			goto RETRY;
+		case EXPR_DECL:
+			expr = expr->decl_expr->var.init_expr;
+			goto RETRY;
+		case EXPR_UNARY:
+			if (expr->unary_expr.operator != UNARYOP_NOT) return;
+			expr = expr->unary_expr.expr;
+			goto RETRY;
+		case EXPR_BINARY:
+		{
+			BinaryOp op = expr->binary_expr.operator;
+			if (op != BINARYOP_ASSIGN && op != BINARYOP_AND && op != BINARYOP_OR && (op < BINARYOP_GT || op > BINARYOP_EQ)) return;
+			sa_set_tested_params_checked(c, exprptr(expr->binary_expr.left));
+			expr = exprptr(expr->binary_expr.right);
+			goto RETRY;
+		}
+		case EXPR_CALL:
+		case EXPR_MACRO_BLOCK:
+		{
+			if (type_flatten(expr->type)->type_kind != TYPE_BOOL) return;
+			Expr *returned = sa_get_only_returned_expr(expr);
+			if (returned)
+			{
+				expr = returned;
+				goto RETRY;
+			}
+			if (expr->expr_kind == EXPR_CALL)
+			{
+				FOREACH(Expr *, arg, expr->call_expr.arguments)
+				{
+					if (arg) sa_set_tested_params_checked(c, arg);
+				}
+				return;
+			}
+			FOREACH(Decl *, param, expr->macro_block.arguments)
+			{
+				if (param->var.init_expr) sa_set_tested_params_checked(c, param->var.init_expr);
+			}
+			return;
+		}
+		default:
+			return;
+	}
+}
+
 static bool sa_uses_only_unchecked_params(SAContext *c, Expr *expr, bool *has_param)
 {
 RETRY:;
@@ -2115,8 +2199,6 @@ RETRY:;
 		case EXPR_BINARY:
 			switch (expr->binary_expr.operator)
 			{
-				case BINARYOP_AND:
-				case BINARYOP_OR:
 				case BINARYOP_LT:
 				case BINARYOP_LE:
 				case BINARYOP_GT:
