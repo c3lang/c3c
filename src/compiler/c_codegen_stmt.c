@@ -800,13 +800,7 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 	bool is_x86 = asm_target_is_x86();
 	bool is_stack_aligned = is_x86 && stmt->asm_block_stmt.is_aligned && !c->cur_func_decl->func_decl.attr_naked;
 
-	if (stmt->asm_block_stmt.is_string)
-	{
-		c_emit_asm_begin(c, exprptr(stmt->asm_block_stmt.asm_string)->const_expr.bytes.ptr, is_stack_aligned);
-		PRINT(" ::: \"memory\", \"cc\"");
-		c_emit_asm_end(c, is_stack_aligned);
-		return;
-	}
+	bool is_string = stmt->asm_block_stmt.is_string;
 
 	AsmInlineBlock *block = stmt->asm_block_stmt.block;
 
@@ -829,14 +823,14 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 	}
 	if (*tied_inputs) inputs = str_printf("%s%s%s", inputs, *inputs ? ", " : "", tied_inputs);
 
-	c_emit_asm_begin(c, codegen_create_asm(stmt), is_stack_aligned);
+	c_emit_asm_begin(c, is_string ? exprptr(stmt->asm_block_stmt.asm_string)->const_expr.bytes.ptr : codegen_create_asm(stmt), is_stack_aligned);
 	PRINTF("\n\t\t: %s\n\t\t: %s", outputs, inputs);
 
 	PRINT("\n\t\t: ");
 
 	scratch_buffer_push();
 	scratch_buffer_append("\"memory\"");
-	if (is_x86) scratch_buffer_append(", \"cc\"");
+	if (is_x86 || is_string) scratch_buffer_append(", \"cc\"");
 	for (int i = 0; i < MAX_CLOBBER_FLAGS; i++)
 	{
 		if (!(block->clobbers.mask[i / 64] & (1ULL << (i % 64)))) continue;

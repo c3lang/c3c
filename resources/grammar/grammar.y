@@ -1146,11 +1146,17 @@ assert_stmt
 	: ASSERT '(' expr_list opt_comma ')' ';'
 	;
 
-/* Inline asm, the attributes may be @pure and @align */
+/* Inline asm, the attributes may be @pure, @align and @clobber(registers) */
 
 asm_block_stmt
-	: ASM at_idents '(' expr ')' at_idents ';'
-	| ASM at_idents '{' asm_stmts '}'
+	: ASM '(' expr ')' asm_attributes ';'
+	| ASM asm_attributes '{' asm_stmts '}'
+	;
+
+asm_attributes
+	: asm_attributes AT_IDENT
+	| asm_attributes AT_IDENT '(' asm_args ')'
+	| empty
 	;
 
 asm_stmts

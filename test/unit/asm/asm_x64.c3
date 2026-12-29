@@ -272,6 +272,33 @@ fn void aligned_call() @test
 	assert(leaf_call(4) == 5);
 }
 
+fn void change_saved_registers() @naked @noinline @local
+{
+	asm { movq $rbx, 77; movq $r12, 77; ret; }
+}
+
+fn long call_with_clobber(long a) @noinline @local
+{
+	long b = a * 3;
+	long c = a * 5;
+	asm @align @clobber($rbx, $r12) { call &change_saved_registers; }
+	return b * 100 + c;
+}
+
+fn long string_with_clobber(long* p) @noinline @local
+{
+	long a = @volatile_load(*p);
+	asm("movq $$77, %rax; movq $$77, %rcx; movq $$77, %rdi") @clobber($rax, $rcx, $rdi);
+	return a * 3;
+}
+
+fn void clobber_registers() @test
+{
+	assert(call_with_clobber(2) == 610);
+	long a = 5;
+	assert(string_with_clobber(&a) == 15);
+}
+
 // Follows the System V ABI on all targets.
 fn long naked_add() @naked
 {

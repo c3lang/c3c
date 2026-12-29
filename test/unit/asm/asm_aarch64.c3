@@ -163,6 +163,33 @@ fn void call_function() @test
 	assert(res == 52);
 }
 
+fn void change_saved_registers() @naked @noinline @local
+{
+	asm { mov $x19, 77; mov $x20, 77; ret; }
+}
+
+fn long call_with_clobber(long a) @noinline @local
+{
+	long b = a * 3;
+	long c = a * 5;
+	asm @clobber($x19, $x20) { bl &change_saved_registers; }
+	return b * 100 + c;
+}
+
+fn long string_with_clobber(long* p) @noinline @local
+{
+	long a = @volatile_load(*p);
+	asm("mov x0, #77\nmov x8, #77\nmov x9, #77") @clobber($x0, $x8, $x9);
+	return a * 3;
+}
+
+fn void clobber_registers() @test
+{
+	assert(call_with_clobber(2) == 610);
+	long a = 5;
+	assert(string_with_clobber(&a) == 15);
+}
+
 fn int naked_compile_time() @naked @noinline
 {
 	asm { mov $w0, 1; }

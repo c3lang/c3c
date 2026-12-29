@@ -80,10 +80,13 @@ bool sema_scope_check_locals(SemaContext *context, DynamicScope old_scope)
 static inline bool sema_analyse_asm_stmt(SemaContext *context, Ast *stmt)
 {
 	if (stmt->asm_block_stmt.is_aligned) compiler.context.asm_uses_stack = true;
-	if (stmt->asm_block_stmt.is_string) return sema_analyse_asm_string_stmt(context, stmt);
+	if (stmt->asm_block_stmt.is_volatile) stmt->asm_block_stmt.block->clobbers.memory = true;
+	bool is_string = stmt->asm_block_stmt.is_string;
+	if (is_string && !sema_analyse_asm_string_stmt(context, stmt)) return false;
 	// Check for support
 	if (!asm_is_supported(compiler.platform.arch))
 	{
+		if (is_string && !stmt->asm_block_stmt.block->clobber_regs) return true;
 		RETURN_SEMA_ERROR(stmt, "This architecture does not support inline asm.");
 	}
 	// Init as needed.

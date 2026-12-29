@@ -1619,6 +1619,7 @@ typedef struct
 	AstId asm_stmt;
 	Ast **labels;
 	AsmOperand **operands;
+	Expr **clobber_regs;       // From @clobber
 	bool has_jumps : 1;
 } AsmInlineBlock;
 
@@ -1629,12 +1630,8 @@ typedef struct
 	bool is_goto : 1;
 	bool is_string : 1;
 	bool is_aligned : 1;
-	union
-	{
-		AsmInlineBlock *block;
-		ExprId asm_string;
-	};
-
+	ExprId asm_string;
+	AsmInlineBlock *block;
 } AstAsmBlock;
 
 typedef struct
@@ -2268,6 +2265,7 @@ extern const char *kw_typekind;
 extern const char *kw_FILE_NOT_FOUND;
 
 extern const char *kw_at_align;
+extern const char *kw_at_clobber;
 extern const char *kw_at_deprecated;
 extern const char *kw_at_ensure;
 extern const char *kw_at_enum_lookup;

@@ -687,16 +687,13 @@ RETRY:
 			MACRO_COPY_EXPR(ast->expr_stmt);
 			break;
 		case AST_ASM_BLOCK_STMT:
-			if (ast->asm_block_stmt.is_string)
 			{
 				MACRO_COPY_EXPRID(ast->asm_block_stmt.asm_string);
-			}
-			else
-			{
 				AsmInlineBlock *block = MALLOCS(AsmInlineBlock);
 				*block = *ast->asm_block_stmt.block;
 				ast->asm_block_stmt.block = block;
 				MACRO_COPY_ASTID(block->asm_stmt);
+				MACRO_COPY_EXPR_LIST(block->clobber_regs);
 				block->operands = copy_asm_operand_list(c, block->operands);
 			}
 			break;

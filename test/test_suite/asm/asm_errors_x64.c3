@@ -282,3 +282,20 @@ fn void high_byte(long l, char* p)
 	asm { movzbq l, $ah; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$ah'.
 	asm { movb $ah, $bh; movb $al, $ch; movb $ah, [$rsi + $rdi]; }
 }
+
+fn void clobber_errors(long x)
+{
+	asm @clobber(x) { nop; } // #error: Expected a valid register name.
+	asm @clobber($rbx, $foo) { nop; } // #error: Expected a valid register name.
+	asm @clobber([$rbx]) { nop; } // #error: Expected a valid register name.
+	asm @clobber($rsp) { nop; } // #error: Changing the stack or frame pointer requires 'asm @align'
+	asm("nop") @clobber($foo); // #error: Expected a valid register name.
+	asm("nop") @clobber($rbp); // #error: Changing the stack or frame pointer requires 'asm @align'
+	asm("nop") @align @clobber($rbp);
+	asm @align @clobber($rsp, $r12d, $xmm0) { nop; }
+}
+
+fn void naked_clobber() @naked
+{
+	asm @clobber($rsp) { ret; }
+}

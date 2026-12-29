@@ -49,6 +49,7 @@
 - Inline asm supports labels, and jumps and branches to them. #888
 - Add `@noanalysis` attribute to suppress static analysis.
 - Inline asm can use functions, `call &foo`. #1891
+- Add `@clobber($rbx, $r12)` to inline asm, for changed registers the compiler doesn't know about. #1996
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -179,6 +180,7 @@
 - `vmem::alloc` did not work correctly on NetBSD.
 - Using `$ah`, `$bh`, `$ch` or `$dh` with a variable in x64 inline asm could fail to compile, depending on the register the variable was in. #2462
 - `vm::alloc` always failed on Emscripten.
+- Changing the frame pointer in AArch64 or RISC-V inline asm could silently break access to local variables.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

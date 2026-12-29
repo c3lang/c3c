@@ -3,6 +3,7 @@
 // a copy of which can be found in the LICENSE file.
 
 #include "sema_internal.h"
+#include "compiler/asm/aarch64.h"
 #include "compiler/asm/x86.h"
 #include "compiler/asm/riscv.h"
 
@@ -45,9 +46,19 @@ static bool asm_reg_is_stack_pointer(AsmRegister *reg)
 }
 
 // Pushing overwrites locals in the red zone, and LLVM saves rbp by pushing it before the asm.
-static bool sema_asm_uses_stack(AsmInlineBlock *block)
+static bool sema_check_asm_stack(SemaContext *context, Ast *stmt, SourceLocId loc)
 {
-	return asm_target_is_x86() && (block->clobbers.mask[0] & (1ULL << X86_RSP | 1ULL << X86_RBP));
+	if (context->call_env.is_naked_fn) return true;
+	uint64_t clobbers = stmt->asm_block_stmt.block->clobbers.mask[0];
+	if (!asm_target_is_x86())
+	{
+		if (!(clobbers & 1ULL << (asm_target_is_aarch64() ? AARCH64_R29 : RISCV_X8))) return true;
+		sema_error_at(context, loc, "The frame pointer may only be changed in '@naked' functions, as it may be needed to find local variables.");
+		return false;
+	}
+	if (stmt->asm_block_stmt.is_aligned || !(clobbers & (1ULL << X86_RSP | 1ULL << X86_RBP))) return true;
+	sema_error_at(context, loc, "Changing the stack or frame pointer requires 'asm @align', as it may otherwise overwrite local variables.");
+	return false;
 }
 
 static AsmArgBits asm_address_bits(void)
@@ -540,8 +551,13 @@ static inline bool sema_check_asm_shared_vars(SemaContext *context, AsmInlineBlo
 bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
 {
 	AsmInlineBlock *block = stmt->asm_block_stmt.block;
-	if (stmt->asm_block_stmt.is_volatile) block->clobbers.memory = true;
-
+	FOREACH(Expr *, clobber, block->clobber_regs)
+	{
+		AsmRegister *reg = clobber->expr_asm_arg.kind == ASM_ARG_REG ? asm_reg_by_name(&compiler.platform, clobber->expr_asm_arg.reg.name) : NULL;
+		if (!reg) RETURN_SEMA_ERROR(clobber, "Expected a valid register name.");
+		sema_add_clobber(block, reg->clobber_index);
+		if (!sema_check_asm_stack(context, stmt, clobber->loc)) return false;
+	}
 	// Labels may be used before they are defined.
 	for (AstId id = block->asm_stmt; id; id = astptr(id)->next)
 	{
@@ -554,10 +570,7 @@ bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
 		Ast *ast = astptr(id);
 		if (ast->ast_kind == AST_ASM_LABEL) continue;
 		if (!sema_analyse_asm_instruction(context, block, ast)) return false;
-		if (sema_asm_uses_stack(block) && !stmt->asm_block_stmt.is_aligned && !context->call_env.is_naked_fn)
-		{
-			RETURN_SEMA_ERROR(ast, "Changing the stack or frame pointer requires 'asm @align', as it may otherwise overwrite local variables.");
-		}
+		if (!sema_check_asm_stack(context, stmt, ast->loc)) return false;
 	}
 	if (context->call_env.is_naked_fn)
 	{

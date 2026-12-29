@@ -1319,27 +1319,6 @@ static inline void llvm_emit_assert_stmt(GenContext *c, Ast *ast)
 	llvm_emit_assume(c, exprptr(ast->assert_stmt.expr));
 }
 
-static inline void add_target_clobbers_to_buffer(GenContext *c)
-{
-	switch (compiler.platform.arch)
-	{
-		case ARCH_TYPE_X86_64:
-		case ARCH_TYPE_X86:
-			scratch_buffer_append("~{dirflag},~{fpsr},~{flags}");
-			break;
-		case ARCH_TYPE_MIPS:
-		case ARCH_TYPE_MIPS64:
-		case ARCH_TYPE_MIPS64EL:
-		case ARCH_TYPE_MIPSEL:
-			// Currently Clang does this
-			scratch_buffer_append("~{$1}");
-			break;
-		default:
-			// In Clang no other platform has automatic clobbers
-			break;
-	}
-}
-
 static void codegen_append_constraints(ClobberList *clobber_list, const char *str)
 {
 	char *string = clobber_list->string;
@@ -1408,97 +1387,84 @@ static void llvm_add_asm_input(GenContext *c, LLVMAsmParams *params, AsmOperand 
 
 static inline void llvm_emit_asm_block_stmt(GenContext *c, Ast *ast)
 {
-	const char *data;
-	const char *constraints;
+	bool is_string = ast->asm_block_stmt.is_string;
+	const char *data = is_string ? exprptr(ast->asm_block_stmt.asm_string)->const_expr.bytes.ptr : codegen_create_asm(ast);
 	LLVMAsmParams params = { .param_count = 0 };
+	const char *constraints = params.constraints.string;
 	LLVMTypeRef *result_types = NULL;
 	Decl **result_decls = NULL;
 	int result_count = 0;
-	if (ast->asm_block_stmt.is_string)
+	AsmInlineBlock *block = ast->asm_block_stmt.block;
+	// An operand is at most passed as both an input and an output.
+	int max_params = vec_size(block->operands) * 2;
+	LLVMValueRef *values = NULL;
+	if (max_params)
 	{
-		scratch_buffer_clear();
-		add_target_clobbers_to_buffer(c);
-		constraints = scratch_buffer_copy();
-		if (ast->asm_block_stmt.is_volatile) constraints = str_printf("%s%s~{memory}", constraints, *constraints ? "," : "");
-		data = exprptr(ast->asm_block_stmt.asm_string)->const_expr.bytes.ptr;
+		params.param_types = MALLOC(sizeof(LLVMTypeRef) * max_params);
+		params.element_types = MALLOC(sizeof(LLVMTypeRef) * max_params);
+		params.args = MALLOC(sizeof(LLVMValueRef) * max_params);
+		values = CALLOC(sizeof(LLVMValueRef) * max_params);
 	}
-	else
+	// Evaluate the values in the order they are used.
+	FOREACH(AsmOperand *, operand, block->operands)
 	{
-		AsmInlineBlock *block = ast->asm_block_stmt.block;
-		data = codegen_create_asm(ast);
-		constraints = params.constraints.string;
-		// An operand is at most passed as both an input and an output.
-		int max_params = vec_size(block->operands) * 2;
-		LLVMValueRef *values = NULL;
-		if (max_params)
+		if (!operand->is_input || (operand->kind != ASM_ARG_VALUE && operand->kind != ASM_ARG_REGVAR)) continue;
+		BEValue value;
+		llvm_emit_expr(c, &value, exprptr(operand->expr_id));
+		llvm_value_rvalue(c, &value);
+		values[operand->number] = llvm_value_raw(value);
+	}
+	FOREACH(AsmOperand *, output, block->operands)
+	{
+		if (!output->is_output) continue;
+		codegen_new_constraint(&params.constraints);
+		Decl *decl = output->decl;
+		codegen_append_constraints(&params.constraints, output->kind == ASM_ARG_MEMVAR ? "=*m" : output->early_clobber ? "=&" : "=");
+		if (output->kind == ASM_ARG_MEMVAR)
 		{
-			params.param_types = MALLOC(sizeof(LLVMTypeRef) * max_params);
-			params.element_types = MALLOC(sizeof(LLVMTypeRef) * max_params);
-			params.args = MALLOC(sizeof(LLVMValueRef) * max_params);
-			values = CALLOC(sizeof(LLVMValueRef) * max_params);
+			llvm_add_asm_memory_param(c, &params, decl);
+			continue;
 		}
-		// Evaluate the values in the order they are used.
-		FOREACH(AsmOperand *, operand, block->operands)
-		{
-			if (!operand->is_input || (operand->kind != ASM_ARG_VALUE && operand->kind != ASM_ARG_REGVAR)) continue;
-			BEValue value;
-			llvm_emit_expr(c, &value, exprptr(operand->expr_id));
-			llvm_value_rvalue(c, &value);
-			values[operand->number] = llvm_value_raw(value);
-		}
-		FOREACH(AsmOperand *, output, block->operands)
-		{
-			if (!output->is_output) continue;
-			codegen_new_constraint(&params.constraints);
-			Decl *decl = output->decl;
-			codegen_append_constraints(&params.constraints, output->kind == ASM_ARG_MEMVAR ? "=*m" : output->early_clobber ? "=&" : "=");
-			if (output->kind == ASM_ARG_MEMVAR)
-			{
-				llvm_add_asm_memory_param(c, &params, decl);
-				continue;
-			}
-			ASSERT(output->kind == ASM_ARG_REGVAR);
-			codegen_append_constraints(&params.constraints, codegen_asm_reg_constraint(output, decl->type));
-			vec_add(result_decls, decl);
-			vec_add(result_types, llvm_get_type(c, decl->type));
-			result_count++;
-		}
-		// First the pure inputs, then the inputs of the operands which also are outputs, as they have no number of their own.
-		FOREACH(AsmOperand *, input, block->operands)
-		{
-			if (input->is_input && !input->is_output) llvm_add_asm_input(c, &params, input, values[input->number]);
-		}
-		FOREACH(AsmOperand *, inout, block->operands)
-		{
-			if (inout->is_input && inout->is_output) llvm_add_asm_input(c, &params, inout, values[inout->number]);
-		}
+		ASSERT(output->kind == ASM_ARG_REGVAR);
+		codegen_append_constraints(&params.constraints, codegen_asm_reg_constraint(output, decl->type));
+		vec_add(result_decls, decl);
+		vec_add(result_types, llvm_get_type(c, decl->type));
+		result_count++;
+	}
+	// First the pure inputs, then the inputs of the operands which also are outputs, as they have no number of their own.
+	FOREACH(AsmOperand *, input, block->operands)
+	{
+		if (input->is_input && !input->is_output) llvm_add_asm_input(c, &params, input, values[input->number]);
+	}
+	FOREACH(AsmOperand *, inout, block->operands)
+	{
+		if (inout->is_input && inout->is_output) llvm_add_asm_input(c, &params, inout, values[inout->number]);
+	}
 
-		bool is_aarch64 = asm_target_is_aarch64();
-		for (int i = 0; i < MAX_CLOBBER_FLAGS; i++)
-		{
-			if (!(block->clobbers.mask[i / 64] & (1ULL << (i % 64)))) continue;
-			const char *name = asm_clobber_by_index(i);
-			if (!name) continue;
+	bool is_aarch64 = asm_target_is_aarch64();
+	for (int i = 0; i < MAX_CLOBBER_FLAGS; i++)
+	{
+		if (!(block->clobbers.mask[i / 64] & (1ULL << (i % 64)))) continue;
+		const char *name = asm_clobber_by_index(i);
+		if (!name) continue;
 #if LLVM_VERSION_MAJOR < 23
-			if (is_aarch64 && i == AARCH64_R29) name = "fp";
-			if (is_aarch64 && i == AARCH64_R30) name = "lr";
+		if (is_aarch64 && i == AARCH64_R30) name = "lr";
 #endif
-			codegen_new_constraint(&params.constraints);
-			codegen_append_constraints(&params.constraints, "~{");
-			codegen_append_constraints(&params.constraints, name);
-			codegen_append_constraints(&params.constraints, "}");
-		}
+		codegen_new_constraint(&params.constraints);
+		codegen_append_constraints(&params.constraints, "~{");
+		codegen_append_constraints(&params.constraints, name);
+		codegen_append_constraints(&params.constraints, "}");
+	}
 
-		if (block->clobbers.memory)
-		{
-			codegen_new_constraint(&params.constraints);
-			codegen_append_constraints(&params.constraints, "~{memory}");
-		}
-		if (compiler.platform.extra_clobbers)
-		{
-			codegen_new_constraint(&params.constraints);
-			codegen_append_constraints(&params.constraints, compiler.platform.extra_clobbers);
-		}
+	if (block->clobbers.memory)
+	{
+		codegen_new_constraint(&params.constraints);
+		codegen_append_constraints(&params.constraints, "~{memory}");
+	}
+	if (compiler.platform.extra_clobbers)
+	{
+		codegen_new_constraint(&params.constraints);
+		codegen_append_constraints(&params.constraints, compiler.platform.extra_clobbers);
 	}
 	DEBUG_LOG("Asm: %s (%s)", data, constraints);
 	LLVMTypeRef result_type;
