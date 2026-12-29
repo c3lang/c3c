@@ -1,5 +1,5 @@
 module test::gfx_wayland @test @feat(WAYLAND_ENABLED) @feat(NO_X11);
-import std::gfx, std::gfx::wl @public, std::time;
+import std::gfx @public, std::time;
 
 fn void set_window_icon()
 {
@@ -143,6 +143,22 @@ fn void hide_focused_opengl_window()
 	assert(!win.internal.in_focus && !wl::ctx.kb_owner && !wl::ctx.mouse_owner);
 }
 
+fn void lose_focus_during_show()
+{
+	if (catch gfx::init("fullscreen", {})) return;
+	defer gfx::finalize();
+	GfxWindow*? win = gfx::create_window("fullscreen", 100, 100, 100, 40, {});
+	if (catch win) return;
+	defer win.destroy();
+
+	win.internal.flags.fullscreen = true;
+	// As while show() waits.
+	win.src.configured = false;
+	gfx::_window_focus_callback(win, false);
+	win.src.configured = true;
+	assert(!win.src.minimized, "the focus loss from hide() minimized the window");
+}
+
 fn void lose_connection()
 {
 	if (catch gfx::init("lost", {})) return;
@@ -191,7 +207,7 @@ fn void restore_minimized_window()
 }
 
 module test::gfx_wayland @feat(WAYLAND_ENABLED) @feat(NO_X11);
-import std::gfx, std::gfx::wl @public, std::time;
+import std::gfx @public, std::time;
 
 extern fn void* wl_proxy_get_display(void* proxy) @cname("wl_proxy_get_display");
 extern fn int wl_display_roundtrip(void* display) @cname("wl_display_roundtrip");

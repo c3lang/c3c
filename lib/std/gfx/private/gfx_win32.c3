@@ -1365,6 +1365,10 @@ fn Win32_LRESULT _wnd_proc(Win32_HWND hWnd, Win32_UINT message, Win32_WPARAM wPa
 		case win32::WM_KILLFOCUS:
 			_window_focus_callback(win, message == win32::WM_SETFOCUS);
 			return win32::defWindowProcW(hWnd, message, wParam, lParam);
+		case win32::WM_APP:
+			// Posted when a fullscreen window loses focus. By now it may be hidden, or focused again.
+			if (win.internal.flags.fullscreen && !win.internal.in_focus && !win.is_hidden()) win.minimize();
+			return 0;
 		case win32::WM_MOVE:
 			if (win.internal.capture_mouse) win32::window_set_capture_mouse_platform(win, true);
 			_window_moved_callback(win, _param_to_point(lParam));

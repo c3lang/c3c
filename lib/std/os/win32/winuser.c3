@@ -375,6 +375,7 @@ const RIM_TYPEKEYBOARD = 1;
 const RIM_TYPEHID      = 2;
 
 const WM_ACTIVATEAPP                 = 0x001C;
+const WM_APP                         = 0x8000;
 const WM_CAPTURECHANGED              = 0x0215;
 const WM_CHAR                        = 0x0102;
 const WM_CLOSE                       = 0x0010;

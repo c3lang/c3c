@@ -687,7 +687,8 @@ fn void window_maximize_platform(GfxWindow* win)
 
 fn void window_minimize_platform(GfxWindow* win)
 {
-	if (!win.src.xdg_toplevel) return;
+	// While show() waits, the focus loss from the last hide() may still arrive.
+	if (!win.src.xdg_toplevel || !win.src.configured) return;
 	if (window_is_maximized(win)) return;
 	win.internal.old_bounds = win.bounds;
 	win.src.minimized = true;

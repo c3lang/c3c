@@ -577,7 +577,15 @@ fn void _window_focus_callback(GfxWindow* win, bool in_focus)
 	}
 	else
 	{
-		if (win.internal.flags.fullscreen) win.minimize();
+		if (win.internal.flags.fullscreen)
+		{
+			$if $feat(WIN32):
+				// Minimizing inside WM_KILLFOCUS can hang the app, so do it right after.
+				win32::postMessageW(win.src.window, win32::WM_APP, 0, 0);
+			$else
+				win.minimize();
+			$endif
+		}
 		_release_all_keys(win);
 		event.type = WINDOW_FOCUS_OUT;
 	}

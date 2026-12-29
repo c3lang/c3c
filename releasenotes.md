@@ -122,26 +122,11 @@
 - `std::gfx` copied text lost its last character on Windows, and its start could be corrupted on 32-bit Linux and BSD.
 - `std::gfx` used freed monitors after one was disconnected, and still listed it in the `MONITOR_DISCONNECTED` callback.
 - `std::gfx` on X11 did not notice monitors being connected or disconnected, and could drop all of them while a new one was being configured.
-- `std::gfx` on X11 never sent raw mouse motion.
-- `gfx::get_mouse_delta` returned only the last movement instead of all movement in the frame.
-- `std::gfx` raw mouse motion went to the wrong window, or stopped, with several windows.
-- `std::gfx` focus on Windows was tracked per app instead of per window.
-- `std::gfx` windows on Emscripten did not get focus when clicked.
-- `std::gfx` on Emscripten could not receive dropped folders, and dropped files with the same name replaced each other.
-- `std::gfx` on Emscripten copied dropped files into memory. They are now read on demand, and are read-only.
-- `std::gfx` on Emscripten sent dropped files twice after recreating a window, and never with `ASYNCIFY`.
-- `std::gfx` on Emscripten did not send `DATA_DRAG` events or update the mouse position while dragging files.
 - `std::gfx` keys and mouse buttons could stay pressed after their window was destroyed or, on Wayland, after the mouse left it.
 - `std::gfx` on Wayland always reported Caps Lock, Num Lock and Scroll Lock as on.
 - Creating many `std::gfx` windows invalidated the pointers to the earlier ones.
 - `gfx::read_clipboard` on X11 waited forever for a hung program, lost other events meanwhile, and failed on large texts, as did copying them.
 - `std::gfx` on Wayland waited without limit for the program copying from or pasting to it.
-- `std::gfx` on Wayland drew the mouse cursor at the wrong position.
-- `std::gfx` mouse capture on Wayland locked and hid the mouse instead of confining it to the window.
-- `std::gfx` on Wayland lost the connection when drawing to a hidden window, and sometimes when hiding one.
-- `std::gfx` on Wayland waited forever when showing an OpenGL window that was created hidden or not drawn to yet, or drawing with vsync after showing it again.
-- `std::gfx` windows on Wayland lost their title, app id and fullscreen state when hidden.
-- `gfx::wait` and `gfx::poll` ignored a lost Wayland connection. They now send `WINDOW_CLOSE`, then return `gfx::WAYLAND_CONNECTION_LOST`.
 - Using `NO_X11` without `WAYLAND` broke all builds on Linux and BSD.
 - `double.nexthigher` did not compile, and `float.nexthigher` returned the next lower value for negative numbers.
 - `cf::default_allocator`, the `CFAllocatorRef` methods, `linux::@ioctl_IO` and `linux::@ioctl_ION` did not compile.
@@ -196,6 +181,21 @@
 - Using `$ah`, `$bh`, `$ch` or `$dh` with a variable in x64 inline asm could fail to compile, depending on the register the variable was in. #2462
 - `vm::alloc` always failed on Emscripten.
 - Changing the frame pointer in AArch64 or RISC-V inline asm could silently break access to local variables.
+- `std::gfx` on X11 never sent raw mouse motion.
+- `gfx::get_mouse_delta` returned only the last movement instead of all movement in the frame.
+- `std::gfx` raw mouse motion went to the wrong window, or stopped, with several windows.
+- `std::gfx` focus on Windows was tracked per app instead of per window.
+- `std::gfx` windows on Emscripten did not get focus when clicked.
+- `std::gfx` on Emscripten could not receive dropped folders, and dropped files with the same name replaced each other.
+- `std::gfx` on Emscripten copied dropped files into memory.
+- `std::gfx` on Emscripten sent dropped files twice after recreating a window, and never with `ASYNCIFY`.
+- `std::gfx` on Emscripten did not send `DATA_DRAG` events or update the mouse position while dragging files.
+- `std::gfx` on Wayland drew the mouse cursor at the wrong position.
+- `std::gfx` mouse capture on Wayland locked and hid the mouse instead of confining it to the window.
+- `std::gfx` on Wayland lost the connection when drawing to a hidden window, and sometimes when hiding one.
+- `std::gfx` on Wayland waited forever when showing an OpenGL window that was created hidden or not drawn to yet, or drawing with vsync after showing it again.
+- `std::gfx` windows on Wayland lost their title, app id and fullscreen state when hidden.
+- `gfx::wait` and `gfx::poll` ignored a lost Wayland connection.
 
 ### Stdlib changes
 - Add `process::DISCARD`.
