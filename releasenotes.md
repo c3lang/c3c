@@ -134,6 +134,10 @@
 - `std::gfx` on Wayland waited without limit for the program copying from or pasting to it.
 - `std::gfx` on Wayland drew the mouse cursor at the wrong position.
 - `std::gfx` mouse capture on Wayland locked and hid the mouse instead of confining it to the window.
+- `std::gfx` on Wayland lost the connection when drawing to a hidden window, and sometimes when hiding one.
+- `std::gfx` on Wayland waited forever when showing an OpenGL window that was created hidden or not drawn to yet, or drawing with vsync after showing it again.
+- `std::gfx` windows on Wayland lost their title, app id and fullscreen state when hidden.
+- `gfx::wait` and `gfx::poll` ignored a lost Wayland connection. They now send `WINDOW_CLOSE`, then return `gfx::WAYLAND_CONNECTION_LOST`.
 - Using `NO_X11` without `WAYLAND` broke all builds on Linux and BSD.
 - `double.nexthigher` did not compile, and `float.nexthigher` returned the next lower value for negative numbers.
 - `cf::default_allocator`, the `CFAllocatorRef` methods, `linux::@ioctl_IO` and `linux::@ioctl_ION` did not compile.

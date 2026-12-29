@@ -35,6 +35,7 @@ excuse
 	GFX_CONTEXT_NOT_INITIALIZED,
 	SURFACE_CREATION_FAILED,
 	WAYLAND_DISPLAY_NOT_LOADED,
+	WAYLAND_CONNECTION_LOST,
 	WAYLAND_COMPOSITOR_NOT_FOUND,
 	WAYLAND_LAYER_SHELL_NOT_SUPPORTED,
 	X11_DISPLAY_NOT_LOADED,
@@ -233,7 +234,28 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 		bool maximized;
 		bool minimized;
 		bool configured;
+		<* Vulkan or WebGPU presents to the wl_surface *>
+		bool has_swapchain;
+		GfxWaylandRole role;
 	}
+}
+
+<*
+ The window attributes stored in the xdg or layer surface. That object only exists while
+ the window is shown, so they are kept here to create it again.
+*>
+struct GfxWaylandRole @feat(WAYLAND_ENABLED)
+{
+	String app_id;
+	String title;
+	GfxSize min_size;
+	GfxSize max_size;
+	WlProxy* icon;
+	GfxSurface* icon_surface;
+	bool is_layer;
+	GfxSize layer_size;
+	WlLayerConfig layer;
+	WlAnchor exclusive_edge;
 }
 
 struct GfxNativeImage
@@ -380,6 +402,14 @@ struct GfxEglContext
 	void* ctx;
 	void* surface;
 	void* egl_window;
+	struct @feat(WAYLAND_ENABLED)
+	{
+		void* config;
+		int swap_interval;
+		bool is_swapping;
+		<* The wl_surface it draws to. Differs from the one of the window after hide(), until the next use *>
+		void* wl_surface;
+	}
 }
 
 const GfxGlHints GLOBAL_HINTS = {
@@ -1710,9 +1740,12 @@ fn void set_dual_event_callback(GfxEventType type, GfxGenericFn func, GfxGeneric
 
  Blocking is not possible while the platform owns the loop -- see poll().
 
+ If the Wayland connection is lost, every window gets WINDOW_CLOSE.
+
  @param duration : "How long to wait; WAIT_FOREVER to block indefinitely"
  @return "The event that ended the wait"
  @return? NO_MORE_ELEMENT : "On timeout, on interruption, or if the event was filtered"
+ @return? WAYLAND_CONNECTION_LOST : "After those events, if the Wayland connection was lost"
 *>
 fn GfxEvent? wait(Duration duration)
 {
@@ -1879,6 +1912,7 @@ fn void? request_clipboard(GfxDataTransferType type)
  @param [in] window : "Optionally only get events pertaining to a particular window"
  @return "The next event"
  @return? NO_MORE_ELEMENT : "If no event is pending"
+ @return? WAYLAND_CONNECTION_LOST : "If the queue is empty and the Wayland connection was lost"
 *>
 fn GfxEvent? poll(GfxWindow* window = null)
 {
@@ -1906,11 +1940,16 @@ fn GfxEvent? poll(GfxWindow* window = null)
  @param [in] window : "Optionally the window to filter on"
  @return "The next event"
  @return? NO_MORE_ELEMENT : "If the queue is empty"
+ @return? WAYLAND_CONNECTION_LOST : "If the queue is empty and the Wayland connection was lost"
 *>
 fn GfxEvent? peep(GfxWindow* window = null)
 {
 	_gfx.queue_events = true;
-	return window ? _window_event_queue_pop(window) : event_queue_pop();
+	GfxEvent? event = window ? _window_event_queue_pop(window) : event_queue_pop();
+	$if $feat(WAYLAND_ENABLED):
+		if (_gfx.connection_lost && @catch(event)) return WAYLAND_CONNECTION_LOST~;
+	$endif
+	return event;
 }
 
 <*
@@ -2684,6 +2723,8 @@ fn void set_raw_mouse_mode(bool enabled)
 
 <*
  Hide the window without destroying it.
+
+ Its content is not kept, draw it again after show().
 *>
 fn void GfxWindow.hide(&self)
 {

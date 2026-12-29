@@ -78,6 +78,7 @@ struct GfxContext
 	GfxDataTransfer* unix_clipboard @feat(LINUX, BSD);
 
 	bool use_wayland @feat(WAYLAND_ENABLED & X11_ENABLED);
+	bool connection_lost @feat(WAYLAND_ENABLED);
 	bool raw_mouse;
 	struct window_state
 	{

@@ -195,6 +195,7 @@ fn void wl_region_destroy(WlProxy* region) => wl_proxy_marshal_flags(region, 0, 
 fn int wl_surface_add_listener(WlProxy* surface, WlSurfaceListener* listener, void* data) => wl_proxy_add_listener(surface, listener, data);
 fn void wl_surface_attach(WlProxy* surface, WlProxy* buffer, int x, int y) => wl_proxy_marshal_flags(surface, 1, null, wl_proxy_get_version(surface), 0, buffer, x, y);
 fn void wl_surface_damage(WlProxy* surface, int x, int y, int w, int h) => wl_proxy_marshal_flags(surface, 2, null, wl_proxy_get_version(surface), 0, x, y, w, h);
+fn WlProxy* wl_surface_frame(WlProxy* surface) => wl_proxy_marshal_flags(surface, 3, &wlCallbackInterface, wl_proxy_get_version(surface), 0, null);
 fn void wl_surface_commit(WlProxy* surface) => wl_proxy_marshal_flags(surface, 6, null, wl_proxy_get_version(surface), 0);
 fn void wl_surface_set_opaque_region(WlProxy* surface, WlProxy* region) => wl_proxy_marshal_flags(surface, 4, null, wl_proxy_get_version(surface), 0, region);
 fn void wl_surface_destroy(WlProxy* surface) => wl_proxy_marshal_flags(surface, 0, null, wl_proxy_get_version(surface), WL_MARSHAL_FLAG_DESTROY);
