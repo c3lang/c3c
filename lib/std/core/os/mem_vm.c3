@@ -50,7 +50,11 @@ fn void*? alloc(sz size, VirtualMemoryAccess access)
 {
 	$switch:
 		$case env::POSIX:
-			void* ptr = posix::mmap(null, (usz)aligned_alloc_size(size), access.to_posix(), posix::MAP_PRIVATE | posix::MAP_ANONYMOUS, -1, 0);
+			CInt prot = access.to_posix();
+			$if env::NETBSD:
+				prot |= posix::PROT_MPROTECT_ALL;
+			$endif
+			void* ptr = posix::mmap(null, (usz)aligned_alloc_size(size), prot, posix::MAP_PRIVATE | posix::MAP_ANONYMOUS, -1, 0);
 			if (ptr != posix::MAP_FAILED) return ptr;
 			switch (libc::errno())
 			{

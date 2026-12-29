@@ -175,6 +175,7 @@
 - `net::ipv6_from_str` accepted a single leading or trailing `:`, e.g. `1::2:`.
 - Some address arithmetic in global initializers, e.g. `-(uptr)&g` or `(uint128)(uptr)&g`, crashed the compiler. #3783
 - Binary expressions not folded but runtime constants would crash the compiler in some cases.
+- `vmem::alloc` did not work correctly on NetBSD.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

@@ -3949,6 +3949,7 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 			decl->is_weak_link = true;
 			break;
 		case ATTRIBUTE_NOANALYSIS:
+			if (decl->is_extern) RETURN_SEMA_ERROR(attr, "'@noanalysis' cannot be used on extern functions.");
 			decl->func_decl.attr_noanalysis = true;
 			break;
 		case ATTRIBUTE_NAKED:

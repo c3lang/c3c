@@ -589,11 +589,13 @@ static void sa_analyse_for(SAContext *c, Ast *stmt)
 			c->skip_function = true;
 			break;
 		}
+		SABitSet address_taken = c->address_taken;
 		SAState next_state_at_loop_start = sa_join_states(state_before_loop, sa_analyse_loop_pass(c, stmt, state_at_loop_start, &state_after_loop));
 		next_state_at_loop_start.may_have_exited_earlier = state_before_loop.may_have_exited_earlier;
 		next_state_at_loop_start.optional_maybe_has_excuse = state_before_loop.optional_maybe_has_excuse;
 		// Fail or fixed point
-		if (c->skip_function || sa_states_are_equal(next_state_at_loop_start, state_at_loop_start)) break;
+		bool is_settled = c->address_taken == address_taken && sa_states_are_equal(next_state_at_loop_start, state_at_loop_start);
+		if (c->skip_function || is_settled) break;
 		state_at_loop_start = next_state_at_loop_start;
 		// Fail since we reached the last
 		if (i == MAX_LOOP_PASSES - 1) c->skip_function = true;
