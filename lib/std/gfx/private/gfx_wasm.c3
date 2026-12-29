@@ -704,8 +704,8 @@ fn void gfxJsSetupWindowListeners(GfxWindow* win)
 	emscripten_set_mousedown_callback_on_thread(target_canvas, null, 0, &c3_on_mousedown, thread_ctx);
 	emscripten_set_mouseup_callback_on_thread(target_win, null, 0, &c3_on_mouseup, thread_ctx);
 	emscripten_set_wheel_callback_on_thread(target_canvas, null, 0, &c3_on_wheel, thread_ctx);
-	emscripten_set_focusin_callback_on_thread(target_win, null, 0, &c3_on_focusin, thread_ctx);
-	emscripten_set_focusout_callback_on_thread(target_win, null, 0, &c3_on_focusout, thread_ctx);
+	emscripten_set_focusin_callback_on_thread(target_canvas, null, 0, &c3_on_focusin, thread_ctx);
+	emscripten_set_focusout_callback_on_thread(target_canvas, null, 0, &c3_on_focusout, thread_ctx);
 	emscripten_set_keydown_callback_on_thread(target_win, null, 1, &c3_on_keydown, thread_ctx);
 	emscripten_set_keyup_callback_on_thread(target_win, null, 1, &c3_on_keyup, thread_ctx);
 }
@@ -727,8 +727,8 @@ fn void gfxJsRemoveWindowListeners(GfxWindow* win = null)
 	emscripten_set_mousedown_callback_on_thread(target_canvas, null, 0, null, thread_ctx);
 	emscripten_set_mouseup_callback_on_thread(target_win, null, 0, null, thread_ctx);
 	emscripten_set_wheel_callback_on_thread(target_canvas, null, 0, null, thread_ctx);
-	emscripten_set_focusin_callback_on_thread(target_win, null, 0, null, thread_ctx);
-	emscripten_set_focusout_callback_on_thread(target_win, null, 0, null, thread_ctx);
+	emscripten_set_focusin_callback_on_thread(target_canvas, null, 0, null, thread_ctx);
+	emscripten_set_focusout_callback_on_thread(target_canvas, null, 0, null, thread_ctx);
 	emscripten_set_keydown_callback_on_thread(target_win, null, 1, null, thread_ctx);
 	emscripten_set_keyup_callback_on_thread(target_win, null, 1, null, thread_ctx);
 }
@@ -935,6 +935,8 @@ fn int c3_on_mousemove(int event_type, EmscriptenMouseEvent* e, void* user_data)
 
 fn int c3_on_mousedown(int event_type, EmscriptenMouseEvent* e, void* user_data)
 {
+	// Returning 1 stops the browser from focusing the canvas itself.
+	gfxJsFocusCanvas(_gfx.root);
 	GfxPoint pos = _wasm_mouse_pos(e);
 	_mouse_motion_callback(_gfx.root, pos);
 	int b = (int)e.button;

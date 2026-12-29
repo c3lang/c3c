@@ -933,15 +933,9 @@ fn void window_set_opacity(GfxWindow* win, float opacity)
 fn void window_set_raw_mouse_mode_platform(GfxWindow* win, bool state)
 {
 	if (!ctx.xi_opcode) return;
-	// The selection is shared by all windows.
-	bool enabled = state || gfx::_gfx.raw_mouse;
-	foreach (other : gfx::_gfx.windows)
-	{
-		if (!other.internal.is_collected && other.internal.raw_mouse) enabled = true;
-	}
 	ctx.raw_device = 0;
 	char[4] mask;
-	if (enabled) xi_set_mask(&mask, 17 /* XI_RawMotion */);
+	if (gfx::_raw_mouse_enabled()) xi_set_mask(&mask, 17 /* XI_RawMotion */);
 	XIEventMask em;
 	em.deviceid = 1; // XIAllMasterDevices
 	em.mask_len = 4;
@@ -1766,7 +1760,7 @@ fn void _handle_raw_motion(XIRawEvent* raw) @local
 	foreach (win : gfx::_gfx.windows)
 	{
 		if (win.internal.is_collected || !win.internal.in_focus) continue;
-		if (win.internal.raw_mouse || gfx::_gfx.raw_mouse) gfx::_raw_motion_callback(win, delta);
+		gfx::_raw_motion_callback(win, delta);
 		return;
 	}
 }

@@ -742,8 +742,20 @@ fn void _window_refresh_callback(GfxWindow* win, GfxRect bounds)
 	if (GfxRepaintFn f = win.repaint_fn) f(win, bounds);
 }
 
+fn bool _raw_mouse_enabled()
+{
+	if (_gfx.raw_mouse) return true;
+	foreach (win : _gfx.windows)
+	{
+		if (!win.internal.is_collected && win.internal.raw_mouse) return true;
+	}
+	return false;
+}
+
 fn void _raw_motion_callback(GfxWindow* win, Vec2 delta)
 {
+	if (!win.internal.in_focus) return;
+	if (!win.internal.raw_mouse && !_gfx.raw_mouse) return;
 	_gfx.vector += delta;
 	if (!win.internal.enabled_events.mouse_raw_motion) return;
 	GfxEvent event;

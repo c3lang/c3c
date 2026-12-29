@@ -761,13 +761,13 @@ fn void window_set_raw_mouse_mode_platform(GfxWindow* win, bool state)
 {
 	if (!ctx.relative_pointer_manager) return;
 
-	if (!state)
+	if (!ctx.wl_pointer || !gfx::_raw_mouse_enabled())
 	{
 		if (ctx.relative_pointer) zwp_relative_pointer_v1_destroy(ctx.relative_pointer);
 		ctx.relative_pointer = null;
 		return;
 	}
-	if (ctx.relative_pointer || !ctx.wl_pointer) return;
+	if (ctx.relative_pointer) return;
 
 	ctx.relative_pointer = zwp_relative_pointer_manager_v1_get_relative_pointer(ctx.relative_pointer_manager, ctx.wl_pointer);
 	static ZwpRelativePointerV1Listener listener = { .relative_motion = &_rel_pointer_motion_cb };
@@ -1933,7 +1933,7 @@ fn void _pointer_motion_cb(void* data, WlProxy* pointer, uint time, WlFixed x, W
 
 fn void _rel_pointer_motion_cb(void* data, WlProxy* rel_pointer, uint time_hi, uint time_lo, WlFixed dx, WlFixed dy, WlFixed dx_unaccel, WlFixed dy_unaccel) @local
 {
-	GfxWindow* win = ctx.mouse_owner;
+	GfxWindow* win = ctx.kb_owner;
 	if (!win) return;
 	gfx::_raw_motion_callback(win, { (float)dx_unaccel.to_double(), (float)dy_unaccel.to_double() });
 }
@@ -1972,9 +1972,9 @@ fn void _seat_capabilities_cb(void* data, WlProxy* seat, uint capabilities) @loc
 		{
 			if (!win.internal.is_collected) window_set_capture_mouse_platform(win, false);
 		}
-		window_set_raw_mouse_mode_platform(null, false);
 		wl_pointer_release(ctx.wl_pointer);
 		ctx.wl_pointer = null;
+		window_set_raw_mouse_mode_platform(null, false);
 	}
 	if (!(capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && ctx.wl_keyboard)
 	{
