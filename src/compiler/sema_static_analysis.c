@@ -8,6 +8,8 @@
 #define MAX_TRACKED_GLOBALS 8
 #define MAX_LOOP_PASSES 8
 #define MAX_FUNCTION_LOOP_PASSES 64
+#define MAX_SCOPES 64
+#define FUNCTION_SCOPE 0
 #define BIT_SET(_x, _bit) (((_x) >> (_bit)) & 1)
 #define BOOLTOVAL(_x) ((_x) ? SA_POSITIVE : SA_ZERO)
 
@@ -26,7 +28,7 @@ typedef struct
 	SABitSet globals_holding_local_address;
 	SABitSet holds_dropped_pointer;
 	SourceLocId local_address_store_locs[MAX_TRACKED_GLOBALS];
-	bool may_have_exited_earlier;
+	SABitSet exited_scopes;
 	bool is_dead;
 	bool optional_maybe_has_excuse;
 } SAState;
@@ -52,8 +54,8 @@ typedef struct SAJumpTarget_
 	SAState state_at_break;
 	SAState state_at_continue;
 	SAState state_at_nextcase;
-	bool condition_is_unknown;
 	int current_case;
+	int scope;
 	struct SAJumpTarget_ *outer;
 } SAJumpTarget;
 
@@ -64,6 +66,7 @@ typedef struct SAInlinedCall_
 	SAState state_at_return;
 	SAState *state_if_optional_has_excuse;
 	SAValue return_value;
+	int scope;
 	struct SAInlinedCall_ *outer;
 } SAInlinedCall;
 
@@ -74,6 +77,7 @@ typedef struct
 	int tracked_variable_count;
 	int tracked_global_count;
 	int loop_passes_used;
+	int current_scope;
 	SABitSet address_taken;
 	SABitSet reported_globals;
 	SourceLocId *reported_locations;
@@ -108,13 +112,15 @@ static SAValue sa_compare_signs(BinaryOp op, SAValue left, SAValue right);
 static SAValue sa_sign_after_arithmetic(BinaryOp op, SAValue left, SAValue right);
 static bool sa_sign_compare_possible(BinaryOp op, bool truth, int left, int right);
 static void sa_keep_possible_signs(BinaryOp op, bool truth, SAValue *left, SAValue *right);
+static int sa_enter_scope(SAContext *c);
+static void sa_leave_scope(SAContext *c, int scope);
+static void sa_exit_to_scope(SAContext *c, int scope);
 static bool sa_params_maybe_checked(SAContext *c);
 static void sa_set_report_limit(SAContext *c, SAReportLevel level);
 static bool sa_can_report_certain_errors(SAContext *c);
 static bool sa_can_report_possible_errors(SAContext *c);
 static void sa_set_optional_maybe_has_excuse(SAContext *c, SAState *state_if_optional_has_excuse);
 static void sa_join_state_if_optional_has_excuse(SAContext *c, SAState *state_if_optional_has_excuse);
-static void sa_set_optional_unwrapped(SAContext *c, SAState *state_if_optional_has_excuse);
 
 static SAValue sa_analyse_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_expr_that_maybe_has_excuse(SAContext *c, Expr *expr, SAState *state_if_optional_has_excuse);
@@ -209,6 +215,7 @@ static void sa_analyse_function(SAContext *c, Decl *func)
 	c->report_level = SA_REPORT_ALL;
 	c->jump_target = NULL;
 	c->loop_passes_used = 0;
+	c->current_scope = FUNCTION_SCOPE;
 	c->tracked_global_count = 0;
 	if (c->reported_locations) vec_resize(c->reported_locations, 0);
 	c->reported_globals = 0;
@@ -377,12 +384,12 @@ static void sa_analyse_return(SAContext *c, Ast *stmt)
 	sa_analyse_stmt_chain(c, stmt->return_stmt.cleanup);
 	if (expr && sa_get_write_count(c, expr) == write_count) sa_check_dropped_pointer(c, expr, expr->loc, "The returned pointer has already been dropped.");
 	sa_report_stored_local_addresses(c);
-	bool may_have_exited_earlier = c->state.may_have_exited_earlier;
+	SAState state_if_optional_has_value = c->state;
 	c->state = state_if_optional_has_excuse;
 	sa_analyse_stmt_chain(c, stmt->return_stmt.cleanup_fail);
 	sa_report_stored_local_addresses(c);
-	c->state.is_dead = true;
-	c->state.may_have_exited_earlier |= may_have_exited_earlier;
+	c->state = sa_join_states(state_if_optional_has_value, c->state);
+	sa_exit_to_scope(c, FUNCTION_SCOPE);
 }
 
 static SAInlinedCall *sa_find_inlined_call(SAContext *c, BlockExit **block_exit)
@@ -408,10 +415,12 @@ static void sa_analyse_macro_return(SAContext *c, Ast *stmt)
 		inlined_call->return_value |= value;
 		inlined_call->state_at_return = sa_join_states(inlined_call->state_at_return, c->state);
 	}
+	SAState state_if_optional_has_value = c->state;
 	c->state = state_if_optional_has_excuse;
 	sa_analyse_stmt_chain(c, stmt->return_stmt.cleanup_fail);
 	sa_set_optional_maybe_has_excuse(c, inlined_call->state_if_optional_has_excuse);
-	c->state.is_dead = true;
+	c->state = sa_join_states(state_if_optional_has_value, c->state);
+	sa_exit_to_scope(c, inlined_call->scope);
 }
 
 static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
@@ -435,20 +444,24 @@ static SAValue sa_analyse_macro_block(SAContext *c, Expr *expr)
 		.call_loc = expr->loc,
 		.state_at_return.is_dead = true,
 		.state_if_optional_has_excuse = c->state_if_optional_has_excuse,
+		.scope = sa_enter_scope(c),
 		.outer = c->inlined_call };
 	c->inlined_call = &inlined_call;
 	sa_analyse_stmt_chain(c, expr->macro_block.first_stmt);
 	c->inlined_call = inlined_call.outer;
 	if (!c->state.is_dead) inlined_call.return_value = SA_UNKNOWN;
 	c->state = sa_join_states(inlined_call.state_at_return, c->state);
+	sa_leave_scope(c, inlined_call.scope);
 	FOREACH_IDX(param_index, Decl *, param, expr->macro_block.arguments)
 	{
 		Expr *arg = param->var.init_expr;
-		if (param_index >= MAX_PARAMS || !param->var.drop_param || !arg) continue;
-		if (sa_get_write_count(c, arg) == write_counts[param_index]) sa_set_pointer_dropped(c, arg);
+		if (param_index >= MAX_PARAMS || !arg || sa_get_write_count(c, arg) != write_counts[param_index]) continue;
+		SAVariableIndex variable_index = sa_find_variable_unless_address_taken(c, param);
+		if (variable_index < 0 || !BIT_SET(c->state.holds_unchecked_param, variable_index)) sa_narrow_variable(c, arg, SA_UNKNOWN);
+		if (param->var.drop_param) sa_set_pointer_dropped(c, arg);
 	}
 	sa_set_tested_params_checked(c, expr);
-	if (expr->macro_block.is_noreturn) c->state.is_dead = true;
+	if (expr->macro_block.is_noreturn) sa_exit_to_scope(c, FUNCTION_SCOPE);
 	return sa_simplify_value_for_type(expr, inlined_call.return_value);
 }
 
@@ -475,10 +488,10 @@ static SAValue sa_analyse_ternary_expr(SAContext *c, Expr *expr)
 	if (value == SA_POSITIVE) c->state.is_dead = true;
 	SAValue else_value = sa_analyse_expr(c, exprptr(expr->ternary_expr.else_expr));
 	c->report_level = old_report_level;
-	bool only_one_branch_exits = then_state.is_dead != c->state.is_dead;
 	SAValue result = (then_state.is_dead ? 0 : then_value) | (c->state.is_dead ? 0 : else_value);
+	bool optional_maybe_has_excuse = then_state.optional_maybe_has_excuse || c->state.optional_maybe_has_excuse;
 	c->state = sa_join_states(then_state, c->state);
-	if (value == SA_UNKNOWN && only_one_branch_exits) c->state.may_have_exited_earlier = true;
+	c->state.optional_maybe_has_excuse = optional_maybe_has_excuse;
 	return sa_simplify_value_for_type(expr, result);
 }
 
@@ -504,9 +517,12 @@ static void sa_analyse_assert(SAContext *c, Expr *expr, Ast *stmt)
 		sa_error_at(c, loc, "This assertion may fail, check the value first or add an '@require'.");
 	}
 	if (sa_condition_can_narrow(expr)) sa_narrow_from_condition(c, expr, true);
-	if (value == SA_ZERO) c->state.is_dead = true;
-	if (value == SA_UNKNOWN && (!is_ensure || !sa_condition_can_narrow(expr)
-		|| (sa_uses_only_unchecked_params(c, expr, &has_param) && has_param))) c->state.may_have_exited_earlier = true;
+	if (value == SA_ZERO) sa_exit_to_scope(c, FUNCTION_SCOPE);
+	if (value == SA_UNKNOWN && !is_ensure) c->state.exited_scopes |= 1ULL << FUNCTION_SCOPE;
+	if (value == SA_UNKNOWN && is_ensure && (!sa_condition_can_narrow(expr) || (sa_uses_only_unchecked_params(c, expr, &has_param) && has_param)))
+	{
+		c->state.exited_scopes |= 1ULL << (c->inlined_call ? c->inlined_call->scope : FUNCTION_SCOPE);
+	}
 	if (was_dead || c->report_level == SA_REPORT_NOTHING || !c->state.is_dead || (!is_ensure && expr_is_const(expr))) return;
 	sa_error_at(c, loc, is_ensure ? exprptr(stmt->assert_stmt.message)->const_expr.bytes.ptr : "This assertion is always false.");
 }
@@ -518,7 +534,9 @@ static void sa_analyse_if(SAContext *c, Ast *stmt)
 	bool can_narrow = sa_condition_can_narrow(cond);
 	SAState state_after_cond = c->state;
 	SAReportLevel old_report_level = c->report_level;
+	bool has_label = stmt->if_stmt.flow.label != 0;
 	SAJumpTarget jump_target = { .stmt = stmt, .state_at_break.is_dead = true, .outer = c->jump_target };
+	if (has_label) jump_target.scope = sa_enter_scope(c);
 	c->jump_target = &jump_target;
 	if (value == SA_UNKNOWN) sa_set_report_limit(c, SA_REPORT_ONLY_CERTAIN);
 	if (can_narrow) sa_narrow_from_condition(c, cond, true);
@@ -533,9 +551,8 @@ static void sa_analyse_if(SAContext *c, Ast *stmt)
 	c->state = sa_join_states(c->state, jump_target.state_at_break);
 	c->jump_target = jump_target.outer;
 	c->report_level = old_report_level;
-	bool only_one_branch_exits = then_state.is_dead != c->state.is_dead;
 	c->state = sa_join_states(then_state, c->state);
-	if (value == SA_UNKNOWN && only_one_branch_exits) c->state.may_have_exited_earlier = true;
+	if (has_label) sa_leave_scope(c, jump_target.scope);
 }
 
 static SAState sa_analyse_loop_pass(SAContext *c, Ast *stmt, SAState state_at_loop_start, SAState *state_after_loop)
@@ -570,14 +587,13 @@ static void sa_analyse_loop_cond(SAContext *c, Expr *cond, SAState *state_after_
 	if (can_narrow) sa_narrow_from_condition(c, cond, true);
 	if (value == SA_ZERO) c->state.is_dead = true;
 	if (value == SA_UNKNOWN) sa_set_report_limit(c, SA_REPORT_ONLY_CERTAIN);
-	c->jump_target->condition_is_unknown = value == SA_UNKNOWN;
 }
 
 
 static void sa_analyse_for(SAContext *c, Ast *stmt)
 {
 	if (stmt->for_stmt.init) sa_analyse_expr(c, exprptr(stmt->for_stmt.init));
-	SAJumpTarget jump_target = { .stmt = stmt, .outer = c->jump_target };
+	SAJumpTarget jump_target = { .stmt = stmt, .scope = sa_enter_scope(c), .outer = c->jump_target };
 	c->jump_target = &jump_target;
 	SAReportLevel old_report_level = c->report_level;
 	SAState state_before_loop = c->state;
@@ -594,7 +610,7 @@ static void sa_analyse_for(SAContext *c, Ast *stmt)
 		}
 		SABitSet address_taken = c->address_taken;
 		SAState next_state_at_loop_start = sa_join_states(state_before_loop, sa_analyse_loop_pass(c, stmt, state_at_loop_start, &state_after_loop));
-		next_state_at_loop_start.may_have_exited_earlier = state_before_loop.may_have_exited_earlier;
+		next_state_at_loop_start.exited_scopes = state_before_loop.exited_scopes;
 		next_state_at_loop_start.optional_maybe_has_excuse = state_before_loop.optional_maybe_has_excuse;
 		// Fail or fixed point
 		bool is_settled = c->address_taken == address_taken && sa_states_are_equal(next_state_at_loop_start, state_at_loop_start);
@@ -607,8 +623,10 @@ static void sa_analyse_for(SAContext *c, Ast *stmt)
 	SAState state_after_pass = sa_analyse_loop_pass(c, stmt, state_at_loop_start, &state_after_loop);
 	c->jump_target = jump_target.outer;
 	c->state = state_after_loop;
-	bool body_always_exits = state_after_pass.is_dead && jump_target.state_at_break.is_dead && !state_after_loop.is_dead;
-	if (state_after_pass.may_have_exited_earlier || (jump_target.condition_is_unknown && body_always_exits)) c->state.may_have_exited_earlier = true;
+	c->state.exited_scopes |= state_after_pass.exited_scopes;
+	sa_leave_scope(c, jump_target.scope);
+	bool loop_never_ends = c->state.is_dead && !state_before_loop.is_dead && c->state.exited_scopes == state_before_loop.exited_scopes;
+	if (loop_never_ends) c->state.exited_scopes |= 1ULL << FUNCTION_SCOPE;
 }
 
 static void sa_analyse_switch(SAContext *c, Ast *stmt)
@@ -616,7 +634,7 @@ static void sa_analyse_switch(SAContext *c, Ast *stmt)
 	Expr *cond = exprptrzero(stmt->switch_stmt.cond);
 	SAValue value = cond ? sa_analyse_expr(c, cond) : SA_POSITIVE;
 	if (cond) sa_set_tested_params_checked(c, VECLAST(cond->cond_expr));
-	SAJumpTarget jump_target = { .stmt = stmt, .state_at_break.is_dead = true, .outer = c->jump_target };
+	SAJumpTarget jump_target = { .stmt = stmt, .state_at_break.is_dead = true, .scope = sa_enter_scope(c), .outer = c->jump_target };
 	c->jump_target = &jump_target;
 	SAReportLevel old_report_level = c->report_level;
 	sa_set_report_limit(c, SA_REPORT_ONLY_CERTAIN);
@@ -624,7 +642,6 @@ static void sa_analyse_switch(SAContext *c, Ast *stmt)
 	SAState state_entering_case = { .is_dead = true };
 	SAState state_after_switch = { .is_dead = true };
 	bool has_default = false;
-	bool some_case_exits = false;
 	int last = vec_size(stmt->switch_stmt.cases) - 1;
 	FOREACH_IDX(i, Ast *, case_stmt, stmt->switch_stmt.cases)
 	{
@@ -652,7 +669,6 @@ static void sa_analyse_switch(SAContext *c, Ast *stmt)
 		jump_target.current_case = i;
 		sa_analyse_stmt(c, case_stmt->case_stmt.body);
 		c->state = sa_join_states(c->state, jump_target.state_at_break);
-		if (c->state.is_dead && jump_target.state_at_nextcase.is_dead && !state_entering_case.is_dead) some_case_exits = true;
 		state_after_switch = sa_join_states(state_after_switch, c->state);
 		state_entering_case = jump_target.state_at_nextcase;
 	}
@@ -660,7 +676,7 @@ static void sa_analyse_switch(SAContext *c, Ast *stmt)
 	c->report_level = old_report_level;
 	if (cond && !stmt->switch_stmt.flow.if_chain && type_flatten(cond->type)->type_kind == TYPE_ENUM) state_if_no_match.is_dead = true;
 	c->state = has_default ? state_after_switch : sa_join_states(state_after_switch, state_if_no_match);
-	if (some_case_exits && !c->state.is_dead) c->state.may_have_exited_earlier = true;
+	sa_leave_scope(c, jump_target.scope);
 }
 
 
@@ -729,7 +745,7 @@ static void sa_analyse_nextcase(SAContext *c, Ast *stmt)
 	}
 	sa_analyse_stmt_chain(c, stmt->nextcase_stmt.defer_id);
 	jump_target->state_at_nextcase = sa_join_states(jump_target->state_at_nextcase, c->state);
-	c->state.is_dead = true;
+	sa_exit_to_scope(c, jump_target->scope);
 }
 
 static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
@@ -749,7 +765,7 @@ static void sa_analyse_break_continue(SAContext *c, Ast *stmt)
 	{
 		jump_target->state_at_continue = sa_join_states(jump_target->state_at_continue, c->state);
 	}
-	c->state.is_dead = true;
+	sa_exit_to_scope(c, jump_target->scope);
 }
 
 static void sa_assign_variable(SAContext *c, Expr *lhs, SAValue value, bool is_unchecked_param, bool is_local_address, bool is_null_or_offset_from_null, bool
@@ -864,11 +880,11 @@ static bool sa_states_are_equal(SAState a, SAState b)
 		&& a.holds_dropped_pointer == b.holds_dropped_pointer
 		&& a.holds_local_address == b.holds_local_address && a.globals_holding_local_address == b.globals_holding_local_address
 		&& a.optional_maybe_has_excuse == b.optional_maybe_has_excuse
-		&& a.may_have_exited_earlier == b.may_have_exited_earlier && a.is_dead == b.is_dead;
+		&& a.exited_scopes == b.exited_scopes && a.is_dead == b.is_dead;
 }
 static SAState sa_join_states(SAState a, SAState b)
 {
-	a.may_have_exited_earlier = b.may_have_exited_earlier = a.may_have_exited_earlier || b.may_have_exited_earlier;
+	a.exited_scopes = b.exited_scopes = a.exited_scopes | b.exited_scopes;
 	if (a.is_dead) return b;
 	if (b.is_dead) return a;
 	a.known_zero &= b.known_zero;
@@ -1041,7 +1057,11 @@ RETRY:;
 		{
 			SAState state_if_optional_has_excuse;
 			SAValue value = sa_analyse_expr_that_maybe_has_excuse(c, expr->inner_expr, &state_if_optional_has_excuse);
-			sa_set_optional_unwrapped(c, &state_if_optional_has_excuse);
+			SAState state_if_optional_has_value = c->state;
+			c->state = state_if_optional_has_excuse;
+			sa_exit_to_scope(c, FUNCTION_SCOPE);
+			c->state = sa_join_states(state_if_optional_has_value, c->state);
+			c->state.optional_maybe_has_excuse = state_if_optional_has_excuse.optional_maybe_has_excuse;
 			return value;
 		}
 		case EXPR_RETHROW:
@@ -1078,9 +1098,30 @@ RETRY:;
 	UNREACHABLE
 }
 
+static int sa_enter_scope(SAContext *c)
+{
+	if (c->current_scope < MAX_SCOPES - 1) return ++c->current_scope;
+	c->skip_function = true;
+	return c->current_scope;
+}
+
+static void sa_leave_scope(SAContext *c, int scope)
+{
+	SABitSet outer_scopes = (1ULL << scope) - 1;
+	c->state.exited_scopes &= outer_scopes;
+	if (c->state_if_optional_has_excuse) c->state_if_optional_has_excuse->exited_scopes &= outer_scopes;
+	c->current_scope = scope - 1;
+}
+
+static void sa_exit_to_scope(SAContext *c, int scope)
+{
+	if (!c->state.is_dead) c->state.exited_scopes |= 1ULL << scope;
+	c->state.is_dead = true;
+}
+
 static bool sa_params_maybe_checked(SAContext *c)
 {
-	return c->state.may_have_exited_earlier || c->state.optional_maybe_has_excuse;
+	return c->state.exited_scopes || c->state.optional_maybe_has_excuse;
 }
 
 static void sa_set_report_limit(SAContext *c, SAReportLevel level)
@@ -1116,12 +1157,6 @@ static void sa_join_state_if_optional_has_excuse(SAContext *c, SAState *state_if
 	c->state.optional_maybe_has_excuse = optional_maybe_has_excuse;
 }
 
-static void sa_set_optional_unwrapped(SAContext *c, SAState *state_if_optional_has_excuse)
-{
-	if (!state_if_optional_has_excuse->is_dead) c->state.may_have_exited_earlier = true;
-	c->state.optional_maybe_has_excuse = state_if_optional_has_excuse->optional_maybe_has_excuse;
-}
-
 static SAValue sa_analyse_expr_that_maybe_has_excuse(SAContext *c, Expr *expr, SAState *state_if_optional_has_excuse)
 {
 	SAState *outer_state_if_optional_has_excuse = c->state_if_optional_has_excuse;
@@ -1136,27 +1171,28 @@ static SAValue sa_analyse_rethrow_expr(SAContext *c, Expr *expr)
 {
 	SAState state_if_optional_has_excuse;
 	SAValue value = sa_analyse_expr_that_maybe_has_excuse(c, expr->rethrow_expr.inner, &state_if_optional_has_excuse);
-	sa_set_optional_unwrapped(c, &state_if_optional_has_excuse);
 	SAState state_if_optional_has_value = c->state;
 	c->state = state_if_optional_has_excuse;
 	sa_analyse_stmt_chain(c, expr->rethrow_expr.cleanup);
+	int scope = FUNCTION_SCOPE;
 	if (expr->rethrow_expr.in_block)
 	{
 		SAInlinedCall *inlined_call = sa_find_inlined_call(c, expr->rethrow_expr.in_block);
-		if (inlined_call)
-		{
-			sa_set_optional_maybe_has_excuse(c, inlined_call->state_if_optional_has_excuse);
-		}
-		else
+		if (!inlined_call)
 		{
 			c->skip_function = true;
+			return value;
 		}
+		sa_set_optional_maybe_has_excuse(c, inlined_call->state_if_optional_has_excuse);
+		scope = inlined_call->scope;
 	}
 	else
 	{
 		sa_report_stored_local_addresses(c);
 	}
-	c->state = state_if_optional_has_value;
+	sa_exit_to_scope(c, scope);
+	c->state = sa_join_states(state_if_optional_has_value, c->state);
+	c->state.optional_maybe_has_excuse = state_if_optional_has_excuse.optional_maybe_has_excuse;
 	return value;
 }
 
@@ -1173,15 +1209,8 @@ static SAValue sa_analyse_else_expr(SAContext *c, Expr *expr)
 	SAValue result = (state_if_optional_has_value.is_dead ? 0 : value) | (c->state.is_dead ? 0 : else_value);
 	SAState state_after_else = c->state;
 	c->state = state_if_optional_has_value;
-	if (state_after_else.is_dead)
-	{
-		sa_set_optional_unwrapped(c, &state_if_optional_has_excuse);
-	}
-	else
-	{
-		state_after_else.optional_maybe_has_excuse |= state_if_optional_has_excuse.optional_maybe_has_excuse;
-		sa_join_state_if_optional_has_excuse(c, &state_after_else);
-	}
+	state_after_else.optional_maybe_has_excuse |= state_if_optional_has_excuse.optional_maybe_has_excuse;
+	sa_join_state_if_optional_has_excuse(c, &state_after_else);
 	return sa_simplify_value_for_type(expr, result);
 }
 
@@ -1292,10 +1321,8 @@ static SAValue sa_analyse_binary_expr(SAContext *c, Expr *expr)
 			c->state = state_after_left;
 			if (can_narrow) sa_narrow_from_condition(c, left, !right_runs_if_left_is);
 			if (lhs == sa_negate_bool(value_if_right_skipped)) c->state.is_dead = true;
-			bool only_one_branch_exits = state_after_right.is_dead != c->state.is_dead;
 			c->state = sa_join_states(state_after_right, c->state);
 			if (lhs != value_if_right_skipped) sa_set_tested_params_checked(c, right);
-			if (lhs == SA_UNKNOWN && only_one_branch_exits) c->state.may_have_exited_earlier = true;
 			if (lhs == value_if_right_skipped || rhs == value_if_right_skipped) return value_if_right_skipped;
 			if (lhs == SA_UNKNOWN || rhs == SA_UNKNOWN) return SA_UNKNOWN;
 			return BOOLTOVAL(right_runs_if_left_is);
@@ -1446,7 +1473,7 @@ static SAValue sa_analyse_call_expr(SAContext *c, Expr *expr)
 		if (arg->expr_kind == EXPR_DECL) arg = arg->decl_expr->var.init_expr;
 		if (sa_get_write_count(c, arg) == write_counts[param_index]) sa_set_pointer_dropped(c, arg);
 	}
-	if (no_return) c->state.is_dead = true;
+	if (no_return) sa_exit_to_scope(c, FUNCTION_SCOPE);
 	return SA_UNKNOWN;
 }
 
@@ -1461,7 +1488,8 @@ static int sa_get_write_count(SAContext *c, Expr *expr)
 static void sa_analyse_call_contracts(SAContext *c, Expr *expr, int *write_counts)
 {
 	if (!expr->call_expr.function_contracts) return;
-	SAInlinedCall inlined_call = { .call_loc = expr->loc, .outer = c->inlined_call };
+	int scope = c->inlined_call ? c->inlined_call->scope : FUNCTION_SCOPE;
+	SAInlinedCall inlined_call = { .call_loc = expr->loc, .scope = scope, .outer = c->inlined_call };
 	c->inlined_call = &inlined_call;
 	sa_analyse_stmt_chain(c, expr->call_expr.function_contracts);
 	c->inlined_call = inlined_call.outer;
