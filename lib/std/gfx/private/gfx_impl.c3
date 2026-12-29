@@ -428,7 +428,7 @@ fn void _window_blit_surface(GfxWindow* win, GfxSurface* surface, GfxRect rect)
 		$case $feat(MACOS):
 			return macos::window_blit_surface(win, surface);
 		$case $feat(WASM):
-			return wasm::window_blit_surface(win, surface);
+			return wasm::window_blit_surface(win, surface, rect);
 		$case $feat(WIN32):
 			return win32::window_blit_surface(win, surface, rect);
 		$case WAYLAND_ONLY:

@@ -117,11 +117,17 @@ fn GfxPoint get_global_mouse()
 
 // --- GfxWindow
 
-fn void window_blit_surface(GfxWindow* win, GfxSurface* surface)
+fn void window_blit_surface(GfxWindow* win, GfxSurface* surface, GfxRect rect)
 {
-	int min_h = win.height < surface.size.y ? win.height : surface.size.y;
-	gfx::copy_image_data(surface.data, surface.size.x, min_h, RGBA8, surface.data, surface.format, surface.convert_fn);
-	gfx::gfxJsBlitSurface(surface.data, surface.size.x, surface.size.y, min_h);
+	char* pixels = surface.data;
+	if (surface.format != RGBA8)
+	{
+		pixels = surface.native.buffer;
+		sz src_stride = (sz)surface.size.x * surface.format.channels;
+		sz dst_stride = (sz)surface.size.x * 4;
+		gfx::copy_image_rect(pixels, dst_stride, RGBA8, surface.data, src_stride, surface.format, rect, surface.convert_fn);
+	}
+	gfx::gfxJsBlitSurface(win, pixels, surface.size, rect);
 }
 
 fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flags)
@@ -333,10 +339,13 @@ fn void? surface_init(GfxSurface* surface, void* data, int w, int h, GfxFormat f
 	surface.data = data;
 	surface.size = { w, h };
 	surface.format = format;
+	surface.native.format = RGBA8;
+	if (format != RGBA8) surface.native.buffer = malloc((sz)w * h * 4);
 }
 
 fn void surface_release(GfxSurface* surface)
 {
+	free(surface.native.buffer);
 	*surface = {};
 }
 
@@ -683,7 +692,16 @@ fn int gfxJsWebglGetCurrentContext() => emscripten_webgl_get_current_context();
 fn int gfxJsExtensionSupported(ZString name, sz len) => 0;
 fn void* gfxJsGetProcAddress(ZString name) => emscripten_webgl_get_proc_address(name);
 
-fn void gfxJsBlitSurface(char* data, int w, int h, int min_h) {}
+fn void gfxJsBlitSurface(GfxWindow* win, char* data, GfxSize size, GfxRect rect) => @pool()
+{
+	emscripten_run_script(string::tformat_zstr(`{
+			const canvas = document.querySelector('%s') || Module.canvas;
+			const pixels = new Uint8ClampedArray(HEAPU8.buffer, %d, %d);
+			canvas.getContext('2d').putImageData(new ImageData(pixels, %d, %d), 0, 0, %d, %d, %d, %d);
+		}`,
+		_wasm_target(win), data, size.x * size.y * 4, ...size, ...rect.origin, ...rect.size
+	));
+}
 fn int gfxJsGetMouseX() => _global_mouse_x;
 fn int gfxJsGetMouseY() => _global_mouse_y;
 fn void gfxJsSetPointerEvents(GfxWindow* win, bool passthrough)
