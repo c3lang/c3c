@@ -199,6 +199,7 @@
 - `std::gfx` on Wayland waited forever when showing an OpenGL window that was created hidden or not drawn to yet, or drawing with vsync after showing it again.
 - `std::gfx` windows on Wayland lost their title, app id and fullscreen state when hidden.
 - `gfx::wait` and `gfx::poll` ignored a lost Wayland connection.
+- `String.to_double` and `String.to_float` could round the last bit wrong for exact ties with many trailing zeros, and for negative subnormals.
 
 ### Stdlib changes
 - Add `process::DISCARD`.
@@ -212,6 +213,7 @@
 - `mergesort` sorting speed is improved.
 - Add `gfx::request_clipboard`, which gets the clipboard in a `CLIPBOARD_RECEIVED` event instead of waiting for it.
 - Optimizations to `String` methods: `index_of_char`, `rindex_of_char`, `index_of`, `rindex_of`, `convert_to_upper` and `convert_to_lower`.
+- Optimizations to `String.to_double` and `String.to_float`.
 
 ## 0.8.7 Change list
 
