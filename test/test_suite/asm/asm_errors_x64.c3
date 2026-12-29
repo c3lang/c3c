@@ -271,3 +271,14 @@ fn void call_test_function()
 		call &a_test; // #error: You may not take the address of a '@test' function
 	}
 }
+
+fn void high_byte(long l, char* p)
+{
+	asm { movb $ah, $r8b; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$ah'.
+	asm { movb $sil, $bh; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$bh'.
+	asm { movb $ch, [$r8]; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$ch'.
+	asm { movb [p + $r9], $dh; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$dh'.
+	asm { movzbq $rax, $ah; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$ah'.
+	asm { movzbq l, $ah; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$ah'.
+	asm { movb $ah, $bh; movb $al, $ch; movb $ah, [$rsi + $rdi]; }
+}

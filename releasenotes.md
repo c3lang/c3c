@@ -177,6 +177,8 @@
 - Some address arithmetic in global initializers, e.g. `-(uptr)&g` or `(uint128)(uptr)&g`, crashed the compiler. #3783
 - Binary expressions not folded but runtime constants would crash the compiler in some cases.
 - `vmem::alloc` did not work correctly on NetBSD.
+- Using `$ah`, `$bh`, `$ch` or `$dh` with a variable in x64 inline asm could fail to compile, depending on the register the variable was in. #2462
+- `vm::alloc` always failed on Emscripten.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

@@ -616,6 +616,55 @@ static bool sema_check_asm_aarch64_imm(SemaContext *context, AsmInstruction *ins
 	return true;
 }
 
+static bool sema_check_asm_no_rex(SemaContext *context, AsmInlineBlock *block, AsmRegister *high_byte, Expr *arg, bool in_address)
+{
+	ExprAsmArg *asm_arg = &arg->expr_asm_arg;
+	bool needs_rex = false;
+	switch (asm_arg->kind)
+	{
+		case ASM_ARG_ADDR:
+		{
+			Expr *index = exprptrzero(asm_arg->idx);
+			return sema_check_asm_no_rex(context, block, high_byte, exprptr(asm_arg->base), true)
+				&& (!index || sema_check_asm_no_rex(context, block, high_byte, index, true));
+		}
+		case ASM_ARG_REG:
+		{
+			AsmRegister *reg = asm_arg->reg.ref;
+			// The low byte of rsp, rbp, rsi and rdi needs the prefix.
+			needs_rex = reg->clobber_index >= (reg->bits == ARG_BITS_8 ? X86_RSP : X86_R8) || (reg->bits == ARG_BITS_64 && !in_address);
+			break;
+		}
+		case ASM_ARG_REGVAR:
+		case ASM_ARG_VALUE:
+			needs_rex = type_bit_size(arg->type) == 64 && !in_address;
+			block->operands[asm_arg->index]->no_rex = true;
+			break;
+		default:
+			break;
+	}
+	if (needs_rex) RETURN_SEMA_ERROR(arg, "This requires a REX prefix, so it can't be used in the same instruction as '%s'.", high_byte->name);
+	return true;
+}
+
+// $ah, $bh, $ch and $dh can't be encoded in an instruction with a REX prefix.
+static bool sema_check_asm_x64_high_byte(SemaContext *context, AsmInlineBlock *block, Expr **args)
+{
+	AsmRegister *high_byte = NULL;
+	FOREACH(Expr *, arg, args)
+	{
+		if (arg->expr_asm_arg.kind != ASM_ARG_REG) continue;
+		AsmRegister *reg = arg->expr_asm_arg.reg.ref;
+		if (reg->bits == ARG_BITS_8 && reg->name[2] == 'h') high_byte = reg;
+	}
+	if (!high_byte) return true;
+	FOREACH(Expr *, arg, args)
+	{
+		if (!sema_check_asm_no_rex(context, block, high_byte, arg, false)) return false;
+	}
+	return true;
+}
+
 static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineBlock *block, Ast *asm_stmt)
 {
 	AsmInstruction *instr = asm_instr_by_name(asm_stmt->asm_stmt.instruction);
@@ -649,6 +698,7 @@ static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineB
 	}
 
 	if (asm_target_is_aarch64() && !sema_check_asm_aarch64_imm(context, instr, args)) return false;
+	if (compiler.platform.arch == ARCH_TYPE_X86_64 && !sema_check_asm_x64_high_byte(context, block, args)) return false;
 
 	// Add clobbers
 	sema_add_clobbers(block, &instr->mask);

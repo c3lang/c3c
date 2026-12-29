@@ -1394,7 +1394,7 @@ static void llvm_add_asm_input(GenContext *c, LLVMAsmParams *params, AsmOperand 
 			return;
 		case ASM_ARG_REGVAR:
 		case ASM_ARG_VALUE:
-			codegen_append_constraints(&params->constraints, operand->is_output ? str_printf("%d", operand->number) : codegen_asm_reg_constraint(expr->type));
+			codegen_append_constraints(&params->constraints, operand->is_output ? str_printf("%d", operand->number) : codegen_asm_reg_constraint(operand, expr->type));
 			llvm_add_asm_param(params, value, NULL);
 			return;
 		case ASM_ARG_SYMBOL:
@@ -1458,7 +1458,7 @@ static inline void llvm_emit_asm_block_stmt(GenContext *c, Ast *ast)
 				continue;
 			}
 			ASSERT(output->kind == ASM_ARG_REGVAR);
-			codegen_append_constraints(&params.constraints, codegen_asm_reg_constraint(decl->type));
+			codegen_append_constraints(&params.constraints, codegen_asm_reg_constraint(output, decl->type));
 			vec_add(result_decls, decl);
 			vec_add(result_types, llvm_get_type(c, decl->type));
 			result_count++;

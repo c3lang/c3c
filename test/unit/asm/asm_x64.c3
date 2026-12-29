@@ -138,6 +138,30 @@ fn void shifts() @test
 	assert(x == 3ul << 33);
 }
 
+fn char high_byte_sum(char a, char b, char* p, long index) @noinline
+{
+	char high;
+	char low;
+	int extended;
+	asm
+	{
+		movb $al, a;
+		movb $ah, b;
+		addb $ah, [p + index];
+		movb high, $ah;
+		movb low, $al;
+		movzbl extended, $ah;
+	}
+	assert(extended == high);
+	return high * 10 + low;
+}
+
+fn void high_byte() @test
+{
+	char[2] values = { 1, 4 };
+	assert(high_byte_sum(3, 5, &values, 1) == 93);
+}
+
 fn void call_function() @test
 {
 	long res;

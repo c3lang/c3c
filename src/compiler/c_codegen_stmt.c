@@ -733,7 +733,7 @@ static void c_append_asm_output(GenContext *c, char **list, AsmOperand *operand,
 	}
 	else
 	{
-		scratch_buffer_printf("=%s%s", operand->early_clobber ? "&" : "", codegen_asm_reg_constraint(decl->type));
+		scratch_buffer_printf("=%s%s", operand->early_clobber ? "&" : "", codegen_asm_reg_constraint(operand, decl->type));
 	}
 	c_append_asm_operand(list, scratch_buffer_to_string(), c_get_asm_operand_name(c, decl));
 	scratch_buffer_pop();
@@ -758,9 +758,11 @@ static void c_append_asm_input(GenContext *c, char **list, AsmOperand *operand, 
 		{
 			CValue value = c_emit_rvalue(c, expr);
 			c_ensure_cvalue_var(c, &value, expr->type);
-			const char *constraint = operand->is_output ? str_printf("%d", operand->number) : codegen_asm_reg_constraint(expr->type);
+			const char *constraint = operand->is_output ? str_printf("%d", operand->number) : codegen_asm_reg_constraint(operand, expr->type);
 			// gcc uses the stack pointer for "r" if it has the same value, "l" is any other register.
 			if (asm_target_is_x86() && str_eq(constraint, "r")) constraint = "l";
+			// There is no such alternative to "R", so hide that they are the same.
+			if (str_eq(constraint, "R")) PRINTF("__asm__ (\"\" : \"+r\" (___var_%d));\n", value.var);
 			c_append_asm_operand(list, constraint, str_printf("___var_%d", value.var));
 			return;
 		}

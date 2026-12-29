@@ -1607,6 +1607,7 @@ typedef struct
 	bool is_output : 1;
 	bool early_clobber : 1;
 	bool is_changed : 1;       // The variable is written to, either directly or by address
+	bool no_rex : 1;           // x64 only: must be encodable without a REX prefix
 	unsigned short number;     // The number in the asm template
 	ExprId expr_id;
 	Decl *decl;                // The variable or function, NULL for other expressions, including `(foo)` which is a copy

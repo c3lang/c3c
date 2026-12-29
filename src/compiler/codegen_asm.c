@@ -163,8 +163,11 @@ const char *codegen_create_asm(Ast *ast)
 
 
 // The class of register to use for an operand.
-const char *codegen_asm_reg_constraint(Type *type)
+const char *codegen_asm_reg_constraint(AsmOperand *operand, Type *type)
 {
+	bool is_byte = type_bit_size(type_flatten(type)) == 8;
+	// "Q" is a, b, c and d, "R" is the eight registers not needing a REX prefix.
+	if (operand->no_rex) return is_byte ? "Q" : "R";
 	// Only the first four registers have a low byte on x86.
-	return compiler.platform.arch == ARCH_TYPE_X86 && type_bit_size(type_flatten(type)) == 8 ? "q" : "r";
+	return compiler.platform.arch == ARCH_TYPE_X86 && is_byte ? "q" : "r";
 }
