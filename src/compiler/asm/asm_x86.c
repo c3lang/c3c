@@ -86,6 +86,12 @@ void init_asm_x86(PlatformTarget* target)
 	// Jumps and calls
 	reg_instr(target, "jmp", is_x64 ? "label/r64/mem" : "label/r32/mem");
 	reg_instr_clob(target, "call", clobbers_make_from(call_mask, X86_RSP, -1), is_x64 ? "label/r64/mem" : "label/r32/mem");
+	static const char *far_sizes[] = { "", "w", "l", "q" };
+	for (int i = 0; i < (is_x64 ? 4 : 3); i++)
+	{
+		reg_instr(target, str_printf("ljmp%s", far_sizes[i]), "label/mem");
+		reg_instr_clob(target, str_printf("lcall%s", far_sizes[i]), clobbers_make_from(call_mask, X86_RSP, -1), "label/mem");
+	}
 	static const char *jumps[] = {
 		"ja", "jae", "jb", "jbe", "jc", "je", "jg", "jge", "jl", "jle", "jna", "jnae", "jnb", "jnbe", "jnc", "jne", "jng",
 		"jnge", "jnl", "jnle", "jno", "jnp", "jns", "jnz", "jo", "jp", "jpe", "jpo", "js", "jz", "jecxz"
