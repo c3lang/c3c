@@ -131,6 +131,7 @@ struct RunSettings
 	List{String} opts;
 	String arch;
 	String backend;
+	Range{int} llvm_versions;
 	List{RunFile*} input_files;
 	List{RunFile*} output_files;
 	RunFile* current_file;
@@ -316,7 +317,7 @@ fn bool parse_trailing_directive(int line_number, String line, RunSettings* sett
 	return true;
 }
 
-fn bool parse_header_directive(int* line_no, String line, RunSettings* settings, bool is_single, Path test_dir, OutStream output_stream)
+fn bool? parse_header_directive(int* line_no, String line, RunSettings* settings, bool is_single, Path test_dir, OutStream output_stream)
 {
 	String clean_line = line[4..].trim();
 	Splitter s = clean_line.tokenize(":");
@@ -343,6 +344,10 @@ fn bool parse_header_directive(int* line_no, String line, RunSettings* settings,
 			if (!is_output) settings.arch = value;
 		case "backend":
 			if (!is_output) settings.backend = value;
+		case "min-llvm":
+			if (!is_output) settings.llvm_versions.start = value.to_int()!;
+		case "max-llvm":
+			if (!is_output) settings.llvm_versions.end = value.to_int()!;
 		case "deprecation":
 			if (!is_output) settings.no_deprecation = value == "no";
 		case "file":
@@ -499,7 +504,7 @@ fn TestResult test_file(Path file_path, Path test_dir, OutStream output_stream, 
 	}
 	String content = (String)content_raw;
 
-	RunSettings settings;
+	RunSettings settings = { .llvm_versions = { 0, int::max } };
 	settings.opts.init(tmem);
 	settings.input_files.init(tmem);
 	settings.output_files.init(tmem);
@@ -532,7 +537,9 @@ fn TestResult test_file(Path file_path, Path test_dir, OutStream output_stream, 
 				}
 				continue;
 			}
-			if (!parse_header_directive(&line_no, line, &settings, single, test_dir, output_stream))
+			bool? parsed = parse_header_directive(&line_no, line, &settings, single, test_dir, output_stream);
+			if (catch err = parsed) io::fprintfn(output_stream, "FAILED - %s in '%s'", err, line)!!;
+			if (!(parsed ?? false))
 			{
 				foreach (r : settings.input_files) r.close();
 				return FAILED;
@@ -563,6 +570,13 @@ fn TestResult test_file(Path file_path, Path test_dir, OutStream output_stream, 
 
 	// `#backend: c` is for what only that backend supports.
 	if (settings.backend && settings.backend != (context.backend ?: "llvm"))
+	{
+		context.skip_count.add(1);
+		return SKIPPED;
+	}
+
+	// I am clearly assuming the runner was built with the compiler under test.
+	if (context.backend != "c" && !settings.llvm_versions.contains(env::LLVM_VERSION))
 	{
 		context.skip_count.add(1);
 		return SKIPPED;
