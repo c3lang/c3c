@@ -408,7 +408,7 @@ static inline Expr *parse_asm_expr(ParseContext *c)
 /*
  * asm_label | asm_stmt
  * asm_label     ::= CONST_IDENT ':'
- * asm_stmt      ::= (IDENT | 'int') ('.' IDENT)? asm_expr_list? ';'
+ * asm_stmt      ::= (IDENT | 'int') ('.' IDENT)* asm_expr_list? ';'
  * asm_expr_list ::= asm_expr (',' asm_expr)* ','?
  */
 static inline Ast *parse_asm_stmt(ParseContext *c)
@@ -430,7 +430,7 @@ static inline Ast *parse_asm_stmt(ParseContext *c)
 	}
 	asm_stmt->asm_stmt.instruction = symstr(c);
 	advance(c);
-	if (try_consume(c, TOKEN_DOT))
+	while (try_consume(c, TOKEN_DOT))
 	{
 		if (!tok_is(c, TOKEN_IDENT))
 		{

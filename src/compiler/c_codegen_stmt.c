@@ -805,7 +805,7 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 	AsmInlineBlock *block = stmt->asm_block_stmt.block;
 
 	// LLVM always uses a plain base register on AArch64.
-	const char *mem_constraint = is_aarch64 ? "Q" : "m";
+	const char *mem_constraint = is_aarch64 ? "Q" : asm_target_is_riscv() ? "A" : "m";
 
 	char *outputs = "";
 	char *inputs  = "";

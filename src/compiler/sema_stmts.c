@@ -2197,7 +2197,9 @@ static bool sema_analyse_asm_string_stmt(SemaContext *context, Ast *stmt)
 	for (const char *c = strchr(body->const_expr.bytes.ptr, '$'); c; c = strchr(c + 2, '$'))
 	{
 		if (c[1] == '$' || str_start_with(c, "${:uid}") || str_start_with(c, "${:private}")) continue;
-		RETURN_SEMA_ERROR(body, "Use '$$' for a '$' in an asm string.");
+		int len = 1;
+		while (char_is_alphanum_(c[len])) len++;
+		RETURN_SEMA_ERROR(body, "'%.*s' is not valid in an asm string: registers don't use '$' there, and a '$' is written '$$'.", len, c);
 	}
 	return true;
 }

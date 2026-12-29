@@ -1368,7 +1368,7 @@ static void llvm_add_asm_input(GenContext *c, LLVMAsmParams *params, AsmOperand 
 	switch (operand->kind)
 	{
 		case ASM_ARG_MEMVAR:
-			codegen_append_constraints(&params->constraints, "*m");
+			codegen_append_constraints(&params->constraints, asm_target_is_riscv() ? "*A" : "*m");
 			llvm_add_asm_memory_param(c, params, operand->decl);
 			return;
 		case ASM_ARG_REGVAR:
@@ -1419,13 +1419,14 @@ static inline void llvm_emit_asm_block_stmt(GenContext *c, Ast *ast)
 		if (!output->is_output) continue;
 		codegen_new_constraint(&params.constraints);
 		Decl *decl = output->decl;
-		codegen_append_constraints(&params.constraints, output->kind == ASM_ARG_MEMVAR ? "=*m" : output->early_clobber ? "=&" : "=");
 		if (output->kind == ASM_ARG_MEMVAR)
 		{
+			codegen_append_constraints(&params.constraints, asm_target_is_riscv() ? "=*A" : "=*m");
 			llvm_add_asm_memory_param(c, &params, decl);
 			continue;
 		}
 		ASSERT(output->kind == ASM_ARG_REGVAR);
+		codegen_append_constraints(&params.constraints, output->early_clobber ? "=&" : "=");
 		codegen_append_constraints(&params.constraints, codegen_asm_reg_constraint(output, decl->type));
 		vec_add(result_decls, decl);
 		vec_add(result_types, llvm_get_type(c, decl->type));

@@ -182,6 +182,7 @@ const char *codegen_asm_reg_constraint(AsmOperand *operand, Type *type)
 {
 	type = type_flatten(type);
 	if (type_is_float(type) && asm_target_is_aarch64()) return "w";
+	if (type_is_float(type) && asm_target_is_riscv()) return "f";
 	bool is_byte = type_bit_size(type) == 8;
 	// "Q" is a, b, c and d, "R" is the eight registers not needing a REX prefix.
 	if (operand->no_rex) return is_byte ? "Q" : "R";

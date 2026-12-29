@@ -3,6 +3,7 @@
 // a copy of which can be found in the LICENSE file.
 #include "compiler/asm/asm_internal.h"
 #include "compiler/asm/riscv.h"
+#include "compiler/asm/riscv_instructions.h"
 
 void init_asm_riscv(PlatformTarget *target)
 {
@@ -24,52 +25,19 @@ void init_asm_riscv(PlatformTarget *target)
 	}
 	// The vector registers are neither preserved by calls nor system calls.
 	Clobbers ecall_mask = clobbers_make(RISCV_X10, RISCV_X11, -1);
+	Clobbers v_mask = clobbers_make(RISCV_V0, -1);
 	for (int i = RISCV_V0; i <= RISCV_V31; i++)
 	{
 		clobbers_add(&call_mask, i);
 		clobbers_add(&ecall_mask, i);
+		clobbers_add(&v_mask, i);
 	}
 
 	// On RV32 r64 is a 32 bit register
-	// math
-	reg_instr(target, "add", "w:r64, r64, r64");
-	reg_instr(target, "sub", "w:r64, r64, r64");
-	reg_instr(target, "addi", "w:r64, r64, immi12");
-	reg_instr(target, "neg", "w:r64, r64");
-	// bit
-	reg_instr(target, "and", "w:r64, r64, r64");
-	reg_instr(target, "or", "w:r64, r64, r64");
-	reg_instr(target, "xor", "w:r64, r64, r64");
-	reg_instr(target, "not", "w:r64, r64");
-	reg_instr(target, "andi", "w:r64, r64, immi12");
-	reg_instr(target, "ori", "w:r64, r64, immi12");
-	reg_instr(target, "xori", "w:r64, r64, immi12");
-	// shift
-	reg_instr(target, "sll", "w:r64, r64, r64");
-	reg_instr(target, "srl", "w:r64, r64, r64");
-	reg_instr(target, "sra", "w:r64, r64, r64");
-	reg_instr(target, "slli", is_rv64 ? "w:r64, r64, immu6" : "w:r64, r64, immu5");
-	reg_instr(target, "srli", is_rv64 ? "w:r64, r64, immu6" : "w:r64, r64, immu5");
-	reg_instr(target, "srai", is_rv64 ? "w:r64, r64, immu6" : "w:r64, r64, immu5");
 	// load
 	reg_instr(target, "li", is_rv64 ? "w:r64, imm64" : "w:r64, imm32");
-	reg_instr(target, "lui", "w:r64, immu20");
-	reg_instr(target, "auipc", "w:r64, immu20");
 	reg_instr(target, "la", "w:r64, label");
-	reg_instr(target, "mv", "w:r64, r64");
-	if (is_rv64) reg_instr(target, "ld", "w:r64, mem");
-	reg_instr(target, "lw", "w:r64, mem");
-	reg_instr(target, "lh", "w:r64, mem");
-	reg_instr(target, "lhu", "w:r64, mem");
-	reg_instr(target, "lb", "w:r64, mem");
-	reg_instr(target, "lbu", "w:r64, mem");
-	// store
-	if (is_rv64) reg_instr(target, "sd", "r64, w:mem");
-	reg_instr(target, "sw", "r64, w:mem");
-	reg_instr(target, "sh", "r64, w:mem");
-	reg_instr(target, "sb", "r64, w:mem");
 	// Misc
-	reg_instr(target, "nop", NULL);
 	reg_instr(target, "ebreak", NULL);
 	reg_instr_clob(target, "ecall", ecall_mask, NULL);
 	// Jump
@@ -97,15 +65,6 @@ void init_asm_riscv(PlatformTarget *target)
 	reg_instr(target, "bgez", "r64, label/immi16");
 	reg_instr(target, "bltz", "r64, label/immi16");
 	reg_instr(target, "bgtz", "r64, label/immi16");
-	// Set
-	reg_instr(target, "slt", "w:r64, r64, r64");
-	reg_instr(target, "slti", "w:r64, r64, immi12");
-	reg_instr(target, "sltu", "w:r64, r64, r64");
-	reg_instr(target, "sltiu", "w:r64, r64, immi12");
-	reg_instr(target, "seqz", "w:r64, r64");
-	reg_instr(target, "snez", "w:r64, r64");
-	reg_instr(target, "sltz", "w:r64, r64");
-	reg_instr(target, "sgtz", "w:r64, r64");
 	// CSR
 	reg_instr(target, "csrw", "w:ctrl/immu12, r64");
 	reg_instr(target, "csrr", "w:r64, ctrl/immu12");
@@ -116,7 +75,6 @@ void init_asm_riscv(PlatformTarget *target)
 	reg_instr(target, "csrrsi", "w:r64, rw:ctrl/immu12, immu5");
 	reg_instr(target, "csrrci", "w:r64, rw:ctrl/immu12, immu5");
 	// Interrupt
-	reg_instr(target, "wfi", NULL);
 	reg_instr(target, "mret", NULL);
 
 	AsmArgBits bits = is_rv64 ? ARG_BITS_64 : ARG_BITS_32;
@@ -133,4 +91,9 @@ void init_asm_riscv(PlatformTarget *target)
 	reg_register(target, "$tp", ASM_REG_INT, bits, RISCV_X4);
 	reg_register(target, "$fp", ASM_REG_INT, bits, RISCV_X8);
 	reg_register(target, "$zero", ASM_REG_INT, bits, RISCV_X0);
+	int float_bits = ARG_BITS_16 | ARG_BITS_32 | ARG_BITS_64 | ARG_BITS_128;
+	reg_register_list(target, riscv_float_regs, 32, ASM_REG_FLOAT, float_bits, RISCV_F0);
+	reg_register_list(target, riscv_abi_float_regs, 32, ASM_REG_FLOAT, float_bits, RISCV_F0);
+	reg_register_list(target, riscv_vector_regs, 32, ASM_REG_IVEC, ARG_BITS_128, RISCV_V0);
+	init_asm_riscv_generated(target, v_mask);
 }

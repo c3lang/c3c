@@ -52,6 +52,7 @@
 - Add `@clobber($rbx, $r12)` to inline asm, for changed registers the compiler doesn't know about. #1996
 - Inline asm supports most x86/x64 instructions, including SSE, AVX and AVX-512 without masks. #3799
 - Inline asm supports many more AArch64 instructions, including floating point, NEON and atomics, and float variables as operands. #3799
+- Inline asm supports the standard RISC-V extensions, including floating point, atomics and vectors, and float variables as operands. #3799
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
