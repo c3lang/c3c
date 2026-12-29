@@ -744,7 +744,7 @@ fn void _window_refresh_callback(GfxWindow* win, GfxRect bounds)
 
 fn void _raw_motion_callback(GfxWindow* win, Vec2 delta)
 {
-	_gfx.vector = delta;
+	_gfx.vector += delta;
 	if (!win.internal.enabled_events.mouse_raw_motion) return;
 	GfxEvent event;
 	event.type = MOUSE_RAW_MOTION;
