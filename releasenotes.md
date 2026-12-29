@@ -48,6 +48,7 @@
 - Improved error message when trying to assign a new Optional value to an already unwrapped variable #3794
 - Inline asm supports labels, and jumps and branches to them. #888
 - Add `@noanalysis` attribute to suppress static analysis.
+- Inline asm can use functions, `call &foo`. #1891
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721

@@ -543,6 +543,8 @@ static void init_asm_riscv(PlatformTarget *target)
 	reg_instr_clob(target, "jal", call_mask, "w:r64, label/immi32");
 	reg_instr_clob(target, "jalr", call_mask, "w:r64, r64, immi12");
 	reg_instr(target, "jr", "r64");
+	reg_instr_clob(target, "call", call_mask, "label");
+	reg_instr_clob(target, "tail", call_mask, "label");
 	reg_instr(target, "ret", NULL);
 	// Branch
 	reg_instr(target, "beq", "r64, r64, label/immi16");
@@ -752,8 +754,9 @@ static void init_asm_x86(PlatformTarget* target)
 		if (is_x64) reg_instr_clob(target, str_printf("%sq", shifts[i]), cc_flag_mask, "rw:r64/mem, $cl/immu8");
 	}
 
-	// Jumps
+	// Jumps and calls
 	reg_instr(target, "jmp", is_x64 ? "label/r64/mem" : "label/r32/mem");
+	reg_instr_clob(target, "call", clobbers_make_from(call_mask, X86_RSP, -1), is_x64 ? "label/r64/mem" : "label/r32/mem");
 	static const char *jumps[] = {
 		"ja", "jae", "jb", "jbe", "jc", "je", "jg", "jge", "jl", "jle", "jna", "jnae", "jnb", "jnbe", "jnc", "jne", "jng",
 		"jnge", "jnl", "jnle", "jno", "jnp", "jns", "jnz", "jo", "jp", "jpe", "jpo", "js", "jz", "jecxz"

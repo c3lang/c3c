@@ -1602,14 +1602,14 @@ typedef struct
 
 typedef struct
 {
-	AsmArgKind kind : 8;       // REGVAR, MEMVAR or VALUE
+	AsmArgKind kind : 8;       // REGVAR, MEMVAR, VALUE or SYMBOL
 	bool is_input : 1;
 	bool is_output : 1;
 	bool early_clobber : 1;
 	bool is_changed : 1;       // The variable is written to, either directly or by address
 	unsigned short number;     // The number in the asm template
 	ExprId expr_id;
-	Decl *decl;                // The variable, NULL for other expressions, including `(foo)` which is a copy
+	Decl *decl;                // The variable or function, NULL for other expressions, including `(foo)` which is a copy
 } AsmOperand;
 
 typedef struct

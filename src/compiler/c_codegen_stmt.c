@@ -685,18 +685,21 @@ static void c_emit_asm_template(GenContext *c, const char *template)
 	PRINT("\"");
 }
 
-static void c_emit_asm_begin(GenContext *c, const char *template)
+static void c_emit_asm_begin(GenContext *c, const char *template, bool is_stack_aligned)
 {
 	PRINT("#if defined(_MSC_VER) && !defined(__clang__)\n");
 	PRINT("#error \"Inline assembly is not supported when compiling with MSVC (cl.exe). Use clang-cl, clang, gcc, or the LLVM backend instead.\"\n");
 	PRINT("#else\n");
+	// The C compiler only keeps the stack aligned if something needs it.
+	if (is_stack_aligned) PRINT("\t{ __attribute__((aligned(16))) long long __c3_align; __asm__ __volatile__ (\"\" :: \"m\" (__c3_align));\n");
 	PRINT("\t__asm__ __volatile__ (");
 	c_emit_asm_template(c, template);
 }
 
-static void c_emit_asm_end(GenContext *c)
+static void c_emit_asm_end(GenContext *c, bool is_stack_aligned)
 {
 	PRINT(");\n");
+	if (is_stack_aligned) PRINT("\t}\n");
 	PRINT("#endif\n");
 }
 
@@ -743,6 +746,10 @@ static void c_append_asm_input(GenContext *c, char **list, AsmOperand *operand, 
 	Expr *expr = exprptr(operand->expr_id);
 	switch (operand->kind)
 	{
+		case ASM_ARG_SYMBOL:
+			c_emit_function_decl(c, operand->decl);
+			c_append_asm_operand(list, "\" __C3_ASM_SYMBOL \"", c_get_decl_name(operand->decl));
+			return;
 		case ASM_ARG_MEMVAR:
 			c_append_asm_operand(list, mem_constraint, c_get_asm_operand_name(c, operand->decl));
 			return;
@@ -789,12 +796,13 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 {
 	bool is_aarch64 = asm_target_is_aarch64();
 	bool is_x86 = asm_target_is_x86();
+	bool is_stack_aligned = is_x86 && stmt->asm_block_stmt.is_aligned && !c->cur_func_decl->func_decl.attr_naked;
 
 	if (stmt->asm_block_stmt.is_string)
 	{
-		c_emit_asm_begin(c, exprptr(stmt->asm_block_stmt.asm_string)->const_expr.bytes.ptr);
+		c_emit_asm_begin(c, exprptr(stmt->asm_block_stmt.asm_string)->const_expr.bytes.ptr, is_stack_aligned);
 		PRINT(" ::: \"memory\", \"cc\"");
-		c_emit_asm_end(c);
+		c_emit_asm_end(c, is_stack_aligned);
 		return;
 	}
 
@@ -819,7 +827,7 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 	}
 	if (*tied_inputs) inputs = str_printf("%s%s%s", inputs, *inputs ? ", " : "", tied_inputs);
 
-	c_emit_asm_begin(c, codegen_create_asm(stmt));
+	c_emit_asm_begin(c, codegen_create_asm(stmt), is_stack_aligned);
 	PRINTF("\n\t\t: %s\n\t\t: %s", outputs, inputs);
 
 	PRINT("\n\t\t: ");
@@ -845,7 +853,7 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 	PRINT(scratch_buffer_to_string());
 	scratch_buffer_pop();
 
-	c_emit_asm_end(c);
+	c_emit_asm_end(c, is_stack_aligned);
 }
 
 void c_emit_stmt(GenContext *c, Ast *stmt)

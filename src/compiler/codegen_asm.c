@@ -27,6 +27,11 @@ static void codegen_asm_operand(AsmInlineBlock *block, Expr *expr)
 	const char *modifier = NULL;
 	switch (compiler.platform.arch)
 	{
+		case ARCH_TYPE_X86:
+		case ARCH_TYPE_X86_64:
+			// Print the symbol without any decoration
+			if (operand->kind == ASM_ARG_SYMBOL) modifier = "P";
+			break;
 		case ARCH_TYPE_AARCH64:
 		case ARCH_TYPE_AARCH64_BE:
 			// The default is to use the 64 bit register
@@ -102,6 +107,7 @@ static void codegen_asm_arg(AsmInlineBlock *block, Expr *expr)
 		case ASM_ARG_REG:
 		case ASM_ARG_VALUE:
 		case ASM_ARG_REGVAR:
+		case ASM_ARG_SYMBOL:
 		case ASM_ARG_MEMVAR:
 			codegen_asm_reg(block, expr);
 			return;
@@ -147,7 +153,7 @@ const char *codegen_create_asm(Ast *ast)
 			int index = is_x86 ? arg_count - 1 - i : i;
 			Expr *arg = stmt->asm_stmt.args[index];
 			AsmArgKind kind = arg->expr_asm_arg.kind;
-			if (is_x86 && instr->param[index].is_label && kind != ASM_ARG_LABEL) scratch_buffer_append_char('*');
+			if (is_x86 && instr->param[index].is_label && kind != ASM_ARG_LABEL && kind != ASM_ARG_SYMBOL) scratch_buffer_append_char('*');
 			codegen_asm_arg(block, arg);
 		}
 		scratch_buffer_append_char('\n');

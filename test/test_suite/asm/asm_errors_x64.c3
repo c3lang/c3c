@@ -2,6 +2,8 @@
 // #target: linux-x64
 module test;
 
+fn void func() {}
+
 fn void missing_label()
 {
 	asm { jmp FOO; } // #error: There is no label 'FOO' in this asm block.
@@ -106,6 +108,16 @@ fn void shift()
 	int b;
 	asm { shll a, $dl; } // #error: '$dl' is not valid in this slot, only specific registers like '$cl' are.
 	asm { shll a, b; } // #error: This slot only accepts specific registers, like '$cl'.
+}
+
+fn void function_by_value()
+{
+	asm { movq $rax, func; } // #error: A function needs to be passed by address, use '&func'.
+}
+
+fn void function_memory()
+{
+	asm { movq $rax, [&func]; } // #error: The memory of a function can't be accessed.
 }
 
 fn void immediate()
@@ -246,4 +258,16 @@ fn void stack_allowed(long x)
 {
 	asm { movq x, $rsp; movq x, $rbp; }
 	asm @align { pushq $rbp; popq $rbp; }
+}
+
+fn void a_test() @test
+{
+}
+
+fn void call_test_function()
+{
+	asm @align
+	{
+		call &a_test; // #error: You may not take the address of a '@test' function
+	}
 }

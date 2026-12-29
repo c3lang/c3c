@@ -1397,6 +1397,10 @@ static void llvm_add_asm_input(GenContext *c, LLVMAsmParams *params, AsmOperand 
 			codegen_append_constraints(&params->constraints, operand->is_output ? str_printf("%d", operand->number) : codegen_asm_reg_constraint(expr->type));
 			llvm_add_asm_param(params, value, NULL);
 			return;
+		case ASM_ARG_SYMBOL:
+			codegen_append_constraints(&params->constraints, asm_target_is_x86() ? "s" : "S");
+			llvm_add_asm_param(params, llvm_get_ref(c, operand->decl), NULL);
+			return;
 		default:
 			UNREACHABLE_VOID
 	}

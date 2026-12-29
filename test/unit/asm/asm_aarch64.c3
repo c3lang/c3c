@@ -2,6 +2,10 @@ module test::inline_asm::aarch64 @feat(AARCH64);
 
 int global = 10;
 
+alias AddMul = fn long(long a, long b);
+
+fn long add_mul(long a, long b) @noinline => a * 10 + b;
+
 fn void read_modify_write() @test
 {
 	int x;
@@ -134,6 +138,29 @@ fn void exclusive() @test
 		cbnz status, RETRY;
 	}
 	assert(old == 5 && value == 6);
+}
+
+fn void call_function() @test
+{
+	long res;
+	long keep = 5;
+	asm
+	{
+		mov $x0, 4;
+		mov $x1, 2;
+		bl &add_mul;
+		mov res, $x0;
+	}
+	assert(res == 42 && keep == 5);
+	AddMul func = &add_mul;
+	asm
+	{
+		mov $x0, 5;
+		mov $x1, 2;
+		blr func;
+		mov res, $x0;
+	}
+	assert(res == 52);
 }
 
 fn int naked_compile_time() @naked @noinline

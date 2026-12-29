@@ -87,7 +87,7 @@ static inline Ast *sema_asm_find_label(AsmInlineBlock *block, const char *name)
 static bool sema_asm_add_operand(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr, Decl *decl)
 {
 	// The compiler may use any register or the stack to pass an operand, which isn't saved in a naked function.
-	if (context->call_env.is_naked_fn)
+	if (context->call_env.is_naked_fn && expr->expr_asm_arg.kind != ASM_ARG_SYMBOL)
 	{
 		RETURN_SEMA_ERROR(expr, "Variables and expressions can't be used in the asm of a '@naked' function.");
 	}
@@ -175,7 +175,7 @@ static inline bool sema_check_asm_address_reg(SemaContext *context, AsmInlineBlo
 	{
 		AsmOperand *operand = block->operands[expr->expr_asm_arg.index];
 		Decl *decl = operand->decl;
-		if (decl && decl->var.kind == VARDECL_CONST) RETURN_SEMA_ERROR(expr, "A constant can't be written to.");
+		if (decl && decl->decl_kind == DECL_VAR && decl->var.kind == VARDECL_CONST) RETURN_SEMA_ERROR(expr, "A constant can't be written to.");
 		operand->is_changed = true;
 	}
 	*bits = expr->expr_asm_arg.kind == ASM_ARG_REG
@@ -369,9 +369,9 @@ static inline Decl *sema_analyse_asm_ident(SemaContext *context, AsmInlineBlock 
 	if (ident->expr_kind == EXPR_IDENTIFIER)
 	{
 		Decl *decl = ident->ident_expr;
-		if (decl->decl_kind == DECL_VAR) return decl;
+		if (decl->decl_kind == DECL_FUNC || decl->decl_kind == DECL_VAR) return decl;
 	}
-	SEMA_ERROR(expr, "Expected a global or local variable.");
+	SEMA_ERROR(expr, "Expected a variable or a function.");
 	return NULL;
 }
 
@@ -388,6 +388,10 @@ static inline bool sema_check_asm_var(SemaContext *context, AsmInlineBlock *bloc
 {
 	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
+	if (decl->decl_kind == DECL_FUNC)
+	{
+		RETURN_SEMA_ERROR(expr, "A function needs to be passed by address, use '&%s'.", decl->name);
+	}
 	if (!sema_asm_check_type(context, arg_type, expr, decl->type)) return false;
 	if (arg_type->is_write) decl_write(decl);
 	return sema_asm_add_operand(context, block, arg_type, expr, decl);
@@ -406,6 +410,7 @@ static inline bool sema_check_asm_memvar(SemaContext *context, AsmInlineBlock *b
 	}
 	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
+	if (decl->decl_kind == DECL_FUNC) RETURN_SEMA_ERROR(expr, "The memory of a function can't be accessed.");
 	if (arg_type->is_write)
 	{
 		if (decl->var.kind == VARDECL_CONST) RETURN_SEMA_ERROR(expr, "A constant can't be written to.");
@@ -433,12 +438,17 @@ static inline bool sema_check_asm_arg_addrof(SemaContext *context, AsmInlineBloc
 	}
 	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
+	Expr *addr = sema_asm_addr_of(context, exprptr(arg->expr_id));
+	if (!addr) return false;
+	if (decl->decl_kind == DECL_FUNC && arg_type->is_label)
+	{
+		arg->kind = ASM_ARG_SYMBOL;
+		return sema_asm_add_operand(context, block, arg_type, expr, decl);
+	}
 	if (arg_type->is_write)
 	{
 		RETURN_SEMA_ERROR(expr, "This slot is written to, you can't use an address for that, maybe you intended [&foo] or similar?");
 	}
-	Expr *addr = sema_asm_addr_of(context, exprptr(arg->expr_id));
-	if (!addr) return false;
 	if (!sema_asm_check_type(context, arg_type, expr, addr->type)) return false;
 	arg->kind = ASM_ARG_VALUE;
 	arg->expr_id = exprid(addr);
@@ -479,6 +489,7 @@ static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *bloc
 		case ASM_ARG_INT:
 		case ASM_ARG_LABEL:
 		case ASM_ARG_MEMLABEL:
+		case ASM_ARG_SYMBOL:
 			UNREACHABLE
 		case ASM_ARG_REG:
 			return sema_check_asm_arg_reg(context, block, arg_type, expr);

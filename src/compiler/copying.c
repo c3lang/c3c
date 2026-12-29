@@ -641,6 +641,7 @@ static void copy_expr_asm_arg(CopyStruct *c, ExprAsmArg *arg)
 		case ASM_ARG_REGVAR:
 		case ASM_ARG_MEMVAR:
 		case ASM_ARG_VALUE:
+		case ASM_ARG_SYMBOL:
 			MACRO_COPY_EXPRID(arg->expr_id);
 			return;
 	}

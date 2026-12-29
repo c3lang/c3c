@@ -346,7 +346,7 @@ static inline Expr *parse_asm_ident(ParseContext *c)
  * asm_expr ::= asm_addr | asm_reg | asm_regvar | asm_addrof | asm_argvalue
  * asm_reg = CT_IDENT | CT_CONST_IDENT (register name)
  * asm_regvar = path? IDENT (variable)
- * asm_addof = '&' path? (IDENT | CONST_IDENT) (variable address)
+ * asm_addof = '&' path? (IDENT | CONST_IDENT) (variable or function address)
  * asm_argvalue = ('-'? INTEGER) | path? CONST_IDENT | FLOAT | '(' expr ')'
  */
 static inline Expr *parse_asm_expr(ParseContext *c)
