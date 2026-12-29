@@ -680,13 +680,13 @@ static bool sema_check_asm_x64_high_byte(SemaContext *context, AsmInlineBlock *b
 
 static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineBlock *block, Ast *asm_stmt)
 {
-	AsmInstruction *instr = asm_instr_by_name(asm_stmt->asm_stmt.instruction);
+	Expr **args = asm_stmt->asm_stmt.args;
+	int arg_count = vec_size(args);
+	AsmInstruction *instr = asm_instr_by_name(asm_stmt->asm_stmt.instruction, arg_count);
 	if (!instr) RETURN_SEMA_ERROR(asm_stmt, "Unknown instruction for the current target.");
 
 	// Check arguments
-	Expr **args = asm_stmt->asm_stmt.args;
 	int expected_params = instr->param_count;
-	int arg_count = vec_size(args);
 	if (expected_params != arg_count)
 	{
 		RETURN_SEMA_ERROR(asm_stmt, "Too %s arguments to instruction '%s', expected %d.",

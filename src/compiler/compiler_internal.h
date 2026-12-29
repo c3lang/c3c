@@ -2546,7 +2546,7 @@ TypeInfo *copy_type_info_single(TypeInfo *type_info);
 void init_asm(PlatformTarget *target);
 void print_asm_list(PlatformTarget *target);
 AsmRegister *asm_reg_by_name(PlatformTarget *target, const char *name);
-AsmInstruction *asm_instr_by_name(const char *name);
+AsmInstruction *asm_instr_by_name(const char *name, int arg_count);
 INLINE const char *asm_clobber_by_index(int index);
 INLINE AsmRegister *asm_reg_by_index(int index);
 

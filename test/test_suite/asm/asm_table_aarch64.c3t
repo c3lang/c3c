@@ -1,0 +1,72 @@
+// #target: linux-aarch64
+module test;
+
+fn void vectors(char* p) @export
+{
+	asm
+	{
+		ldr $q0, [p];
+		add $v0_16b, $v0_16b, $v1_16b;
+		fmla $v2_2d, $v0_2d, $v1_2d;
+		str $q0, [p];
+	}
+}
+
+fn double floats(double x, float y) @export
+{
+	double result;
+	asm
+	{
+		fcvt result, y;
+		fadd result, result, x;
+	}
+	return result;
+}
+
+fn long atomic(long* p, long x) @export
+{
+	long old;
+	asm { ldaddal x, old, [p]; }
+	return old;
+}
+
+fn void hints() @export
+{
+	asm { paciasp; }
+	asm { hint 8; }
+}
+
+/* #expect: test.ll
+
+define void @test__vectors(ptr %0) #0 {
+entry:
+  call void asm sideeffect "ldr q0, [$0]\0Aadd v0.16b, v0.16b, v1.16b\0Afmla v2.2d, v0.2d, v1.2d\0Astr q0, [$0]\0A", "r,~{v0},~{v0},~{v2},~{memory}"(ptr %0)
+  ret void
+}
+
+define double @test__floats(double %0, float %1) #0 {
+entry:
+  %result = alloca double, align 8
+  store double 0.000000e+00, ptr %result, align 8
+  %2 = call double asm sideeffect "fcvt ${0:d}, ${1:s}\0Afadd ${0:d}, ${0:d}, ${2:d}\0A", "=&w,w,w,~{memory}"(float %1, double %0)
+  store double %2, ptr %result, align 8
+  %3 = load double, ptr %result, align 8
+  ret double %3
+}
+
+define i64 @test__atomic(ptr %0, i64 %1) #0 {
+entry:
+  %old = alloca i64, align 8
+  store i64 0, ptr %old, align 8
+  %2 = call i64 asm sideeffect "ldaddal $1, $0, [$2]\0A", "=&r,r,r,~{memory}"(i64 %1, ptr %0)
+  store i64 %2, ptr %old, align 8
+  %3 = load i64, ptr %old, align 8
+  ret i64 %3
+}
+
+define void @test__hints() #0 {
+entry:
+  call void asm sideeffect "paciasp \0A", "~{x30},~{memory}"()
+  call void asm sideeffect "hint 8\0A", "~{x16},~{x17},~{x30},~{memory}"()
+  ret void
+}

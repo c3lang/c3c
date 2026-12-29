@@ -1,0 +1,1837 @@
+name,operands,clobbers,features
+abs,"w:f64, f64",,NEON
+abs,"w:r32, r32",,CSSC
+abs,"w:r64, r64",,CSSC
+abs,"w:v128, v128",,NEON
+abs,"w:v64, v64",,NEON
+adc,"w:r32, r32, r32",,
+adc,"w:r64, r64, r64",,
+adcs,"w:r32, r32, r32",cc,
+adcs,"w:r64, r64, r64",cc,
+add,"w:f64, f64, f64",,NEON
+add,"w:r32, r32, immu12",,
+add,"w:r32, r32, r32",,
+add,"w:r64, r64, immu12",,
+add,"w:r64, r64, r64",,
+add,"w:v128, v128, v128",,NEON
+add,"w:v64, v64, v64",,NEON
+addhn,"w:v64, v128, v128",,NEON
+addhn2,"rw:v128, v128, v128",,NEON
+addp,"w:f64, v128",,NEON
+addp,"w:v128, v128, v128",,NEON
+addp,"w:v64, v64, v64",,NEON
+adds,"w:r32, r32, immu12",cc,
+adds,"w:r32, r32, r32",cc,
+adds,"w:r64, r64, immu12",cc,
+adds,"w:r64, r64, r64",cc,
+addv,"w:f16, v128",,NEON
+addv,"w:f16, v64",,NEON
+addv,"w:f32, v128",,NEON
+addv,"w:f8, v128",,NEON
+addv,"w:f8, v64",,NEON
+aesd,"rw:v128, v128",,AES
+aese,"rw:v128, v128",,AES
+aesimc,"w:v128, v128",,AES
+aesmc,"w:v128, v128",,AES
+and,"w:r32, r32, imm64",,
+and,"w:r32, r32, r32",,
+and,"w:r64, r64, imm64",,
+and,"w:r64, r64, r64",,
+and,"w:v128, v128, v128",,NEON
+and,"w:v64, v64, v64",,NEON
+ands,"w:r32, r32, imm64",cc,
+ands,"w:r32, r32, r32",cc,
+ands,"w:r64, r64, imm64",cc,
+ands,"w:r64, r64, r64",cc,
+asr,"w:r32, r32, r32",,
+asr,"w:r64, r64, r64",,
+autda,"rw:r64, r64",,PAuth
+autdb,"rw:r64, r64",,PAuth
+autdza,rw:r64,,PAuth
+autdzb,rw:r64,,PAuth
+autia,"rw:r64, r64",,PAuth
+autia1716,,r17,
+autia171615,,r17,PAuthLR
+autiasp,,r30,
+autiasppcr,r64,r30,PAuthLR
+autiaz,,r30,
+autib,"rw:r64, r64",,PAuth
+autib1716,,r17,
+autib171615,,r17,PAuthLR
+autibsp,,r30,
+autibsppcr,r64,r30,PAuthLR
+autibz,,r30,
+autiza,rw:r64,,PAuth
+autizb,rw:r64,,PAuth
+axflag,,cc,AltNZCV
+bcax,"w:v128, v128, v128, v128",,SHA3
+bf1cvtl,"w:v128, v64",,FP8
+bf1cvtl2,"w:v128, v128",,FP8
+bf2cvtl,"w:v128, v64",,FP8
+bf2cvtl2,"w:v128, v128",,FP8
+bfcvt,"w:f16, f32",,NEONandIsStreamingSafe BF16
+bfcvtn,"w:v64, v128",,NEON BF16
+bfcvtn2,"rw:v128, v128",,NEON BF16
+bfdot,"rw:v128, v128, v128",,NEON BF16
+bfdot,"rw:v64, v64, v64",,NEON BF16
+bfm,"rw:r32, r32, immu5, immu5",,
+bfm,"rw:r64, r64, immu6, immu6",,
+bfmlalb,"rw:v128, v128, v128",,NEON BF16
+bfmlalt,"rw:v128, v128, v128",,NEON BF16
+bfmmla,"rw:v128, v128, v128",,NEON BF16
+bic,"w:r32, r32, r32",,
+bic,"w:r64, r64, r64",,
+bic,"w:v128, v128, v128",,NEON
+bic,"w:v64, v64, v64",,NEON
+bics,"w:r32, r32, r32",cc,
+bics,"w:r64, r64, r64",cc,
+bif,"rw:v128, v128, v128",,NEON
+bif,"rw:v64, v64, v64",,NEON
+bit,"rw:v128, v128, v128",,NEON
+bit,"rw:v64, v64, v64",,NEON
+brk,immu16,,
+bsl,"rw:v128, v128, v128",,NEON
+bsl,"rw:v64, v64, v64",,NEON
+bti,,,
+cas,"rw:r32, r32, rw:mem",,LSE
+cas,"rw:r64, r64, rw:mem",,LSE
+casa,"rw:r32, r32, rw:mem",,LSE
+casa,"rw:r64, r64, rw:mem",,LSE
+casab,"rw:r32, r32, rw:mem",,LSE
+casah,"rw:r32, r32, rw:mem",,LSE
+casal,"rw:r32, r32, rw:mem",,LSE
+casal,"rw:r64, r64, rw:mem",,LSE
+casalb,"rw:r32, r32, rw:mem",,LSE
+casalh,"rw:r32, r32, rw:mem",,LSE
+casalt,"rw:r64, r64, rw:mem",,LSUI
+casat,"rw:r64, r64, rw:mem",,LSUI
+casb,"rw:r32, r32, rw:mem",,LSE
+cash,"rw:r32, r32, rw:mem",,LSE
+casl,"rw:r32, r32, rw:mem",,LSE
+casl,"rw:r64, r64, rw:mem",,LSE
+caslb,"rw:r32, r32, rw:mem",,LSE
+caslh,"rw:r32, r32, rw:mem",,LSE
+caslt,"rw:r64, r64, rw:mem",,LSUI
+cast,"rw:r64, r64, rw:mem",,LSUI
+cfinv,,cc,FlagM
+clrbhb,,,
+clrex,,,
+clrex,immu5,,
+cls,"w:r32, r32",,
+cls,"w:r64, r64",,
+cls,"w:v128, v128",,NEON
+cls,"w:v64, v64",,NEON
+clz,"w:r32, r32",,
+clz,"w:r64, r64",,
+clz,"w:v128, v128",,NEON
+clz,"w:v64, v64",,NEON
+cmeq,"w:f64, f64, f64",,NEON
+cmeq,"w:f64, f64, immu8",,NEON
+cmeq,"w:v128, v128, immu8",,NEON
+cmeq,"w:v128, v128, v128",,NEON
+cmeq,"w:v64, v64, immu8",,NEON
+cmeq,"w:v64, v64, v64",,NEON
+cmge,"w:f64, f64, f64",,NEON
+cmge,"w:f64, f64, immu8",,NEON
+cmge,"w:v128, v128, immu8",,NEON
+cmge,"w:v128, v128, v128",,NEON
+cmge,"w:v64, v64, immu8",,NEON
+cmge,"w:v64, v64, v64",,NEON
+cmgt,"w:f64, f64, f64",,NEON
+cmgt,"w:f64, f64, immu8",,NEON
+cmgt,"w:v128, v128, immu8",,NEON
+cmgt,"w:v128, v128, v128",,NEON
+cmgt,"w:v64, v64, immu8",,NEON
+cmgt,"w:v64, v64, v64",,NEON
+cmhi,"w:f64, f64, f64",,NEON
+cmhi,"w:v128, v128, v128",,NEON
+cmhi,"w:v64, v64, v64",,NEON
+cmhs,"w:f64, f64, f64",,NEON
+cmhs,"w:v128, v128, v128",,NEON
+cmhs,"w:v64, v64, v64",,NEON
+cmle,"w:f64, f64, immu8",,NEON
+cmle,"w:v128, v128, immu8",,NEON
+cmle,"w:v64, v64, immu8",,NEON
+cmlt,"w:f64, f64, immu8",,NEON
+cmlt,"w:v128, v128, immu8",,NEON
+cmlt,"w:v64, v64, immu8",,NEON
+cmtst,"w:f64, f64, f64",,NEON
+cmtst,"w:v128, v128, v128",,NEON
+cmtst,"w:v64, v64, v64",,NEON
+cnt,"w:r32, r32",,CSSC
+cnt,"w:r64, r64",,CSSC
+cnt,"w:v128, v128",,NEON
+cnt,"w:v64, v64",,NEON
+crc32b,"w:r32, r32, r32",,CRC
+crc32cb,"w:r32, r32, r32",,CRC
+crc32ch,"w:r32, r32, r32",,CRC
+crc32cw,"w:r32, r32, r32",,CRC
+crc32cx,"w:r32, r32, r64",,CRC
+crc32h,"w:r32, r32, r32",,CRC
+crc32w,"w:r32, r32, r32",,CRC
+crc32x,"w:r32, r32, r64",,CRC
+csdb,,,
+ctz,"w:r32, r32",,CSSC
+ctz,"w:r64, r64",,CSSC
+dcps1,,,
+dcps1,immu16,,
+dcps2,,,
+dcps2,immu16,,
+dcps3,,,EL3
+dcps3,immu16,,EL3
+dfb,,,
+dgh,,,
+dup,"w:v128, r32",,NEON
+dup,"w:v128, r64",,NEON
+dup,"w:v64, r32",,NEON
+eon,"w:r32, r32, r32",,
+eon,"w:r64, r64, r64",,
+eor,"w:r32, r32, imm64",,
+eor,"w:r32, r32, r32",,
+eor,"w:r64, r64, imm64",,
+eor,"w:r64, r64, r64",,
+eor,"w:v128, v128, v128",,NEON
+eor,"w:v64, v64, v64",,NEON
+eor3,"w:v128, v128, v128, v128",,SHA3
+esb,,,
+extr,"w:r32, r32, r32, immu5",,
+extr,"w:r64, r64, r64, immu6",,
+f1cvtl,"w:v128, v64",,FP8
+f1cvtl2,"w:v128, v128",,FP8
+f2cvtl,"w:v128, v64",,FP8
+f2cvtl2,"w:v128, v128",,FP8
+fabd,"w:f16, f16, f16",,NEON FullFP16
+fabd,"w:f32, f32, f32",,NEON
+fabd,"w:f64, f64, f64",,NEON
+fabd,"w:v128, v128, v128",,NEON
+fabd,"w:v64, v64, v64",,NEON
+fabs,"w:f16, f16",,FullFP16
+fabs,"w:f32, f32",,FPARMv8
+fabs,"w:f64, f64",,FPARMv8
+fabs,"w:v128, v128",,NEON
+fabs,"w:v64, v64",,NEON
+facge,"w:f16, f16, f16",,NEON FullFP16
+facge,"w:f32, f32, f32",,NEON
+facge,"w:f64, f64, f64",,NEON
+facge,"w:v128, v128, v128",,NEON
+facge,"w:v64, v64, v64",,NEON
+facgt,"w:f16, f16, f16",,NEON FullFP16
+facgt,"w:f32, f32, f32",,NEON
+facgt,"w:f64, f64, f64",,NEON
+facgt,"w:v128, v128, v128",,NEON
+facgt,"w:v64, v64, v64",,NEON
+fadd,"w:f16, f16, f16",,FullFP16
+fadd,"w:f32, f32, f32",,FPARMv8
+fadd,"w:f64, f64, f64",,FPARMv8
+fadd,"w:v128, v128, v128",,NEON
+fadd,"w:v64, v64, v64",,NEON
+faddp,"w:f16, v64",,NEON FullFP16
+faddp,"w:f32, v64",,NEON
+faddp,"w:f64, v128",,NEON
+faddp,"w:v128, v128, v128",,NEON
+faddp,"w:v64, v64, v64",,NEON
+famax,"w:v128, v128, v128",,NEON FAMINMAX
+famax,"w:v64, v64, v64",,NEON FAMINMAX
+famin,"w:v128, v128, v128",,NEON FAMINMAX
+famin,"w:v64, v64, v64",,NEON FAMINMAX
+fcmeq,"w:f16, f16, f16",,NEON FullFP16
+fcmeq,"w:f32, f32, f32",,NEON
+fcmeq,"w:f64, f64, f64",,NEON
+fcmeq,"w:v128, v128, v128",,NEON
+fcmeq,"w:v64, v64, v64",,NEON
+fcmge,"w:f16, f16, f16",,NEON FullFP16
+fcmge,"w:f32, f32, f32",,NEON
+fcmge,"w:f64, f64, f64",,NEON
+fcmge,"w:v128, v128, v128",,NEON
+fcmge,"w:v64, v64, v64",,NEON
+fcmgt,"w:f16, f16, f16",,NEON FullFP16
+fcmgt,"w:f32, f32, f32",,NEON
+fcmgt,"w:f64, f64, f64",,NEON
+fcmgt,"w:v128, v128, v128",,NEON
+fcmgt,"w:v64, v64, v64",,NEON
+fcmp,"f16, f16",cc,FullFP16
+fcmp,"f32, f32",cc,FPARMv8
+fcmp,"f64, f64",cc,FPARMv8
+fcmpe,"f16, f16",cc,FullFP16
+fcmpe,"f32, f32",cc,FPARMv8
+fcmpe,"f64, f64",cc,FPARMv8
+fcvt,"w:f16, f32",,FPARMv8
+fcvt,"w:f16, f64",,FPARMv8
+fcvt,"w:f32, f16",,FPARMv8
+fcvt,"w:f32, f64",,FPARMv8
+fcvt,"w:f64, f16",,FPARMv8
+fcvt,"w:f64, f32",,FPARMv8
+fcvtas,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtas,"w:f32, f16",,FPRCVT
+fcvtas,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtas,"w:f32, f64",,FPRCVT
+fcvtas,"w:f64, f16",,FPRCVT
+fcvtas,"w:f64, f32",,FPRCVT
+fcvtas,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtas,"w:r32, f16",,FullFP16
+fcvtas,"w:r32, f32",,FPARMv8
+fcvtas,"w:r32, f64",,FPARMv8
+fcvtas,"w:r64, f16",,FullFP16
+fcvtas,"w:r64, f32",,FPARMv8
+fcvtas,"w:r64, f64",,FPARMv8
+fcvtas,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtas,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtau,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtau,"w:f32, f16",,FPRCVT
+fcvtau,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtau,"w:f32, f64",,FPRCVT
+fcvtau,"w:f64, f16",,FPRCVT
+fcvtau,"w:f64, f32",,FPRCVT
+fcvtau,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtau,"w:r32, f16",,FullFP16
+fcvtau,"w:r32, f32",,FPARMv8
+fcvtau,"w:r32, f64",,FPARMv8
+fcvtau,"w:r64, f16",,FullFP16
+fcvtau,"w:r64, f32",,FPARMv8
+fcvtau,"w:r64, f64",,FPARMv8
+fcvtau,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtau,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtl,"w:v128, v64",,NEON
+fcvtl2,"w:v128, v128",,NEON
+fcvtms,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtms,"w:f32, f16",,FPRCVT
+fcvtms,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtms,"w:f32, f64",,FPRCVT
+fcvtms,"w:f64, f16",,FPRCVT
+fcvtms,"w:f64, f32",,FPRCVT
+fcvtms,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtms,"w:r32, f16",,FullFP16
+fcvtms,"w:r32, f32",,FPARMv8
+fcvtms,"w:r32, f64",,FPARMv8
+fcvtms,"w:r64, f16",,FullFP16
+fcvtms,"w:r64, f32",,FPARMv8
+fcvtms,"w:r64, f64",,FPARMv8
+fcvtms,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtms,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtmu,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtmu,"w:f32, f16",,FPRCVT
+fcvtmu,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtmu,"w:f32, f64",,FPRCVT
+fcvtmu,"w:f64, f16",,FPRCVT
+fcvtmu,"w:f64, f32",,FPRCVT
+fcvtmu,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtmu,"w:r32, f16",,FullFP16
+fcvtmu,"w:r32, f32",,FPARMv8
+fcvtmu,"w:r32, f64",,FPARMv8
+fcvtmu,"w:r64, f16",,FullFP16
+fcvtmu,"w:r64, f32",,FPARMv8
+fcvtmu,"w:r64, f64",,FPARMv8
+fcvtmu,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtmu,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtn,"w:v128, v128, v128",,FP8
+fcvtn,"w:v64, v128",,NEON
+fcvtn,"w:v64, v128, v128",,FP8
+fcvtn,"w:v64, v64, v64",,FP8
+fcvtn2,"rw:v128, v128",,NEON
+fcvtn2,"rw:v128, v128, v128",,FP8
+fcvtns,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtns,"w:f32, f16",,FPRCVT
+fcvtns,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtns,"w:f32, f64",,FPRCVT
+fcvtns,"w:f64, f16",,FPRCVT
+fcvtns,"w:f64, f32",,FPRCVT
+fcvtns,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtns,"w:r32, f16",,FullFP16
+fcvtns,"w:r32, f32",,FPARMv8
+fcvtns,"w:r32, f64",,FPARMv8
+fcvtns,"w:r64, f16",,FullFP16
+fcvtns,"w:r64, f32",,FPARMv8
+fcvtns,"w:r64, f64",,FPARMv8
+fcvtns,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtns,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtnu,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtnu,"w:f32, f16",,FPRCVT
+fcvtnu,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtnu,"w:f32, f64",,FPRCVT
+fcvtnu,"w:f64, f16",,FPRCVT
+fcvtnu,"w:f64, f32",,FPRCVT
+fcvtnu,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtnu,"w:r32, f16",,FullFP16
+fcvtnu,"w:r32, f32",,FPARMv8
+fcvtnu,"w:r32, f64",,FPARMv8
+fcvtnu,"w:r64, f16",,FullFP16
+fcvtnu,"w:r64, f32",,FPARMv8
+fcvtnu,"w:r64, f64",,FPARMv8
+fcvtnu,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtnu,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtps,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtps,"w:f32, f16",,FPRCVT
+fcvtps,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtps,"w:f32, f64",,FPRCVT
+fcvtps,"w:f64, f16",,FPRCVT
+fcvtps,"w:f64, f32",,FPRCVT
+fcvtps,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtps,"w:r32, f16",,FullFP16
+fcvtps,"w:r32, f32",,FPARMv8
+fcvtps,"w:r32, f64",,FPARMv8
+fcvtps,"w:r64, f16",,FullFP16
+fcvtps,"w:r64, f32",,FPARMv8
+fcvtps,"w:r64, f64",,FPARMv8
+fcvtps,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtps,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtpu,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtpu,"w:f32, f16",,FPRCVT
+fcvtpu,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtpu,"w:f32, f64",,FPRCVT
+fcvtpu,"w:f64, f16",,FPRCVT
+fcvtpu,"w:f64, f32",,FPRCVT
+fcvtpu,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtpu,"w:r32, f16",,FullFP16
+fcvtpu,"w:r32, f32",,FPARMv8
+fcvtpu,"w:r32, f64",,FPARMv8
+fcvtpu,"w:r64, f16",,FullFP16
+fcvtpu,"w:r64, f32",,FPARMv8
+fcvtpu,"w:r64, f64",,FPARMv8
+fcvtpu,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtpu,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtxn,"w:f32, f64",,NEON
+fcvtxn,"w:v64, v128",,NEON
+fcvtxn2,"rw:v128, v128",,NEON
+fcvtzs,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtzs,"w:f16, f16, immu5",,NEON FullFP16
+fcvtzs,"w:f32, f16",,FPRCVT
+fcvtzs,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtzs,"w:f32, f32, immu6",,NEON
+fcvtzs,"w:f32, f64",,FPRCVT
+fcvtzs,"w:f64, f16",,FPRCVT
+fcvtzs,"w:f64, f32",,FPRCVT
+fcvtzs,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtzs,"w:f64, f64, immu8",,NEON
+fcvtzs,"w:r32, f16",,FullFP16
+fcvtzs,"w:r32, f32",,FPARMv8
+fcvtzs,"w:r32, f64",,FPARMv8
+fcvtzs,"w:r64, f16",,FullFP16
+fcvtzs,"w:r64, f32",,FPARMv8
+fcvtzs,"w:r64, f64",,FPARMv8
+fcvtzs,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtzs,"w:v128, v128, immu5",,NEON FullFP16
+fcvtzs,"w:v128, v128, immu6",,NEON
+fcvtzs,"w:v128, v128, immu8",,NEON
+fcvtzs,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtzs,"w:v64, v64, immu5",,NEON FullFP16
+fcvtzs,"w:v64, v64, immu6",,NEON
+fcvtzu,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+fcvtzu,"w:f16, f16, immu5",,NEON FullFP16
+fcvtzu,"w:f32, f16",,FPRCVT
+fcvtzu,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+fcvtzu,"w:f32, f32, immu6",,NEON
+fcvtzu,"w:f32, f64",,FPRCVT
+fcvtzu,"w:f64, f16",,FPRCVT
+fcvtzu,"w:f64, f32",,FPRCVT
+fcvtzu,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+fcvtzu,"w:f64, f64, immu8",,NEON
+fcvtzu,"w:r32, f16",,FullFP16
+fcvtzu,"w:r32, f32",,FPARMv8
+fcvtzu,"w:r32, f64",,FPARMv8
+fcvtzu,"w:r64, f16",,FullFP16
+fcvtzu,"w:r64, f32",,FPARMv8
+fcvtzu,"w:r64, f64",,FPARMv8
+fcvtzu,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+fcvtzu,"w:v128, v128, immu5",,NEON FullFP16
+fcvtzu,"w:v128, v128, immu6",,NEON
+fcvtzu,"w:v128, v128, immu8",,NEON
+fcvtzu,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+fcvtzu,"w:v64, v64, immu5",,NEON FullFP16
+fcvtzu,"w:v64, v64, immu6",,NEON
+fdiv,"w:f16, f16, f16",,FullFP16
+fdiv,"w:f32, f32, f32",,FPARMv8
+fdiv,"w:f64, f64, f64",,FPARMv8
+fdiv,"w:v128, v128, v128",,NEON
+fdiv,"w:v64, v64, v64",,NEON
+fdot,"rw:v128, v128, v128",,FP8DOT4
+fdot,"rw:v64, v64, v64",,FP8DOT4
+fjcvtzs,"w:r32, f64",cc,JS FPARMv8
+fmadd,"w:f16, f16, f16, f16",,FullFP16
+fmadd,"w:f32, f32, f32, f32",,FPARMv8
+fmadd,"w:f64, f64, f64, f64",,FPARMv8
+fmax,"w:f16, f16, f16",,FullFP16
+fmax,"w:f32, f32, f32",,FPARMv8
+fmax,"w:f64, f64, f64",,FPARMv8
+fmax,"w:v128, v128, v128",,NEON
+fmax,"w:v64, v64, v64",,NEON
+fmaxnm,"w:f16, f16, f16",,FullFP16
+fmaxnm,"w:f32, f32, f32",,FPARMv8
+fmaxnm,"w:f64, f64, f64",,FPARMv8
+fmaxnm,"w:v128, v128, v128",,NEON
+fmaxnm,"w:v64, v64, v64",,NEON
+fmaxnmp,"w:f16, v64",,NEON FullFP16
+fmaxnmp,"w:f32, v64",,NEON
+fmaxnmp,"w:f64, v128",,NEON
+fmaxnmp,"w:v128, v128, v128",,NEON
+fmaxnmp,"w:v64, v64, v64",,NEON
+fmaxnmv,"w:f16, v128",,NEON FullFP16
+fmaxnmv,"w:f16, v64",,NEON FullFP16
+fmaxnmv,"w:f32, v128",,NEON
+fmaxp,"w:f16, v64",,NEON FullFP16
+fmaxp,"w:f32, v64",,NEON
+fmaxp,"w:f64, v128",,NEON
+fmaxp,"w:v128, v128, v128",,NEON
+fmaxp,"w:v64, v64, v64",,NEON
+fmaxv,"w:f16, v128",,NEON FullFP16
+fmaxv,"w:f16, v64",,NEON FullFP16
+fmaxv,"w:f32, v128",,NEON
+fmin,"w:f16, f16, f16",,FullFP16
+fmin,"w:f32, f32, f32",,FPARMv8
+fmin,"w:f64, f64, f64",,FPARMv8
+fmin,"w:v128, v128, v128",,NEON
+fmin,"w:v64, v64, v64",,NEON
+fminnm,"w:f16, f16, f16",,FullFP16
+fminnm,"w:f32, f32, f32",,FPARMv8
+fminnm,"w:f64, f64, f64",,FPARMv8
+fminnm,"w:v128, v128, v128",,NEON
+fminnm,"w:v64, v64, v64",,NEON
+fminnmp,"w:f16, v64",,NEON FullFP16
+fminnmp,"w:f32, v64",,NEON
+fminnmp,"w:f64, v128",,NEON
+fminnmp,"w:v128, v128, v128",,NEON
+fminnmp,"w:v64, v64, v64",,NEON
+fminnmv,"w:f16, v128",,NEON FullFP16
+fminnmv,"w:f16, v64",,NEON FullFP16
+fminnmv,"w:f32, v128",,NEON
+fminp,"w:f16, v64",,NEON FullFP16
+fminp,"w:f32, v64",,NEON
+fminp,"w:f64, v128",,NEON
+fminp,"w:v128, v128, v128",,NEON
+fminp,"w:v64, v64, v64",,NEON
+fminv,"w:f16, v128",,NEON FullFP16
+fminv,"w:f16, v64",,NEON FullFP16
+fminv,"w:f32, v128",,NEON
+fmla,"rw:v128, v128, v128",,NEON
+fmla,"rw:v64, v64, v64",,NEON
+fmlal,"rw:v128, v128, v128",,NEON FP16FML
+fmlal,"rw:v64, v64, v64",,NEON FP16FML
+fmlal2,"rw:v128, v128, v128",,NEON FP16FML
+fmlal2,"rw:v64, v64, v64",,NEON FP16FML
+fmlalb,"rw:v128, v128, v128",,FP8FMA
+fmlallbb,"rw:v128, v128, v128",,FP8FMA
+fmlallbt,"rw:v128, v128, v128",,FP8FMA
+fmlalltb,"rw:v128, v128, v128",,FP8FMA
+fmlalltt,"rw:v128, v128, v128",,FP8FMA
+fmlalt,"rw:v128, v128, v128",,FP8FMA
+fmls,"rw:v128, v128, v128",,NEON
+fmls,"rw:v64, v64, v64",,NEON
+fmlsl,"rw:v128, v128, v128",,NEON FP16FML
+fmlsl,"rw:v64, v64, v64",,NEON FP16FML
+fmlsl2,"rw:v128, v128, v128",,NEON FP16FML
+fmlsl2,"rw:v64, v64, v64",,NEON FP16FML
+fmmla,"rw:v128, v128, v128",,NEON F8F32MM
+fmov,"w:f16, f16",,FullFP16
+fmov,"w:f16, r32",,FullFP16
+fmov,"w:f16, r64",,FullFP16
+fmov,"w:f32, f32",,FPARMv8
+fmov,"w:f32, r32",,FPARMv8
+fmov,"w:f64, f64",,FPARMv8
+fmov,"w:f64, r64",,FPARMv8
+fmov,"w:r32, f16",,FullFP16
+fmov,"w:r32, f32",,FPARMv8
+fmov,"w:r64, f16",,FullFP16
+fmov,"w:r64, f64",,FPARMv8
+fmsub,"w:f16, f16, f16, f16",,FullFP16
+fmsub,"w:f32, f32, f32, f32",,FPARMv8
+fmsub,"w:f64, f64, f64, f64",,FPARMv8
+fmul,"w:f16, f16, f16",,FullFP16
+fmul,"w:f32, f32, f32",,FPARMv8
+fmul,"w:f64, f64, f64",,FPARMv8
+fmul,"w:v128, v128, v128",,NEON
+fmul,"w:v64, v64, v64",,NEON
+fmulx,"w:f16, f16, f16",,NEONandIsStreamingSafe FullFP16
+fmulx,"w:f32, f32, f32",,NEONandIsStreamingSafe
+fmulx,"w:f64, f64, f64",,NEONandIsStreamingSafe
+fmulx,"w:v128, v128, v128",,NEON
+fmulx,"w:v64, v64, v64",,NEON
+fneg,"w:f16, f16",,FullFP16
+fneg,"w:f32, f32",,FPARMv8
+fneg,"w:f64, f64",,FPARMv8
+fneg,"w:v128, v128",,NEON
+fneg,"w:v64, v64",,NEON
+fnmadd,"w:f16, f16, f16, f16",,FullFP16
+fnmadd,"w:f32, f32, f32, f32",,FPARMv8
+fnmadd,"w:f64, f64, f64, f64",,FPARMv8
+fnmsub,"w:f16, f16, f16, f16",,FullFP16
+fnmsub,"w:f32, f32, f32, f32",,FPARMv8
+fnmsub,"w:f64, f64, f64, f64",,FPARMv8
+fnmul,"w:f16, f16, f16",,FullFP16
+fnmul,"w:f32, f32, f32",,FPARMv8
+fnmul,"w:f64, f64, f64",,FPARMv8
+frecpe,"w:f16, f16",,NEONandIsStreamingSafe FullFP16
+frecpe,"w:f32, f32",,NEONandIsStreamingSafe
+frecpe,"w:f64, f64",,NEONandIsStreamingSafe
+frecpe,"w:v128, v128",,NEON
+frecpe,"w:v64, v64",,NEON
+frecps,"w:f16, f16, f16",,NEONandIsStreamingSafe FullFP16
+frecps,"w:f32, f32, f32",,NEONandIsStreamingSafe
+frecps,"w:f64, f64, f64",,NEONandIsStreamingSafe
+frecps,"w:v128, v128, v128",,NEON
+frecps,"w:v64, v64, v64",,NEON
+frecpx,"w:f16, f16",,NEONandIsStreamingSafe FullFP16
+frecpx,"w:f32, f32",,NEONandIsStreamingSafe
+frecpx,"w:f64, f64",,NEONandIsStreamingSafe
+frint32x,"w:f32, f32",,FRInt3264
+frint32x,"w:f64, f64",,FRInt3264
+frint32x,"w:v128, v128",,FRInt3264
+frint32x,"w:v64, v64",,FRInt3264
+frint32z,"w:f32, f32",,FRInt3264
+frint32z,"w:f64, f64",,FRInt3264
+frint32z,"w:v128, v128",,FRInt3264
+frint32z,"w:v64, v64",,FRInt3264
+frint64x,"w:f32, f32",,FRInt3264
+frint64x,"w:f64, f64",,FRInt3264
+frint64x,"w:v128, v128",,FRInt3264
+frint64x,"w:v64, v64",,FRInt3264
+frint64z,"w:f32, f32",,FRInt3264
+frint64z,"w:f64, f64",,FRInt3264
+frint64z,"w:v128, v128",,FRInt3264
+frint64z,"w:v64, v64",,FRInt3264
+frinta,"w:f16, f16",,FullFP16
+frinta,"w:f32, f32",,FPARMv8
+frinta,"w:f64, f64",,FPARMv8
+frinta,"w:v128, v128",,NEON
+frinta,"w:v64, v64",,NEON
+frinti,"w:f16, f16",,FullFP16
+frinti,"w:f32, f32",,FPARMv8
+frinti,"w:f64, f64",,FPARMv8
+frinti,"w:v128, v128",,NEON
+frinti,"w:v64, v64",,NEON
+frintm,"w:f16, f16",,FullFP16
+frintm,"w:f32, f32",,FPARMv8
+frintm,"w:f64, f64",,FPARMv8
+frintm,"w:v128, v128",,NEON
+frintm,"w:v64, v64",,NEON
+frintn,"w:f16, f16",,FullFP16
+frintn,"w:f32, f32",,FPARMv8
+frintn,"w:f64, f64",,FPARMv8
+frintn,"w:v128, v128",,NEON
+frintn,"w:v64, v64",,NEON
+frintp,"w:f16, f16",,FullFP16
+frintp,"w:f32, f32",,FPARMv8
+frintp,"w:f64, f64",,FPARMv8
+frintp,"w:v128, v128",,NEON
+frintp,"w:v64, v64",,NEON
+frintx,"w:f16, f16",,FullFP16
+frintx,"w:f32, f32",,FPARMv8
+frintx,"w:f64, f64",,FPARMv8
+frintx,"w:v128, v128",,NEON
+frintx,"w:v64, v64",,NEON
+frintz,"w:f16, f16",,FullFP16
+frintz,"w:f32, f32",,FPARMv8
+frintz,"w:f64, f64",,FPARMv8
+frintz,"w:v128, v128",,NEON
+frintz,"w:v64, v64",,NEON
+frsqrte,"w:f16, f16",,NEONandIsStreamingSafe FullFP16
+frsqrte,"w:f32, f32",,NEONandIsStreamingSafe
+frsqrte,"w:f64, f64",,NEONandIsStreamingSafe
+frsqrte,"w:v128, v128",,NEON
+frsqrte,"w:v64, v64",,NEON
+frsqrts,"w:f16, f16, f16",,NEONandIsStreamingSafe FullFP16
+frsqrts,"w:f32, f32, f32",,NEONandIsStreamingSafe
+frsqrts,"w:f64, f64, f64",,NEONandIsStreamingSafe
+frsqrts,"w:v128, v128, v128",,NEON
+frsqrts,"w:v64, v64, v64",,NEON
+fscale,"w:v128, v128, v128",,FP8
+fscale,"w:v64, v64, v64",,FP8
+fsqrt,"w:f16, f16",,FullFP16
+fsqrt,"w:f32, f32",,FPARMv8
+fsqrt,"w:f64, f64",,FPARMv8
+fsqrt,"w:v128, v128",,NEON
+fsqrt,"w:v64, v64",,NEON
+fsub,"w:f16, f16, f16",,FullFP16
+fsub,"w:f32, f32, f32",,FPARMv8
+fsub,"w:f64, f64, f64",,FPARMv8
+fsub,"w:v128, v128, v128",,NEON
+fsub,"w:v64, v64, v64",,NEON
+gcspopcx,,,GCS
+gcspopm,,,GCS
+gcspopm,rw:r64,,GCS
+gcspopx,,,GCS
+gcspushm,r64,,GCS
+gcspushx,,,GCS
+gcsss1,r64,,GCS
+gcsss2,rw:r64,,GCS
+gcsstr,"r64, w:mem",,GCS
+gcssttr,"r64, w:mem",,GCS
+gmi,"w:r64, r64, r64",,MTE
+hint,immu8,,
+hint,immu8,r16,
+hint,immu8,r17,
+hint,immu8,r30,
+hlt,immu16,,
+hvc,immu16,,
+irg,"w:r64, r64, r64",,MTE
+isb,,,
+ldadd,"r32, w:r32, rw:mem",,LSE
+ldadd,"r64, w:r64, rw:mem",,LSE
+ldadda,"r32, w:r32, rw:mem",,LSE
+ldadda,"r64, w:r64, rw:mem",,LSE
+ldaddab,"r32, w:r32, rw:mem",,LSE
+ldaddah,"r32, w:r32, rw:mem",,LSE
+ldaddal,"r32, w:r32, rw:mem",,LSE
+ldaddal,"r64, w:r64, rw:mem",,LSE
+ldaddalb,"r32, w:r32, rw:mem",,LSE
+ldaddalh,"r32, w:r32, rw:mem",,LSE
+ldaddb,"r32, w:r32, rw:mem",,LSE
+ldaddh,"r32, w:r32, rw:mem",,LSE
+ldaddl,"r32, w:r32, rw:mem",,LSE
+ldaddl,"r64, w:r64, rw:mem",,LSE
+ldaddlb,"r32, w:r32, rw:mem",,LSE
+ldaddlh,"r32, w:r32, rw:mem",,LSE
+ldap,"w:r64, w:r64, mem",,LSCP
+ldapp,"w:r64, w:r64, mem",,LSCP
+ldapr,"w:r32, mem",,RCPC
+ldapr,"w:r64, mem",,RCPC
+ldaprb,"w:r32, mem",,RCPC
+ldaprh,"w:r32, mem",,RCPC
+ldapur,"w:r32, mem",,RCPC_IMMO
+ldapur,"w:r64, mem",,RCPC_IMMO
+ldapurb,"w:r32, mem",,RCPC_IMMO
+ldapurh,"w:r32, mem",,RCPC_IMMO
+ldapursb,"w:r32, mem",,RCPC_IMMO
+ldapursb,"w:r64, mem",,RCPC_IMMO
+ldapursh,"w:r32, mem",,RCPC_IMMO
+ldapursh,"w:r64, mem",,RCPC_IMMO
+ldapursw,"w:r64, mem",,RCPC_IMMO
+ldar,"w:r32, mem",,
+ldar,"w:r64, mem",,
+ldarb,"w:r32, mem",,
+ldarh,"w:r32, mem",,
+ldatxr,"w:r32, mem",,LSUI
+ldatxr,"w:r64, mem",,LSUI
+ldaxp,"w:r32, w:r32, mem",,
+ldaxp,"w:r64, w:r64, mem",,
+ldaxr,"w:r32, mem",,
+ldaxr,"w:r64, mem",,
+ldaxrb,"w:r32, mem",,
+ldaxrh,"w:r32, mem",,
+ldbfadd,"f16, w:f16, rw:mem",,LSFE
+ldbfadda,"f16, w:f16, rw:mem",,LSFE
+ldbfaddal,"f16, w:f16, rw:mem",,LSFE
+ldbfaddl,"f16, w:f16, rw:mem",,LSFE
+ldbfmax,"f16, w:f16, rw:mem",,LSFE
+ldbfmaxa,"f16, w:f16, rw:mem",,LSFE
+ldbfmaxal,"f16, w:f16, rw:mem",,LSFE
+ldbfmaxl,"f16, w:f16, rw:mem",,LSFE
+ldbfmaxnm,"f16, w:f16, rw:mem",,LSFE
+ldbfmaxnma,"f16, w:f16, rw:mem",,LSFE
+ldbfmaxnmal,"f16, w:f16, rw:mem",,LSFE
+ldbfmaxnml,"f16, w:f16, rw:mem",,LSFE
+ldbfmin,"f16, w:f16, rw:mem",,LSFE
+ldbfmina,"f16, w:f16, rw:mem",,LSFE
+ldbfminal,"f16, w:f16, rw:mem",,LSFE
+ldbfminl,"f16, w:f16, rw:mem",,LSFE
+ldbfminnm,"f16, w:f16, rw:mem",,LSFE
+ldbfminnma,"f16, w:f16, rw:mem",,LSFE
+ldbfminnmal,"f16, w:f16, rw:mem",,LSFE
+ldbfminnml,"f16, w:f16, rw:mem",,LSFE
+ldclr,"r32, w:r32, rw:mem",,LSE
+ldclr,"r64, w:r64, rw:mem",,LSE
+ldclra,"r32, w:r32, rw:mem",,LSE
+ldclra,"r64, w:r64, rw:mem",,LSE
+ldclrab,"r32, w:r32, rw:mem",,LSE
+ldclrah,"r32, w:r32, rw:mem",,LSE
+ldclral,"r32, w:r32, rw:mem",,LSE
+ldclral,"r64, w:r64, rw:mem",,LSE
+ldclralb,"r32, w:r32, rw:mem",,LSE
+ldclralh,"r32, w:r32, rw:mem",,LSE
+ldclrb,"r32, w:r32, rw:mem",,LSE
+ldclrh,"r32, w:r32, rw:mem",,LSE
+ldclrl,"r32, w:r32, rw:mem",,LSE
+ldclrl,"r64, w:r64, rw:mem",,LSE
+ldclrlb,"r32, w:r32, rw:mem",,LSE
+ldclrlh,"r32, w:r32, rw:mem",,LSE
+ldclrp,"rw:r64, rw:r64, rw:mem",,LSE128
+ldclrpa,"rw:r64, rw:r64, rw:mem",,LSE128
+ldclrpal,"rw:r64, rw:r64, rw:mem",,LSE128
+ldclrpl,"rw:r64, rw:r64, rw:mem",,LSE128
+ldeor,"r32, w:r32, rw:mem",,LSE
+ldeor,"r64, w:r64, rw:mem",,LSE
+ldeora,"r32, w:r32, rw:mem",,LSE
+ldeora,"r64, w:r64, rw:mem",,LSE
+ldeorab,"r32, w:r32, rw:mem",,LSE
+ldeorah,"r32, w:r32, rw:mem",,LSE
+ldeoral,"r32, w:r32, rw:mem",,LSE
+ldeoral,"r64, w:r64, rw:mem",,LSE
+ldeoralb,"r32, w:r32, rw:mem",,LSE
+ldeoralh,"r32, w:r32, rw:mem",,LSE
+ldeorb,"r32, w:r32, rw:mem",,LSE
+ldeorh,"r32, w:r32, rw:mem",,LSE
+ldeorl,"r32, w:r32, rw:mem",,LSE
+ldeorl,"r64, w:r64, rw:mem",,LSE
+ldeorlb,"r32, w:r32, rw:mem",,LSE
+ldeorlh,"r32, w:r32, rw:mem",,LSE
+ldfadd,"f16, w:f16, rw:mem",,LSFE
+ldfadd,"f32, w:f32, rw:mem",,LSFE
+ldfadd,"f64, w:f64, rw:mem",,LSFE
+ldfadda,"f16, w:f16, rw:mem",,LSFE
+ldfadda,"f32, w:f32, rw:mem",,LSFE
+ldfadda,"f64, w:f64, rw:mem",,LSFE
+ldfaddal,"f16, w:f16, rw:mem",,LSFE
+ldfaddal,"f32, w:f32, rw:mem",,LSFE
+ldfaddal,"f64, w:f64, rw:mem",,LSFE
+ldfaddl,"f16, w:f16, rw:mem",,LSFE
+ldfaddl,"f32, w:f32, rw:mem",,LSFE
+ldfaddl,"f64, w:f64, rw:mem",,LSFE
+ldfmax,"f16, w:f16, rw:mem",,LSFE
+ldfmax,"f32, w:f32, rw:mem",,LSFE
+ldfmax,"f64, w:f64, rw:mem",,LSFE
+ldfmaxa,"f16, w:f16, rw:mem",,LSFE
+ldfmaxa,"f32, w:f32, rw:mem",,LSFE
+ldfmaxa,"f64, w:f64, rw:mem",,LSFE
+ldfmaxal,"f16, w:f16, rw:mem",,LSFE
+ldfmaxal,"f32, w:f32, rw:mem",,LSFE
+ldfmaxal,"f64, w:f64, rw:mem",,LSFE
+ldfmaxl,"f16, w:f16, rw:mem",,LSFE
+ldfmaxl,"f32, w:f32, rw:mem",,LSFE
+ldfmaxl,"f64, w:f64, rw:mem",,LSFE
+ldfmaxnm,"f16, w:f16, rw:mem",,LSFE
+ldfmaxnm,"f32, w:f32, rw:mem",,LSFE
+ldfmaxnm,"f64, w:f64, rw:mem",,LSFE
+ldfmaxnma,"f16, w:f16, rw:mem",,LSFE
+ldfmaxnma,"f32, w:f32, rw:mem",,LSFE
+ldfmaxnma,"f64, w:f64, rw:mem",,LSFE
+ldfmaxnmal,"f16, w:f16, rw:mem",,LSFE
+ldfmaxnmal,"f32, w:f32, rw:mem",,LSFE
+ldfmaxnmal,"f64, w:f64, rw:mem",,LSFE
+ldfmaxnml,"f16, w:f16, rw:mem",,LSFE
+ldfmaxnml,"f32, w:f32, rw:mem",,LSFE
+ldfmaxnml,"f64, w:f64, rw:mem",,LSFE
+ldfmin,"f16, w:f16, rw:mem",,LSFE
+ldfmin,"f32, w:f32, rw:mem",,LSFE
+ldfmin,"f64, w:f64, rw:mem",,LSFE
+ldfmina,"f16, w:f16, rw:mem",,LSFE
+ldfmina,"f32, w:f32, rw:mem",,LSFE
+ldfmina,"f64, w:f64, rw:mem",,LSFE
+ldfminal,"f16, w:f16, rw:mem",,LSFE
+ldfminal,"f32, w:f32, rw:mem",,LSFE
+ldfminal,"f64, w:f64, rw:mem",,LSFE
+ldfminl,"f16, w:f16, rw:mem",,LSFE
+ldfminl,"f32, w:f32, rw:mem",,LSFE
+ldfminl,"f64, w:f64, rw:mem",,LSFE
+ldfminnm,"f16, w:f16, rw:mem",,LSFE
+ldfminnm,"f32, w:f32, rw:mem",,LSFE
+ldfminnm,"f64, w:f64, rw:mem",,LSFE
+ldfminnma,"f16, w:f16, rw:mem",,LSFE
+ldfminnma,"f32, w:f32, rw:mem",,LSFE
+ldfminnma,"f64, w:f64, rw:mem",,LSFE
+ldfminnmal,"f16, w:f16, rw:mem",,LSFE
+ldfminnmal,"f32, w:f32, rw:mem",,LSFE
+ldfminnmal,"f64, w:f64, rw:mem",,LSFE
+ldfminnml,"f16, w:f16, rw:mem",,LSFE
+ldfminnml,"f32, w:f32, rw:mem",,LSFE
+ldfminnml,"f64, w:f64, rw:mem",,LSFE
+ldg,"rw:r64, mem",,MTE
+ldgm,"w:r64, mem",,MTE
+ldiapp,"w:r32, w:r32, mem",,RCPC3
+ldiapp,"w:r64, w:r64, mem",,RCPC3
+ldlar,"w:r32, mem",,LOR
+ldlar,"w:r64, mem",,LOR
+ldlarb,"w:r32, mem",,LOR
+ldlarh,"w:r32, mem",,LOR
+ldnp,"w:f128, w:f128, mem",,FPARMv8
+ldnp,"w:f32, w:f32, mem",,FPARMv8
+ldnp,"w:f64, w:f64, mem",,FPARMv8
+ldnp,"w:r32, w:r32, mem",,
+ldnp,"w:r64, w:r64, mem",,
+ldp,"w:f128, w:f128, mem",,FPARMv8
+ldp,"w:f32, w:f32, mem",,FPARMv8
+ldp,"w:f64, w:f64, mem",,FPARMv8
+ldp,"w:r32, w:r32, mem",,
+ldp,"w:r64, w:r64, mem",,
+ldpsw,"w:r64, w:r64, mem",,
+ldr,"w:f128, mem",,FPARMv8
+ldr,"w:f16, mem",,FPARMv8
+ldr,"w:f32, mem",,FPARMv8
+ldr,"w:f64, mem",,FPARMv8
+ldr,"w:f8, mem",,FPARMv8
+ldr,"w:r32, mem",,
+ldr,"w:r64, mem",,
+ldraa,"w:r64, mem",,PAuth
+ldrab,"w:r64, mem",,PAuth
+ldrb,"w:r32, mem",,
+ldrh,"w:r32, mem",,
+ldrsb,"w:r32, mem",,
+ldrsb,"w:r64, mem",,
+ldrsh,"w:r32, mem",,
+ldrsh,"w:r64, mem",,
+ldrsw,"w:r64, mem",,
+ldset,"r32, w:r32, rw:mem",,LSE
+ldset,"r64, w:r64, rw:mem",,LSE
+ldseta,"r32, w:r32, rw:mem",,LSE
+ldseta,"r64, w:r64, rw:mem",,LSE
+ldsetab,"r32, w:r32, rw:mem",,LSE
+ldsetah,"r32, w:r32, rw:mem",,LSE
+ldsetal,"r32, w:r32, rw:mem",,LSE
+ldsetal,"r64, w:r64, rw:mem",,LSE
+ldsetalb,"r32, w:r32, rw:mem",,LSE
+ldsetalh,"r32, w:r32, rw:mem",,LSE
+ldsetb,"r32, w:r32, rw:mem",,LSE
+ldseth,"r32, w:r32, rw:mem",,LSE
+ldsetl,"r32, w:r32, rw:mem",,LSE
+ldsetl,"r64, w:r64, rw:mem",,LSE
+ldsetlb,"r32, w:r32, rw:mem",,LSE
+ldsetlh,"r32, w:r32, rw:mem",,LSE
+ldsetp,"rw:r64, rw:r64, rw:mem",,LSE128
+ldsetpa,"rw:r64, rw:r64, rw:mem",,LSE128
+ldsetpal,"rw:r64, rw:r64, rw:mem",,LSE128
+ldsetpl,"rw:r64, rw:r64, rw:mem",,LSE128
+ldsmax,"r32, w:r32, rw:mem",,LSE
+ldsmax,"r64, w:r64, rw:mem",,LSE
+ldsmaxa,"r32, w:r32, rw:mem",,LSE
+ldsmaxa,"r64, w:r64, rw:mem",,LSE
+ldsmaxab,"r32, w:r32, rw:mem",,LSE
+ldsmaxah,"r32, w:r32, rw:mem",,LSE
+ldsmaxal,"r32, w:r32, rw:mem",,LSE
+ldsmaxal,"r64, w:r64, rw:mem",,LSE
+ldsmaxalb,"r32, w:r32, rw:mem",,LSE
+ldsmaxalh,"r32, w:r32, rw:mem",,LSE
+ldsmaxb,"r32, w:r32, rw:mem",,LSE
+ldsmaxh,"r32, w:r32, rw:mem",,LSE
+ldsmaxl,"r32, w:r32, rw:mem",,LSE
+ldsmaxl,"r64, w:r64, rw:mem",,LSE
+ldsmaxlb,"r32, w:r32, rw:mem",,LSE
+ldsmaxlh,"r32, w:r32, rw:mem",,LSE
+ldsmin,"r32, w:r32, rw:mem",,LSE
+ldsmin,"r64, w:r64, rw:mem",,LSE
+ldsmina,"r32, w:r32, rw:mem",,LSE
+ldsmina,"r64, w:r64, rw:mem",,LSE
+ldsminab,"r32, w:r32, rw:mem",,LSE
+ldsminah,"r32, w:r32, rw:mem",,LSE
+ldsminal,"r32, w:r32, rw:mem",,LSE
+ldsminal,"r64, w:r64, rw:mem",,LSE
+ldsminalb,"r32, w:r32, rw:mem",,LSE
+ldsminalh,"r32, w:r32, rw:mem",,LSE
+ldsminb,"r32, w:r32, rw:mem",,LSE
+ldsminh,"r32, w:r32, rw:mem",,LSE
+ldsminl,"r32, w:r32, rw:mem",,LSE
+ldsminl,"r64, w:r64, rw:mem",,LSE
+ldsminlb,"r32, w:r32, rw:mem",,LSE
+ldsminlh,"r32, w:r32, rw:mem",,LSE
+ldtadd,"r32, w:r32, rw:mem",,LSUI
+ldtadd,"r64, w:r64, rw:mem",,LSUI
+ldtadda,"r32, w:r32, rw:mem",,LSUI
+ldtadda,"r64, w:r64, rw:mem",,LSUI
+ldtaddal,"r32, w:r32, rw:mem",,LSUI
+ldtaddal,"r64, w:r64, rw:mem",,LSUI
+ldtaddl,"r32, w:r32, rw:mem",,LSUI
+ldtaddl,"r64, w:r64, rw:mem",,LSUI
+ldtclr,"r32, w:r32, rw:mem",,LSUI
+ldtclr,"r64, w:r64, rw:mem",,LSUI
+ldtclra,"r32, w:r32, rw:mem",,LSUI
+ldtclra,"r64, w:r64, rw:mem",,LSUI
+ldtclral,"r32, w:r32, rw:mem",,LSUI
+ldtclral,"r64, w:r64, rw:mem",,LSUI
+ldtclrl,"r32, w:r32, rw:mem",,LSUI
+ldtclrl,"r64, w:r64, rw:mem",,LSUI
+ldtnp,"w:f128, w:f128, mem",,LSUI NEON
+ldtnp,"w:r64, w:r64, mem",,LSUI
+ldtp,"w:f128, w:f128, mem",,LSUI NEON
+ldtp,"w:r64, w:r64, mem",,LSUI
+ldtr,"w:r32, mem",,
+ldtr,"w:r64, mem",,
+ldtrb,"w:r32, mem",,
+ldtrh,"w:r32, mem",,
+ldtrsb,"w:r32, mem",,
+ldtrsb,"w:r64, mem",,
+ldtrsh,"w:r32, mem",,
+ldtrsh,"w:r64, mem",,
+ldtrsw,"w:r64, mem",,
+ldtset,"r32, w:r32, rw:mem",,LSUI
+ldtset,"r64, w:r64, rw:mem",,LSUI
+ldtseta,"r32, w:r32, rw:mem",,LSUI
+ldtseta,"r64, w:r64, rw:mem",,LSUI
+ldtsetal,"r32, w:r32, rw:mem",,LSUI
+ldtsetal,"r64, w:r64, rw:mem",,LSUI
+ldtsetl,"r32, w:r32, rw:mem",,LSUI
+ldtsetl,"r64, w:r64, rw:mem",,LSUI
+ldtxr,"w:r32, mem",,LSUI
+ldtxr,"w:r64, mem",,LSUI
+ldumax,"r32, w:r32, rw:mem",,LSE
+ldumax,"r64, w:r64, rw:mem",,LSE
+ldumaxa,"r32, w:r32, rw:mem",,LSE
+ldumaxa,"r64, w:r64, rw:mem",,LSE
+ldumaxab,"r32, w:r32, rw:mem",,LSE
+ldumaxah,"r32, w:r32, rw:mem",,LSE
+ldumaxal,"r32, w:r32, rw:mem",,LSE
+ldumaxal,"r64, w:r64, rw:mem",,LSE
+ldumaxalb,"r32, w:r32, rw:mem",,LSE
+ldumaxalh,"r32, w:r32, rw:mem",,LSE
+ldumaxb,"r32, w:r32, rw:mem",,LSE
+ldumaxh,"r32, w:r32, rw:mem",,LSE
+ldumaxl,"r32, w:r32, rw:mem",,LSE
+ldumaxl,"r64, w:r64, rw:mem",,LSE
+ldumaxlb,"r32, w:r32, rw:mem",,LSE
+ldumaxlh,"r32, w:r32, rw:mem",,LSE
+ldumin,"r32, w:r32, rw:mem",,LSE
+ldumin,"r64, w:r64, rw:mem",,LSE
+ldumina,"r32, w:r32, rw:mem",,LSE
+ldumina,"r64, w:r64, rw:mem",,LSE
+lduminab,"r32, w:r32, rw:mem",,LSE
+lduminah,"r32, w:r32, rw:mem",,LSE
+lduminal,"r32, w:r32, rw:mem",,LSE
+lduminal,"r64, w:r64, rw:mem",,LSE
+lduminalb,"r32, w:r32, rw:mem",,LSE
+lduminalh,"r32, w:r32, rw:mem",,LSE
+lduminb,"r32, w:r32, rw:mem",,LSE
+lduminh,"r32, w:r32, rw:mem",,LSE
+lduminl,"r32, w:r32, rw:mem",,LSE
+lduminl,"r64, w:r64, rw:mem",,LSE
+lduminlb,"r32, w:r32, rw:mem",,LSE
+lduminlh,"r32, w:r32, rw:mem",,LSE
+ldur,"w:f128, mem",,FPARMv8
+ldur,"w:f16, mem",,FPARMv8
+ldur,"w:f32, mem",,FPARMv8
+ldur,"w:f64, mem",,FPARMv8
+ldur,"w:f8, mem",,FPARMv8
+ldur,"w:r32, mem",,
+ldur,"w:r64, mem",,
+ldurb,"w:r32, mem",,
+ldurh,"w:r32, mem",,
+ldursb,"w:r32, mem",,
+ldursb,"w:r64, mem",,
+ldursh,"w:r32, mem",,
+ldursh,"w:r64, mem",,
+ldursw,"w:r64, mem",,
+ldxp,"w:r32, w:r32, mem",,
+ldxp,"w:r64, w:r64, mem",,
+ldxr,"w:r32, mem",,
+ldxr,"w:r64, mem",,
+ldxrb,"w:r32, mem",,
+ldxrh,"w:r32, mem",,
+lsl,"w:r32, r32, r32",,
+lsl,"w:r64, r64, r64",,
+lsr,"w:r32, r32, r32",,
+lsr,"w:r64, r64, r64",,
+madd,"w:r32, r32, r32, r32",,
+madd,"w:r64, r64, r64, r64",,
+maddpt,"w:r64, r64, r64, r64",,CPA
+mla,"rw:v128, v128, v128",,NEON
+mla,"rw:v64, v64, v64",,NEON
+mls,"rw:v128, v128, v128",,NEON
+mls,"rw:v64, v64, v64",,NEON
+movi,"w:v128, immu8",,NEON
+movi,"w:v64, immu8",,NEON
+msub,"w:r32, r32, r32, r32",,
+msub,"w:r64, r64, r64, r64",,
+msubpt,"w:r64, r64, r64, r64",,CPA
+mul,"w:v128, v128, v128",,NEON
+mul,"w:v64, v64, v64",,NEON
+neg,"w:f64, f64",,NEON
+neg,"w:v128, v128",,NEON
+neg,"w:v64, v64",,NEON
+nop,,,
+not,"w:v128, v128",,NEON
+not,"w:v64, v64",,NEON
+orn,"w:r32, r32, r32",,
+orn,"w:r64, r64, r64",,
+orn,"w:v128, v128, v128",,NEON
+orn,"w:v64, v64, v64",,NEON
+orr,"w:r32, r32, imm64",,
+orr,"w:r32, r32, r32",,
+orr,"w:r64, r64, imm64",,
+orr,"w:r64, r64, r64",,
+orr,"w:v128, v128, v128",,NEON
+orr,"w:v64, v64, v64",,NEON
+pacda,"rw:r64, r64",,PAuth
+pacdb,"rw:r64, r64",,PAuth
+pacdza,rw:r64,,PAuth
+pacdzb,rw:r64,,PAuth
+pacga,"w:r64, r64, r64",,PAuth
+pacia,"rw:r64, r64",,PAuth
+pacia1716,,r17,
+pacia171615,,r17,PAuthLR
+paciasp,,r30,
+paciasppc,,r30,PAuthLR
+paciaz,,r30,
+pacib,"rw:r64, r64",,PAuth
+pacib1716,,r17,
+pacib171615,,r17,PAuthLR
+pacibsp,,r30,
+pacibsppc,,r30,PAuthLR
+pacibz,,r30,
+paciza,rw:r64,,PAuth
+pacizb,rw:r64,,PAuth
+pacm,,,
+pacnbiasppc,,r30,PAuthLR
+pacnbibsppc,,r30,PAuthLR
+pmul,"w:v128, v128, v128",,NEON
+pmul,"w:v64, v64, v64",,NEON
+pmull,"w:v128, v64, v64",,AES
+pmull2,"w:v128, v128, v128",,NEON
+pssbb,,,
+raddhn,"w:v64, v128, v128",,NEON
+raddhn2,"rw:v128, v128, v128",,NEON
+rax1,"w:v128, v128, v128",,SHA3
+rbit,"w:r32, r32",,
+rbit,"w:r64, r64",,
+rbit,"w:v128, v128",,NEON
+rbit,"w:v64, v64",,NEON
+rcwcas,"rw:r64, r64, rw:mem",cc,THE
+rcwcasa,"rw:r64, r64, rw:mem",cc,THE
+rcwcasal,"rw:r64, r64, rw:mem",cc,THE
+rcwcasl,"rw:r64, r64, rw:mem",cc,THE
+rcwclr,"r64, w:r64, rw:mem",cc,THE
+rcwclra,"r64, w:r64, rw:mem",cc,THE
+rcwclral,"r64, w:r64, rw:mem",cc,THE
+rcwclrl,"r64, w:r64, rw:mem",cc,THE
+rcwclrp,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwclrpa,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwclrpal,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwclrpl,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwscas,"rw:r64, r64, rw:mem",cc,THE
+rcwscasa,"rw:r64, r64, rw:mem",cc,THE
+rcwscasal,"rw:r64, r64, rw:mem",cc,THE
+rcwscasl,"rw:r64, r64, rw:mem",cc,THE
+rcwsclr,"r64, w:r64, rw:mem",cc,THE
+rcwsclra,"r64, w:r64, rw:mem",cc,THE
+rcwsclral,"r64, w:r64, rw:mem",cc,THE
+rcwsclrl,"r64, w:r64, rw:mem",cc,THE
+rcwsclrp,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsclrpa,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsclrpal,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsclrpl,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwset,"r64, w:r64, rw:mem",cc,THE
+rcwseta,"r64, w:r64, rw:mem",cc,THE
+rcwsetal,"r64, w:r64, rw:mem",cc,THE
+rcwsetl,"r64, w:r64, rw:mem",cc,THE
+rcwsetp,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsetpa,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsetpal,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsetpl,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsset,"r64, w:r64, rw:mem",cc,THE
+rcwsseta,"r64, w:r64, rw:mem",cc,THE
+rcwssetal,"r64, w:r64, rw:mem",cc,THE
+rcwssetl,"r64, w:r64, rw:mem",cc,THE
+rcwssetp,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwssetpa,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwssetpal,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwssetpl,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsswp,"r64, w:r64, rw:mem",cc,THE
+rcwsswpa,"r64, w:r64, rw:mem",cc,THE
+rcwsswpal,"r64, w:r64, rw:mem",cc,THE
+rcwsswpl,"r64, w:r64, rw:mem",cc,THE
+rcwsswpp,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsswppa,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsswppal,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwsswppl,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwswp,"r64, w:r64, rw:mem",cc,THE
+rcwswpa,"r64, w:r64, rw:mem",cc,THE
+rcwswpal,"r64, w:r64, rw:mem",cc,THE
+rcwswpl,"r64, w:r64, rw:mem",cc,THE
+rcwswpp,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwswppa,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwswppal,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rcwswppl,"rw:r64, rw:r64, rw:mem",cc,THE D128
+rev,"w:r32, r32",,
+rev,"w:r64, r64",,
+rev16,"w:r32, r32",,
+rev16,"w:r64, r64",,
+rev16,"w:v128, v128",,NEON
+rev16,"w:v64, v64",,NEON
+rev32,"w:r64, r64",,
+rev32,"w:v128, v128",,NEON
+rev32,"w:v64, v64",,NEON
+rev64,"w:v128, v128",,NEON
+rev64,"w:v64, v64",,NEON
+rmif,"r64, immu6, immu5",cc,FlagM
+ror,"w:r32, r32, r32",,
+ror,"w:r64, r64, r64",,
+rshrn,"w:v64, v128, immu5",,NEON
+rshrn,"w:v64, v128, immu6",,NEON
+rshrn,"w:v64, v128, immu8",,NEON
+rshrn2,"rw:v128, v128, immu5",,NEON
+rshrn2,"rw:v128, v128, immu6",,NEON
+rshrn2,"rw:v128, v128, immu8",,NEON
+rsubhn,"w:v64, v128, v128",,NEON
+rsubhn2,"rw:v128, v128, v128",,NEON
+saba,"rw:v128, v128, v128",,NEON
+saba,"rw:v64, v64, v64",,NEON
+sabal,"rw:v128, v64, v64",,NEON
+sabal2,"rw:v128, v128, v128",,NEON
+sabd,"w:v128, v128, v128",,NEON
+sabd,"w:v64, v64, v64",,NEON
+sabdl,"w:v128, v64, v64",,NEON
+sabdl2,"w:v128, v128, v128",,NEON
+sadalp,"rw:v128, v128",,NEON
+sadalp,"rw:v64, v64",,NEON
+saddl,"w:v128, v64, v64",,NEON
+saddl2,"w:v128, v128, v128",,NEON
+saddlp,"w:v128, v128",,NEON
+saddlp,"w:v64, v64",,NEON
+saddlv,"w:f16, v128",,NEON
+saddlv,"w:f16, v64",,NEON
+saddlv,"w:f32, v128",,NEON
+saddlv,"w:f32, v64",,NEON
+saddlv,"w:f64, v128",,NEON
+saddw,"w:v128, v128, v64",,NEON
+saddw2,"w:v128, v128, v128",,NEON
+sb,,,SB
+sbc,"w:r32, r32, r32",,
+sbc,"w:r64, r64, r64",,
+sbcs,"w:r32, r32, r32",cc,
+sbcs,"w:r64, r64, r64",cc,
+sbfm,"w:r32, r32, immu5, immu5",,
+sbfm,"w:r64, r64, immu6, immu6",,
+scvtf,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+scvtf,"w:f16, f16, immu5",,NEON FullFP16
+scvtf,"w:f16, f32",,FPRCVT
+scvtf,"w:f16, f64",,FPRCVT
+scvtf,"w:f16, r32",,FullFP16
+scvtf,"w:f16, r64",,FullFP16
+scvtf,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+scvtf,"w:f32, f32, immu6",,NEON
+scvtf,"w:f32, f64",,FPRCVT
+scvtf,"w:f32, r32",,FPARMv8
+scvtf,"w:f32, r64",,FPARMv8
+scvtf,"w:f64, f32",,FPRCVT
+scvtf,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+scvtf,"w:f64, f64, immu8",,NEON
+scvtf,"w:f64, r32",,FPARMv8
+scvtf,"w:f64, r64",,FPARMv8
+scvtf,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+scvtf,"w:v128, v128, immu5",,NEON FullFP16
+scvtf,"w:v128, v128, immu6",,NEON
+scvtf,"w:v128, v128, immu8",,NEON
+scvtf,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+scvtf,"w:v64, v64, immu5",,NEON FullFP16
+scvtf,"w:v64, v64, immu6",,NEON
+sdiv,"w:r32, r32, r32",,
+sdiv,"w:r64, r64, r64",,
+sdot,"rw:v128, v128, v128",,DotProd
+sdot,"rw:v64, v64, v64",,DotProd
+setf16,r32,cc,FlagM
+setf8,r32,cc,FlagM
+sev,,,
+sevl,,,
+sha1c,"rw:f128, f32, v128",,SHA2
+sha1h,"w:f32, f32",,SHA2
+sha1m,"rw:f128, f32, v128",,SHA2
+sha1p,"rw:f128, f32, v128",,SHA2
+sha1su0,"rw:v128, v128, v128",,SHA2
+sha1su1,"rw:v128, v128",,SHA2
+sha256h,"rw:f128, f128, v128",,SHA2
+sha256h2,"rw:f128, f128, v128",,SHA2
+sha256su0,"rw:v128, v128",,SHA2
+sha256su1,"rw:v128, v128, v128",,SHA2
+sha512h,"rw:f128, f128, v128",,SHA3
+sha512h2,"rw:f128, f128, v128",,SHA3
+sha512su0,"rw:v128, v128",,SHA3
+sha512su1,"rw:v128, v128, v128",,SHA3
+shadd,"w:v128, v128, v128",,NEON
+shadd,"w:v64, v64, v64",,NEON
+shl,"w:f64, f64, immu6",,NEON
+shl,"w:v128, v128, immu5",,NEON
+shl,"w:v128, v128, immu6",,NEON
+shl,"w:v64, v64, immu5",,NEON
+shll,"w:v128, v64, immu8",,NEON
+shll2,"w:v128, v128, immu8",,NEON
+shrn,"w:v64, v128, immu5",,NEON
+shrn,"w:v64, v128, immu6",,NEON
+shrn,"w:v64, v128, immu8",,NEON
+shrn2,"rw:v128, v128, immu5",,NEON
+shrn2,"rw:v128, v128, immu6",,NEON
+shrn2,"rw:v128, v128, immu8",,NEON
+shsub,"w:v128, v128, v128",,NEON
+shsub,"w:v64, v64, v64",,NEON
+shuh,,,
+sli,"rw:f64, f64, immu6",,NEON
+sli,"rw:v128, v128, immu5",,NEON
+sli,"rw:v128, v128, immu6",,NEON
+sli,"rw:v64, v64, immu5",,NEON
+sm3partw1,"rw:v128, v128, v128",,SM4
+sm3partw2,"rw:v128, v128, v128",,SM4
+sm3ss1,"w:v128, v128, v128, v128",,SM4
+sm4e,"rw:v128, v128",,SM4
+sm4ekey,"w:v128, v128, v128",,SM4
+smaddl,"w:r64, r32, r32, r64",,
+smax,"w:r32, r32, r32",,CSSC
+smax,"w:r64, r64, r64",,CSSC
+smax,"w:v128, v128, v128",,NEON
+smax,"w:v64, v64, v64",,NEON
+smaxp,"w:v128, v128, v128",,NEON
+smaxp,"w:v64, v64, v64",,NEON
+smaxv,"w:f16, v128",,NEON
+smaxv,"w:f16, v64",,NEON
+smaxv,"w:f32, v128",,NEON
+smaxv,"w:f8, v128",,NEON
+smaxv,"w:f8, v64",,NEON
+smc,immu16,,EL3
+smin,"w:r32, r32, r32",,CSSC
+smin,"w:r64, r64, r64",,CSSC
+smin,"w:v128, v128, v128",,NEON
+smin,"w:v64, v64, v64",,NEON
+sminp,"w:v128, v128, v128",,NEON
+sminp,"w:v64, v64, v64",,NEON
+sminv,"w:f16, v128",,NEON
+sminv,"w:f16, v64",,NEON
+sminv,"w:f32, v128",,NEON
+sminv,"w:f8, v128",,NEON
+sminv,"w:f8, v64",,NEON
+smlal,"rw:v128, v64, v64",,NEON
+smlal2,"rw:v128, v128, v128",,NEON
+smlsl,"rw:v128, v64, v64",,NEON
+smlsl2,"rw:v128, v128, v128",,NEON
+smmla,"rw:v128, v128, v128",,MatMulInt8
+smstart,,cc,
+smstop,,cc,
+smsubl,"w:r64, r32, r32, r64",,
+smulh,"w:r64, r64, r64",,
+smull,"w:v128, v64, v64",,NEON
+smull2,"w:v128, v128, v128",,NEON
+sqabs,"w:f16, f16",,NEON
+sqabs,"w:f32, f32",,NEON
+sqabs,"w:f64, f64",,NEON
+sqabs,"w:f8, f8",,NEON
+sqabs,"w:v128, v128",,NEON
+sqabs,"w:v64, v64",,NEON
+sqadd,"w:f16, f16, f16",,NEON
+sqadd,"w:f32, f32, f32",,NEON
+sqadd,"w:f64, f64, f64",,NEON
+sqadd,"w:f8, f8, f8",,NEON
+sqadd,"w:v128, v128, v128",,NEON
+sqadd,"w:v64, v64, v64",,NEON
+sqdmlal,"rw:f32, f16, f16",,NEON
+sqdmlal,"rw:f64, f32, f32",,NEON
+sqdmlal,"rw:v128, v64, v64",,NEON
+sqdmlal2,"rw:v128, v128, v128",,NEON
+sqdmlsl,"rw:f32, f16, f16",,NEON
+sqdmlsl,"rw:f64, f32, f32",,NEON
+sqdmlsl,"rw:v128, v64, v64",,NEON
+sqdmlsl2,"rw:v128, v128, v128",,NEON
+sqdmulh,"w:f16, f16, f16",,NEON
+sqdmulh,"w:f32, f32, f32",,NEON
+sqdmulh,"w:v128, v128, v128",,NEON
+sqdmulh,"w:v64, v64, v64",,NEON
+sqdmull,"w:f32, f16, f16",,NEON
+sqdmull,"w:f64, f32, f32",,NEON
+sqdmull,"w:v128, v64, v64",,NEON
+sqdmull2,"w:v128, v128, v128",,NEON
+sqneg,"w:f16, f16",,NEON
+sqneg,"w:f32, f32",,NEON
+sqneg,"w:f64, f64",,NEON
+sqneg,"w:f8, f8",,NEON
+sqneg,"w:v128, v128",,NEON
+sqneg,"w:v64, v64",,NEON
+sqrdmlah,"rw:f16, f16, f16",,RDM
+sqrdmlah,"rw:f32, f32, f32",,RDM
+sqrdmlah,"rw:v128, v128, v128",,NEON RDM
+sqrdmlah,"rw:v64, v64, v64",,NEON RDM
+sqrdmlsh,"rw:f16, f16, f16",,RDM
+sqrdmlsh,"rw:f32, f32, f32",,RDM
+sqrdmlsh,"rw:v128, v128, v128",,NEON RDM
+sqrdmlsh,"rw:v64, v64, v64",,NEON RDM
+sqrdmulh,"w:f16, f16, f16",,NEON
+sqrdmulh,"w:f32, f32, f32",,NEON
+sqrdmulh,"w:v128, v128, v128",,NEON
+sqrdmulh,"w:v64, v64, v64",,NEON
+sqrshl,"w:f16, f16, f16",,NEON
+sqrshl,"w:f32, f32, f32",,NEON
+sqrshl,"w:f64, f64, f64",,NEON
+sqrshl,"w:f8, f8, f8",,NEON
+sqrshl,"w:v128, v128, v128",,NEON
+sqrshl,"w:v64, v64, v64",,NEON
+sqrshrn,"w:f16, f32, immu5",,NEON
+sqrshrn,"w:f32, f64, immu6",,NEON
+sqrshrn,"w:f8, f16, immu5",,NEON
+sqrshrn,"w:v64, v128, immu5",,NEON
+sqrshrn,"w:v64, v128, immu6",,NEON
+sqrshrn,"w:v64, v128, immu8",,NEON
+sqrshrn2,"rw:v128, v128, immu5",,NEON
+sqrshrn2,"rw:v128, v128, immu6",,NEON
+sqrshrn2,"rw:v128, v128, immu8",,NEON
+sqrshrun,"w:f16, f32, immu5",,NEON
+sqrshrun,"w:f32, f64, immu6",,NEON
+sqrshrun,"w:f8, f16, immu5",,NEON
+sqrshrun,"w:v64, v128, immu5",,NEON
+sqrshrun,"w:v64, v128, immu6",,NEON
+sqrshrun,"w:v64, v128, immu8",,NEON
+sqrshrun2,"rw:v128, v128, immu5",,NEON
+sqrshrun2,"rw:v128, v128, immu6",,NEON
+sqrshrun2,"rw:v128, v128, immu8",,NEON
+sqshl,"w:f16, f16, f16",,NEON
+sqshl,"w:f16, f16, immu5",,NEON
+sqshl,"w:f32, f32, f32",,NEON
+sqshl,"w:f32, f32, immu5",,NEON
+sqshl,"w:f64, f64, f64",,NEON
+sqshl,"w:f64, f64, immu6",,NEON
+sqshl,"w:f8, f8, f8",,NEON
+sqshl,"w:f8, f8, immu5",,NEON
+sqshl,"w:v128, v128, immu5",,NEON
+sqshl,"w:v128, v128, immu6",,NEON
+sqshl,"w:v128, v128, v128",,NEON
+sqshl,"w:v64, v64, immu5",,NEON
+sqshl,"w:v64, v64, v64",,NEON
+sqshlu,"w:f16, f16, immu5",,NEON
+sqshlu,"w:f32, f32, immu5",,NEON
+sqshlu,"w:f64, f64, immu6",,NEON
+sqshlu,"w:f8, f8, immu5",,NEON
+sqshlu,"w:v128, v128, immu5",,NEON
+sqshlu,"w:v128, v128, immu6",,NEON
+sqshlu,"w:v64, v64, immu5",,NEON
+sqshrn,"w:f16, f32, immu5",,NEON
+sqshrn,"w:f32, f64, immu6",,NEON
+sqshrn,"w:f8, f16, immu5",,NEON
+sqshrn,"w:v64, v128, immu5",,NEON
+sqshrn,"w:v64, v128, immu6",,NEON
+sqshrn,"w:v64, v128, immu8",,NEON
+sqshrn2,"rw:v128, v128, immu5",,NEON
+sqshrn2,"rw:v128, v128, immu6",,NEON
+sqshrn2,"rw:v128, v128, immu8",,NEON
+sqshrun,"w:f16, f32, immu5",,NEON
+sqshrun,"w:f32, f64, immu6",,NEON
+sqshrun,"w:f8, f16, immu5",,NEON
+sqshrun,"w:v64, v128, immu5",,NEON
+sqshrun,"w:v64, v128, immu6",,NEON
+sqshrun,"w:v64, v128, immu8",,NEON
+sqshrun2,"rw:v128, v128, immu5",,NEON
+sqshrun2,"rw:v128, v128, immu6",,NEON
+sqshrun2,"rw:v128, v128, immu8",,NEON
+sqsub,"w:f16, f16, f16",,NEON
+sqsub,"w:f32, f32, f32",,NEON
+sqsub,"w:f64, f64, f64",,NEON
+sqsub,"w:f8, f8, f8",,NEON
+sqsub,"w:v128, v128, v128",,NEON
+sqsub,"w:v64, v64, v64",,NEON
+sqxtn,"w:f16, f32",,NEON
+sqxtn,"w:f32, f64",,NEON
+sqxtn,"w:f8, f16",,NEON
+sqxtn,"w:v64, v128",,NEON
+sqxtn2,"rw:v128, v128",,NEON
+sqxtun,"w:f16, f32",,NEON
+sqxtun,"w:f32, f64",,NEON
+sqxtun,"w:f8, f16",,NEON
+sqxtun,"w:v64, v128",,NEON
+sqxtun2,"rw:v128, v128",,NEON
+srhadd,"w:v128, v128, v128",,NEON
+srhadd,"w:v64, v64, v64",,NEON
+sri,"rw:f64, f64, immu8",,NEON
+sri,"rw:v128, v128, immu5",,NEON
+sri,"rw:v128, v128, immu6",,NEON
+sri,"rw:v128, v128, immu8",,NEON
+sri,"rw:v64, v64, immu5",,NEON
+sri,"rw:v64, v64, immu6",,NEON
+srshl,"w:f64, f64, f64",,NEON
+srshl,"w:v128, v128, v128",,NEON
+srshl,"w:v64, v64, v64",,NEON
+srshr,"w:f64, f64, immu8",,NEON
+srshr,"w:v128, v128, immu5",,NEON
+srshr,"w:v128, v128, immu6",,NEON
+srshr,"w:v128, v128, immu8",,NEON
+srshr,"w:v64, v64, immu5",,NEON
+srshr,"w:v64, v64, immu6",,NEON
+srsra,"rw:f64, f64, immu8",,NEON
+srsra,"rw:v128, v128, immu5",,NEON
+srsra,"rw:v128, v128, immu6",,NEON
+srsra,"rw:v128, v128, immu8",,NEON
+srsra,"rw:v64, v64, immu5",,NEON
+srsra,"rw:v64, v64, immu6",,NEON
+ssbb,,,
+sshl,"w:f64, f64, f64",,NEON
+sshl,"w:v128, v128, v128",,NEON
+sshl,"w:v64, v64, v64",,NEON
+sshll,"w:v128, v64, immu5",,NEON
+sshll2,"w:v128, v128, immu5",,NEON
+sshr,"w:f64, f64, immu8",,NEON
+sshr,"w:v128, v128, immu5",,NEON
+sshr,"w:v128, v128, immu6",,NEON
+sshr,"w:v128, v128, immu8",,NEON
+sshr,"w:v64, v64, immu5",,NEON
+sshr,"w:v64, v64, immu6",,NEON
+ssra,"rw:f64, f64, immu8",,NEON
+ssra,"rw:v128, v128, immu5",,NEON
+ssra,"rw:v128, v128, immu6",,NEON
+ssra,"rw:v128, v128, immu8",,NEON
+ssra,"rw:v64, v64, immu5",,NEON
+ssra,"rw:v64, v64, immu6",,NEON
+ssubl,"w:v128, v64, v64",,NEON
+ssubl2,"w:v128, v128, v128",,NEON
+ssubw,"w:v128, v128, v64",,NEON
+ssubw2,"w:v128, v128, v128",,NEON
+st2g,"r64, w:mem",,MTE
+stbfadd,"f16, rw:mem",,LSFE
+stbfaddl,"f16, rw:mem",,LSFE
+stbfmax,"f16, rw:mem",,LSFE
+stbfmaxl,"f16, rw:mem",,LSFE
+stbfmaxnm,"f16, rw:mem",,LSFE
+stbfmaxnml,"f16, rw:mem",,LSFE
+stbfmin,"f16, rw:mem",,LSFE
+stbfminl,"f16, rw:mem",,LSFE
+stbfminnm,"f16, rw:mem",,LSFE
+stbfminnml,"f16, rw:mem",,LSFE
+stcph,,,
+stfadd,"f16, rw:mem",,LSFE
+stfadd,"f32, rw:mem",,LSFE
+stfadd,"f64, rw:mem",,LSFE
+stfaddl,"f16, rw:mem",,LSFE
+stfaddl,"f32, rw:mem",,LSFE
+stfaddl,"f64, rw:mem",,LSFE
+stfmax,"f16, rw:mem",,LSFE
+stfmax,"f32, rw:mem",,LSFE
+stfmax,"f64, rw:mem",,LSFE
+stfmaxl,"f16, rw:mem",,LSFE
+stfmaxl,"f32, rw:mem",,LSFE
+stfmaxl,"f64, rw:mem",,LSFE
+stfmaxnm,"f16, rw:mem",,LSFE
+stfmaxnm,"f32, rw:mem",,LSFE
+stfmaxnm,"f64, rw:mem",,LSFE
+stfmaxnml,"f16, rw:mem",,LSFE
+stfmaxnml,"f32, rw:mem",,LSFE
+stfmaxnml,"f64, rw:mem",,LSFE
+stfmin,"f16, rw:mem",,LSFE
+stfmin,"f32, rw:mem",,LSFE
+stfmin,"f64, rw:mem",,LSFE
+stfminl,"f16, rw:mem",,LSFE
+stfminl,"f32, rw:mem",,LSFE
+stfminl,"f64, rw:mem",,LSFE
+stfminnm,"f16, rw:mem",,LSFE
+stfminnm,"f32, rw:mem",,LSFE
+stfminnm,"f64, rw:mem",,LSFE
+stfminnml,"f16, rw:mem",,LSFE
+stfminnml,"f32, rw:mem",,LSFE
+stfminnml,"f64, rw:mem",,LSFE
+stg,"r64, w:mem",,MTE
+stgm,"r64, w:mem",,MTE
+stgp,"r64, r64, w:mem",,MTE
+stilp,"r32, r32, w:mem",,RCPC3
+stilp,"r64, r64, w:mem",,RCPC3
+stllr,"r32, w:mem",,LOR
+stllr,"r64, w:mem",,LOR
+stllrb,"r32, w:mem",,LOR
+stllrh,"r32, w:mem",,LOR
+stlp,"r64, r64, w:mem",,LSCP
+stlr,"r32, w:mem",,
+stlr,"r64, w:mem",,
+stlrb,"r32, w:mem",,
+stlrh,"r32, w:mem",,
+stltxr,"w&:r32, r32, w:mem",,LSUI
+stltxr,"w&:r32, r64, w:mem",,LSUI
+stlur,"r32, w:mem",,RCPC_IMMO
+stlur,"r64, w:mem",,RCPC_IMMO
+stlurb,"r32, w:mem",,RCPC_IMMO
+stlurh,"r32, w:mem",,RCPC_IMMO
+stlxp,"w&:r32, r32, r32, w:mem",,
+stlxp,"w&:r32, r64, r64, w:mem",,
+stlxr,"w&:r32, r32, w:mem",,
+stlxr,"w&:r32, r64, w:mem",,
+stlxrb,"w&:r32, r32, w:mem",,
+stlxrh,"w&:r32, r32, w:mem",,
+stnp,"f128, f128, w:mem",,FPARMv8
+stnp,"f32, f32, w:mem",,FPARMv8
+stnp,"f64, f64, w:mem",,FPARMv8
+stnp,"r32, r32, w:mem",,
+stnp,"r64, r64, w:mem",,
+stp,"f128, f128, w:mem",,FPARMv8
+stp,"f32, f32, w:mem",,FPARMv8
+stp,"f64, f64, w:mem",,FPARMv8
+stp,"r32, r32, w:mem",,
+stp,"r64, r64, w:mem",,
+str,"f128, w:mem",,FPARMv8
+str,"f16, w:mem",,FPARMv8
+str,"f32, w:mem",,FPARMv8
+str,"f64, w:mem",,FPARMv8
+str,"f8, w:mem",,FPARMv8
+str,"r32, w:mem",,
+str,"r64, w:mem",,
+strb,"r32, w:mem",,
+strh,"r32, w:mem",,
+sttnp,"f128, f128, w:mem",,LSUI NEON
+sttnp,"r64, r64, w:mem",,LSUI
+sttp,"f128, f128, w:mem",,LSUI NEON
+sttp,"r64, r64, w:mem",,LSUI
+sttr,"r32, w:mem",,
+sttr,"r64, w:mem",,
+sttrb,"r32, w:mem",,
+sttrh,"r32, w:mem",,
+sttxr,"w&:r32, r32, w:mem",,LSUI
+sttxr,"w&:r32, r64, w:mem",,LSUI
+stur,"f128, w:mem",,FPARMv8
+stur,"f16, w:mem",,FPARMv8
+stur,"f32, w:mem",,FPARMv8
+stur,"f64, w:mem",,FPARMv8
+stur,"f8, w:mem",,FPARMv8
+stur,"r32, w:mem",,
+stur,"r64, w:mem",,
+sturb,"r32, w:mem",,
+sturh,"r32, w:mem",,
+stxp,"w&:r32, r32, r32, w:mem",,
+stxp,"w&:r32, r64, r64, w:mem",,
+stxr,"w&:r32, r32, w:mem",,
+stxr,"w&:r32, r64, w:mem",,
+stxrb,"w&:r32, r32, w:mem",,
+stxrh,"w&:r32, r32, w:mem",,
+stz2g,"r64, w:mem",,MTE
+stzg,"r64, w:mem",,MTE
+stzgm,"r64, w:mem",,MTE
+sub,"w:f64, f64, f64",,NEON
+sub,"w:r32, r32, immu12",,
+sub,"w:r32, r32, r32",,
+sub,"w:r64, r64, immu12",,
+sub,"w:r64, r64, r64",,
+sub,"w:v128, v128, v128",,NEON
+sub,"w:v64, v64, v64",,NEON
+subhn,"w:v64, v128, v128",,NEON
+subhn2,"rw:v128, v128, v128",,NEON
+subp,"w:r64, r64, r64",,MTE
+subps,"w:r64, r64, r64",cc,MTE
+subs,"w:r32, r32, immu12",cc,
+subs,"w:r32, r32, r32",cc,
+subs,"w:r64, r64, immu12",cc,
+subs,"w:r64, r64, r64",cc,
+suqadd,"rw:f16, f16",,NEON
+suqadd,"rw:f32, f32",,NEON
+suqadd,"rw:f64, f64",,NEON
+suqadd,"rw:f8, f8",,NEON
+suqadd,"rw:v128, v128",,NEON
+suqadd,"rw:v64, v64",,NEON
+svc,immu16,,
+swp,"r32, w:r32, rw:mem",,LSE
+swp,"r64, w:r64, rw:mem",,LSE
+swpa,"r32, w:r32, rw:mem",,LSE
+swpa,"r64, w:r64, rw:mem",,LSE
+swpab,"r32, w:r32, rw:mem",,LSE
+swpah,"r32, w:r32, rw:mem",,LSE
+swpal,"r32, w:r32, rw:mem",,LSE
+swpal,"r64, w:r64, rw:mem",,LSE
+swpalb,"r32, w:r32, rw:mem",,LSE
+swpalh,"r32, w:r32, rw:mem",,LSE
+swpb,"r32, w:r32, rw:mem",,LSE
+swph,"r32, w:r32, rw:mem",,LSE
+swpl,"r32, w:r32, rw:mem",,LSE
+swpl,"r64, w:r64, rw:mem",,LSE
+swplb,"r32, w:r32, rw:mem",,LSE
+swplh,"r32, w:r32, rw:mem",,LSE
+swpp,"rw:r64, rw:r64, rw:mem",,LSE128
+swppa,"rw:r64, rw:r64, rw:mem",,LSE128
+swppal,"rw:r64, rw:r64, rw:mem",,LSE128
+swppl,"rw:r64, rw:r64, rw:mem",,LSE128
+swpt,"r32, w:r32, rw:mem",,LSUI
+swpt,"r64, w:r64, rw:mem",,LSUI
+swpta,"r32, w:r32, rw:mem",,LSUI
+swpta,"r64, w:r64, rw:mem",,LSUI
+swptal,"r32, w:r32, rw:mem",,LSUI
+swptal,"r64, w:r64, rw:mem",,LSUI
+swptl,"r32, w:r32, rw:mem",,LSUI
+swptl,"r64, w:r64, rw:mem",,LSUI
+texit,,,TEV
+trn1,"w:v128, v128, v128",,NEON
+trn1,"w:v64, v64, v64",,NEON
+trn2,"w:v128, v128, v128",,NEON
+trn2,"w:v64, v64, v64",,NEON
+uaba,"rw:v128, v128, v128",,NEON
+uaba,"rw:v64, v64, v64",,NEON
+uabal,"rw:v128, v64, v64",,NEON
+uabal2,"rw:v128, v128, v128",,NEON
+uabd,"w:v128, v128, v128",,NEON
+uabd,"w:v64, v64, v64",,NEON
+uabdl,"w:v128, v64, v64",,NEON
+uabdl2,"w:v128, v128, v128",,NEON
+uadalp,"rw:v128, v128",,NEON
+uadalp,"rw:v64, v64",,NEON
+uaddl,"w:v128, v64, v64",,NEON
+uaddl2,"w:v128, v128, v128",,NEON
+uaddlp,"w:v128, v128",,NEON
+uaddlp,"w:v64, v64",,NEON
+uaddlv,"w:f16, v128",,NEON
+uaddlv,"w:f16, v64",,NEON
+uaddlv,"w:f32, v128",,NEON
+uaddlv,"w:f32, v64",,NEON
+uaddlv,"w:f64, v128",,NEON
+uaddw,"w:v128, v128, v64",,NEON
+uaddw2,"w:v128, v128, v128",,NEON
+ubfm,"w:r32, r32, immu5, immu5",,
+ubfm,"w:r64, r64, immu6, immu6",,
+ucvtf,"w:f16, f16",,NEONandIsFPRCVTStreamingSafe FullFP16
+ucvtf,"w:f16, f16, immu5",,NEON FullFP16
+ucvtf,"w:f16, f32",,FPRCVT
+ucvtf,"w:f16, f64",,FPRCVT
+ucvtf,"w:f16, r32",,FullFP16
+ucvtf,"w:f16, r64",,FullFP16
+ucvtf,"w:f32, f32",,NEONandIsFPRCVTStreamingSafe
+ucvtf,"w:f32, f32, immu6",,NEON
+ucvtf,"w:f32, f64",,FPRCVT
+ucvtf,"w:f32, r32",,FPARMv8
+ucvtf,"w:f32, r64",,FPARMv8
+ucvtf,"w:f64, f32",,FPRCVT
+ucvtf,"w:f64, f64",,NEONandIsFPRCVTStreamingSafe
+ucvtf,"w:f64, f64, immu8",,NEON
+ucvtf,"w:f64, r32",,FPARMv8
+ucvtf,"w:f64, r64",,FPARMv8
+ucvtf,"w:v128, v128",,NEONandIsFPRCVTStreamingSafe
+ucvtf,"w:v128, v128, immu5",,NEON FullFP16
+ucvtf,"w:v128, v128, immu6",,NEON
+ucvtf,"w:v128, v128, immu8",,NEON
+ucvtf,"w:v64, v64",,NEONandIsFPRCVTStreamingSafe
+ucvtf,"w:v64, v64, immu5",,NEON FullFP16
+ucvtf,"w:v64, v64, immu6",,NEON
+udf,immu16,,
+udiv,"w:r32, r32, r32",,
+udiv,"w:r64, r64, r64",,
+udot,"rw:v128, v128, v128",,DotProd
+udot,"rw:v64, v64, v64",,DotProd
+uhadd,"w:v128, v128, v128",,NEON
+uhadd,"w:v64, v64, v64",,NEON
+uhsub,"w:v128, v128, v128",,NEON
+uhsub,"w:v64, v64, v64",,NEON
+umaddl,"w:r64, r32, r32, r64",,
+umax,"w:r32, r32, immu8",,CSSC
+umax,"w:r32, r32, r32",,CSSC
+umax,"w:r64, r64, immu8",,CSSC
+umax,"w:r64, r64, r64",,CSSC
+umax,"w:v128, v128, v128",,NEON
+umax,"w:v64, v64, v64",,NEON
+umaxp,"w:v128, v128, v128",,NEON
+umaxp,"w:v64, v64, v64",,NEON
+umaxv,"w:f16, v128",,NEON
+umaxv,"w:f16, v64",,NEON
+umaxv,"w:f32, v128",,NEON
+umaxv,"w:f8, v128",,NEON
+umaxv,"w:f8, v64",,NEON
+umin,"w:r32, r32, immu8",,CSSC
+umin,"w:r32, r32, r32",,CSSC
+umin,"w:r64, r64, immu8",,CSSC
+umin,"w:r64, r64, r64",,CSSC
+umin,"w:v128, v128, v128",,NEON
+umin,"w:v64, v64, v64",,NEON
+uminp,"w:v128, v128, v128",,NEON
+uminp,"w:v64, v64, v64",,NEON
+uminv,"w:f16, v128",,NEON
+uminv,"w:f16, v64",,NEON
+uminv,"w:f32, v128",,NEON
+uminv,"w:f8, v128",,NEON
+uminv,"w:f8, v64",,NEON
+umlal,"rw:v128, v64, v64",,NEON
+umlal2,"rw:v128, v128, v128",,NEON
+umlsl,"rw:v128, v64, v64",,NEON
+umlsl2,"rw:v128, v128, v128",,NEON
+ummla,"rw:v128, v128, v128",,MatMulInt8
+umsubl,"w:r64, r32, r32, r64",,
+umulh,"w:r64, r64, r64",,
+umull,"w:v128, v64, v64",,NEON
+umull2,"w:v128, v128, v128",,NEON
+uqadd,"w:f16, f16, f16",,NEON
+uqadd,"w:f32, f32, f32",,NEON
+uqadd,"w:f64, f64, f64",,NEON
+uqadd,"w:f8, f8, f8",,NEON
+uqadd,"w:v128, v128, v128",,NEON
+uqadd,"w:v64, v64, v64",,NEON
+uqrshl,"w:f16, f16, f16",,NEON
+uqrshl,"w:f32, f32, f32",,NEON
+uqrshl,"w:f64, f64, f64",,NEON
+uqrshl,"w:f8, f8, f8",,NEON
+uqrshl,"w:v128, v128, v128",,NEON
+uqrshl,"w:v64, v64, v64",,NEON
+uqrshrn,"w:f16, f32, immu5",,NEON
+uqrshrn,"w:f32, f64, immu6",,NEON
+uqrshrn,"w:f8, f16, immu5",,NEON
+uqrshrn,"w:v64, v128, immu5",,NEON
+uqrshrn,"w:v64, v128, immu6",,NEON
+uqrshrn,"w:v64, v128, immu8",,NEON
+uqrshrn2,"rw:v128, v128, immu5",,NEON
+uqrshrn2,"rw:v128, v128, immu6",,NEON
+uqrshrn2,"rw:v128, v128, immu8",,NEON
+uqshl,"w:f16, f16, f16",,NEON
+uqshl,"w:f16, f16, immu5",,NEON
+uqshl,"w:f32, f32, f32",,NEON
+uqshl,"w:f32, f32, immu5",,NEON
+uqshl,"w:f64, f64, f64",,NEON
+uqshl,"w:f64, f64, immu6",,NEON
+uqshl,"w:f8, f8, f8",,NEON
+uqshl,"w:f8, f8, immu5",,NEON
+uqshl,"w:v128, v128, immu5",,NEON
+uqshl,"w:v128, v128, immu6",,NEON
+uqshl,"w:v128, v128, v128",,NEON
+uqshl,"w:v64, v64, immu5",,NEON
+uqshl,"w:v64, v64, v64",,NEON
+uqshrn,"w:f16, f32, immu5",,NEON
+uqshrn,"w:f32, f64, immu6",,NEON
+uqshrn,"w:f8, f16, immu5",,NEON
+uqshrn,"w:v64, v128, immu5",,NEON
+uqshrn,"w:v64, v128, immu6",,NEON
+uqshrn,"w:v64, v128, immu8",,NEON
+uqshrn2,"rw:v128, v128, immu5",,NEON
+uqshrn2,"rw:v128, v128, immu6",,NEON
+uqshrn2,"rw:v128, v128, immu8",,NEON
+uqsub,"w:f16, f16, f16",,NEON
+uqsub,"w:f32, f32, f32",,NEON
+uqsub,"w:f64, f64, f64",,NEON
+uqsub,"w:f8, f8, f8",,NEON
+uqsub,"w:v128, v128, v128",,NEON
+uqsub,"w:v64, v64, v64",,NEON
+uqxtn,"w:f16, f32",,NEON
+uqxtn,"w:f32, f64",,NEON
+uqxtn,"w:f8, f16",,NEON
+uqxtn,"w:v64, v128",,NEON
+uqxtn2,"rw:v128, v128",,NEON
+urecpe,"w:v128, v128",,NEON
+urecpe,"w:v64, v64",,NEON
+urhadd,"w:v128, v128, v128",,NEON
+urhadd,"w:v64, v64, v64",,NEON
+urshl,"w:f64, f64, f64",,NEON
+urshl,"w:v128, v128, v128",,NEON
+urshl,"w:v64, v64, v64",,NEON
+urshr,"w:f64, f64, immu8",,NEON
+urshr,"w:v128, v128, immu5",,NEON
+urshr,"w:v128, v128, immu6",,NEON
+urshr,"w:v128, v128, immu8",,NEON
+urshr,"w:v64, v64, immu5",,NEON
+urshr,"w:v64, v64, immu6",,NEON
+ursqrte,"w:v128, v128",,NEON
+ursqrte,"w:v64, v64",,NEON
+ursra,"rw:f64, f64, immu8",,NEON
+ursra,"rw:v128, v128, immu5",,NEON
+ursra,"rw:v128, v128, immu6",,NEON
+ursra,"rw:v128, v128, immu8",,NEON
+ursra,"rw:v64, v64, immu5",,NEON
+ursra,"rw:v64, v64, immu6",,NEON
+usdot,"rw:v128, v128, v128",,MatMulInt8
+usdot,"rw:v64, v64, v64",,MatMulInt8
+ushl,"w:f64, f64, f64",,NEON
+ushl,"w:v128, v128, v128",,NEON
+ushl,"w:v64, v64, v64",,NEON
+ushll,"w:v128, v64, immu5",,NEON
+ushll2,"w:v128, v128, immu5",,NEON
+ushr,"w:f64, f64, immu8",,NEON
+ushr,"w:v128, v128, immu5",,NEON
+ushr,"w:v128, v128, immu6",,NEON
+ushr,"w:v128, v128, immu8",,NEON
+ushr,"w:v64, v64, immu5",,NEON
+ushr,"w:v64, v64, immu6",,NEON
+usmmla,"rw:v128, v128, v128",,MatMulInt8
+usqadd,"rw:f16, f16",,NEON
+usqadd,"rw:f32, f32",,NEON
+usqadd,"rw:f64, f64",,NEON
+usqadd,"rw:f8, f8",,NEON
+usqadd,"rw:v128, v128",,NEON
+usqadd,"rw:v64, v64",,NEON
+usra,"rw:f64, f64, immu8",,NEON
+usra,"rw:v128, v128, immu5",,NEON
+usra,"rw:v128, v128, immu6",,NEON
+usra,"rw:v128, v128, immu8",,NEON
+usra,"rw:v64, v64, immu5",,NEON
+usra,"rw:v64, v64, immu6",,NEON
+usubl,"w:v128, v64, v64",,NEON
+usubl2,"w:v128, v128, v128",,NEON
+usubw,"w:v128, v128, v64",,NEON
+usubw2,"w:v128, v128, v128",,NEON
+uzp1,"w:v128, v128, v128",,NEON
+uzp1,"w:v64, v64, v64",,NEON
+uzp2,"w:v128, v128, v128",,NEON
+uzp2,"w:v64, v64, v64",,NEON
+wfe,,,
+wfet,r64,,WFxT
+wfi,,,
+wfit,r64,,WFxT
+xaflag,,cc,AltNZCV
+xar,"w:v128, v128, v128, immu6",,SHA3
+xpacd,rw:r64,,PAuth
+xpaci,rw:r64,,PAuth
+xpaclri,,r30,
+xtn,"w:v64, v128",,NEON
+xtn2,"rw:v128, v128",,NEON
+yield,,,
+zip1,"w:v128, v128, v128",,NEON
+zip1,"w:v64, v64, v64",,NEON
+zip2,"w:v128, v128, v128",,NEON
+zip2,"w:v64, v64, v64",,NEON

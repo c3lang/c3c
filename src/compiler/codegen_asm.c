@@ -34,8 +34,15 @@ static void codegen_asm_operand(AsmInlineBlock *block, Expr *expr)
 			break;
 		case ARCH_TYPE_AARCH64:
 		case ARCH_TYPE_AARCH64_BE:
+			if (operand->kind != ASM_ARG_REGVAR && operand->kind != ASM_ARG_VALUE) break;
+			if (type_is_float(type))
+			{
+				int size = (int)type_bit_size(type);
+				modifier = size == 16 ? "h" : size == 32 ? "s" : size == 64 ? "d" : "q";
+				break;
+			}
 			// The default is to use the 64 bit register
-			if ((operand->kind == ASM_ARG_REGVAR || operand->kind == ASM_ARG_VALUE) && type_bit_size(type) == 32) modifier = "w";
+			if (type_bit_size(type) == 32) modifier = "w";
 			break;
 		default:
 			break;
@@ -59,7 +66,15 @@ static void codegen_asm_reg(AsmInlineBlock *block, Expr *expr)
 		return;
 	}
 	if (asm_target_is_x86()) scratch_buffer_append_char('%');
-	scratch_buffer_append(&arg->reg.ref->name[1]);
+	const char *name = &arg->reg.ref->name[1];
+	const char *arrangement = asm_target_is_aarch64() ? strchr(name, '_') : NULL;
+	if (arrangement)
+	{
+		scratch_buffer_append_len(name, (size_t)(arrangement - name));
+		scratch_buffer_append_char('.');
+		name = arrangement + 1;
+	}
+	scratch_buffer_append(name);
 }
 
 static void codegen_asm_address(AsmInlineBlock *block, ExprAsmArg *address)
@@ -145,7 +160,7 @@ const char *codegen_create_asm(Ast *ast)
 		scratch_buffer_append_char(' ');
 		bool is_x86 = asm_target_is_x86();
 		int arg_count = vec_size(stmt->asm_stmt.args);
-		AsmInstruction *instr = asm_instr_by_name(stmt->asm_stmt.instruction);
+		AsmInstruction *instr = asm_instr_by_name(stmt->asm_stmt.instruction, arg_count);
 		for (int i = 0; i < arg_count; i++)
 		{
 			if (i > 0) scratch_buffer_append(", ");
@@ -165,7 +180,9 @@ const char *codegen_create_asm(Ast *ast)
 // The class of register to use for an operand.
 const char *codegen_asm_reg_constraint(AsmOperand *operand, Type *type)
 {
-	bool is_byte = type_bit_size(type_flatten(type)) == 8;
+	type = type_flatten(type);
+	if (type_is_float(type) && asm_target_is_aarch64()) return "w";
+	bool is_byte = type_bit_size(type) == 8;
 	// "Q" is a, b, c and d, "R" is the eight registers not needing a REX prefix.
 	if (operand->no_rex) return is_byte ? "Q" : "R";
 	// Only the first four registers have a low byte on x86.
