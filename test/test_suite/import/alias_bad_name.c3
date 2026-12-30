@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module foo;
 
 alias FOO = module abc; // #error: A (lower case) module name was expected here

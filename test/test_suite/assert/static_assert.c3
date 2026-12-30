@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 const int FOO = 2;
 

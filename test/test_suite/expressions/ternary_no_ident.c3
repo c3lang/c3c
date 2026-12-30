@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void test1()
 {
     int a = (i ? 1 : 1); // #error: 'i' could not be found, did you spell it right

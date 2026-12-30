@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module get_environ;
 import std;
 

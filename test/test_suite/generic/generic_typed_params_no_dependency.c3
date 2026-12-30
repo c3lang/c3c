@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 import foo;
 typedef Type = int;

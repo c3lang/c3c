@@ -3,6 +3,7 @@
 // a copy of which can be found in the LICENSE file.
 
 #include "sema_internal.h"
+#include "compiler/asm/aarch64.h"
 #include "compiler/asm/x86.h"
 #include "compiler/asm/riscv.h"
 
@@ -45,9 +46,19 @@ static bool asm_reg_is_stack_pointer(AsmRegister *reg)
 }
 
 // Pushing overwrites locals in the red zone, and LLVM saves rbp by pushing it before the asm.
-static bool sema_asm_uses_stack(AsmInlineBlock *block)
+static bool sema_check_asm_stack(SemaContext *context, Ast *stmt, SourceLocId loc)
 {
-	return asm_target_is_x86() && (block->clobbers.mask[0] & (1ULL << X86_RSP | 1ULL << X86_RBP));
+	if (context->call_env.is_naked_fn) return true;
+	uint64_t clobbers = stmt->asm_block_stmt.block->clobbers.mask[0];
+	if (!asm_target_is_x86())
+	{
+		if (!(clobbers & 1ULL << (asm_target_is_aarch64() ? AARCH64_R29 : RISCV_X8))) return true;
+		sema_error_at(context, loc, "The frame pointer may only be changed in '@naked' functions, as it may be needed to find local variables.");
+		return false;
+	}
+	if (stmt->asm_block_stmt.is_aligned || !(clobbers & (1ULL << X86_RSP | 1ULL << X86_RBP))) return true;
+	sema_error_at(context, loc, "Changing the stack or frame pointer requires 'asm @align', as it may otherwise overwrite local variables.");
+	return false;
 }
 
 static AsmArgBits asm_address_bits(void)
@@ -72,13 +83,22 @@ static inline Type *max_supported_imm_int(bool is_signed, AsmArgType *arg)
 	return type_int_unsigned_by_bitsize(next_highest_power_of_2(ubits));
 }
 
+static inline Ast *sema_asm_find_label(AsmInlineBlock *block, const char *name)
+{
+	FOREACH(Ast *, label, block->labels)
+	{
+		if (label->asm_label == name) return label;
+	}
+	return NULL;
+}
+
 /**
  * Add the use of an operand, a variable uses the same operand for the entire block. decl is NULL for expressions.
  */
 static bool sema_asm_add_operand(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr, Decl *decl)
 {
 	// The compiler may use any register or the stack to pass an operand, which isn't saved in a naked function.
-	if (context->call_env.is_naked_fn)
+	if (context->call_env.is_naked_fn && expr->expr_asm_arg.kind != ASM_ARG_SYMBOL)
 	{
 		RETURN_SEMA_ERROR(expr, "Variables and expressions can't be used in the asm of a '@naked' function.");
 	}
@@ -166,7 +186,7 @@ static inline bool sema_check_asm_address_reg(SemaContext *context, AsmInlineBlo
 	{
 		AsmOperand *operand = block->operands[expr->expr_asm_arg.index];
 		Decl *decl = operand->decl;
-		if (decl && decl->var.kind == VARDECL_CONST) RETURN_SEMA_ERROR(expr, "A constant can't be written to.");
+		if (decl && decl->decl_kind == DECL_VAR && decl->var.kind == VARDECL_CONST) RETURN_SEMA_ERROR(expr, "A constant can't be written to.");
 		operand->is_changed = true;
 	}
 	*bits = expr->expr_asm_arg.kind == ASM_ARG_REG
@@ -360,16 +380,29 @@ static inline Decl *sema_analyse_asm_ident(SemaContext *context, AsmInlineBlock 
 	if (ident->expr_kind == EXPR_IDENTIFIER)
 	{
 		Decl *decl = ident->ident_expr;
-		if (decl->decl_kind == DECL_VAR) return decl;
+		if (decl->decl_kind == DECL_FUNC || decl->decl_kind == DECL_VAR) return decl;
 	}
-	SEMA_ERROR(expr, "Expected a global or local variable.");
+	SEMA_ERROR(expr, "Expected a variable or a function.");
 	return NULL;
 }
+
+// Get the label if the argument has the name of one.
+static inline Ast *sema_asm_label_from_ident(AsmInlineBlock *block, Expr *expr)
+{
+	Expr *ident = exprptr(expr->expr_asm_arg.expr_id);
+	if (ident->expr_kind != EXPR_UNRESOLVED_IDENTIFIER || !ident->unresolved_ident_expr.is_const || ident->unresolved_ident_expr.path) return NULL;
+	return sema_asm_find_label(block, ident->unresolved_ident_expr.ident);
+}
+
 // This is handling a plain foo
 static inline bool sema_check_asm_var(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
 	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
+	if (decl->decl_kind == DECL_FUNC)
+	{
+		RETURN_SEMA_ERROR(expr, "A function needs to be passed by address, use '&%s'.", decl->name);
+	}
 	if (!sema_asm_check_type(context, arg_type, expr, decl->type)) return false;
 	if (arg_type->is_write) decl_write(decl);
 	return sema_asm_add_operand(context, block, arg_type, expr, decl);
@@ -379,8 +412,16 @@ static inline bool sema_check_asm_var(SemaContext *context, AsmInlineBlock *bloc
 static inline bool sema_check_asm_memvar(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
 	if (!arg_type->is_address) RETURN_SEMA_ERROR(expr, "This slot does not accept an address.");
+	Ast *label = sema_asm_label_from_ident(block, expr);
+	if (label)
+	{
+		expr->expr_asm_arg.kind = ASM_ARG_MEMLABEL;
+		expr->expr_asm_arg.label = label->asm_label;
+		return true;
+	}
 	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
+	if (decl->decl_kind == DECL_FUNC) RETURN_SEMA_ERROR(expr, "The memory of a function can't be accessed.");
 	if (arg_type->is_write)
 	{
 		if (decl->var.kind == VARDECL_CONST) RETURN_SEMA_ERROR(expr, "A constant can't be written to.");
@@ -402,14 +443,23 @@ static Expr *sema_asm_addr_of(SemaContext *context, Expr *ident)
 static inline bool sema_check_asm_arg_addrof(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
 	ExprAsmArg *arg = &expr->expr_asm_arg;
+	if (sema_asm_label_from_ident(block, expr))
+	{
+		RETURN_SEMA_ERROR(expr, "The address of a label can't be used here, use 'LABEL' to jump to it, or '[&LABEL]' for the memory at the label.");
+	}
 	Decl *decl = sema_analyse_asm_ident(context, block, expr);
 	if (!decl) return false;
+	Expr *addr = sema_asm_addr_of(context, exprptr(arg->expr_id));
+	if (!addr) return false;
+	if (decl->decl_kind == DECL_FUNC && arg_type->is_label)
+	{
+		arg->kind = ASM_ARG_SYMBOL;
+		return sema_asm_add_operand(context, block, arg_type, expr, decl);
+	}
 	if (arg_type->is_write)
 	{
 		RETURN_SEMA_ERROR(expr, "This slot is written to, you can't use an address for that, maybe you intended [&foo] or similar?");
 	}
-	Expr *addr = sema_asm_addr_of(context, exprptr(arg->expr_id));
-	if (!addr) return false;
 	if (!sema_asm_check_type(context, arg_type, expr, addr->type)) return false;
 	arg->kind = ASM_ARG_VALUE;
 	arg->expr_id = exprid(addr);
@@ -419,6 +469,19 @@ static inline bool sema_check_asm_arg_addrof(SemaContext *context, AsmInlineBloc
 static inline bool sema_check_asm_arg_value(SemaContext *context, AsmInlineBlock *block, AsmInstruction *instr, AsmArgType *arg_type, Expr *expr)
 {
 	Expr *inner = exprptr(expr->expr_asm_arg.expr_id);
+	Ast *label = sema_asm_label_from_ident(block, expr);
+	if (label)
+	{
+		if (!arg_type->is_label) RETURN_SEMA_ERROR(expr, "A label can't be used in this slot.");
+		expr->expr_asm_arg.kind = ASM_ARG_LABEL;
+		expr->expr_asm_arg.label = label->asm_label;
+		return true;
+	}
+	if (arg_type->is_label && !arg_type->imm_arg_ibits && inner->expr_kind == EXPR_UNRESOLVED_IDENTIFIER && inner->unresolved_ident_expr.is_const && !inner->unresolved_ident_expr.path)
+	{
+		RETURN_SEMA_ERROR(expr, "There is no label '%s' in this asm block.", inner->unresolved_ident_expr.ident);
+	}
+
 	if (!sema_analyse_expr_rvalue(context, inner)) return false;
 	if (IS_OPTIONAL(inner)) RETURN_SEMA_ERROR(expr, "Optional values are not allowed in asm.");
 	if (expr_is_const_int(inner)) return sema_check_asm_arg_const_int(context, instr, arg_type, expr, inner);
@@ -435,6 +498,9 @@ static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *bloc
 	switch (expr->expr_asm_arg.kind)
 	{
 		case ASM_ARG_INT:
+		case ASM_ARG_LABEL:
+		case ASM_ARG_MEMLABEL:
+		case ASM_ARG_SYMBOL:
 			UNREACHABLE
 		case ASM_ARG_REG:
 			return sema_check_asm_arg_reg(context, block, arg_type, expr);
@@ -454,14 +520,15 @@ static inline bool sema_check_asm_arg(SemaContext *context, AsmInlineBlock *bloc
 
 static inline bool sema_analyse_asm_label(SemaContext *context, AsmInlineBlock *block, Ast *label)
 {
-	FOREACH(Ast *, other, block->labels)
+	Ast *other = sema_asm_find_label(block, label->asm_label);
+	if (other)
 	{
-		if (other->asm_label != label->asm_label) continue;
 		SEMA_ERROR(label, "Duplicate ASM label '%s'.", label->asm_label);
 		SEMA_NOTE(other, "The previous definition was here.");
 		return false;
 	}
 	vec_add(block->labels, label);
+	block->has_jumps = true;
 	return true;
 }
 
@@ -484,21 +551,26 @@ static inline bool sema_check_asm_shared_vars(SemaContext *context, AsmInlineBlo
 bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
 {
 	AsmInlineBlock *block = stmt->asm_block_stmt.block;
-	if (stmt->asm_block_stmt.is_volatile) block->clobbers.memory = true;
+	FOREACH(Expr *, clobber, block->clobber_regs)
+	{
+		AsmRegister *reg = clobber->expr_asm_arg.kind == ASM_ARG_REG ? asm_reg_by_name(&compiler.platform, clobber->expr_asm_arg.reg.name) : NULL;
+		if (!reg) RETURN_SEMA_ERROR(clobber, "Expected a valid register name.");
+		sema_add_clobber(block, reg->clobber_index);
+		if (!sema_check_asm_stack(context, stmt, clobber->loc)) return false;
+	}
+	// Labels may be used before they are defined.
+	for (AstId id = block->asm_stmt; id; id = astptr(id)->next)
+	{
+		Ast *ast = astptr(id);
+		if (ast->ast_kind == AST_ASM_LABEL && !sema_analyse_asm_label(context, block, ast)) return false;
+	}
 
 	for (AstId id = block->asm_stmt; id; id = astptr(id)->next)
 	{
 		Ast *ast = astptr(id);
-		if (ast->ast_kind == AST_ASM_LABEL)
-		{
-			if (!sema_analyse_asm_label(context, block, ast)) return false;
-			continue;
-		}
+		if (ast->ast_kind == AST_ASM_LABEL) continue;
 		if (!sema_analyse_asm_instruction(context, block, ast)) return false;
-		if (sema_asm_uses_stack(block) && !stmt->asm_block_stmt.is_aligned && !context->call_env.is_naked_fn)
-		{
-			RETURN_SEMA_ERROR(ast, "Changing the stack or frame pointer requires 'asm @align', as it may otherwise overwrite local variables.");
-		}
+		if (!sema_check_asm_stack(context, stmt, ast->loc)) return false;
 	}
 	if (context->call_env.is_naked_fn)
 	{
@@ -506,6 +578,16 @@ bool sema_analyse_asm_block(SemaContext *context, Ast *stmt)
 	}
 
 	if (!sema_check_asm_shared_vars(context, block)) return false;
+
+	// With jumps a register might be read before it is written or not written at all, so the order of the
+	// instructions no longer says anything, so we need the clobber :(
+	if (block->has_jumps)
+	{
+		FOREACH(AsmOperand *, operand, block->operands)
+		{
+			if (operand->kind == ASM_ARG_REGVAR && operand->is_output) operand->is_input = operand->early_clobber = true;
+		}
+	}
 
 	// In the template the outputs come first, then the inputs.
 	int number = 0;
@@ -547,15 +629,64 @@ static bool sema_check_asm_aarch64_imm(SemaContext *context, AsmInstruction *ins
 	return true;
 }
 
+static bool sema_check_asm_no_rex(SemaContext *context, AsmInlineBlock *block, AsmRegister *high_byte, Expr *arg, bool in_address)
+{
+	ExprAsmArg *asm_arg = &arg->expr_asm_arg;
+	bool needs_rex = false;
+	switch (asm_arg->kind)
+	{
+		case ASM_ARG_ADDR:
+		{
+			Expr *index = exprptrzero(asm_arg->idx);
+			return sema_check_asm_no_rex(context, block, high_byte, exprptr(asm_arg->base), true)
+				&& (!index || sema_check_asm_no_rex(context, block, high_byte, index, true));
+		}
+		case ASM_ARG_REG:
+		{
+			AsmRegister *reg = asm_arg->reg.ref;
+			// The low byte of rsp, rbp, rsi and rdi needs the prefix.
+			needs_rex = reg->clobber_index >= (reg->bits == ARG_BITS_8 ? X86_RSP : X86_R8) || (reg->bits == ARG_BITS_64 && !in_address);
+			break;
+		}
+		case ASM_ARG_REGVAR:
+		case ASM_ARG_VALUE:
+			needs_rex = type_bit_size(arg->type) == 64 && !in_address;
+			block->operands[asm_arg->index]->no_rex = true;
+			break;
+		default:
+			break;
+	}
+	if (needs_rex) RETURN_SEMA_ERROR(arg, "This requires a REX prefix, so it can't be used in the same instruction as '%s'.", high_byte->name);
+	return true;
+}
+
+// $ah, $bh, $ch and $dh can't be encoded in an instruction with a REX prefix.
+static bool sema_check_asm_x64_high_byte(SemaContext *context, AsmInlineBlock *block, Expr **args)
+{
+	AsmRegister *high_byte = NULL;
+	FOREACH(Expr *, arg, args)
+	{
+		if (arg->expr_asm_arg.kind != ASM_ARG_REG) continue;
+		AsmRegister *reg = arg->expr_asm_arg.reg.ref;
+		if (reg->bits == ARG_BITS_8 && reg->name[2] == 'h') high_byte = reg;
+	}
+	if (!high_byte) return true;
+	FOREACH(Expr *, arg, args)
+	{
+		if (!sema_check_asm_no_rex(context, block, high_byte, arg, false)) return false;
+	}
+	return true;
+}
+
 static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineBlock *block, Ast *asm_stmt)
 {
-	AsmInstruction *instr = asm_instr_by_name(asm_stmt->asm_stmt.instruction);
+	Expr **args = asm_stmt->asm_stmt.args;
+	int arg_count = vec_size(args);
+	AsmInstruction *instr = asm_instr_by_name(asm_stmt->asm_stmt.instruction, arg_count);
 	if (!instr) RETURN_SEMA_ERROR(asm_stmt, "Unknown instruction for the current target.");
 
 	// Check arguments
-	Expr **args = asm_stmt->asm_stmt.args;
 	int expected_params = instr->param_count;
-	int arg_count = vec_size(args);
 	if (expected_params != arg_count)
 	{
 		RETURN_SEMA_ERROR(asm_stmt, "Too %s arguments to instruction '%s', expected %d.",
@@ -572,12 +703,15 @@ static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineB
 		if (param->is_write != (i >= arg_count)) continue;
 		if (!sema_check_asm_arg(context, block, instr, param, arg)) return false;
 		AsmArgKind kind = arg->expr_asm_arg.kind;
-		if (kind != ASM_ARG_ADDR && kind != ASM_ARG_MEMVAR) continue;
+		// A relative jump might skip instructions.
+		if (param->is_label && kind == ASM_ARG_INT) block->has_jumps = true;
+		if (kind != ASM_ARG_ADDR && kind != ASM_ARG_MEMVAR && kind != ASM_ARG_MEMLABEL) continue;
 		if (memory_operands) RETURN_SEMA_ERROR(arg, "'%s' can only have a single memory operand.", instr->name);
 		memory_operands = true;
 	}
 
 	if (asm_target_is_aarch64() && !sema_check_asm_aarch64_imm(context, instr, args)) return false;
+	if (compiler.platform.arch == ARCH_TYPE_X86_64 && !sema_check_asm_x64_high_byte(context, block, args)) return false;
 
 	// Add clobbers
 	sema_add_clobbers(block, &instr->mask);

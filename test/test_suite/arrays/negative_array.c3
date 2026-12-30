@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 int[-1] a;      // #error: An array may not have a negative
 int[10-20] b;   // #error: An array may not have a negative

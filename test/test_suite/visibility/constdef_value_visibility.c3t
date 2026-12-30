@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #file: constset_value_visibility.c3
 constset TypeName
 {

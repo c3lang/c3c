@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 typeid abc;
 const FOO = 1;
 const typeid BAR = int;

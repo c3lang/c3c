@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Baz : (String a, int z)
 {
   BAR { "123", 1, 3 }, // #error: You're adding too many values, only 2 associated

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module fixedlist <Type, MAX_SIZE>;
 int a, b, c;
 module bar;

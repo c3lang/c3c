@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 import std;
 struct Foo <Type> { int a; }
 

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 struct Foo { int a; }
 
 fn void test4()

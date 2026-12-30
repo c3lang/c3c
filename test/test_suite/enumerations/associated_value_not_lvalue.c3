@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Pt { int x; int y; }
 fn int Pt.sum(&self) => self.x + self.y;
 enum Col : (int val, int[2] arr, Pt pt, int[<2>] v)

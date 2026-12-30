@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 faultdef BAD;
 fn int? bar() => BAD~;
 macro @deferred(; @body()) { defer @body(); }

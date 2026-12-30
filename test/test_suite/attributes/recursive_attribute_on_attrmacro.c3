@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module test;
 
 // The attribute is applied to its own declaration through another attribute.

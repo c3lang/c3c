@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Struct
 {
     int x;

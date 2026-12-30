@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 struct Foo { int a; }
 
 <* @ensure (return.a = 7) > 0 *> // #error: An assignable expression

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 fn bool test1(uint x)

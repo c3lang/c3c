@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn void main(String[] args)
 {
 	var $x = (int[2]){ 1, 2 } +++ (int[2]){ 4, 5 };

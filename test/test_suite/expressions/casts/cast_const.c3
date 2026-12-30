@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 fn void test1()
 {
     ichar  a = (ichar)(256 + 1);

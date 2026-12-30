@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module foo <N>;
 $featdef SMALL_SIZE;
 macro get() => N;

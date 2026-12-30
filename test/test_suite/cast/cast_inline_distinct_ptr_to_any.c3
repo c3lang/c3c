@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 module test;
 
 // A pointer wrapped in an inline distinct type converts to `any` and to an interface

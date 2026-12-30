@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module std::test;
 uint[*] a = $$wstr32("\xC3"); // #error: Unparsable codepoint in string
 uint[*] b = $$wstr32("\xC3A"); // #error: Unparsable codepoint in string

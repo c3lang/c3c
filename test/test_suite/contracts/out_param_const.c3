@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 struct Pt { int x; int y; }
 enum Col : (Pt pt) { RED { { 1, 2 } } }
 const Pt CP = { 1, 2 };

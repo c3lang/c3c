@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 typedef Baz @constinit = int;
 enum Foo : char (Baz x, String hello)

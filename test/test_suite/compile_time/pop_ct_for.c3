@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn int main()
 {
 	$for var $i = 1; $i < 8; ++$i :

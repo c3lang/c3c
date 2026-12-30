@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module std::math::vector;
 alias Vec2f = float[<2>];
 

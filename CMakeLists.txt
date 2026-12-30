@@ -573,6 +573,9 @@ add_executable(c3c
         src/utils/fetch_sdk/android_ndk.c
         src/compiler/windows_support.c
         src/compiler/codegen_asm.c
+        src/compiler/asm/asm_aarch64.c
+        src/compiler/asm/asm_riscv.c
+        src/compiler/asm/asm_x86.c
         src/compiler/asm_target.c
         src/compiler/expr.c
         src/utils/time.c

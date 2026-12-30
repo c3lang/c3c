@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Ff : (int* p) { A { &&3 } }
 const int* P = &&5;
 

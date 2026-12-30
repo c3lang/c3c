@@ -476,6 +476,7 @@ static inline bool expr_both_const_foldable(Expr *left, Expr *right, BinaryOp op
 			{
 				case VECTORS:
 					if (a != b) return false;
+					if (!const_vector_is_folded(left->const_expr.initializer) || !const_vector_is_folded(right->const_expr.initializer)) return false;
 					return op == BINARYOP_EQ || op == BINARYOP_NE;
 				case TYPE_BITSTRUCT:
 					if (a != b) return false;
@@ -6882,11 +6883,12 @@ static inline ConstInitializer *sema_expr_fold_to_struct_member(ConstInitializer
 	switch (init->kind)
 	{
 		case CONST_INIT_UNION:
-			if (struct_union_decl->strukt.members[init->init_union.index] != member)
-			{
-				return NULL;
-			}
-			return init->init_union.element;
+		{
+			Decl *active = struct_union_decl->strukt.members[init->init_union.index];
+			if (active == member) return init->init_union.element;
+			if (active->name) return NULL;
+			return sema_expr_fold_to_struct_member(init->init_union.element, active->type, member);
+		}
 		case CONST_INIT_ZERO:
 		{
 			FOREACH(Decl *, m, struct_union_decl->strukt.members)
@@ -8181,7 +8183,8 @@ bool sema_expr_analyse_assign_right_side(SemaContext *context, Expr *expr, Type 
 	{
 		if (is_unwrapped_var)
 		{
-			RETURN_SEMA_ERROR(exprptr(expr->binary_expr.left), "The variable is unwrapped in this context, if you don't want to unwrap it, use () around the variable to suppress unwrapping, like 'catch err = (x)' and 'try (x)'.");
+			RETURN_SEMA_ERROR(exprptr(expr->binary_expr.left), "'%s' has been unwrapped, so it has type %s here and can't be assigned an optional. Unwrap the right-hand side using '!' or '!!', or assign it to a new optional variable.",
+			                  exprptr(expr->binary_expr.left)->ident_expr->name, type_quoted_error_string(left_type));
 		}
 		if (!left_type) left_type = type_no_optional(right->type);
 		CHECK_ON_DEFINED(failed_ref);
@@ -8960,7 +8963,24 @@ INLINE bool sema_expr_analyse_ptr_sub(SemaContext *context, Expr *expr, Expr *le
 			expr_rewrite_const_integer(expr, type_sz, i128_from_signed(diff));
 			return true;
 		}
-		// 3b. Set the type
+		// 3b. Fold &array[a] - &array[b]
+		if (!optional && left->expr_kind == EXPR_SUBSCRIPT_ADDR && right->expr_kind == EXPR_SUBSCRIPT_ADDR)
+		{
+			Expr *left_array = exprptr(left->subscript_expr.expr);
+			Expr *right_array = exprptr(right->subscript_expr.expr);
+			Expr *left_index = exprptr(left->subscript_expr.index.expr);
+			Expr *right_index = exprptr(right->subscript_expr.index.expr);
+			if (left_array->expr_kind == EXPR_IDENTIFIER && right_array->expr_kind == EXPR_IDENTIFIER
+				&& left_array->ident_expr == right_array->ident_expr
+				&& type_flatten(left_array->type)->type_kind == TYPE_ARRAY
+				&& expr_is_const_int(left_index) && expr_is_const_int(right_index))
+			{
+				int64_t diff = (int64_t)(left_index->const_expr.ixx.i.low - right_index->const_expr.ixx.i.low);
+				expr_rewrite_const_integer(expr, type_sz, i128_from_signed(diff));
+				return true;
+			}
+		}
+		// 3c. Set the type
 		expr->type = type_add_optional(offset_type, optional);
 		return true;
 	}

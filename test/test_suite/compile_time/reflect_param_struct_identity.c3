@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 module param_identity;
 
 fn void foo(int a, double b) { }

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Colour { RED, GREEN, BLUE }
 enum Other { XX, YY }
 fn void other_enum() { Colour[<2>] v = Other.YY; } // #error: can only be cast to an int type

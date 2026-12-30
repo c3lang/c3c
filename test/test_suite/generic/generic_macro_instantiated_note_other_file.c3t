@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #file: shapes.c3
 module shapes <Type>;
 macro area(width, height) => width * heigth; // #error: 'heigth' could not be found

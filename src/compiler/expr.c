@@ -7,9 +7,10 @@
 
 #include "compiler_internal.h"
 
-static inline bool expr_list_is_constant_eval(Expr **exprs);
-static bool expr_addr_is_constant_eval(Expr *inner);
-static bool expr_subscript_addr_is_constant_eval(Expr *subscript);
+static bool expr_is_runtime_constant_recursive(Expr *expr, bool allow_ref_global);
+static inline bool expr_list_is_runtime_constant(Expr **exprs, bool allow_ref_global);
+static bool expr_addr_is_runtime_constant(Expr *inner);
+static bool expr_subscript_addr_is_runtime_constant(Expr *subscript);
 static inline ConstInitializer *initializer_for_index(ConstInitializer *initializer, ArrayIndex index, bool from_back);
 
 const char *expr_kind_to_string(ExprKind kind)
@@ -190,13 +191,127 @@ bool expr_is_unwrapped_ident(Expr *expr)
 
 bool expr_is_runtime_const(Expr *expr)
 {
+	return expr_is_runtime_constant_recursive(expr, true);
+}
+
+bool expr_is_runtime_const_without_global_ptr(Expr *expr)
+{
+	ASSERT(expr_is_const(expr));
+	return expr_is_runtime_constant_recursive(expr, false);
+}
+
+static bool const_init_contains_no_global_ptr(ConstInitializer *init)
+{
+	ConstInitializer **list = NULL;
+RETRY:
+	switch (init->kind)
+	{
+		case CONST_INIT_ZERO:
+			return true;
+		case CONST_INIT_VALUE:
+			return expr_is_runtime_constant_recursive(init->init_value, false);
+		case CONST_INIT_UNION:
+			init = init->init_union.element;
+			goto RETRY;
+		case CONST_INIT_ARRAY_VALUE:
+			init = init->init_array_value.element;
+			goto RETRY;
+		case CONST_INIT_STRUCT:
+			list = init->init_struct;
+			break;
+		case CONST_INIT_ARRAY:
+			list = init->init_array.elements;
+			break;
+		case CONST_INIT_ARRAY_FULL:
+			list = init->init_array_full;
+			break;
+	}
+	FOREACH(ConstInitializer *, element, list)
+	{
+		if (!const_init_contains_no_global_ptr(element)) return false;
+	}
+	return true;
+}
+
+static bool expr_designator_points_to_bitstruct(Type *type, Expr *designator)
+{
+	FOREACH(DesignatorElement *, element, designator->designator_expr.path)
+	{
+		type = type_flatten(type);
+		switch (type->type_kind)
+		{
+			case TYPE_BITSTRUCT:
+				return true;
+			case TYPE_STRUCT:
+			case TYPE_UNION:
+				type = type->decl->strukt.members[element->index]->type;
+				break;
+			default:
+				type = type->array.base;
+				break;
+		}
+	}
+	return false;
+}
+
+static bool expr_is_const_slice_value(Expr *expr)
+{
+	if (expr->expr_kind != EXPR_IDENTIFIER) return expr_is_const(expr);
+	Decl *decl = decl_flatten(expr->ident_expr);
+	ASSERT(decl->decl_kind == DECL_VAR);
+	if (decl->var.kind != VARDECL_CONST || decl->is_extern) return false;
+	return expr_is_const_slice_value(decl->var.init_expr);
+}
+
+static bool expr_is_address_as_int(Expr *expr)
+{
+	switch (expr->expr_kind)
+	{
+		case EXPR_BINARY:
+			return expr_is_runtime_constant_recursive(expr, true);
+		case EXPR_RVALUE:
+		case EXPR_RECAST:
+			return expr_is_address_as_int(expr->inner_expr);
+		case EXPR_PTR_TO_INT:
+		{
+			TypeKind kind = type_flatten(expr->inner_expr->type)->type_kind;
+			return (kind == TYPE_POINTER || kind == TYPE_FUNC_PTR) && expr_is_runtime_constant_recursive(expr, true);
+		}
+		default:
+			return false;
+	}
+}
+
+// We need to see if this code can be lowered to something constant once it's in LLVM
+// which is a bit more permissive than the C3 constant folding.
+static bool expr_is_runtime_constant_recursive(Expr *expr, bool allow_ref_global)
+{
 	ASSERT(expr->resolve_status == RESOLVE_DONE);
 RETRY:
+	// Const bitstructs cannot have pointers inside.
+	if (type_flatten(expr->type)->type_kind == TYPE_BITSTRUCT) allow_ref_global = false;
 	switch (expr->expr_kind)
 	{
 		case EXPR_POINTER_OFFSET:
-			return exprid_is_runtime_const(expr->pointer_offset_expr.ptr) && exprid_is_runtime_const(
-					expr->pointer_offset_expr.offset);
+			// `void*[<2>] = { &g, &h } + { 1, 2 };` - not constant
+			if (type_flat_is_vector(expr->type)) return false;
+			// Only `void* x = &g + 2` is allowed
+			// The offset must be a constant.
+			if (!expr_is_const(exprptr(expr->pointer_offset_expr.offset))) return false;
+			// Then test the pointer to be runtime
+			expr = exprptr(expr->pointer_offset_expr.ptr);
+			goto RETRY;
+		case EXPR_BINARY:
+		{
+			Expr *left = exprptr(expr->binary_expr.left);
+			Expr *right = exprptr(expr->binary_expr.right);
+			if (expr_is_runtime_constant_recursive(left, false) && expr_is_runtime_constant_recursive(right, false)) return true;
+			if (!allow_ref_global || IS_OPTIONAL(expr) || type_flat_is_vector(expr->type)) return false;
+			BinaryOp op = expr->binary_expr.operator;
+			if (op != BINARYOP_ADD && op != BINARYOP_SUB) return false;
+			if (op == BINARYOP_ADD && expr_is_const(left)) return expr_is_address_as_int(right);
+			return expr_is_const(right) && expr_is_address_as_int(left);
+		}
 		case EXPR_SWIZZLE:
 		case EXPR_RETVAL:
 		case EXPR_BUILTIN:
@@ -205,7 +320,6 @@ RETRY:
 		case EXPR_TEST_HOOK:
 		case EXPR_BITASSIGN:
 		case EXPR_TYPECALL:
-		case EXPR_BINARY:
 		case EXPR_OPERATOR_CHARS:
 		case EXPR_STRINGIFY:
 		case EXPR_CT_DEFINED:
@@ -231,6 +345,10 @@ RETRY:
 		case EXPR_FLOAT_TO_INT:
 		case EXPR_SLICE_LEN:
 		case EXPR_TWO:
+		case EXPR_BUILTIN_ACCESS:
+		case EXPR_MAYBE_DEREF:
+		case EXPR_SLICE_TO_VEC_ARRAY:
+		case EXPR_TYPEID_INFO:
 			return false;
 		case EXPR_MACRO_BODY_EXPANSION:
 		{
@@ -250,95 +368,112 @@ RETRY:
 			return ast_is_compile_time(astptr(expr->body_expansion_expr.first_stmt));
 		}
 		case UNRESOLVED_EXPRS:
+		case EXPR_DESIGNATOR:
 			UNREACHABLE
+		case EXPR_PTR_TO_INT:
+			if (type_size(expr->type) != type_size(expr->inner_expr->type)) return false;
+			FALLTHROUGH;
 		case EXPR_VECTOR_FROM_ARRAY:
 		case EXPR_RVALUE:
 		case EXPR_RECAST:
 		case EXPR_ADDR_CONVERSION:
 		case EXPR_DISCARD:
 		case EXPR_INT_TO_PTR:
-		case EXPR_PTR_TO_INT:
-		case EXPR_ENUM_FROM_ORD:
 		case EXPR_VECTOR_TO_ARRAY:
-		case EXPR_SLICE_TO_VEC_ARRAY:
 		case EXPR_SCALAR_TO_VECTOR:
-		case EXPR_MAYBE_DEREF:
-			return expr_is_runtime_const(expr->inner_expr);
+		case EXPR_OPTIONAL:
+			expr = expr->inner_expr;
+			goto RETRY;
 		case EXPR_MAKE_SLICE:
 			expr = expr->make_slice_expr.ptr;
 			if (!expr) return true;
 			goto RETRY;
 		case EXPR_MAKE_ANY:
-			if (!expr_is_runtime_const(expr->make_any_expr.typeid)) return false;
+			if (!expr_is_runtime_constant_recursive(expr->make_any_expr.typeid, allow_ref_global)) return false;
 			expr = expr->make_any_expr.inner;
 			goto RETRY;
 		case EXPR_ACCESS_RESOLVED:
-			expr = expr->access_resolved_expr.parent;
+			if (!sema_cast_const(expr)) return false;
 			goto RETRY;
-		case EXPR_BUILTIN_ACCESS:
-			switch (expr->builtin_access_expr.kind)
-			{
-				case ACCESS_ENUMNAME:
-				case ACCESS_FAULTNAME:
-				case ACCESS_TYPEOFANYFAULT:
-				case ACCESS_TYPEOFANY:
-					break;
-			}
-			return exprid_is_runtime_const(expr->builtin_access_expr.inner);
 		case EXPR_INT_TO_BOOL:
-			return expr_is_const(expr->int_to_bool_expr.inner);
+			allow_ref_global = false;
+			expr = expr->int_to_bool_expr.inner;
+			goto RETRY;
+		case EXPR_ENUM_FROM_ORD:
+			allow_ref_global = false;
+			expr = expr->inner_expr;
+			goto RETRY;
 		case EXPR_EXT_TRUNC:
-			return expr_is_runtime_const(expr->ext_trunc_expr.inner);
+			if (type_size(expr->type) != type_size(expr->ext_trunc_expr.inner->type)) allow_ref_global = false;
+			expr = expr->ext_trunc_expr.inner;
+			goto RETRY;
 		case EXPR_CONST:
+			switch (expr->const_expr.const_kind)
+			{
+				case CONST_REF:
+				case CONST_FAULT:
+				case CONST_TYPEID:
+				case CONST_BYTES:
+				case CONST_STRING:
+				case CONST_SLICE:
+					return allow_ref_global;
+				case CONST_INITIALIZER:
+					return allow_ref_global || const_init_contains_no_global_ptr(expr->const_expr.initializer);
+				case CONST_FLOAT:
+				case CONST_INTEGER:
+				case CONST_BOOL:
+				case CONST_ENUM:
+				case CONST_POINTER:
+				case CONST_UNTYPED_LIST:
+				case CONST_MEMBER:
+				case CONST_REFLECTION:
+					return true;
+			}
 		case EXPR_NOP:
 			return true;
-		case EXPR_DESIGNATOR:
-			expr = expr->designator_expr.value;
-			if (!expr) return true;
-			goto RETRY;
 		case EXPR_IDENTIFIER:
 		{
 			Decl *ident = decl_flatten(expr->ident_expr);
-			if (ident->decl_kind != DECL_VAR) return true;
-			switch (ident->var.kind)
+			if (ident->decl_kind != DECL_VAR) return allow_ref_global;
+			if (ident->var.kind == VARDECL_CONST && !ident->is_extern)
 			{
-				case VARDECL_CONST:
-					if (ident->is_extern) return false;
-					expr = ident->var.init_expr;
-					goto RETRY;
-				case VARDECL_PARAM_CT_TYPE:
-				case VARDECL_LOCAL_CT_TYPE:
-				case VARDECL_LOCAL_CT:
-				case VARDECL_PARAM_CT:
-					return true;
-				default:
-					return false;
+				expr = ident->var.init_expr;
+				goto RETRY;
 			}
+			return false;
 		}
 		case EXPR_EXPRESSION_LIST:
-			return expr_list_is_constant_eval(expr->expression_list);
-		case EXPR_TYPEID_INFO:
-			expr = exprptr(expr->typeid_info_expr.parent);
-			goto RETRY;
-		case EXPR_OPTIONAL:
-			expr = expr->inner_expr;
-			goto RETRY;
+			return expr_list_is_runtime_constant(expr->expression_list, allow_ref_global);
 		case EXPR_DEFAULT_ARG:
 			expr = expr->default_arg_expr.inner;
 			goto RETRY;
 		case EXPR_INITIALIZER_LIST:
-			return expr_list_is_constant_eval(expr->initializer_list);
+			return expr_list_is_runtime_constant(expr->initializer_list, allow_ref_global);
 		case EXPR_DESIGNATED_INITIALIZER_LIST:
-			return (!expr->designated_init.splat || expr_is_const(expr->designated_init.splat)) && expr_list_is_constant_eval(expr->designated_init.list);
+			if (expr->designated_init.splat && !expr_is_const(expr->designated_init.splat)) return false;
+			FOREACH(Expr *, designator, expr->designated_init.list)
+			{
+				Expr *value = designator->designator_expr.value;
+				if (IS_OPTIONAL(value) || !expr_is_runtime_constant_recursive(value, allow_ref_global && !expr_designator_points_to_bitstruct(expr->type, designator))) return false;
+			}
+			return true;
 		case EXPR_SLICE:
-			if (!exprid_is_runtime_const(expr->slice_expr.expr)) return false;
+			if (!expr_is_runtime_constant_recursive(exprptr(expr->slice_expr.expr), allow_ref_global)) return false;
 			return expr->slice_expr.range.range_type == RANGE_CONST_RANGE;
 		case EXPR_SUBSCRIPT:
-			if (!exprid_is_runtime_const(expr->subscript_expr.index.expr)) return false;
+			if (!expr_is_const(exprptr(expr->subscript_expr.index.expr))) return false;
 			expr = exprptr(expr->subscript_expr.expr);
-			goto RETRY;
+			switch (type_flatten(expr->type)->type_kind)
+			{
+				case TYPE_POINTER:
+					return false;
+				case TYPE_SLICE:
+					return expr_is_const_slice_value(expr);
+				default:
+					goto RETRY;
+			}
 		case EXPR_SUBSCRIPT_ADDR:
-			return expr_subscript_addr_is_constant_eval(expr);
+			return allow_ref_global && expr_subscript_addr_is_runtime_constant(expr);
 		case EXPR_TERNARY:
 			ASSERT(!exprid_is_runtime_const(expr->ternary_expr.cond) && !expr->ternary_expr.is_const);
 			return false;
@@ -352,14 +487,20 @@ RETRY:
 				case UNARYOP_ERROR:
 					return false;
 				case UNARYOP_ADDR:
-					return expr_addr_is_constant_eval(expr->unary_expr.expr);
+					return allow_ref_global && expr_addr_is_runtime_constant(expr->unary_expr.expr);
 				case UNARYOP_TADDR:
+					if (!allow_ref_global) return false;
 					expr = expr->unary_expr.expr;
+					if (expr->expr_kind == EXPR_SUBSCRIPT && type_flatten(exprtype(expr->subscript_expr.expr))->type_kind == TYPE_POINTER)
+					{
+						return expr_subscript_addr_is_runtime_constant(expr);
+					}
 					goto RETRY;
-				case UNARYOP_PLUS:
 				case UNARYOP_NEG:
 				case UNARYOP_BITNEG:
 				case UNARYOP_NOT:
+					return expr_is_runtime_constant_recursive(expr->unary_expr.expr, false);
+				case UNARYOP_PLUS:
 					expr = expr->unary_expr.expr;
 					goto RETRY;
 				case UNARYOP_INC:
@@ -385,18 +526,18 @@ RETRY:
 }
 
 
-static inline bool expr_list_is_constant_eval(Expr **exprs)
+static inline bool expr_list_is_runtime_constant(Expr **exprs, bool allow_ref_global)
 {
 	FOREACH(Expr *, expr, exprs)
 	{
-		if (!expr_is_runtime_const(expr) || IS_OPTIONAL(expr)) return false;
+		if (!expr_is_runtime_constant_recursive(expr, allow_ref_global) || IS_OPTIONAL(expr)) return false;
 	}
 	return true;
 }
 
-static bool expr_subscript_addr_is_constant_eval(Expr *subscript)
+static bool expr_subscript_addr_is_runtime_constant(Expr *subscript)
 {
-	if (!exprid_is_runtime_const(subscript->subscript_expr.index.expr)) return false;
+	if (!expr_is_const(exprptr(subscript->subscript_expr.index.expr))) return false;
 	Expr *parent = exprptr(subscript->subscript_expr.expr);
 	switch (type_flatten(parent->type)->type_kind)
 	{
@@ -405,11 +546,11 @@ static bool expr_subscript_addr_is_constant_eval(Expr *subscript)
 		case TYPE_SLICE:
 			return false;
 		default:
-			return expr_addr_is_constant_eval(parent);
+			return expr_addr_is_runtime_constant(parent);
 	}
 }
 
-static bool expr_addr_is_constant_eval(Expr *inner)
+static bool expr_addr_is_runtime_constant(Expr *inner)
 {
 	if (IS_OPTIONAL(inner)) return false;
 RETRY:;
@@ -421,7 +562,7 @@ RETRY:;
 			inner = inner->access_resolved_expr.parent;
 			goto RETRY;
 		case EXPR_SUBSCRIPT:
-			return expr_subscript_addr_is_constant_eval(inner);
+			return expr_subscript_addr_is_runtime_constant(inner);
 		case EXPR_UNARY:
 			if (inner->unary_expr.operator != UNARYOP_DEREF) return false;
 			return expr_is_runtime_const(inner->unary_expr.expr);

@@ -1,5 +1,48 @@
+// #opt: --use-stdlib=no
 // #target: linux-x64
 module test;
+
+fn void func() {}
+
+fn void missing_label()
+{
+	asm { jmp FOO; } // #error: There is no label 'FOO' in this asm block.
+}
+
+fn void duplicate_label()
+{
+	asm
+	{
+	FOO:
+		nop;
+	FOO: // #error: Duplicate ASM label 'FOO'.
+		nop;
+	}
+}
+
+fn void label_from_other_block()
+{
+	asm { FOO: nop; }
+	asm { jmp FOO; } // #error: There is no label 'FOO' in this asm block.
+}
+
+fn void label_as_value()
+{
+	asm
+	{
+	FOO:
+		movq $rax, FOO; // #error: A label can't be used in this slot.
+	}
+}
+
+fn void label_address_as_value()
+{
+	asm
+	{
+	FOO:
+		movq $rax, &FOO; // #error: The address of a label can't be used here, use 'LABEL' to jump to it, or '[&LABEL]' for the memory at the label.
+	}
+}
 
 fn void address_16()
 {
@@ -67,6 +110,16 @@ fn void shift()
 	asm { shll a, b; } // #error: This slot only accepts specific registers, like '$cl'.
 }
 
+fn void function_by_value()
+{
+	asm { movq $rax, func; } // #error: A function needs to be passed by address, use '&func'.
+}
+
+fn void function_memory()
+{
+	asm { movq $rax, [&func]; } // #error: The memory of a function can't be accessed.
+}
+
 fn void immediate()
 {
 	long x;
@@ -118,6 +171,19 @@ fn void changed_memory()
 	{
 		movl [&x], 5;
 		movl y, x; // #error: 'x' is changed in the asm block, so it can't be used both by value and by address
+	}
+}
+
+fn void changed_in_loop()
+{
+	int x = 10;
+	int y;
+	asm
+	{
+	LOOP:
+		movl y, [&x];
+		subl x, 1; // #error: 'x' is changed in the asm block, so it can't be used both by value and by address
+		jne LOOP;
 	}
 }
 
@@ -192,4 +258,44 @@ fn void stack_allowed(long x)
 {
 	asm { movq x, $rsp; movq x, $rbp; }
 	asm @align { pushq $rbp; popq $rbp; }
+}
+
+fn void a_test() @test
+{
+}
+
+fn void call_test_function()
+{
+	asm @align
+	{
+		call &a_test; // #error: You may not take the address of a '@test' function
+	}
+}
+
+fn void high_byte(long l, char* p)
+{
+	asm { movb $ah, $r8b; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$ah'.
+	asm { movb $sil, $bh; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$bh'.
+	asm { movb $ch, [$r8]; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$ch'.
+	asm { movb [p + $r9], $dh; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$dh'.
+	asm { movzbq $rax, $ah; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$ah'.
+	asm { movzbq l, $ah; } // #error: This requires a REX prefix, so it can't be used in the same instruction as '$ah'.
+	asm { movb $ah, $bh; movb $al, $ch; movb $ah, [$rsi + $rdi]; }
+}
+
+fn void clobber_errors(long x)
+{
+	asm @clobber(x) { nop; } // #error: Expected a valid register name.
+	asm @clobber($rbx, $foo) { nop; } // #error: Expected a valid register name.
+	asm @clobber([$rbx]) { nop; } // #error: Expected a valid register name.
+	asm @clobber($rsp) { nop; } // #error: Changing the stack or frame pointer requires 'asm @align'
+	asm("nop") @clobber($foo); // #error: Expected a valid register name.
+	asm("nop") @clobber($rbp); // #error: Changing the stack or frame pointer requires 'asm @align'
+	asm("nop") @align @clobber($rbp);
+	asm @align @clobber($rsp, $r12d, $xmm0) { nop; }
+}
+
+fn void naked_clobber() @naked
+{
+	asm @clobber($rsp) { ret; }
 }

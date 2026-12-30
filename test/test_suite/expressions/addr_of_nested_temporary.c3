@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 fn int[2][2] get2() => {};
 fn int[<2>][2] getarr() => {};

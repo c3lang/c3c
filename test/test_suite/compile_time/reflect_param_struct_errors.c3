@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // Issue #3099 - 'param_struct' rejects non-function reflections.
 module param_errors;
 

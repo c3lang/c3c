@@ -287,6 +287,75 @@ fn void test_index_of_char()
 	assert(@catch(test.index_of_char('x')));
 }
 
+// Matching bytes are placed just outside of the string to catch matches past either end.
+fn void test_index_of_char_all_positions()
+{
+	char[300] buf;
+	for (sz len = 0; len <= 290; len += len < 150 ? 1 : 7)
+	{
+		buf[..] = 'x';
+		String s = (String)buf[1:len];
+		s[..] = 'a';
+		test::eq(s.index_of_char('x') ?? -1, -1);
+		for (sz pos = 0; pos < len; pos++)
+		{
+			s[pos] = 'x';
+			test::eq(s.index_of_char('x')!!, pos);
+			s[len - 1] = 'x';
+			test::eq(s.index_of_char('x')!!, pos);
+			s[len - 1] = 'a';
+			s[pos] = 'a';
+		}
+	}
+}
+
+fn void test_index_of_char_from_all_starts()
+{
+	char[104] buf;
+	for (sz offset = 1; offset <= 8; offset++)
+	{
+		for (sz len = 0; len <= 90; len += len < 34 ? 1 : 7)
+		{
+			buf[..] = 'x';
+			String s = (String)buf[offset:len];
+			s[..] = 'a';
+			for (sz pos = 0; pos < len; pos++)
+			{
+				s[pos] = 'x';
+				for (sz start = 0; start < len; start++)
+				{
+					test::eq(s.index_of_char_from('x', start) ?? -1, start <= pos ? pos : -1);
+				}
+				s[pos] = 'a';
+			}
+			test::eq(s.index_of_char_from('x', len) ?? -1, -1);
+			test::eq(s.index_of_char_from('x', len + 1) ?? -1, -1);
+			test::eq(s.index_of_char_from('x', len + 100) ?? -1, -1);
+			test::eq(s.index_of_char_from('x', sz::max) ?? -1, -1);
+		}
+	}
+}
+
+fn void test_index_of_char_all_byte_values()
+{
+	char[100] buf;
+	foreach (sz len : (sz[]){ 5, 12, 40, 100 })
+	{
+		String s = (String)buf[:len];
+		for (int i = 0; i < 256; i++)
+		{
+			char c = (char)i;
+			foreach (char other : (char[]){ c ^ 1, c ^ 0x80, ~c })
+			{
+				s[..] = other;
+				test::eq(s.index_of_char(c) ?? -1, -1);
+				s[len - 2] = c;
+				test::eq(s.index_of_char(c)!!, len - 2);
+			}
+		}
+	}
+}
+
 fn void test_rindex_of_char()
 {
 	String test = "hello world hello";

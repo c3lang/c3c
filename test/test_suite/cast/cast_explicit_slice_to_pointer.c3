@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // An explicit cast of a slice to a pointer works for any pointer type, like a cast between pointers.

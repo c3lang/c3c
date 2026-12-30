@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 typedef MyU = char;
 typedef MyC = ichar;
 typedef MyF = float;

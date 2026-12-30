@@ -3500,6 +3500,7 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 			[ATTRIBUTE_MUSTINIT] = ATTR_STRUCT | ATTR_UNION | ATTR_BITSTRUCT | ATTR_TYPEDEF,
 			[ATTRIBUTE_NAKED] = ATTR_FUNC,
 			[ATTRIBUTE_NOALIAS] = ATTR_PARAM,
+			[ATTRIBUTE_NOANALYSIS] = ATTR_FUNC | ATTR_MACRO,
 			[ATTRIBUTE_NODISCARD] = CALLABLE_TYPE,
 			[ATTRIBUTE_NOINIT] = ATTR_GLOBAL | LOCAL_VARIABLE_TYPES,
 			[ATTRIBUTE_NOINLINE] = ATTR_FUNC | ATTR_CALL,
@@ -3946,6 +3947,10 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 			return true;
 		case ATTRIBUTE_WEAKLINK:
 			decl->is_weak_link = true;
+			break;
+		case ATTRIBUTE_NOANALYSIS:
+			if (decl->is_extern) RETURN_SEMA_ERROR(attr, "'@noanalysis' cannot be used on extern functions.");
+			decl->func_decl.attr_noanalysis = true;
 			break;
 		case ATTRIBUTE_NAKED:
 			ASSERT(domain == ATTR_FUNC);

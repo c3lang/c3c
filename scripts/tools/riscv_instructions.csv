@@ -1,0 +1,1340 @@
+name,arch,operands,clobbers,extensions
+add,both,"w:r64, r64, immi12",,
+add,both,"w:r64, r64, r64",,
+add.uw,rv64,"w:r64, r64, r64",,Zba
+addi,both,"w:r64, r64, immi12",,
+addiw,rv64,"w:r64, r64, immi12",,
+addw,rv64,"w:r64, r64, immi12",,
+addw,rv64,"w:r64, r64, r64",,
+aes64ds,rv64,"w:r64, r64, r64",,Zknd
+aes64dsm,rv64,"w:r64, r64, r64",,Zknd
+aes64es,rv64,"w:r64, r64, r64",,Zkne
+aes64esm,rv64,"w:r64, r64, r64",,Zkne
+aes64im,rv64,"w:r64, r64",,Zknd
+aes64ks2,rv64,"w:r64, r64, r64",,ZkndOrZkne
+amoadd.b,both,"w:r64, r64, rw:mem",,Zabha
+amoadd.b.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoadd.b.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoadd.b.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoadd.d,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoadd.d.aq,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoadd.d.aqrl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoadd.d.rl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoadd.h,both,"w:r64, r64, rw:mem",,Zabha
+amoadd.h.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoadd.h.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoadd.h.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoadd.w,both,"w:r64, r64, rw:mem",,Zaamo
+amoadd.w.aq,both,"w:r64, r64, rw:mem",,Zaamo
+amoadd.w.aqrl,both,"w:r64, r64, rw:mem",,Zaamo
+amoadd.w.rl,both,"w:r64, r64, rw:mem",,Zaamo
+amoand.b,both,"w:r64, r64, rw:mem",,Zabha
+amoand.b.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoand.b.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoand.b.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoand.d,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoand.d.aq,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoand.d.aqrl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoand.d.rl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoand.h,both,"w:r64, r64, rw:mem",,Zabha
+amoand.h.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoand.h.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoand.h.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoand.w,both,"w:r64, r64, rw:mem",,Zaamo
+amoand.w.aq,both,"w:r64, r64, rw:mem",,Zaamo
+amoand.w.aqrl,both,"w:r64, r64, rw:mem",,Zaamo
+amoand.w.rl,both,"w:r64, r64, rw:mem",,Zaamo
+amocas.b,both,"rw:r64, r64, rw:mem",,Zabha Zacas
+amocas.b.aq,both,"rw:r64, r64, rw:mem",,Zabha Zacas
+amocas.b.aqrl,both,"rw:r64, r64, rw:mem",,Zabha Zacas
+amocas.b.rl,both,"rw:r64, r64, rw:mem",,Zabha Zacas
+amocas.d,rv64,"rw:r64, r64, rw:mem",,Zacas
+amocas.d.aq,rv64,"rw:r64, r64, rw:mem",,Zacas
+amocas.d.aqrl,rv64,"rw:r64, r64, rw:mem",,Zacas
+amocas.d.rl,rv64,"rw:r64, r64, rw:mem",,Zacas
+amocas.h,both,"rw:r64, r64, rw:mem",,Zabha Zacas
+amocas.h.aq,both,"rw:r64, r64, rw:mem",,Zabha Zacas
+amocas.h.aqrl,both,"rw:r64, r64, rw:mem",,Zabha Zacas
+amocas.h.rl,both,"rw:r64, r64, rw:mem",,Zabha Zacas
+amocas.w,both,"rw:r64, r64, rw:mem",,Zacas
+amocas.w.aq,both,"rw:r64, r64, rw:mem",,Zacas
+amocas.w.aqrl,both,"rw:r64, r64, rw:mem",,Zacas
+amocas.w.rl,both,"rw:r64, r64, rw:mem",,Zacas
+amomax.b,both,"w:r64, r64, rw:mem",,Zabha
+amomax.b.aq,both,"w:r64, r64, rw:mem",,Zabha
+amomax.b.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amomax.b.rl,both,"w:r64, r64, rw:mem",,Zabha
+amomax.d,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomax.d.aq,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomax.d.aqrl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomax.d.rl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomax.h,both,"w:r64, r64, rw:mem",,Zabha
+amomax.h.aq,both,"w:r64, r64, rw:mem",,Zabha
+amomax.h.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amomax.h.rl,both,"w:r64, r64, rw:mem",,Zabha
+amomax.w,both,"w:r64, r64, rw:mem",,Zaamo
+amomax.w.aq,both,"w:r64, r64, rw:mem",,Zaamo
+amomax.w.aqrl,both,"w:r64, r64, rw:mem",,Zaamo
+amomax.w.rl,both,"w:r64, r64, rw:mem",,Zaamo
+amomaxu.b,both,"w:r64, r64, rw:mem",,Zabha
+amomaxu.b.aq,both,"w:r64, r64, rw:mem",,Zabha
+amomaxu.b.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amomaxu.b.rl,both,"w:r64, r64, rw:mem",,Zabha
+amomaxu.d,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomaxu.d.aq,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomaxu.d.aqrl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomaxu.d.rl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomaxu.h,both,"w:r64, r64, rw:mem",,Zabha
+amomaxu.h.aq,both,"w:r64, r64, rw:mem",,Zabha
+amomaxu.h.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amomaxu.h.rl,both,"w:r64, r64, rw:mem",,Zabha
+amomaxu.w,both,"w:r64, r64, rw:mem",,Zaamo
+amomaxu.w.aq,both,"w:r64, r64, rw:mem",,Zaamo
+amomaxu.w.aqrl,both,"w:r64, r64, rw:mem",,Zaamo
+amomaxu.w.rl,both,"w:r64, r64, rw:mem",,Zaamo
+amomin.b,both,"w:r64, r64, rw:mem",,Zabha
+amomin.b.aq,both,"w:r64, r64, rw:mem",,Zabha
+amomin.b.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amomin.b.rl,both,"w:r64, r64, rw:mem",,Zabha
+amomin.d,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomin.d.aq,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomin.d.aqrl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomin.d.rl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amomin.h,both,"w:r64, r64, rw:mem",,Zabha
+amomin.h.aq,both,"w:r64, r64, rw:mem",,Zabha
+amomin.h.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amomin.h.rl,both,"w:r64, r64, rw:mem",,Zabha
+amomin.w,both,"w:r64, r64, rw:mem",,Zaamo
+amomin.w.aq,both,"w:r64, r64, rw:mem",,Zaamo
+amomin.w.aqrl,both,"w:r64, r64, rw:mem",,Zaamo
+amomin.w.rl,both,"w:r64, r64, rw:mem",,Zaamo
+amominu.b,both,"w:r64, r64, rw:mem",,Zabha
+amominu.b.aq,both,"w:r64, r64, rw:mem",,Zabha
+amominu.b.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amominu.b.rl,both,"w:r64, r64, rw:mem",,Zabha
+amominu.d,rv64,"w:r64, r64, rw:mem",,Zaamo
+amominu.d.aq,rv64,"w:r64, r64, rw:mem",,Zaamo
+amominu.d.aqrl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amominu.d.rl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amominu.h,both,"w:r64, r64, rw:mem",,Zabha
+amominu.h.aq,both,"w:r64, r64, rw:mem",,Zabha
+amominu.h.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amominu.h.rl,both,"w:r64, r64, rw:mem",,Zabha
+amominu.w,both,"w:r64, r64, rw:mem",,Zaamo
+amominu.w.aq,both,"w:r64, r64, rw:mem",,Zaamo
+amominu.w.aqrl,both,"w:r64, r64, rw:mem",,Zaamo
+amominu.w.rl,both,"w:r64, r64, rw:mem",,Zaamo
+amoor.b,both,"w:r64, r64, rw:mem",,Zabha
+amoor.b.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoor.b.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoor.b.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoor.d,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoor.d.aq,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoor.d.aqrl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoor.d.rl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoor.h,both,"w:r64, r64, rw:mem",,Zabha
+amoor.h.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoor.h.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoor.h.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoor.w,both,"w:r64, r64, rw:mem",,Zaamo
+amoor.w.aq,both,"w:r64, r64, rw:mem",,Zaamo
+amoor.w.aqrl,both,"w:r64, r64, rw:mem",,Zaamo
+amoor.w.rl,both,"w:r64, r64, rw:mem",,Zaamo
+amoswap.b,both,"w:r64, r64, rw:mem",,Zabha
+amoswap.b.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoswap.b.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoswap.b.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoswap.d,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoswap.d.aq,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoswap.d.aqrl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoswap.d.rl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoswap.h,both,"w:r64, r64, rw:mem",,Zabha
+amoswap.h.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoswap.h.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoswap.h.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoswap.w,both,"w:r64, r64, rw:mem",,Zaamo
+amoswap.w.aq,both,"w:r64, r64, rw:mem",,Zaamo
+amoswap.w.aqrl,both,"w:r64, r64, rw:mem",,Zaamo
+amoswap.w.rl,both,"w:r64, r64, rw:mem",,Zaamo
+amoxor.b,both,"w:r64, r64, rw:mem",,Zabha
+amoxor.b.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoxor.b.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoxor.b.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoxor.d,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoxor.d.aq,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoxor.d.aqrl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoxor.d.rl,rv64,"w:r64, r64, rw:mem",,Zaamo
+amoxor.h,both,"w:r64, r64, rw:mem",,Zabha
+amoxor.h.aq,both,"w:r64, r64, rw:mem",,Zabha
+amoxor.h.aqrl,both,"w:r64, r64, rw:mem",,Zabha
+amoxor.h.rl,both,"w:r64, r64, rw:mem",,Zabha
+amoxor.w,both,"w:r64, r64, rw:mem",,Zaamo
+amoxor.w.aq,both,"w:r64, r64, rw:mem",,Zaamo
+amoxor.w.aqrl,both,"w:r64, r64, rw:mem",,Zaamo
+amoxor.w.rl,both,"w:r64, r64, rw:mem",,Zaamo
+and,both,"w:r64, r64, immi12",,
+and,both,"w:r64, r64, r64",,
+andi,both,"w:r64, r64, immi12",,
+andn,both,"w:r64, r64, r64",,ZbbOrZbkb
+auipc,both,"w:r64, immu20",,
+bclr,both,"w:r64, r64, r64",,Zbs
+bclr,rv32,"w:r64, r64, immu5",,Zbs
+bclr,rv64,"w:r64, r64, immu6",,Zbs
+bclri,rv32,"w:r64, r64, immu5",,Zbs
+bclri,rv64,"w:r64, r64, immu6",,Zbs
+bext,both,"w:r64, r64, r64",,Zbs
+bext,rv32,"w:r64, r64, immu5",,Zbs
+bext,rv64,"w:r64, r64, immu6",,Zbs
+bexti,rv32,"w:r64, r64, immu5",,Zbs
+bexti,rv64,"w:r64, r64, immu6",,Zbs
+binv,both,"w:r64, r64, r64",,Zbs
+binv,rv32,"w:r64, r64, immu5",,Zbs
+binv,rv64,"w:r64, r64, immu6",,Zbs
+binvi,rv32,"w:r64, r64, immu5",,Zbs
+binvi,rv64,"w:r64, r64, immu6",,Zbs
+brev8,both,"w:r64, r64",,Zbkb
+bset,both,"w:r64, r64, r64",,Zbs
+bset,rv32,"w:r64, r64, immu5",,Zbs
+bset,rv64,"w:r64, r64, immu6",,Zbs
+bseti,rv32,"w:r64, r64, immu5",,Zbs
+bseti,rv64,"w:r64, r64, immu6",,Zbs
+cbo.clean,both,mem,,Zicbom
+cbo.flush,both,mem,,Zicbom
+cbo.inval,both,w:mem,,Zicbom
+cbo.zero,both,w:mem,,Zicboz
+clmul,both,"w:r64, r64, r64",,Zbkc
+clmulh,both,"w:r64, r64, r64",,Zbkc
+clmulr,both,"w:r64, r64, r64",,Zbc
+clz,both,"w:r64, r64",,Zbb
+clzw,rv64,"w:r64, r64",,Zbb
+cpop,both,"w:r64, r64",,Zbb
+cpopw,rv64,"w:r64, r64",,Zbb
+ctz,both,"w:r64, r64",,Zbb
+ctzw,rv64,"w:r64, r64",,Zbb
+czero.eqz,both,"w:r64, r64, r64",,Zicond
+czero.nez,both,"w:r64, r64, r64",,Zicond
+div,both,"w:r64, r64, r64",,M
+divu,both,"w:r64, r64, r64",,M
+divuw,rv64,"w:r64, r64, r64",,M
+divw,rv64,"w:r64, r64, r64",,M
+ebreak,both,,,
+ecall,both,,,
+fabs.d,both,"w:f64, f64",,D
+fabs.h,both,"w:f16, f16",,Zfh
+fabs.q,both,"w:f128, f128",,Q
+fabs.s,both,"w:f32, f32",,F
+fadd.d,both,"w:f64, f64, f64",,D
+fadd.h,both,"w:f16, f16, f16",,Zfh
+fadd.q,both,"w:f128, f128, f128",,Q
+fadd.s,both,"w:f32, f32, f32",,F
+fclass.d,both,"w:r64, f64",,D
+fclass.h,both,"w:r64, f16",,Zfh
+fclass.q,both,"w:r64, f128",,Q
+fclass.s,both,"w:r64, f32",,F
+fcvt.bf16.s,both,"w:f16, f32",,Zfbfmin
+fcvt.d.h,both,"w:f64, f16",,Zfhmin D
+fcvt.d.l,rv64,"w:f64, r64",,D
+fcvt.d.lu,rv64,"w:f64, r64",,D
+fcvt.d.q,both,"w:f64, f128",,Q
+fcvt.d.s,both,"w:f64, f32",,D
+fcvt.d.w,both,"w:f64, r64",,D
+fcvt.d.wu,both,"w:f64, r64",,D
+fcvt.h.d,both,"w:f16, f64",,Zfhmin D
+fcvt.h.l,rv64,"w:f16, r64",,Zfh
+fcvt.h.lu,rv64,"w:f16, r64",,Zfh
+fcvt.h.s,both,"w:f16, f32",,Zfhmin
+fcvt.h.w,both,"w:f16, r64",,Zfh
+fcvt.h.wu,both,"w:f16, r64",,Zfh
+fcvt.l.d,rv64,"w:r64, f64",,D
+fcvt.l.h,rv64,"w:r64, f16",,Zfh
+fcvt.l.q,rv64,"w:r64, f128",,Q
+fcvt.l.s,rv64,"w:r64, f32",,F
+fcvt.lu.d,rv64,"w:r64, f64",,D
+fcvt.lu.h,rv64,"w:r64, f16",,Zfh
+fcvt.lu.q,rv64,"w:r64, f128",,Q
+fcvt.lu.s,rv64,"w:r64, f32",,F
+fcvt.q.d,both,"w:f128, f64",,Q
+fcvt.q.l,rv64,"w:f128, r64",,Q
+fcvt.q.lu,rv64,"w:f128, r64",,Q
+fcvt.q.s,both,"w:f128, f32",,Q
+fcvt.q.w,both,"w:f128, r64",,Q
+fcvt.q.wu,both,"w:f128, r64",,Q
+fcvt.s.bf16,both,"w:f32, f16",,Zfbfmin
+fcvt.s.d,both,"w:f32, f64",,D
+fcvt.s.h,both,"w:f32, f16",,Zfhmin
+fcvt.s.l,rv64,"w:f32, r64",,F
+fcvt.s.lu,rv64,"w:f32, r64",,F
+fcvt.s.q,both,"w:f32, f128",,Q
+fcvt.s.w,both,"w:f32, r64",,F
+fcvt.s.wu,both,"w:f32, r64",,F
+fcvt.w.d,both,"w:r64, f64",,D
+fcvt.w.h,both,"w:r64, f16",,Zfh
+fcvt.w.q,both,"w:r64, f128",,Q
+fcvt.w.s,both,"w:r64, f32",,F
+fcvt.wu.d,both,"w:r64, f64",,D
+fcvt.wu.h,both,"w:r64, f16",,Zfh
+fcvt.wu.q,both,"w:r64, f128",,Q
+fcvt.wu.s,both,"w:r64, f32",,F
+fdiv.d,both,"w:f64, f64, f64",,D
+fdiv.h,both,"w:f16, f16, f16",,Zfh
+fdiv.q,both,"w:f128, f128, f128",,Q
+fdiv.s,both,"w:f32, f32, f32",,F
+fence,both,,,
+fence.i,both,,,
+fence.tso,both,,,
+feq.d,both,"w:r64, f64, f64",,D
+feq.h,both,"w:r64, f16, f16",,Zfh
+feq.q,both,"w:r64, f128, f128",,Q
+feq.s,both,"w:r64, f32, f32",,F
+fge.d,both,"w:r64, f64, f64",,D
+fge.h,both,"w:r64, f16, f16",,Zfh
+fge.q,both,"w:r64, f128, f128",,Q
+fge.s,both,"w:r64, f32, f32",,F
+fgeq.d,both,"w:r64, f64, f64",,Zfa D
+fgeq.h,both,"w:r64, f16, f16",,Zfa Zfh
+fgeq.q,both,"w:r64, f128, f128",,Zfa Q
+fgeq.s,both,"w:r64, f32, f32",,Zfa
+fgt.d,both,"w:r64, f64, f64",,D
+fgt.h,both,"w:r64, f16, f16",,Zfh
+fgt.q,both,"w:r64, f128, f128",,Q
+fgt.s,both,"w:r64, f32, f32",,F
+fgtq.d,both,"w:r64, f64, f64",,Zfa D
+fgtq.h,both,"w:r64, f16, f16",,Zfa Zfh
+fgtq.q,both,"w:r64, f128, f128",,Zfa Q
+fgtq.s,both,"w:r64, f32, f32",,Zfa
+fld,both,"w:f64, mem",,D
+fle.d,both,"w:r64, f64, f64",,D
+fle.h,both,"w:r64, f16, f16",,Zfh
+fle.q,both,"w:r64, f128, f128",,Q
+fle.s,both,"w:r64, f32, f32",,F
+fleq.d,both,"w:r64, f64, f64",,Zfa D
+fleq.h,both,"w:r64, f16, f16",,Zfa Zfh
+fleq.q,both,"w:r64, f128, f128",,Zfa Q
+fleq.s,both,"w:r64, f32, f32",,Zfa
+flh,both,"w:f16, mem",,HalfFPLoadStoreMove
+flq,both,"w:f128, mem",,Q
+flt.d,both,"w:r64, f64, f64",,D
+flt.h,both,"w:r64, f16, f16",,Zfh
+flt.q,both,"w:r64, f128, f128",,Q
+flt.s,both,"w:r64, f32, f32",,F
+fltq.d,both,"w:r64, f64, f64",,Zfa D
+fltq.h,both,"w:r64, f16, f16",,Zfa Zfh
+fltq.q,both,"w:r64, f128, f128",,Zfa Q
+fltq.s,both,"w:r64, f32, f32",,Zfa
+flw,both,"w:f32, mem",,F
+fmadd.d,both,"w:f64, f64, f64, f64",,D
+fmadd.h,both,"w:f16, f16, f16, f16",,Zfh
+fmadd.q,both,"w:f128, f128, f128, f128",,Q
+fmadd.s,both,"w:f32, f32, f32, f32",,F
+fmax.d,both,"w:f64, f64, f64",,D
+fmax.h,both,"w:f16, f16, f16",,Zfh
+fmax.q,both,"w:f128, f128, f128",,Q
+fmax.s,both,"w:f32, f32, f32",,F
+fmaxm.d,both,"w:f64, f64, f64",,Zfa D
+fmaxm.h,both,"w:f16, f16, f16",,Zfa Zfh
+fmaxm.q,both,"w:f128, f128, f128",,Zfa Q
+fmaxm.s,both,"w:f32, f32, f32",,Zfa
+fmin.d,both,"w:f64, f64, f64",,D
+fmin.h,both,"w:f16, f16, f16",,Zfh
+fmin.q,both,"w:f128, f128, f128",,Q
+fmin.s,both,"w:f32, f32, f32",,F
+fminm.d,both,"w:f64, f64, f64",,Zfa D
+fminm.h,both,"w:f16, f16, f16",,Zfa Zfh
+fminm.q,both,"w:f128, f128, f128",,Zfa Q
+fminm.s,both,"w:f32, f32, f32",,Zfa
+fmsub.d,both,"w:f64, f64, f64, f64",,D
+fmsub.h,both,"w:f16, f16, f16, f16",,Zfh
+fmsub.q,both,"w:f128, f128, f128, f128",,Q
+fmsub.s,both,"w:f32, f32, f32, f32",,F
+fmul.d,both,"w:f64, f64, f64",,D
+fmul.h,both,"w:f16, f16, f16",,Zfh
+fmul.q,both,"w:f128, f128, f128",,Q
+fmul.s,both,"w:f32, f32, f32",,F
+fmv.d,both,"w:f64, f64",,D
+fmv.d.x,rv64,"w:f64, r64",,D
+fmv.h,both,"w:f16, f16",,Zfh
+fmv.h.x,both,"w:f16, r64",,HalfFPLoadStoreMove
+fmv.q,both,"w:f128, f128",,Q
+fmv.s,both,"w:f32, f32",,F
+fmv.w.x,both,"w:f32, r64",,F
+fmv.x.d,rv64,"w:r64, f64",,D
+fmv.x.h,both,"w:r64, f16",,HalfFPLoadStoreMove
+fmv.x.w,both,"w:r64, f32",,F
+fmvh.x.d,rv32,"w:r64, f64",,Zfa D
+fmvh.x.q,rv64,"w:r64, f128",,Zfa Q
+fmvp.d.x,rv32,"w:f64, r64, r64",,Zfa D
+fmvp.q.x,rv64,"w:f128, r64, r64",,Zfa Q
+fneg.d,both,"w:f64, f64",,D
+fneg.h,both,"w:f16, f16",,Zfh
+fneg.q,both,"w:f128, f128",,Q
+fneg.s,both,"w:f32, f32",,F
+fnmadd.d,both,"w:f64, f64, f64, f64",,D
+fnmadd.h,both,"w:f16, f16, f16, f16",,Zfh
+fnmadd.q,both,"w:f128, f128, f128, f128",,Q
+fnmadd.s,both,"w:f32, f32, f32, f32",,F
+fnmsub.d,both,"w:f64, f64, f64, f64",,D
+fnmsub.h,both,"w:f16, f16, f16, f16",,Zfh
+fnmsub.q,both,"w:f128, f128, f128, f128",,Q
+fnmsub.s,both,"w:f32, f32, f32, f32",,F
+frcsr,both,w:r64,,FOrZfinx
+frflags,both,w:r64,,FOrZfinx
+fround.d,both,"w:f64, f64",,Zfa D
+fround.h,both,"w:f16, f16",,Zfa Zfh
+fround.q,both,"w:f128, f128",,Zfa Q
+fround.s,both,"w:f32, f32",,Zfa
+froundnx.d,both,"w:f64, f64",,Zfa D
+froundnx.h,both,"w:f16, f16",,Zfa Zfh
+froundnx.q,both,"w:f128, f128",,Zfa Q
+froundnx.s,both,"w:f32, f32",,Zfa
+frrm,both,w:r64,,FOrZfinx
+fscsr,both,r64,,FOrZfinx
+fscsr,both,"w:r64, r64",,FOrZfinx
+fsd,both,"f64, w:mem",,D
+fsflags,both,r64,,FOrZfinx
+fsflags,both,"w:r64, r64",,FOrZfinx
+fsflagsi,both,immu5,,FOrZfinx
+fsflagsi,both,"w:r64, immu5",,FOrZfinx
+fsgnj.d,both,"w:f64, f64, f64",,D
+fsgnj.h,both,"w:f16, f16, f16",,Zfh
+fsgnj.q,both,"w:f128, f128, f128",,Q
+fsgnj.s,both,"w:f32, f32, f32",,F
+fsgnjn.d,both,"w:f64, f64, f64",,D
+fsgnjn.h,both,"w:f16, f16, f16",,Zfh
+fsgnjn.q,both,"w:f128, f128, f128",,Q
+fsgnjn.s,both,"w:f32, f32, f32",,F
+fsgnjx.d,both,"w:f64, f64, f64",,D
+fsgnjx.h,both,"w:f16, f16, f16",,Zfh
+fsgnjx.q,both,"w:f128, f128, f128",,Q
+fsgnjx.s,both,"w:f32, f32, f32",,F
+fsh,both,"f16, w:mem",,HalfFPLoadStoreMove
+fsq,both,"f128, w:mem",,Q
+fsqrt.d,both,"w:f64, f64",,D
+fsqrt.h,both,"w:f16, f16",,Zfh
+fsqrt.q,both,"w:f128, f128",,Q
+fsqrt.s,both,"w:f32, f32",,F
+fsrm,both,r64,,FOrZfinx
+fsrm,both,"w:r64, r64",,FOrZfinx
+fsrmi,both,immu5,,FOrZfinx
+fsrmi,both,"w:r64, immu5",,FOrZfinx
+fsub.d,both,"w:f64, f64, f64",,D
+fsub.h,both,"w:f16, f16, f16",,Zfh
+fsub.q,both,"w:f128, f128, f128",,Q
+fsub.s,both,"w:f32, f32, f32",,F
+fsw,both,"f32, w:mem",,F
+hfence.gvma,both,,,H
+hfence.gvma,both,r64,,H
+hfence.gvma,both,"r64, r64",,H
+hfence.vvma,both,,,H
+hfence.vvma,both,r64,,H
+hfence.vvma,both,"r64, r64",,H
+hinval.gvma,both,"r64, r64",,Svinval
+hinval.vvma,both,"r64, r64",,Svinval
+hlv.b,both,"w:r64, mem",,H
+hlv.bu,both,"w:r64, mem",,H
+hlv.d,rv64,"w:r64, mem",,H
+hlv.h,both,"w:r64, mem",,H
+hlv.hu,both,"w:r64, mem",,H
+hlv.w,both,"w:r64, mem",,H
+hlv.wu,rv64,"w:r64, mem",,H
+hlvx.hu,both,"w:r64, mem",,H
+hlvx.wu,both,"w:r64, mem",,H
+hsv.b,both,"r64, w:mem",,H
+hsv.d,rv64,"r64, w:mem",,H
+hsv.h,both,"r64, w:mem",,H
+hsv.w,both,"r64, w:mem",,H
+jalr,both,mem,,
+jalr,both,r64,,
+jalr,both,"r64, immi12",,
+jalr,both,"w:r64, mem",,
+jalr,both,"w:r64, r64",,
+jalr,both,"w:r64, r64, immi12",,
+jr,both,mem,,
+jr,both,r64,,
+jr,both,"r64, immi12",,
+lb,both,"w:r64, mem",,
+lb.aq,both,"w:r64, mem",,Zalasr
+lb.aqrl,both,"w:r64, mem",,Zalasr
+lbu,both,"w:r64, mem",,
+ld,rv64,"w:r64, mem",,
+ld.aq,rv64,"w:r64, mem",,Zalasr
+ld.aqrl,rv64,"w:r64, mem",,Zalasr
+lh,both,"w:r64, mem",,
+lh.aq,both,"w:r64, mem",,Zalasr
+lh.aqrl,both,"w:r64, mem",,Zalasr
+lhu,both,"w:r64, mem",,
+li,both,"w:r64, immi12",,
+lpad,both,immu20,,
+lr.d,rv64,"w:r64, mem",,Zalrsc
+lr.d.aq,rv64,"w:r64, mem",,Zalrsc
+lr.d.aqrl,rv64,"w:r64, mem",,Zalrsc
+lr.d.rl,rv64,"w:r64, mem",,Zalrsc
+lr.w,both,"w:r64, mem",,Zalrsc
+lr.w.aq,both,"w:r64, mem",,Zalrsc
+lr.w.aqrl,both,"w:r64, mem",,Zalrsc
+lr.w.rl,both,"w:r64, mem",,Zalrsc
+lui,both,"w:r64, immu20",,
+lw,both,"w:r64, mem",,
+lw.aq,both,"w:r64, mem",,Zalasr
+lw.aqrl,both,"w:r64, mem",,Zalasr
+lwu,rv64,"w:r64, mem",,
+max,both,"w:r64, r64, r64",,Zbb
+maxu,both,"w:r64, r64, r64",,Zbb
+min,both,"w:r64, r64, r64",,Zbb
+minu,both,"w:r64, r64, r64",,Zbb
+mul,both,"w:r64, r64, r64",,Zmmul
+mulh,both,"w:r64, r64, r64",,Zmmul
+mulhsu,both,"w:r64, r64, r64",,Zmmul
+mulhu,both,"w:r64, r64, r64",,Zmmul
+mulw,rv64,"w:r64, r64, r64",,Zmmul
+mv,both,"w:r64, r64",,
+neg,both,"w:r64, r64",,
+negw,rv64,"w:r64, r64",,
+nop,both,,,
+not,both,"w:r64, r64",,
+ntl.all,both,,,
+ntl.p1,both,,,
+ntl.pall,both,,,
+ntl.s1,both,,,
+or,both,"w:r64, r64, immi12",,
+or,both,"w:r64, r64, r64",,
+orc.b,both,"w:r64, r64",,Zbb
+ori,both,"w:r64, r64, immi12",,
+orn,both,"w:r64, r64, r64",,ZbbOrZbkb
+pack,both,"w:r64, r64, r64",,ZbkbOrP
+packh,both,"w:r64, r64, r64",,Zbkb
+packw,rv64,"w:r64, r64, r64",,Zbkb
+pause,both,,,
+prefetch.i,both,mem,,
+prefetch.r,both,mem,,
+prefetch.w,both,mem,,
+rdcycle,both,w:r64,,
+rdcycleh,rv32,w:r64,,
+rdinstret,both,w:r64,,
+rdinstreth,rv32,w:r64,,
+rdtime,both,w:r64,,
+rdtimeh,rv32,w:r64,,
+rem,both,"w:r64, r64, r64",,M
+remu,both,"w:r64, r64, r64",,M
+remuw,rv64,"w:r64, r64, r64",,M
+remw,rv64,"w:r64, r64, r64",,M
+ret,both,,,
+rev8,rv32,"w:r64, r64",,ZbbOrZbkb
+rev8,rv64,"w:r64, r64",,ZbbOrZbkb
+rol,both,"w:r64, r64, r64",,ZbbOrZbkb
+rolw,rv64,"w:r64, r64, r64",,ZbbOrZbkb
+ror,both,"w:r64, r64, r64",,ZbbOrZbkb
+ror,rv32,"w:r64, r64, immu5",,ZbbOrZbkb
+ror,rv64,"w:r64, r64, immu6",,ZbbOrZbkb
+rori,rv32,"w:r64, r64, immu5",,ZbbOrZbkb
+rori,rv64,"w:r64, r64, immu6",,ZbbOrZbkb
+roriw,rv64,"w:r64, r64, immu5",,ZbbOrZbkb
+rorw,rv64,"w:r64, r64, immu5",,ZbbOrZbkb
+rorw,rv64,"w:r64, r64, r64",,ZbbOrZbkb
+sb,both,"r64, w:mem",,
+sb.aqrl,both,"r64, w:mem",,Zalasr
+sb.rl,both,"r64, w:mem",,Zalasr
+sc.d,rv64,"w:r64, r64, w:mem",,Zalrsc
+sc.d.aq,rv64,"w:r64, r64, w:mem",,Zalrsc
+sc.d.aqrl,rv64,"w:r64, r64, w:mem",,Zalrsc
+sc.d.rl,rv64,"w:r64, r64, w:mem",,Zalrsc
+sc.w,both,"w:r64, r64, w:mem",,Zalrsc
+sc.w.aq,both,"w:r64, r64, w:mem",,Zalrsc
+sc.w.aqrl,both,"w:r64, r64, w:mem",,Zalrsc
+sc.w.rl,both,"w:r64, r64, w:mem",,Zalrsc
+sctrclr,both,,,SmctrOrSsctr
+sd,rv64,"r64, w:mem",,
+sd.aqrl,rv64,"r64, w:mem",,Zalasr
+sd.rl,rv64,"r64, w:mem",,Zalasr
+seqz,both,"w:r64, r64",,
+sext.b,both,"w:r64, r64",,
+sext.h,both,"w:r64, r64",,
+sext.w,rv64,"w:r64, r64",,
+sfence.inval.ir,both,,,Svinval
+sfence.vma,both,,,
+sfence.vma,both,r64,,
+sfence.vma,both,"r64, r64",,
+sfence.w.inval,both,,,Svinval
+sgt,both,"w:r64, r64, r64",,
+sgtu,both,"w:r64, r64, r64",,
+sgtz,both,"w:r64, r64",,
+sh,both,"r64, w:mem",,
+sh.aqrl,both,"r64, w:mem",,Zalasr
+sh.rl,both,"r64, w:mem",,Zalasr
+sh1add,both,"w:r64, r64, r64",,Zba
+sh1add.uw,rv64,"w:r64, r64, r64",,Zba
+sh2add,both,"w:r64, r64, r64",,Zba
+sh2add.uw,rv64,"w:r64, r64, r64",,Zba
+sh3add,both,"w:r64, r64, r64",,Zba
+sh3add.uw,rv64,"w:r64, r64, r64",,Zba
+sha256sig0,both,"w:r64, r64",,Zknh
+sha256sig1,both,"w:r64, r64",,Zknh
+sha256sum0,both,"w:r64, r64",,Zknh
+sha256sum1,both,"w:r64, r64",,Zknh
+sha512sig0,rv64,"w:r64, r64",,Zknh
+sha512sig0h,rv32,"w:r64, r64, r64",,Zknh
+sha512sig0l,rv32,"w:r64, r64, r64",,Zknh
+sha512sig1,rv64,"w:r64, r64",,Zknh
+sha512sig1h,rv32,"w:r64, r64, r64",,Zknh
+sha512sig1l,rv32,"w:r64, r64, r64",,Zknh
+sha512sum0,rv64,"w:r64, r64",,Zknh
+sha512sum0r,rv32,"w:r64, r64, r64",,Zknh
+sha512sum1,rv64,"w:r64, r64",,Zknh
+sha512sum1r,rv32,"w:r64, r64, r64",,Zknh
+sinval.vma,both,"r64, r64",,Svinval
+sll,both,"w:r64, r64, r64",,
+sll,rv32,"w:r64, r64, immu5",,
+sll,rv64,"w:r64, r64, immu6",,
+slli,rv32,"w:r64, r64, immu5",,
+slli,rv64,"w:r64, r64, immu6",,
+slli.uw,rv64,"w:r64, r64, immu6",,Zba
+slliw,rv64,"w:r64, r64, immu5",,
+sllw,rv64,"w:r64, r64, immu5",,
+sllw,rv64,"w:r64, r64, r64",,
+slt,both,"w:r64, r64, immi12",,
+slt,both,"w:r64, r64, r64",,
+slti,both,"w:r64, r64, immi12",,
+sltiu,both,"w:r64, r64, immi12",,
+sltu,both,"w:r64, r64, immi12",,
+sltu,both,"w:r64, r64, r64",,
+sltz,both,"w:r64, r64",,
+sm3p0,both,"w:r64, r64",,Zksh
+sm3p1,both,"w:r64, r64",,Zksh
+snez,both,"w:r64, r64",,
+sra,both,"w:r64, r64, r64",,
+sra,rv32,"w:r64, r64, immu5",,
+sra,rv64,"w:r64, r64, immu6",,
+srai,rv32,"w:r64, r64, immu5",,
+srai,rv64,"w:r64, r64, immu6",,
+sraiw,rv64,"w:r64, r64, immu5",,
+sraw,rv64,"w:r64, r64, immu5",,
+sraw,rv64,"w:r64, r64, r64",,
+srl,both,"w:r64, r64, r64",,
+srl,rv32,"w:r64, r64, immu5",,
+srl,rv64,"w:r64, r64, immu6",,
+srli,rv32,"w:r64, r64, immu5",,
+srli,rv64,"w:r64, r64, immu6",,
+srliw,rv64,"w:r64, r64, immu5",,
+srlw,rv64,"w:r64, r64, immu5",,
+srlw,rv64,"w:r64, r64, r64",,
+ssrdp,both,w:r64,,Zimop
+sub,both,"w:r64, r64, r64",,
+subw,rv64,"w:r64, r64, r64",,
+sw,both,"r64, w:mem",,
+sw.aqrl,both,"r64, w:mem",,Zalasr
+sw.rl,both,"r64, w:mem",,Zalasr
+unimp,both,,,
+unzip,rv32,"w:r64, r64",,Zbkb
+vaadd.vv,both,"w:v128, v128, v128",v,VInstructions
+vaadd.vx,both,"w:v128, v128, r64",v,VInstructions
+vaaddu.vv,both,"w:v128, v128, v128",v,VInstructions
+vaaddu.vx,both,"w:v128, v128, r64",v,VInstructions
+vadc.vim,both,"w:v128, v128, immi5, $v0",v,VInstructions
+vadc.vvm,both,"w:v128, v128, v128, $v0",v,VInstructions
+vadc.vxm,both,"w:v128, v128, r64, $v0",v,VInstructions
+vadd.vi,both,"w:v128, v128, immi5",v,VInstructions
+vadd.vv,both,"w:v128, v128, v128",v,VInstructions
+vadd.vx,both,"w:v128, v128, r64",v,VInstructions
+vaesdf.vs,both,"rw:v128, v128",v,Zvkned
+vaesdf.vv,both,"rw:v128, v128",v,Zvkned
+vaesdm.vs,both,"rw:v128, v128",v,Zvkned
+vaesdm.vv,both,"rw:v128, v128",v,Zvkned
+vaesef.vs,both,"rw:v128, v128",v,Zvkned
+vaesef.vv,both,"rw:v128, v128",v,Zvkned
+vaesem.vs,both,"rw:v128, v128",v,Zvkned
+vaesem.vv,both,"rw:v128, v128",v,Zvkned
+vaeskf1.vi,both,"w:v128, v128, immu5",v,Zvkned
+vaeskf2.vi,both,"rw:v128, v128, immu5",v,Zvkned
+vaesz.vs,both,"rw:v128, v128",v,Zvkned
+vand.vi,both,"w:v128, v128, immi5",v,VInstructions
+vand.vv,both,"w:v128, v128, v128",v,VInstructions
+vand.vx,both,"w:v128, v128, r64",v,VInstructions
+vandn.vv,both,"w:v128, v128, v128",v,Zvkb
+vandn.vx,both,"w:v128, v128, r64",v,Zvkb
+vasub.vv,both,"w:v128, v128, v128",v,VInstructions
+vasub.vx,both,"w:v128, v128, r64",v,VInstructions
+vasubu.vv,both,"w:v128, v128, v128",v,VInstructions
+vasubu.vx,both,"w:v128, v128, r64",v,VInstructions
+vbrev.v,both,"w:v128, v128",v,Zvbb
+vbrev8.v,both,"w:v128, v128",v,Zvkb
+vclmul.vv,both,"w:v128, v128, v128",v,ZvbcOrZvbc32e
+vclmul.vx,both,"w:v128, v128, r64",v,ZvbcOrZvbc32e
+vclmulh.vv,both,"w:v128, v128, v128",v,ZvbcOrZvbc32e
+vclmulh.vx,both,"w:v128, v128, r64",v,ZvbcOrZvbc32e
+vclz.v,both,"w:v128, v128",v,Zvbb
+vcompress.vm,both,"w&:v128, v128, v128",v,VInstructions
+vcpop.m,both,"w:r64, v128",,VInstructions
+vcpop.v,both,"w:v128, v128",v,Zvbb
+vctz.v,both,"w:v128, v128",v,Zvbb
+vdiv.vv,both,"w:v128, v128, v128",v,VInstructions
+vdiv.vx,both,"w:v128, v128, r64",v,VInstructions
+vdivu.vv,both,"w:v128, v128, v128",v,VInstructions
+vdivu.vx,both,"w:v128, v128, r64",v,VInstructions
+vfabs.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfadd.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfadd.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfclass.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfcvt.f.x.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfcvt.f.xu.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfcvt.rtz.x.f.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfcvt.rtz.xu.f.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfcvt.x.f.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfcvt.xu.f.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfdiv.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfdiv.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfirst.m,both,"w:r64, v128",,VInstructions
+vfmacc.vf,both,"rw:v128, f16/f32/f64, v128",v,VInstructionsAnyF
+vfmacc.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfmadd.vf,both,"rw:v128, f16/f32/f64, v128",v,VInstructionsAnyF
+vfmadd.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfmax.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfmax.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfmerge.vfm,both,"w:v128, v128, f16/f32/f64, $v0",v,VInstructionsAnyF
+vfmin.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfmin.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfmsac.vf,both,"rw:v128, f16/f32/f64, v128",v,VInstructionsAnyF
+vfmsac.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfmsub.vf,both,"rw:v128, f16/f32/f64, v128",v,VInstructionsAnyF
+vfmsub.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfmul.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfmul.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfmv.f.s,both,"w:f16/f32/f64, v128",,VInstructionsAnyF
+vfmv.s.f,both,"rw:v128, f16/f32/f64",v,VInstructionsAnyF
+vfmv.v.f,both,"w:v128, f16/f32/f64",v,VInstructionsAnyF
+vfncvt.f.f.w,both,"w&:v128, v128",v,VInstructionsAnyF
+vfncvt.f.x.w,both,"w&:v128, v128",v,VInstructionsAnyF
+vfncvt.f.xu.w,both,"w&:v128, v128",v,VInstructionsAnyF
+vfncvt.rod.f.f.w,both,"w&:v128, v128",v,VInstructionsAnyF
+vfncvt.rtz.x.f.w,both,"w&:v128, v128",v,VInstructionsAnyF
+vfncvt.rtz.xu.f.w,both,"w&:v128, v128",v,VInstructionsAnyF
+vfncvt.x.f.w,both,"w&:v128, v128",v,VInstructionsAnyF
+vfncvt.xu.f.w,both,"w&:v128, v128",v,VInstructionsAnyF
+vfncvtbf16.f.f.w,both,"w&:v128, v128",v,ZvfbfminOrZvfofp8min
+vfneg.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfnmacc.vf,both,"rw:v128, f16/f32/f64, v128",v,VInstructionsAnyF
+vfnmacc.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfnmadd.vf,both,"rw:v128, f16/f32/f64, v128",v,VInstructionsAnyF
+vfnmadd.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfnmsac.vf,both,"rw:v128, f16/f32/f64, v128",v,VInstructionsAnyF
+vfnmsac.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfnmsub.vf,both,"rw:v128, f16/f32/f64, v128",v,VInstructionsAnyF
+vfnmsub.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfrdiv.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfrec7.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfredmax.vs,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfredmin.vs,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfredosum.vs,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfredusum.vs,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfrsqrt7.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfrsub.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfsgnj.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfsgnj.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfsgnjn.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfsgnjn.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfsgnjx.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfsgnjx.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfslide1down.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfslide1up.vf,both,"w&:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfsqrt.v,both,"w:v128, v128",v,VInstructionsAnyF
+vfsub.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vfsub.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vfwadd.vf,both,"w&:v128, v128, f16/f32",v,VInstructionsAnyF
+vfwadd.vv,both,"w&:v128, v128, v128",v,VInstructionsAnyF
+vfwadd.wf,both,"w&:v128, v128, f16/f32",v,VInstructionsAnyF
+vfwadd.wv,both,"w&:v128, v128, v128",v,VInstructionsAnyF
+vfwcvt.f.f.v,both,"w&:v128, v128",v,VInstructionsAnyF
+vfwcvt.f.x.v,both,"w&:v128, v128",v,VInstructionsAnyF
+vfwcvt.f.xu.v,both,"w&:v128, v128",v,VInstructionsAnyF
+vfwcvt.rtz.x.f.v,both,"w&:v128, v128",v,VInstructionsAnyF
+vfwcvt.rtz.xu.f.v,both,"w&:v128, v128",v,VInstructionsAnyF
+vfwcvt.x.f.v,both,"w&:v128, v128",v,VInstructionsAnyF
+vfwcvt.xu.f.v,both,"w&:v128, v128",v,VInstructionsAnyF
+vfwcvtbf16.f.f.v,both,"w&:v128, v128",v,ZvfbfminOrZvfofp8min
+vfwmacc.vf,both,"rw:v128, f16/f32, v128",v,VInstructionsAnyF
+vfwmacc.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfwmaccbf16.vf,both,"rw:v128, f16, v128",v,Zvfbfwma
+vfwmaccbf16.vv,both,"rw:v128, v128, v128",v,Zvfbfwma
+vfwmsac.vf,both,"rw:v128, f16/f32, v128",v,VInstructionsAnyF
+vfwmsac.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfwmul.vf,both,"w&:v128, v128, f16/f32",v,VInstructionsAnyF
+vfwmul.vv,both,"w&:v128, v128, v128",v,VInstructionsAnyF
+vfwnmacc.vf,both,"rw:v128, f16/f32, v128",v,VInstructionsAnyF
+vfwnmacc.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfwnmsac.vf,both,"rw:v128, f16/f32, v128",v,VInstructionsAnyF
+vfwnmsac.vv,both,"rw:v128, v128, v128",v,VInstructionsAnyF
+vfwredosum.vs,both,"w&:v128, v128, v128",v,VInstructionsAnyF
+vfwredusum.vs,both,"w&:v128, v128, v128",v,VInstructionsAnyF
+vfwsub.vf,both,"w&:v128, v128, f16/f32",v,VInstructionsAnyF
+vfwsub.vv,both,"w&:v128, v128, v128",v,VInstructionsAnyF
+vfwsub.wf,both,"w&:v128, v128, f16/f32",v,VInstructionsAnyF
+vfwsub.wv,both,"w&:v128, v128, v128",v,VInstructionsAnyF
+vghsh.vv,both,"rw:v128, v128, v128",v,Zvkg
+vgmul.vv,both,"rw:v128, v128",v,Zvkg
+vid.v,both,w:v128,v,VInstructions
+viota.m,both,"w&:v128, v128",v,VInstructions
+vl1r.v,both,"w:v128, mem",v,VInstructions
+vl1re16.v,both,"w:v128, mem",v,VInstructions
+vl1re32.v,both,"w:v128, mem",v,VInstructions
+vl1re64.v,both,"w:v128, mem",v,VInstructionsI64
+vl1re8.v,both,"w:v128, mem",v,VInstructions
+vl2r.v,both,"w:v128, mem",v,VInstructions
+vl2re16.v,both,"w:v128, mem",v,VInstructions
+vl2re32.v,both,"w:v128, mem",v,VInstructions
+vl2re64.v,both,"w:v128, mem",v,VInstructionsI64
+vl2re8.v,both,"w:v128, mem",v,VInstructions
+vl4r.v,both,"w:v128, mem",v,VInstructions
+vl4re16.v,both,"w:v128, mem",v,VInstructions
+vl4re32.v,both,"w:v128, mem",v,VInstructions
+vl4re64.v,both,"w:v128, mem",v,VInstructionsI64
+vl4re8.v,both,"w:v128, mem",v,VInstructions
+vl8r.v,both,"w:v128, mem",v,VInstructions
+vl8re16.v,both,"w:v128, mem",v,VInstructions
+vl8re32.v,both,"w:v128, mem",v,VInstructions
+vl8re64.v,both,"w:v128, mem",v,VInstructionsI64
+vl8re8.v,both,"w:v128, mem",v,VInstructions
+vle16.v,both,"w:v128, mem",v,VInstructions
+vle16ff.v,both,"w:v128, mem",v,VInstructions
+vle32.v,both,"w:v128, mem",v,VInstructions
+vle32ff.v,both,"w:v128, mem",v,VInstructions
+vle64.v,both,"w:v128, mem",v,VInstructionsI64
+vle64ff.v,both,"w:v128, mem",v,VInstructionsI64
+vle8.v,both,"w:v128, mem",v,VInstructions
+vle8ff.v,both,"w:v128, mem",v,VInstructions
+vlm.v,both,"w:v128, mem",v,VInstructions
+vloxei16.v,both,"w:v128, mem, v128",v,VInstructions
+vloxei32.v,both,"w:v128, mem, v128",v,VInstructions
+vloxei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vloxei8.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg2ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg2ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg2ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vloxseg2ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg3ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg3ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg3ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vloxseg3ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg4ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg4ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg4ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vloxseg4ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg5ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg5ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg5ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vloxseg5ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg6ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg6ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg6ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vloxseg6ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg7ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg7ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg7ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vloxseg7ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg8ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg8ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vloxseg8ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vloxseg8ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vlse16.v,both,"w:v128, mem, r64",v,VInstructions
+vlse32.v,both,"w:v128, mem, r64",v,VInstructions
+vlse64.v,both,"w:v128, mem, r64",v,VInstructionsI64
+vlse8.v,both,"w:v128, mem, r64",v,VInstructions
+vlseg2e16.v,both,"w:v128, mem",v,VInstructions
+vlseg2e16ff.v,both,"w:v128, mem",v,VInstructions
+vlseg2e32.v,both,"w:v128, mem",v,VInstructions
+vlseg2e32ff.v,both,"w:v128, mem",v,VInstructions
+vlseg2e64.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg2e64ff.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg2e8.v,both,"w:v128, mem",v,VInstructions
+vlseg2e8ff.v,both,"w:v128, mem",v,VInstructions
+vlseg3e16.v,both,"w:v128, mem",v,VInstructions
+vlseg3e16ff.v,both,"w:v128, mem",v,VInstructions
+vlseg3e32.v,both,"w:v128, mem",v,VInstructions
+vlseg3e32ff.v,both,"w:v128, mem",v,VInstructions
+vlseg3e64.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg3e64ff.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg3e8.v,both,"w:v128, mem",v,VInstructions
+vlseg3e8ff.v,both,"w:v128, mem",v,VInstructions
+vlseg4e16.v,both,"w:v128, mem",v,VInstructions
+vlseg4e16ff.v,both,"w:v128, mem",v,VInstructions
+vlseg4e32.v,both,"w:v128, mem",v,VInstructions
+vlseg4e32ff.v,both,"w:v128, mem",v,VInstructions
+vlseg4e64.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg4e64ff.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg4e8.v,both,"w:v128, mem",v,VInstructions
+vlseg4e8ff.v,both,"w:v128, mem",v,VInstructions
+vlseg5e16.v,both,"w:v128, mem",v,VInstructions
+vlseg5e16ff.v,both,"w:v128, mem",v,VInstructions
+vlseg5e32.v,both,"w:v128, mem",v,VInstructions
+vlseg5e32ff.v,both,"w:v128, mem",v,VInstructions
+vlseg5e64.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg5e64ff.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg5e8.v,both,"w:v128, mem",v,VInstructions
+vlseg5e8ff.v,both,"w:v128, mem",v,VInstructions
+vlseg6e16.v,both,"w:v128, mem",v,VInstructions
+vlseg6e16ff.v,both,"w:v128, mem",v,VInstructions
+vlseg6e32.v,both,"w:v128, mem",v,VInstructions
+vlseg6e32ff.v,both,"w:v128, mem",v,VInstructions
+vlseg6e64.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg6e64ff.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg6e8.v,both,"w:v128, mem",v,VInstructions
+vlseg6e8ff.v,both,"w:v128, mem",v,VInstructions
+vlseg7e16.v,both,"w:v128, mem",v,VInstructions
+vlseg7e16ff.v,both,"w:v128, mem",v,VInstructions
+vlseg7e32.v,both,"w:v128, mem",v,VInstructions
+vlseg7e32ff.v,both,"w:v128, mem",v,VInstructions
+vlseg7e64.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg7e64ff.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg7e8.v,both,"w:v128, mem",v,VInstructions
+vlseg7e8ff.v,both,"w:v128, mem",v,VInstructions
+vlseg8e16.v,both,"w:v128, mem",v,VInstructions
+vlseg8e16ff.v,both,"w:v128, mem",v,VInstructions
+vlseg8e32.v,both,"w:v128, mem",v,VInstructions
+vlseg8e32ff.v,both,"w:v128, mem",v,VInstructions
+vlseg8e64.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg8e64ff.v,both,"w:v128, mem",v,VInstructionsI64
+vlseg8e8.v,both,"w:v128, mem",v,VInstructions
+vlseg8e8ff.v,both,"w:v128, mem",v,VInstructions
+vlsseg2e16.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg2e32.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg2e64.v,both,"w:v128, mem, r64",v,VInstructionsI64
+vlsseg2e8.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg3e16.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg3e32.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg3e64.v,both,"w:v128, mem, r64",v,VInstructionsI64
+vlsseg3e8.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg4e16.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg4e32.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg4e64.v,both,"w:v128, mem, r64",v,VInstructionsI64
+vlsseg4e8.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg5e16.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg5e32.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg5e64.v,both,"w:v128, mem, r64",v,VInstructionsI64
+vlsseg5e8.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg6e16.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg6e32.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg6e64.v,both,"w:v128, mem, r64",v,VInstructionsI64
+vlsseg6e8.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg7e16.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg7e32.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg7e64.v,both,"w:v128, mem, r64",v,VInstructionsI64
+vlsseg7e8.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg8e16.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg8e32.v,both,"w:v128, mem, r64",v,VInstructions
+vlsseg8e64.v,both,"w:v128, mem, r64",v,VInstructionsI64
+vlsseg8e8.v,both,"w:v128, mem, r64",v,VInstructions
+vluxei16.v,both,"w:v128, mem, v128",v,VInstructions
+vluxei32.v,both,"w:v128, mem, v128",v,VInstructions
+vluxei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vluxei8.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg2ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg2ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg2ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vluxseg2ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg3ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg3ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg3ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vluxseg3ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg4ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg4ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg4ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vluxseg4ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg5ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg5ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg5ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vluxseg5ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg6ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg6ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg6ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vluxseg6ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg7ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg7ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg7ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vluxseg7ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg8ei16.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg8ei32.v,both,"w:v128, mem, v128",v,VInstructions
+vluxseg8ei64.v,rv64,"w:v128, mem, v128",v,VInstructionsI64
+vluxseg8ei8.v,both,"w:v128, mem, v128",v,VInstructions
+vmacc.vv,both,"rw:v128, v128, v128",v,VInstructions
+vmacc.vx,both,"rw:v128, r64, v128",v,VInstructions
+vmadc.vi,both,"w&:v128, v128, immi5",v,VInstructions
+vmadc.vim,both,"w&:v128, v128, immi5, $v0",v,VInstructions
+vmadc.vv,both,"w&:v128, v128, v128",v,VInstructions
+vmadc.vvm,both,"w&:v128, v128, v128, $v0",v,VInstructions
+vmadc.vx,both,"w&:v128, v128, r64",v,VInstructions
+vmadc.vxm,both,"w&:v128, v128, r64, $v0",v,VInstructions
+vmadd.vv,both,"rw:v128, v128, v128",v,VInstructions
+vmadd.vx,both,"rw:v128, r64, v128",v,VInstructions
+vmand.mm,both,"w:v128, v128, v128",v,VInstructions
+vmandn.mm,both,"w:v128, v128, v128",v,VInstructions
+vmax.vv,both,"w:v128, v128, v128",v,VInstructions
+vmax.vx,both,"w:v128, v128, r64",v,VInstructions
+vmaxu.vv,both,"w:v128, v128, v128",v,VInstructions
+vmaxu.vx,both,"w:v128, v128, r64",v,VInstructions
+vmclr.m,both,rw:v128,v,VInstructions
+vmerge.vim,both,"w:v128, v128, immi5, $v0",v,VInstructions
+vmerge.vvm,both,"w:v128, v128, v128, $v0",v,VInstructions
+vmerge.vxm,both,"w:v128, v128, r64, $v0",v,VInstructions
+vmfeq.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vmfeq.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vmfge.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vmfge.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vmfgt.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vmfgt.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vmfle.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vmfle.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vmflt.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vmflt.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vmfne.vf,both,"w:v128, v128, f16/f32/f64",v,VInstructionsAnyF
+vmfne.vv,both,"w:v128, v128, v128",v,VInstructionsAnyF
+vmin.vv,both,"w:v128, v128, v128",v,VInstructions
+vmin.vx,both,"w:v128, v128, r64",v,VInstructions
+vminu.vv,both,"w:v128, v128, v128",v,VInstructions
+vminu.vx,both,"w:v128, v128, r64",v,VInstructions
+vmmv.m,both,"w:v128, v128",v,VInstructions
+vmnand.mm,both,"w:v128, v128, v128",v,VInstructions
+vmnor.mm,both,"w:v128, v128, v128",v,VInstructions
+vmnot.m,both,"w:v128, v128",v,VInstructions
+vmor.mm,both,"w:v128, v128, v128",v,VInstructions
+vmorn.mm,both,"w:v128, v128, v128",v,VInstructions
+vmsbc.vv,both,"w&:v128, v128, v128",v,VInstructions
+vmsbc.vvm,both,"w&:v128, v128, v128, $v0",v,VInstructions
+vmsbc.vx,both,"w&:v128, v128, r64",v,VInstructions
+vmsbc.vxm,both,"w&:v128, v128, r64, $v0",v,VInstructions
+vmsbf.m,both,"w&:v128, v128",v,VInstructions
+vmseq.vi,both,"w:v128, v128, immi5",v,VInstructions
+vmseq.vv,both,"w:v128, v128, v128",v,VInstructions
+vmseq.vx,both,"w:v128, v128, r64",v,VInstructions
+vmset.m,both,rw:v128,v,VInstructions
+vmsge.vi,both,"w:v128, v128, immi6",v,VInstructions
+vmsge.vv,both,"w:v128, v128, v128",v,VInstructions
+vmsge.vx,both,"w:v128, v128, r64",v,VInstructions
+vmsgeu.vi,both,"w:v128, v128, immi6",v,VInstructions
+vmsgeu.vv,both,"w:v128, v128, v128",v,VInstructions
+vmsgeu.vx,both,"w:v128, v128, r64",v,VInstructions
+vmsgt.vi,both,"w:v128, v128, immi5",v,VInstructions
+vmsgt.vv,both,"w:v128, v128, v128",v,VInstructions
+vmsgt.vx,both,"w:v128, v128, r64",v,VInstructions
+vmsgtu.vi,both,"w:v128, v128, immi5",v,VInstructions
+vmsgtu.vv,both,"w:v128, v128, v128",v,VInstructions
+vmsgtu.vx,both,"w:v128, v128, r64",v,VInstructions
+vmsif.m,both,"w&:v128, v128",v,VInstructions
+vmsle.vi,both,"w:v128, v128, immi5",v,VInstructions
+vmsle.vv,both,"w:v128, v128, v128",v,VInstructions
+vmsle.vx,both,"w:v128, v128, r64",v,VInstructions
+vmsleu.vi,both,"w:v128, v128, immi5",v,VInstructions
+vmsleu.vv,both,"w:v128, v128, v128",v,VInstructions
+vmsleu.vx,both,"w:v128, v128, r64",v,VInstructions
+vmslt.vi,both,"w:v128, v128, immi6",v,VInstructions
+vmslt.vv,both,"w:v128, v128, v128",v,VInstructions
+vmslt.vx,both,"w:v128, v128, r64",v,VInstructions
+vmsltu.vi,both,"w:v128, v128, immi6",v,VInstructions
+vmsltu.vv,both,"w:v128, v128, v128",v,VInstructions
+vmsltu.vx,both,"w:v128, v128, r64",v,VInstructions
+vmsne.vi,both,"w:v128, v128, immi5",v,VInstructions
+vmsne.vv,both,"w:v128, v128, v128",v,VInstructions
+vmsne.vx,both,"w:v128, v128, r64",v,VInstructions
+vmsof.m,both,"w&:v128, v128",v,VInstructions
+vmul.vv,both,"w:v128, v128, v128",v,VInstructions
+vmul.vx,both,"w:v128, v128, r64",v,VInstructions
+vmulh.vv,both,"w:v128, v128, v128",v,VInstructions
+vmulh.vx,both,"w:v128, v128, r64",v,VInstructions
+vmulhsu.vv,both,"w:v128, v128, v128",v,VInstructions
+vmulhsu.vx,both,"w:v128, v128, r64",v,VInstructions
+vmulhu.vv,both,"w:v128, v128, v128",v,VInstructions
+vmulhu.vx,both,"w:v128, v128, r64",v,VInstructions
+vmv.s.x,both,"rw:v128, r64",v,VInstructions
+vmv.v.i,both,"w:v128, immi5",v,VInstructions
+vmv.v.v,both,"w:v128, v128",v,VInstructions
+vmv.v.x,both,"w:v128, r64",v,VInstructions
+vmv.x.s,both,"w:r64, v128",,VInstructions
+vmv1r.v,both,"w:v128, v128",v,VInstructions
+vmv2r.v,both,"w:v128, v128",v,VInstructions
+vmv4r.v,both,"w:v128, v128",v,VInstructions
+vmv8r.v,both,"w:v128, v128",v,VInstructions
+vmxnor.mm,both,"w:v128, v128, v128",v,VInstructions
+vmxor.mm,both,"w:v128, v128, v128",v,VInstructions
+vnclip.wi,both,"w&:v128, v128, immu5",v,VInstructions
+vnclip.wv,both,"w&:v128, v128, v128",v,VInstructions
+vnclip.wx,both,"w&:v128, v128, r64",v,VInstructions
+vnclipu.wi,both,"w&:v128, v128, immu5",v,VInstructions
+vnclipu.wv,both,"w&:v128, v128, v128",v,VInstructions
+vnclipu.wx,both,"w&:v128, v128, r64",v,VInstructions
+vncvt.x.x.w,both,"w&:v128, v128",v,VInstructions
+vneg.v,both,"w:v128, v128",v,VInstructions
+vnmsac.vv,both,"rw:v128, v128, v128",v,VInstructions
+vnmsac.vx,both,"rw:v128, r64, v128",v,VInstructions
+vnmsub.vv,both,"rw:v128, v128, v128",v,VInstructions
+vnmsub.vx,both,"rw:v128, r64, v128",v,VInstructions
+vnot.v,both,"w:v128, v128",v,VInstructions
+vnsra.wi,both,"w&:v128, v128, immu5",v,VInstructions
+vnsra.wv,both,"w&:v128, v128, v128",v,VInstructions
+vnsra.wx,both,"w&:v128, v128, r64",v,VInstructions
+vnsrl.wi,both,"w&:v128, v128, immu5",v,VInstructions
+vnsrl.wv,both,"w&:v128, v128, v128",v,VInstructions
+vnsrl.wx,both,"w&:v128, v128, r64",v,VInstructions
+vor.vi,both,"w:v128, v128, immi5",v,VInstructions
+vor.vv,both,"w:v128, v128, v128",v,VInstructions
+vor.vx,both,"w:v128, v128, r64",v,VInstructions
+vredand.vs,both,"w:v128, v128, v128",v,VInstructions
+vredmax.vs,both,"w:v128, v128, v128",v,VInstructions
+vredmaxu.vs,both,"w:v128, v128, v128",v,VInstructions
+vredmin.vs,both,"w:v128, v128, v128",v,VInstructions
+vredminu.vs,both,"w:v128, v128, v128",v,VInstructions
+vredor.vs,both,"w:v128, v128, v128",v,VInstructions
+vredsum.vs,both,"w:v128, v128, v128",v,VInstructions
+vredxor.vs,both,"w:v128, v128, v128",v,VInstructions
+vrem.vv,both,"w:v128, v128, v128",v,VInstructions
+vrem.vx,both,"w:v128, v128, r64",v,VInstructions
+vremu.vv,both,"w:v128, v128, v128",v,VInstructions
+vremu.vx,both,"w:v128, v128, r64",v,VInstructions
+vrev8.v,both,"w:v128, v128",v,Zvkb
+vrgather.vi,both,"w&:v128, v128, immu5",v,VInstructions
+vrgather.vv,both,"w&:v128, v128, v128",v,VInstructions
+vrgather.vx,both,"w&:v128, v128, r64",v,VInstructions
+vrgatherei16.vv,both,"w&:v128, v128, v128",v,VInstructions
+vrol.vv,both,"w:v128, v128, v128",v,Zvkb
+vrol.vx,both,"w:v128, v128, r64",v,Zvkb
+vror.vi,both,"w:v128, v128, immu6",v,Zvkb
+vror.vv,both,"w:v128, v128, v128",v,Zvkb
+vror.vx,both,"w:v128, v128, r64",v,Zvkb
+vrsub.vi,both,"w:v128, v128, immi5",v,VInstructions
+vrsub.vx,both,"w:v128, v128, r64",v,VInstructions
+vs1r.v,both,"v128, w:mem",,VInstructions
+vs2r.v,both,"v128, w:mem",,VInstructions
+vs4r.v,both,"v128, w:mem",,VInstructions
+vs8r.v,both,"v128, w:mem",,VInstructions
+vsadd.vi,both,"w:v128, v128, immi5",v,VInstructions
+vsadd.vv,both,"w:v128, v128, v128",v,VInstructions
+vsadd.vx,both,"w:v128, v128, r64",v,VInstructions
+vsaddu.vi,both,"w:v128, v128, immi5",v,VInstructions
+vsaddu.vv,both,"w:v128, v128, v128",v,VInstructions
+vsaddu.vx,both,"w:v128, v128, r64",v,VInstructions
+vsbc.vvm,both,"w:v128, v128, v128, $v0",v,VInstructions
+vsbc.vxm,both,"w:v128, v128, r64, $v0",v,VInstructions
+vse16.v,both,"v128, w:mem",,VInstructions
+vse32.v,both,"v128, w:mem",,VInstructions
+vse64.v,both,"v128, w:mem",,VInstructionsI64
+vse8.v,both,"v128, w:mem",,VInstructions
+vsetivli,both,"w:r64, immu5, immu12",,VInstructions
+vsetvl,both,"w:r64, r64, r64",,VInstructions
+vsetvli,both,"w:r64, r64, immu12",,VInstructions
+vsext.vf2,both,"w:v128, v128",v,VInstructions
+vsext.vf4,both,"w:v128, v128",v,VInstructions
+vsext.vf8,both,"w:v128, v128",v,VInstructions
+vsha2ch.vv,both,"rw:v128, v128, v128",v,Zvknha
+vsha2cl.vv,both,"rw:v128, v128, v128",v,Zvknha
+vsha2ms.vv,both,"rw:v128, v128, v128",v,Zvknha
+vslide1down.vx,both,"w:v128, v128, r64",v,VInstructions
+vslide1up.vx,both,"w&:v128, v128, r64",v,VInstructions
+vslidedown.vi,both,"w:v128, v128, immu5",v,VInstructions
+vslidedown.vx,both,"w:v128, v128, r64",v,VInstructions
+vslideup.vi,both,"w&:v128, v128, immu5",v,VInstructions
+vslideup.vx,both,"w&:v128, v128, r64",v,VInstructions
+vsll.vi,both,"w:v128, v128, immu5",v,VInstructions
+vsll.vv,both,"w:v128, v128, v128",v,VInstructions
+vsll.vx,both,"w:v128, v128, r64",v,VInstructions
+vsm.v,both,"v128, w:mem",,VInstructions
+vsm3c.vi,both,"rw:v128, v128, immu5",v,Zvksh
+vsm3me.vv,both,"w:v128, v128, v128",v,Zvksh
+vsm4k.vi,both,"w:v128, v128, immu5",v,Zvksed
+vsm4r.vs,both,"rw:v128, v128",v,Zvksed
+vsm4r.vv,both,"rw:v128, v128",v,Zvksed
+vsmul.vv,both,"w:v128, v128, v128",v,VInstructions
+vsmul.vx,both,"w:v128, v128, r64",v,VInstructions
+vsoxei16.v,both,"v128, w:mem, v128",,VInstructions
+vsoxei32.v,both,"v128, w:mem, v128",,VInstructions
+vsoxei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsoxei8.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg2ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg2ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg2ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsoxseg2ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg3ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg3ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg3ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsoxseg3ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg4ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg4ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg4ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsoxseg4ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg5ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg5ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg5ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsoxseg5ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg6ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg6ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg6ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsoxseg6ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg7ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg7ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg7ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsoxseg7ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg8ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg8ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsoxseg8ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsoxseg8ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsra.vi,both,"w:v128, v128, immu5",v,VInstructions
+vsra.vv,both,"w:v128, v128, v128",v,VInstructions
+vsra.vx,both,"w:v128, v128, r64",v,VInstructions
+vsrl.vi,both,"w:v128, v128, immu5",v,VInstructions
+vsrl.vv,both,"w:v128, v128, v128",v,VInstructions
+vsrl.vx,both,"w:v128, v128, r64",v,VInstructions
+vsse16.v,both,"v128, w:mem, r64",,VInstructions
+vsse32.v,both,"v128, w:mem, r64",,VInstructions
+vsse64.v,both,"v128, w:mem, r64",,VInstructionsI64
+vsse8.v,both,"v128, w:mem, r64",,VInstructions
+vsseg2e16.v,both,"v128, w:mem",,VInstructions
+vsseg2e32.v,both,"v128, w:mem",,VInstructions
+vsseg2e64.v,both,"v128, w:mem",,VInstructionsI64
+vsseg2e8.v,both,"v128, w:mem",,VInstructions
+vsseg3e16.v,both,"v128, w:mem",,VInstructions
+vsseg3e32.v,both,"v128, w:mem",,VInstructions
+vsseg3e64.v,both,"v128, w:mem",,VInstructionsI64
+vsseg3e8.v,both,"v128, w:mem",,VInstructions
+vsseg4e16.v,both,"v128, w:mem",,VInstructions
+vsseg4e32.v,both,"v128, w:mem",,VInstructions
+vsseg4e64.v,both,"v128, w:mem",,VInstructionsI64
+vsseg4e8.v,both,"v128, w:mem",,VInstructions
+vsseg5e16.v,both,"v128, w:mem",,VInstructions
+vsseg5e32.v,both,"v128, w:mem",,VInstructions
+vsseg5e64.v,both,"v128, w:mem",,VInstructionsI64
+vsseg5e8.v,both,"v128, w:mem",,VInstructions
+vsseg6e16.v,both,"v128, w:mem",,VInstructions
+vsseg6e32.v,both,"v128, w:mem",,VInstructions
+vsseg6e64.v,both,"v128, w:mem",,VInstructionsI64
+vsseg6e8.v,both,"v128, w:mem",,VInstructions
+vsseg7e16.v,both,"v128, w:mem",,VInstructions
+vsseg7e32.v,both,"v128, w:mem",,VInstructions
+vsseg7e64.v,both,"v128, w:mem",,VInstructionsI64
+vsseg7e8.v,both,"v128, w:mem",,VInstructions
+vsseg8e16.v,both,"v128, w:mem",,VInstructions
+vsseg8e32.v,both,"v128, w:mem",,VInstructions
+vsseg8e64.v,both,"v128, w:mem",,VInstructionsI64
+vsseg8e8.v,both,"v128, w:mem",,VInstructions
+vssra.vi,both,"w:v128, v128, immu5",v,VInstructions
+vssra.vv,both,"w:v128, v128, v128",v,VInstructions
+vssra.vx,both,"w:v128, v128, r64",v,VInstructions
+vssrl.vi,both,"w:v128, v128, immu5",v,VInstructions
+vssrl.vv,both,"w:v128, v128, v128",v,VInstructions
+vssrl.vx,both,"w:v128, v128, r64",v,VInstructions
+vssseg2e16.v,both,"v128, w:mem, r64",,VInstructions
+vssseg2e32.v,both,"v128, w:mem, r64",,VInstructions
+vssseg2e64.v,both,"v128, w:mem, r64",,VInstructionsI64
+vssseg2e8.v,both,"v128, w:mem, r64",,VInstructions
+vssseg3e16.v,both,"v128, w:mem, r64",,VInstructions
+vssseg3e32.v,both,"v128, w:mem, r64",,VInstructions
+vssseg3e64.v,both,"v128, w:mem, r64",,VInstructionsI64
+vssseg3e8.v,both,"v128, w:mem, r64",,VInstructions
+vssseg4e16.v,both,"v128, w:mem, r64",,VInstructions
+vssseg4e32.v,both,"v128, w:mem, r64",,VInstructions
+vssseg4e64.v,both,"v128, w:mem, r64",,VInstructionsI64
+vssseg4e8.v,both,"v128, w:mem, r64",,VInstructions
+vssseg5e16.v,both,"v128, w:mem, r64",,VInstructions
+vssseg5e32.v,both,"v128, w:mem, r64",,VInstructions
+vssseg5e64.v,both,"v128, w:mem, r64",,VInstructionsI64
+vssseg5e8.v,both,"v128, w:mem, r64",,VInstructions
+vssseg6e16.v,both,"v128, w:mem, r64",,VInstructions
+vssseg6e32.v,both,"v128, w:mem, r64",,VInstructions
+vssseg6e64.v,both,"v128, w:mem, r64",,VInstructionsI64
+vssseg6e8.v,both,"v128, w:mem, r64",,VInstructions
+vssseg7e16.v,both,"v128, w:mem, r64",,VInstructions
+vssseg7e32.v,both,"v128, w:mem, r64",,VInstructions
+vssseg7e64.v,both,"v128, w:mem, r64",,VInstructionsI64
+vssseg7e8.v,both,"v128, w:mem, r64",,VInstructions
+vssseg8e16.v,both,"v128, w:mem, r64",,VInstructions
+vssseg8e32.v,both,"v128, w:mem, r64",,VInstructions
+vssseg8e64.v,both,"v128, w:mem, r64",,VInstructionsI64
+vssseg8e8.v,both,"v128, w:mem, r64",,VInstructions
+vssub.vv,both,"w:v128, v128, v128",v,VInstructions
+vssub.vx,both,"w:v128, v128, r64",v,VInstructions
+vssubu.vv,both,"w:v128, v128, v128",v,VInstructions
+vssubu.vx,both,"w:v128, v128, r64",v,VInstructions
+vsub.vv,both,"w:v128, v128, v128",v,VInstructions
+vsub.vx,both,"w:v128, v128, r64",v,VInstructions
+vsuxei16.v,both,"v128, w:mem, v128",,VInstructions
+vsuxei32.v,both,"v128, w:mem, v128",,VInstructions
+vsuxei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsuxei8.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg2ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg2ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg2ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsuxseg2ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg3ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg3ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg3ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsuxseg3ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg4ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg4ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg4ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsuxseg4ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg5ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg5ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg5ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsuxseg5ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg6ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg6ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg6ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsuxseg6ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg7ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg7ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg7ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsuxseg7ei8.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg8ei16.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg8ei32.v,both,"v128, w:mem, v128",,VInstructions
+vsuxseg8ei64.v,rv64,"v128, w:mem, v128",,VInstructionsI64
+vsuxseg8ei8.v,both,"v128, w:mem, v128",,VInstructions
+vwadd.vv,both,"w&:v128, v128, v128",v,VInstructions
+vwadd.vx,both,"w&:v128, v128, r64",v,VInstructions
+vwadd.wv,both,"w&:v128, v128, v128",v,VInstructions
+vwadd.wx,both,"w&:v128, v128, r64",v,VInstructions
+vwaddu.vv,both,"w&:v128, v128, v128",v,VInstructions
+vwaddu.vx,both,"w&:v128, v128, r64",v,VInstructions
+vwaddu.wv,both,"w&:v128, v128, v128",v,VInstructions
+vwaddu.wx,both,"w&:v128, v128, r64",v,VInstructions
+vwcvt.x.x.v,both,"w&:v128, v128",v,VInstructions
+vwcvtu.x.x.v,both,"w&:v128, v128",v,VInstructions
+vwmacc.vv,both,"rw:v128, v128, v128",v,VInstructions
+vwmacc.vx,both,"rw:v128, r64, v128",v,VInstructions
+vwmaccsu.vv,both,"rw:v128, v128, v128",v,VInstructions
+vwmaccsu.vx,both,"rw:v128, r64, v128",v,VInstructions
+vwmaccu.vv,both,"rw:v128, v128, v128",v,VInstructions
+vwmaccu.vx,both,"rw:v128, r64, v128",v,VInstructions
+vwmaccus.vx,both,"rw:v128, r64, v128",v,VInstructions
+vwmul.vv,both,"w&:v128, v128, v128",v,VInstructions
+vwmul.vx,both,"w&:v128, v128, r64",v,VInstructions
+vwmulsu.vv,both,"w&:v128, v128, v128",v,VInstructions
+vwmulsu.vx,both,"w&:v128, v128, r64",v,VInstructions
+vwmulu.vv,both,"w&:v128, v128, v128",v,VInstructions
+vwmulu.vx,both,"w&:v128, v128, r64",v,VInstructions
+vwredsum.vs,both,"w&:v128, v128, v128",v,VInstructions
+vwredsumu.vs,both,"w&:v128, v128, v128",v,VInstructions
+vwsll.vi,both,"w&:v128, v128, immu5",v,Zvbb
+vwsll.vv,both,"w&:v128, v128, v128",v,Zvbb
+vwsll.vx,both,"w&:v128, v128, r64",v,Zvbb
+vwsub.vv,both,"w&:v128, v128, v128",v,VInstructions
+vwsub.vx,both,"w&:v128, v128, r64",v,VInstructions
+vwsub.wv,both,"w&:v128, v128, v128",v,VInstructions
+vwsub.wx,both,"w&:v128, v128, r64",v,VInstructions
+vwsubu.vv,both,"w&:v128, v128, v128",v,VInstructions
+vwsubu.vx,both,"w&:v128, v128, r64",v,VInstructions
+vwsubu.wv,both,"w&:v128, v128, v128",v,VInstructions
+vwsubu.wx,both,"w&:v128, v128, r64",v,VInstructions
+vxor.vi,both,"w:v128, v128, immi5",v,VInstructions
+vxor.vv,both,"w:v128, v128, v128",v,VInstructions
+vxor.vx,both,"w:v128, v128, r64",v,VInstructions
+vzext.vf2,both,"w:v128, v128",v,VInstructions
+vzext.vf4,both,"w:v128, v128",v,VInstructions
+vzext.vf8,both,"w:v128, v128",v,VInstructions
+wfi,both,,,
+wrs.nto,both,,,Zawrs
+wrs.sto,both,,,Zawrs
+xnor,both,"w:r64, r64, r64",,ZbbOrZbkb
+xor,both,"w:r64, r64, immi12",,
+xor,both,"w:r64, r64, r64",,
+xori,both,"w:r64, r64, immi12",,
+xperm4,both,"w:r64, r64, r64",,Zbkx
+xperm8,both,"w:r64, r64, r64",,Zbkx
+zext.b,both,"w:r64, r64",,
+zext.h,both,"w:r64, r64",,
+zext.h,rv32,"w:r64, r64",,ZbbOrZbkb
+zext.h,rv64,"w:r64, r64",,ZbbOrZbkb
+zext.w,rv64,"w:r64, r64",,
+zip,rv32,"w:r64, r64",,Zbkb

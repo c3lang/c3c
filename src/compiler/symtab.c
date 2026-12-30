@@ -40,6 +40,7 @@ const char *builtin_defines[NUMBER_OF_BUILTIN_DEFINES];
 const char *type_property_list[NUMBER_OF_TYPE_PROPERTIES];
 const char *builtin_feats[NUMBER_OF_BUILTIN_FEATURES];
 const char *kw_at_align;
+const char *kw_at_clobber;
 const char *kw_at_deprecated;
 const char *kw_at_ensure;
 const char *kw_at_enum_lookup;
@@ -452,6 +453,7 @@ void symtab_init(uint32_t capacity)
 	kw_at_enum_lookup = KW_DEF("@enum_lookup");
 	kw_at_jump = KW_DEF("@jump");
 	kw_at_align = KW_DEF("@align");
+	kw_at_clobber = KW_DEF("@clobber");
 	kw_at_simd = KW_DEF("@simd");
 	kw_at_param = KW_DEF("@param");
 	kw_at_pure = KW_DEF("@pure");
@@ -490,6 +492,7 @@ void symtab_init(uint32_t capacity)
 	attribute_list[ATTRIBUTE_MUSTINIT] = KW_DEF("@mustinit");
 	attribute_list[ATTRIBUTE_NAKED] = KW_DEF("@naked");
 	attribute_list[ATTRIBUTE_NOALIAS] = KW_DEF("@noalias");
+	attribute_list[ATTRIBUTE_NOANALYSIS] = KW_DEF("@noanalysis");
 	attribute_list[ATTRIBUTE_NODISCARD] = KW_DEF("@nodiscard");
 	attribute_list[ATTRIBUTE_NOINIT] = KW_DEF("@noinit");
 	attribute_list[ATTRIBUTE_NOINLINE] = KW_DEF("@noinline");

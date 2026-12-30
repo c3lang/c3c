@@ -158,11 +158,12 @@ bool c_can_emit_static_initializer(Expr *expr)
 		case EXPR_PTR_TO_INT:
 		case EXPR_EXT_TRUNC:
 			// C has no constant for an address as an integer of another size. Other integers are folded by now.
-			return type_size(expr->type) == type_size(type_uptr) && c_can_emit_static_initializer(expr->inner_expr);
+			return !type_flat_is_vector(expr->type) && type_size(expr->type) == type_size(type_uptr) && c_can_emit_static_initializer(expr->inner_expr);
 		case EXPR_RECAST:
 		case EXPR_ADDR_CONVERSION:
 		case EXPR_RVALUE:
 		case EXPR_INT_TO_PTR:
+			return !type_flat_is_vector(expr->type) && c_can_emit_static_initializer(expr->inner_expr);
 		case EXPR_SCALAR_TO_VECTOR:
 		case EXPR_VECTOR_FROM_ARRAY:
 		case EXPR_VECTOR_TO_ARRAY:
@@ -502,7 +503,7 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 		}
 		case EXPR_POINTER_OFFSET:
 			PRINTF("(%s)(", tname);
-			c_emit_const_pointer_offset(c, exprptr(expr->pointer_offset_expr.ptr), type);
+			c_emit_const_pointer_offset(c, exprptr(expr->pointer_offset_expr.ptr), expr->type);
 			PRINT(" + ");
 			c_emit_const_init_expr(c, exprptr(expr->pointer_offset_expr.offset), type_sz);
 			PRINT(")");

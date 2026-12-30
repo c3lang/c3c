@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 fn void init1() @init("hello") // #error: Expected an integer compile time constant value
 {

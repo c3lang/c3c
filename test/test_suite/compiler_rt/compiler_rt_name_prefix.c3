@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 module compiler_rtx;
 
 tlocal int tl;

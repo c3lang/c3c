@@ -908,6 +908,9 @@ fn void _window_set_dnd(GfxWindow* win, bool allow)
 	$if $feat(WIN32):
 		win32::dragAcceptFiles(win.src.window, (int)allow);
 	$endif
+	$if $feat(WASM):
+		gfxJsSetAllowDnd(win, allow);
+	$endif
 }
 
 fn void _window_set_floating(GfxWindow* win, bool floating)

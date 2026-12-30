@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 typedef DistinctInt = inline int;
 typedef DistinctInt2 = inline DistinctInt;
 

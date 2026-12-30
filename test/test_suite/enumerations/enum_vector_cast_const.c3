@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Foo { A, B }
 const int[<2>] OK = { 1, 1 };
 const int[<2>] TOO_BIG = { 0, 2 };

@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn void main()
 {
 	for (int i = 0; ; )

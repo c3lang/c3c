@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: macos-x64
 
 int foo = 2.2 ? 1 : 2;

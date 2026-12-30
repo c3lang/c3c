@@ -185,6 +185,14 @@ void abort(void);
 #define __C3_INTERRUPT(kind) __attribute__((kind))
 #define __C3_SECTION_FN(name) __attribute__((section(name)))
 #define __C3_SECTION_VAR(name) __attribute__((section(name)))
+// The constraint for a function used by name in inline asm. gcc rejects "s" and "S" for a function that may be in another library.
+#if !defined(__clang__)
+#define __C3_ASM_SYMBOL "X"
+#elif defined(__x86_64__) || defined(__i386__)
+#define __C3_ASM_SYMBOL "s"
+#else
+#define __C3_ASM_SYMBOL "S"
+#endif
 #ifdef __MMX__
 #define __C3_CLOBBER_MMX(reg) , reg
 #else

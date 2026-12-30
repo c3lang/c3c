@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #opt: --warn-deadcode=no
 // #opt: --warn-bugs=error
 module test;

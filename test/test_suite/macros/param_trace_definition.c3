@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 
 macro bool @unlikely(bool #value, $probability = 1.0) @builtin
 {

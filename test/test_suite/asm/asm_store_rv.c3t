@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // #target: elf-riscv32
 module test;
 
@@ -14,4 +16,4 @@ fn void main(String[] args)
 
 /* #expect: test.ll
 
-"lw a4, $1\0Asw a4, $0\0A", "=*m,*m,~{x14},~{memory}"(ptr elementtype(i32) %y, ptr elementtype(i32) %x)
+"lw a4, $1\0Asw a4, $0\0A", "=*A,*A,~{x14},~{memory}"(ptr elementtype(i32) %y, ptr elementtype(i32) %x)

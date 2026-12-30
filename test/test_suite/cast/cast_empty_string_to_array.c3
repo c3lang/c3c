@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // An empty constant string converts to an array just like "a" does: the array is all zeros.

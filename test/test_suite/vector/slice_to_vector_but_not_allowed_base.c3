@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 // Repro issue #2039
 module foo;
 struct Foo { void* x; }

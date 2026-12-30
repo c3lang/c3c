@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 
 // Check that 0 <= buf is ok.
 <*

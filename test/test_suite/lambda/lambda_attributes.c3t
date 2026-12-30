@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #target: macos-x64
 module test;
 
@@ -10,7 +11,7 @@ IntFn lambda_naked @export = fn () @naked { asm("ret"); };
 ; Function Attrs: naked noinline nounwind uwtable
 define internal i32 @"test.$global$lambda2"() #0 {
 entry:
-  call void asm sideeffect "ret", "~{dirflag},~{fpsr},~{flags},~{memory}"()
+  call void asm sideeffect "ret", "~{flags},~{dirflag},~{fpsr}"()
   unreachable
 }
 

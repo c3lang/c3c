@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 <*
  @param [&init] a
  @param [&drop] b

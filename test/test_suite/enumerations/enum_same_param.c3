@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 enum Test : (int a, int b)
 {
 	FOO { 1, 2 }

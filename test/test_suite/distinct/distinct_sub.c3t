@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --strip-unused=no
 typedef Foo @constinit = inline uint;
 
 macro @test($abc)

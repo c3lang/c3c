@@ -1,0 +1,18 @@
+// #target: linux-aarch64
+// #min-llvm: 23
+module test;
+
+fn void hints() @export
+{
+	asm { paciasp; }
+	asm { hint 8; }
+}
+
+/* #expect: test.ll
+
+define void @test__hints() #0 {
+entry:
+  call void asm sideeffect "paciasp \0A", "~{x30},~{memory}"()
+  call void asm sideeffect "hint 8\0A", "~{x16},~{x17},~{x30},~{memory}"()
+  ret void
+}

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 macro check_type($Type)

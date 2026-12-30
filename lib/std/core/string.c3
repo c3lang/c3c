@@ -596,11 +596,7 @@ fn sz String.count(self, String substr)
 *>
 fn sz? String.index_of_char(self, char character)
 {
-	foreach (i, c : self)
-	{
-		if (c == character) return i;
-	}
-	return NOT_FOUND~;
+	return string_index_of_char_from(self, character, 0);
 }
 
 <*
@@ -632,20 +628,17 @@ fn sz? String.index_of_chars(String self, char[] characters)
  @param [in] self
  @param character : "The character to look for"
  @param start_index : "The index to start with, may exceed max index."
- @pure
- @ensure return < self.len
+
  @return "the index of the character"
  @return? NOT_FOUND : "if the character cannot be found starting from the start_index"
+
+ @require start_index >= 0 : "The start index may not be negative"
+ @ensure return < self.len
+ @pure
 *>
 fn sz? String.index_of_char_from(self, char character, sz start_index)
 {
-	sz len = self.len;
-	if (len <= start_index) return NOT_FOUND~;
-	for (sz i = start_index; i < len; i++)
-	{
-		if (self[i] == character) return i;
-	}
-	return NOT_FOUND~;
+	return string_index_of_char_from(self, character, start_index);
 }
 
 <*
@@ -660,11 +653,7 @@ fn sz? String.index_of_char_from(self, char character, sz start_index)
 *>
 fn sz? String.rindex_of_char(self, char character)
 {
-	foreach_r (i, c : self)
-	{
-		if (c == character) return i;
-	}
-	return NOT_FOUND~;
+	return string_rindex_of_char(self, character);
 }
 
 <*
@@ -685,12 +674,7 @@ fn sz? String.index_of(self, String substr)
 	if (!needed) return 0;
 	if (self.len < needed) return NOT_FOUND~;
 	if (needed == 1) return self.index_of_char(substr[0]) @inline;
-	char first = substr[0];
-	foreach (i, c: self[..^needed])
-	{
-		if (c == first && self[i : needed] == substr) return i;
-	}
-	return NOT_FOUND~;
+	return string_index_of(self, substr);
 }
 
 <*
@@ -708,15 +692,9 @@ fn sz? String.rindex_of(self, String substr)
 {
 	sz needed = substr.len;
 	if (needed == 0) return self.len;
-	if (self.len >= needed)
-	{
-		char first = substr[0];
-		foreach_r (i, c: self[..^needed])
-		{
-			if (c == first && self[i : needed] == substr) return i;
-		}
-	}
-	return NOT_FOUND~;
+	if (self.len < needed) return NOT_FOUND~;
+	if (needed == 1) return self.rindex_of_char(substr[0]) @inline;
+	return string_rindex_of(self, substr);
 }
 
 <*
@@ -965,7 +943,7 @@ fn Char32[]? String.to_temp_utf32(self) => self.to_utf32(tmem);
 *>
 fn void String.convert_to_lower(self)
 {
-	foreach (&c : self) if (c.is_upper() @pure) *c += 'a' - 'A';
+	string_flip_case(self, 'A');
 }
 
 <*
@@ -996,7 +974,7 @@ fn String String.to_lower_tcopy(self)
 *>
 fn void String.convert_to_upper(self)
 {
-	foreach (&c : self) if (c.is_lower() @pure) *c -= 'a' - 'A';
+	string_flip_case(self, 'a');
 }
 
 <*
@@ -1286,6 +1264,12 @@ fn sz String.utf8_codepoints(s)
 *>
 fn IntType? to_integer(String self, int base = 10) <IntType>
 {
+	// Plain decimal digits are by far the most common.
+	if (base == 10 && self.len > 0)
+	{
+		bool negative = IntType::min != 0 && self[0] == '-';
+		if (try result = decimal_to_integer(self[(sz)negative..], negative, IntType)) return result;
+	}
 	sz len = self.len;
 	sz index = 0;
 	char* ptr = self.ptr;
@@ -1552,3 +1536,4 @@ fn String? Splitter.next(&self)
 		return self.string[current..];
 	}
 }
+

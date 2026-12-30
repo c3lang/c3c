@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 macro int abc(int x) { return 1; }
 macro int? def2(int y) @maydiscard { return 1; }

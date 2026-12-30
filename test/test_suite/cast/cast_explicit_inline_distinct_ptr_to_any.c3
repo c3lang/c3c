@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 // A pointer wrapped in an inline distinct type converts implicitly to `any` and to an interface

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // Issue #1824
 fn void main()
 {

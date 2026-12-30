@@ -45,6 +45,14 @@
 - C backend: the generated C no longer includes `<stdint.h>`, `<stddef.h>` or `<stdbool.h>`.
 - Changing the stack or frame pointer in x86/x64 inline asm, for example with `push`, requires `asm @align`.
 - Inline asm adds compare, `lea`, shift and rotate instructions for x86/x64. #2485
+- Improved error message when trying to assign a new Optional value to an already unwrapped variable #3794
+- Inline asm supports labels, and jumps and branches to them. #888
+- Add `@noanalysis` attribute to suppress static analysis.
+- Inline asm can use functions, `call &foo`. #1891
+- Add `@clobber($rbx, $r12)` to inline asm, for changed registers the compiler doesn't know about. #1996
+- Inline asm supports most x86/x64 instructions, including SSE, AVX and AVX-512 without masks. #3799
+- Inline asm supports many more AArch64 instructions, including floating point, NEON and atomics, and float variables as operands. #3799
+- Inline asm supports the standard RISC-V extensions, including floating point, atomics and vectors, and float variables as operands. #3799
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -170,6 +178,28 @@
 - `[&in]` was incorrectly handled for slices.
 - `net::ipv4_from_str` and `net::ipv6_from_str` accepted overflowing groups: `127.0.0.4294967297` was read as `127.0.0.1`, and `::100000001` as `::1`. `net::ipv4toint` checked no group bound at all and read `1.256.1.1` as `2.0.1.1`.
 - `net::ipv6_from_str` accepted a single leading or trailing `:`, e.g. `1::2:`.
+- Some address arithmetic in global initializers, e.g. `-(uptr)&g` or `(uint128)(uptr)&g`, crashed the compiler. #3783
+- Binary expressions not folded but runtime constants would crash the compiler in some cases.
+- `vmem::alloc` did not work correctly on NetBSD.
+- Using `$ah`, `$bh`, `$ch` or `$dh` with a variable in x64 inline asm could fail to compile, depending on the register the variable was in. #2462
+- `vm::alloc` always failed on Emscripten.
+- Changing the frame pointer in AArch64 or RISC-V inline asm could silently break access to local variables.
+- `std::gfx` on X11 never sent raw mouse motion.
+- `gfx::get_mouse_delta` returned only the last movement instead of all movement in the frame.
+- `std::gfx` raw mouse motion went to the wrong window, or stopped, with several windows.
+- `std::gfx` focus on Windows was tracked per app instead of per window.
+- `std::gfx` windows on Emscripten did not get focus when clicked.
+- `std::gfx` on Emscripten could not receive dropped folders, and dropped files with the same name replaced each other.
+- `std::gfx` on Emscripten copied dropped files into memory.
+- `std::gfx` on Emscripten sent dropped files twice after recreating a window, and never with `ASYNCIFY`.
+- `std::gfx` on Emscripten did not send `DATA_DRAG` events or update the mouse position while dragging files.
+- `std::gfx` on Wayland drew the mouse cursor at the wrong position.
+- `std::gfx` mouse capture on Wayland locked and hid the mouse instead of confining it to the window.
+- `std::gfx` on Wayland lost the connection when drawing to a hidden window, and sometimes when hiding one.
+- `std::gfx` on Wayland waited forever when showing an OpenGL window that was created hidden or not drawn to yet, or drawing with vsync after showing it again.
+- `std::gfx` windows on Wayland lost their title, app id and fullscreen state when hidden.
+- `gfx::wait` and `gfx::poll` ignored a lost Wayland connection.
+- `String.to_double` and `String.to_float` could round the last bit wrong for exact ties with many trailing zeros, and for negative subnormals.
 
 ### Stdlib changes
 - Add `process::DISCARD`.
@@ -182,6 +212,9 @@
 - `LinkedList` searches and `==` now compare elements using `equals`, like `List` and `LinkedList.remove`. This changes the result for types where `==` differs from `equals`, `less` or `compare_to`, such as `DString` and pointers to types with such methods, which were compared by identity.
 - `mergesort` sorting speed is improved.
 - Add `gfx::request_clipboard`, which gets the clipboard in a `CLIPBOARD_RECEIVED` event instead of waiting for it.
+- Optimizations to `String` methods: `index_of_char`, `rindex_of_char`, `index_of`, `rindex_of`, `convert_to_upper` and `convert_to_lower`.
+- Optimizations to `String.to_double` and `String.to_float`.
+- Faster decimal integer parsing, `String.to_int` etc.
 
 ## 0.8.7 Change list
 

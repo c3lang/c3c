@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #error: Invalid encoding - Unbalanced bidirectional markers.
 int main() {
     bool isAdmin = false;

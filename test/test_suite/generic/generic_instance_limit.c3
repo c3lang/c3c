@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module x;
 import a;
 Aa{int} v;

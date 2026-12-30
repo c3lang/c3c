@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 fn int abc(int x) { return 1; }
 fn int? def2(int y) @maydiscard { return 1; }

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 extern fn int printf(char* fmt, ...);
 
 extern fn int? err();
@@ -10,7 +11,7 @@ fn void test1()
     {
         int y = z;
         z = 12;
-        z = X~; // #error: The variable is unwrapped in this context
+        z = X~; // #error: 'z' has been unwrapped, so it has type 'int' here and can't be assigned an optional
     }
 }
 
@@ -92,4 +93,11 @@ fn void test9()
     {
         int y = z;
     }
+}
+
+fn void test10()
+{
+    int? z = 234;
+    if (catch e = z) return;
+    if (catch e = z) return; // #error: 'z' is already unwrapped, so you cannot use 'catch' on it again
 }

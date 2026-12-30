@@ -2199,13 +2199,20 @@ static void cast_vec_to_arr(Expr *expr, Type *to_type)
 	expr->type = to_type;
 }
 
+static bool cast_vec_can_convert_in_place(Expr *expr, Type *to_type)
+{
+	if (!sema_cast_const(expr) || !expr_is_const_initializer(expr)) return false;
+	if (type_flatten(type_flatten(to_type)->array.base) == type_bool) return const_vector_is_folded(expr->const_expr.initializer);
+	return expr_is_runtime_const_without_global_ptr(expr);
+}
+
 /**
  * Convert vector -> vector. This is somewhat complex as there are various functions
  * we need to invoke depending on the underlying type.
  */
 static void cast_vec_to_vec(Expr *expr, Type *to_type)
 {
-	if (!sema_cast_const(expr) || !expr_is_const_initializer(expr))
+	if (!cast_vec_can_convert_in_place(expr, to_type))
 	{
 		// Extract indexed types.
 		Type *from_type = type_flatten(expr->type);

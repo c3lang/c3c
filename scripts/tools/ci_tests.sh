@@ -75,25 +75,32 @@ run_c3c() {
     "$C3C_BIN" $TARGET_ARGS $BACKEND_ARGS --output-dir "$MY_WORK_DIR" --build-dir "$MY_WORK_DIR" --obj-out "$MY_WORK_DIR" "$@"
 }
 
-# Helper for ios to simulate compile-run
-sim_run() {
-    local source_file="$1"
-    shift
-    local source_name=$(basename "$source_file")
-    local target_name="${source_name%.*}"
-    local compile_args=()
+# iOS binaries only run inside the simulator
+run_bin() {
+    if [[ "$OS_MODE" == "ios" ]]; then
+        xcrun simctl spawn booted "$@"
+    else
+        "$@"
+    fi
+}
 
-    while [[ $# -gt 0 ]]; do
-        if [[ "$1" == "--" ]]; then
-            shift
-            break
-        fi
+# compile-run, usage: compile_run <source> [compiler args] [-- program args]
+compile_run() {
+    if [[ "$OS_MODE" != "ios" ]]; then
+        run_c3c compile-run "$@"
+        return
+    fi
+
+    local target_name="$(basename "$1" .c3)"
+    local compile_args=()
+    while [[ $# -gt 0 && "$1" != "--" ]]; do
         compile_args+=("$1")
         shift
     done
+    if [[ $# -gt 0 ]]; then shift; fi
 
-    run_c3c compile "$source_file" "${compile_args[@]}" -o "$target_name"
-    xcrun simctl spawn booted "$MY_WORK_DIR/$target_name" "$@" 2>/dev/null || true
+    run_c3c compile "${compile_args[@]}" -o "$target_name"
+    run_bin "$MY_WORK_DIR/$target_name" "$@"
 }
 
 run_examples() {
@@ -102,6 +109,20 @@ run_examples() {
 
     echo "--- Running Standard Examples ---"
     cd "$ROOT_DIR/resources"
+
+    compile_run examples/hello_world_many.c3
+    compile_run examples/time.c3
+    compile_run examples/fannkuch-redux.c3
+    compile_run examples/contextfree/boolerr.c3
+    compile_run examples/ls.c3
+    compile_run examples/args.c3 -- foo -bar "baz baz"
+
+    # Building the rest covers nothing specific to iOS. Of those that run, load_world needs
+    # the working directory, which the simulator changes, and iOS apps can't spawn processes.
+    if [[ "$OS_MODE" == "ios" ]]; then return; fi
+
+    compile_run examples/load_world.c3
+    compile_run examples/process.c3
 
     run_c3c compile examples/base64.c3
     run_c3c compile examples/binarydigits.c3
@@ -125,31 +146,12 @@ run_examples() {
     run_c3c compile examples/contextfree/guess_number.c3
     run_c3c compile examples/contextfree/multi.c3
     run_c3c compile examples/contextfree/cleanup.c3
-
-    if [[ "$OS_MODE" == "ios" ]]; then 
-        sim_run examples/hello_world_many.c3
-        sim_run examples/time.c3
-        sim_run examples/fannkuch-redux.c3
-        sim_run examples/contextfree/boolerr.c3
-        sim_run examples/ls.c3
-        sim_run examples/args.c3 -- foo -bar "baz baz"
-    else 
-        run_c3c compile-run examples/hello_world_many.c3
-        run_c3c compile-run examples/time.c3
-        run_c3c compile-run examples/fannkuch-redux.c3
-        run_c3c compile-run examples/contextfree/boolerr.c3
-        run_c3c compile-run examples/load_world.c3
-        run_c3c compile-run examples/process.c3
-        run_c3c compile-run examples/ls.c3
-        run_c3c compile-run examples/args.c3 -- foo -bar "baz baz"
-    fi
+    run_c3c compile --no-entry --test -g --threads 1 --target macos-x64 examples/constants.c3
 
     if [[ "$OS_MODE" == "linux" ]]; then
         run_c3c compile-run --linker=builtin linux_stack.c3 || echo "Warning: linux_stack builtin linker skipped"
         run_c3c compile-run linux_stack.c3
     fi
-
-    run_c3c compile --no-entry --test -g --threads 1 --target macos-x64 examples/constants.c3
 }
 
 run_cli_tests() {
@@ -179,7 +181,7 @@ run_cli_tests() {
             return
         fi
 
-        if [ -f "/etc/alpine-release" ] || [[ "$SYSTEM_NAME" == *"BSD" ]] || [[ "$OS_MODE" == "ios" ]] || [[ "$OS_MODE" == "android" ]]; then
+        if [ -f "/etc/alpine-release" ] || [[ "$SYSTEM_NAME" == *"BSD" ]] || [[ "$OS_MODE" == "android" ]]; then
             echo "::warning::Skipping raylib_arkanoid (vendor raylib doesn't support this platform)"
             return
         fi
@@ -220,10 +222,8 @@ run_dynlib_tests() {
 
     if [[ "$OS_MODE" == "windows" ]]; then
         run_c3c -vv compile-run "$ROOT_DIR/resources/examples/dynlib-test/test.c3" -l "add.lib"
-    elif [[ "$OS_MODE" == "mac" ]]; then
-        run_c3c -vv compile-run "$ROOT_DIR/resources/examples/dynlib-test/test.c3" -l "add.dylib"
-    elif [[ "$OS_MODE" == "ios" ]]; then
-        sim_run "$ROOT_DIR/resources/examples/dynlib-test/test.c3" -vv -l "add.dylib"
+    elif [[ "$OS_MODE" == "mac" || "$OS_MODE" == "ios" ]]; then
+        compile_run "$ROOT_DIR/resources/examples/dynlib-test/test.c3" -vv -l "add.dylib"
     else
         if [ -f "add.so" ]; then mv "add.so" "libadd.so"; fi
         cc "$ROOT_DIR/resources/examples/dynlib-test/test.c" -L. -ladd -Wl,-rpath=. -o a.out
@@ -256,13 +256,8 @@ run_staticlib_tests() {
              # Mac / NetBSD
              cc "$ROOT_DIR/resources/examples/staticlib-test/test.c" -L. -ladd -o a.out
         fi
-        if [[ "$OS_MODE" == "ios" ]]; then
-            xcrun simctl spawn booted ./a.out
-            sim_run "$ROOT_DIR/resources/examples/staticlib-test/test.c3" -L . -l add
-        else 
-            ./a.out
-            run_c3c compile-run "$ROOT_DIR/resources/examples/staticlib-test/test.c3" -L . -l add
-        fi
+        run_bin ./a.out
+        compile_run "$ROOT_DIR/resources/examples/staticlib-test/test.c3" -L . -l add
     fi
 }
 
@@ -276,11 +271,7 @@ run_sourcelib_tests() {
     # Build the library from a project target, first compressed, then as a directory replacing the file.
     for flags in "" "--no-compress"; do
         run_c3c build sourcelib $flags
-        if [[ "$OS_MODE" == "ios" ]]; then
-            sim_run "$ROOT_DIR/resources/examples/sourcelib-test/test.c3" --libdir "$MY_WORK_DIR" --lib sourcelib
-        else
-            run_c3c compile-run "$ROOT_DIR/resources/examples/sourcelib-test/test.c3" --libdir "$MY_WORK_DIR" --lib sourcelib
-        fi
+        compile_run "$ROOT_DIR/resources/examples/sourcelib-test/test.c3" --libdir "$MY_WORK_DIR" --lib sourcelib
     done
 
     # Build the library without a project.
@@ -306,7 +297,7 @@ run_testproject() {
 
     if [[ "$OS_MODE" == "ios" ]]; then
         run_c3c build -vv $ARGS
-        xcrun simctl spawn booted "$MY_WORK_DIR/hello_world" 2>/dev/null || true
+        run_bin "$MY_WORK_DIR/hello_world"
     else
         run_c3c run -vv $ARGS
     fi
@@ -350,11 +341,11 @@ run_bsd_cross_compile() {
         mkdir -p "$REAL_ROOT_DIR/.cache"
         if [ ! -f "$CACHE_TXZ" ]; then
             echo "Downloading FreeBSD base.txz..."
-            if command -v wget &> /dev/null; then
-                wget -q -O "$CACHE_TXZ" https://archive.freebsd.org/old-releases/amd64/15.0-RELEASE/base.txz
-            else
-                curl -fsSL -o "$CACHE_TXZ" https://archive.freebsd.org/old-releases/amd64/15.0-RELEASE/base.txz
-            fi
+            # A release moves from the main server to the archive when it is no longer supported.
+            local TXZ_PATH="amd64/15.2-RELEASE/base.txz"
+            curl -fsSL --connect-timeout 20 --retry 2 -o "$CACHE_TXZ" "https://download.freebsd.org/releases/$TXZ_PATH" ||
+                curl -fsSL --connect-timeout 20 --retry 2 -o "$CACHE_TXZ" "https://archive.freebsd.org/old-releases/$TXZ_PATH" ||
+                { rm -f "$CACHE_TXZ"; echo "ERROR: FreeBSD base.txz download failed"; exit 1; }
         fi
         echo "Extracting sysroot files to .cache/freebsd-sysroot..."
         mkdir -p "$SYSROOT_DIR"
@@ -493,7 +484,7 @@ run_unit_tests() {
     UNIT_TEST_ARGS="-O1"
     if [[ "$OS_MODE" != "bsd" ]]; then
         if [[ "$OS_MODE" == "ios" ]]; then
-            UNIT_TEST_ARGS="$UNIT_TEST_ARGS -D SLOW_TESTS --suppress-run"
+            UNIT_TEST_ARGS="$UNIT_TEST_ARGS --suppress-run"
         else
             UNIT_TEST_ARGS="$UNIT_TEST_ARGS -D SLOW_TESTS -D RUN_PROCESS_TESTS"
         fi
@@ -501,7 +492,8 @@ run_unit_tests() {
 
     run_c3c compile-test unit $UNIT_TEST_ARGS
     if [[ "$OS_MODE" == "ios" ]]; then
-        xcrun simctl spawn booted "$MY_WORK_DIR/testrun" 2>/dev/null || true
+        run_bin "$MY_WORK_DIR/testrun"
+        return
     fi
 
     RUNNER_ARGS=("--no-terminal")
@@ -512,11 +504,7 @@ run_unit_tests() {
     echo "--- Running Test Suite Runner ---"
     (
         cd "$MY_WORK_DIR"
-        if [[ "$OS_MODE" == "ios" ]]; then
-            sim_run "$ROOT_DIR/test/src/test_suite_runner.c3" -O1 -- "$C3C_BIN" "$ROOT_DIR/test/test_suite/" "${RUNNER_ARGS[@]}"
-        else
-            run_c3c compile-run -O1 "$ROOT_DIR/test/src/test_suite_runner.c3" -- "$C3C_BIN" "$ROOT_DIR/test/test_suite/" "${RUNNER_ARGS[@]}"
-        fi
+        run_c3c compile-run -O1 "$ROOT_DIR/test/src/test_suite_runner.c3" -- "$C3C_BIN" "$ROOT_DIR/test/test_suite/" "${RUNNER_ARGS[@]}"
     )
 }
 
@@ -560,14 +548,18 @@ run_parallel() {
 
 # Run everything except Unit Tests in parallel
 run_parallel examples run_examples
-run_parallel cli run_cli_tests
 run_parallel dynlib run_dynlib_tests
 run_parallel staticlib run_staticlib_tests
 run_parallel testproject run_testproject
 run_parallel sourcelib run_sourcelib_tests
-run_parallel wasm run_wasm_compile
-run_parallel bsd_cross run_bsd_cross_compile
 run_parallel http run_http_server_tests
+
+# These never use the iOS target, the macOS run covers them
+if [[ "$OS_MODE" != "ios" ]]; then
+    run_parallel cli run_cli_tests
+    run_parallel wasm run_wasm_compile
+    run_parallel bsd_cross run_bsd_cross_compile
+fi
 
 # Wait for background tasks
 exit_code=0

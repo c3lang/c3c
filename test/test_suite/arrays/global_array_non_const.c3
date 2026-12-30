@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 const int CONSTANT = 1;
 int[CONSTANT] a2;

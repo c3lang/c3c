@@ -15,6 +15,7 @@ struct TestRunnerContext
 	Path test_root;
 	bool no_terminal;
 	bool only_skipped;
+	bool fail_fast;
 	String stdlib;
 	String backend;
 	Mutex print_mutex;
@@ -37,6 +38,7 @@ fn void usage(String appname) @noreturn
 	io::printn();
 	io::printn("Options:");
 	io::printn(" -s, --skipped       only run skipped tests");
+	io::printn(" --fail-fast         stop starting tests after the first failure");
 	io::printn(" --no-terminal       disable color and dynamic status line");
 	io::printn(" --stdlib <path>     override the path to stdlib");
 	io::printn(" --backend <name>    override compiler backend (e.g. c, llvm)");
@@ -129,6 +131,7 @@ struct RunSettings
 	List{String} opts;
 	String arch;
 	String backend;
+	Range{int} llvm_versions;
 	List{RunFile*} input_files;
 	List{RunFile*} output_files;
 	RunFile* current_file;
@@ -314,7 +317,7 @@ fn bool parse_trailing_directive(int line_number, String line, RunSettings* sett
 	return true;
 }
 
-fn bool parse_header_directive(int* line_no, String line, RunSettings* settings, bool is_single, Path test_dir, OutStream output_stream)
+fn bool? parse_header_directive(int* line_no, String line, RunSettings* settings, bool is_single, Path test_dir, OutStream output_stream)
 {
 	String clean_line = line[4..].trim();
 	Splitter s = clean_line.tokenize(":");
@@ -341,6 +344,10 @@ fn bool parse_header_directive(int* line_no, String line, RunSettings* settings,
 			if (!is_output) settings.arch = value;
 		case "backend":
 			if (!is_output) settings.backend = value;
+		case "min-llvm":
+			if (!is_output) settings.llvm_versions.start = value.to_int()!;
+		case "max-llvm":
+			if (!is_output) settings.llvm_versions.end = value.to_int()!;
 		case "deprecation":
 			if (!is_output) settings.no_deprecation = value == "no";
 		case "file":
@@ -462,9 +469,16 @@ fn void? collect_files(Path file_path, List{Path}* files)
 }
 
 /* ----------------------- Core test logic ------------------------------ */
-fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz index)
+enum TestResult
 {
-	if (global_should_quit.load()) return false;
+	PASSED,
+	SKIPPED,
+	FAILED
+}
+
+fn TestResult test_file(Path file_path, Path test_dir, OutStream output_stream, sz index)
+{
+	if (global_should_quit.load()) return FAILED;
 	context.test_count.add(1);
 	update_status(file_path);
 
@@ -479,18 +493,18 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 			io::fprintfn(output_stream,
 				"FAILED - Unexpected file name '%s', expected a file with a '.c3' or '.c3t' suffix.",
 				file_path)!!;
-			return false;
+			return FAILED;
 	}
 
 	char[]? content_raw = file::load_path_temp(file_path);
 	if (catch content_raw)
 	{
 		io::fprintfn(output_stream, "FAILED - Failed to open/read '%s'.", file_path)!!;
-		return false;
+		return FAILED;
 	}
 	String content = (String)content_raw;
 
-	RunSettings settings;
+	RunSettings settings = { .llvm_versions = { 0, int::max } };
 	settings.opts.init(tmem);
 	settings.input_files.init(tmem);
 	settings.output_files.init(tmem);
@@ -519,14 +533,16 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 					context.skip_count.add(1);
 					settings.current_file.close();
 					foreach (r : settings.input_files) r.close();
-					return true;
+					return SKIPPED;
 				}
 				continue;
 			}
-			if (!parse_header_directive(&line_no, line, &settings, single, test_dir, output_stream))
+			bool? parsed = parse_header_directive(&line_no, line, &settings, single, test_dir, output_stream);
+			if (catch err = parsed) io::fprintfn(output_stream, "FAILED - %s in '%s'", err, line)!!;
+			if (!(parsed ?? false))
 			{
 				foreach (r : settings.input_files) r.close();
-				return false;
+				return FAILED;
 			}
 			continue;
 		}
@@ -535,7 +551,7 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 			if (!parse_trailing_directive(line_no, line, &settings, single, output_stream))
 			{
 				foreach (r : settings.input_files) r.close();
-				return false;
+				return FAILED;
 			}
 		}
 
@@ -549,14 +565,21 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 	if (context.only_skipped && !found_skip_directive)
 	{
 		context.skip_count.add(1);
-		return true;
+		return SKIPPED;
 	}
 
 	// `#backend: c` is for what only that backend supports.
 	if (settings.backend && settings.backend != (context.backend ?: "llvm"))
 	{
 		context.skip_count.add(1);
-		return true;
+		return SKIPPED;
+	}
+
+	// I am clearly assuming the runner was built with the compiler under test.
+	if (context.backend != "c" && !settings.llvm_versions.contains(env::LLVM_VERSION))
+	{
+		context.skip_count.add(1);
+		return SKIPPED;
 	}
 
 	foreach (file : settings.output_files)
@@ -634,7 +657,7 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 		cmdline.push(opt);
 	}
 
-	if (global_should_quit.load()) return false;
+	if (global_should_quit.load()) return FAILED;
 	Process compilation = process::spawn(cmdline.array_view(), NO_WINDOW | INHERIT_ENV)!!;
 	defer compilation.destroy();
 
@@ -664,10 +687,10 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 		}
 
 		io::fprintfn(output_stream, "FAILED - Error(%s): %s", result, out)!!;
-		return false;
+		return FAILED;
 	}
 
-	if (!parse_result(out, settings, &cmdline, output_stream, result)) return false;
+	if (!parse_result(out, settings, &cmdline, output_stream, result)) return FAILED;
 
 	// `#expect: x.c` / `x.h` checks the C backend's output, any other name LLVM's.
 	foreach (file : settings.output_files)
@@ -678,7 +701,7 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 		if (!file::exists(expected_file))
 		{
 			io::fprintfn(output_stream, "FAILED - Did not compile file %s.", file.name)!!;
-			return false;
+			return FAILED;
 		}
 
 		File file_ll = file::open(expected_file, "rb")!!;
@@ -706,13 +729,13 @@ fn bool test_file(Path file_path, Path test_dir, OutStream output_stream, sz ind
 				(String)io::read_fully(tmem, &file_ll))!!;
 			io::fprintfn(output_stream,
 				"<<<<------------------------------------------------- %s\n", file_path)!!;
-			return false;
+			return FAILED;
 		}
 	}
 
 	context.success_count.add(1);
 	update_status({});
-	return true;
+	return PASSED;
 }
 
 fn void run_single_test(Path file_path, sz index, Path test_dir) => @pool()
@@ -722,11 +745,12 @@ fn void run_single_test(Path file_path, sz index, Path test_dir) => @pool()
 	DString out_buf;
 	out_buf.init(tmem, 512);
 
-	bool ok = test_file(file_path, test_dir, (OutStream)&out_buf, index);
-	if (!ok)
+	TestResult result = test_file(file_path, test_dir, (OutStream)&out_buf, index);
+	if (result == FAILED)
 	{
 		if (global_should_quit.load()) return;
 		int failure_count = context.failure_count.add(1) + 1;
+		if (context.fail_fast) context.current_task_index.store((int)context.total_test_files);
 		if (!context.no_terminal)
 		{
 			print_failure_box(index, file_path, out_buf.str_view(), failure_count);
@@ -742,13 +766,14 @@ fn void run_single_test(Path file_path, sz index, Path test_dir) => @pool()
 				context.test_count.load(),
 				context.failure_count.load(),
 				file_path)!!;
-			if (ok)
+			switch (result)
 			{
-				io::printn("Passed.");
-			}
-			else
-			{
-				io::printn(out_buf.str_view());
+				case PASSED:
+					io::printn("Passed.");
+				case SKIPPED:
+					io::printn("SKIPPED.");
+				case FAILED:
+					io::printn(out_buf.str_view());
 			}
 		};
 	}
@@ -823,6 +848,8 @@ fn int main(String[] args)
 			case "-s":
 			case "--skipped":
 				context.only_skipped = true;
+			case "--fail-fast":
+				context.fail_fast = true;
 			case "--stdlib":
 				if (i == args.len - 1 || args[i + 1].starts_with("-"))
 				{

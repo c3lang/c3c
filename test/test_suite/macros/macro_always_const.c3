@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 macro bar() @const
 {
 	return; // #error: provide a value

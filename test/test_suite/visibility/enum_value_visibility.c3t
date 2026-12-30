@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 // #file: enum_value_visibility.c3
 enum TypeName
 {

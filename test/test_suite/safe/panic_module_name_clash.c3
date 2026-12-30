@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module std::core::runtime::panics;
 
 fn int index() => 42; // #error: is reserved in this module

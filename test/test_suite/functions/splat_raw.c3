@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 
 
 extern fn void foo(int x, ...);

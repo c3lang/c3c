@@ -1,3 +1,5 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
 fn int foo(int a) => a;
 alias FooFn = fn int(int a);
 

@@ -563,6 +563,7 @@ typedef struct
 	unsigned overload_type : 2;
 	unsigned is_wildcard_overload : 1;
 	OperatorOverload operator : 6;
+	unsigned attr_noanalysis : 1;
 	Signature signature;
 	DeclId param_struct;
 	AstId body;
@@ -1127,6 +1128,7 @@ typedef struct
 	union
 	{
 		ExprId expr_id;
+		const char *label;
 		struct {
 			ExprId base;
 			ExprId idx;
@@ -1595,20 +1597,20 @@ typedef struct
 typedef struct
 {
 	const char *instruction;
-	const char *variant;
 	Expr **args;
 } AstAsmStmt;
 
 typedef struct
 {
-	AsmArgKind kind : 8;       // REGVAR, MEMVAR or VALUE
+	AsmArgKind kind : 8;       // REGVAR, MEMVAR, VALUE or SYMBOL
 	bool is_input : 1;
 	bool is_output : 1;
 	bool early_clobber : 1;
 	bool is_changed : 1;       // The variable is written to, either directly or by address
+	bool no_rex : 1;           // x64 only: must be encodable without a REX prefix
 	unsigned short number;     // The number in the asm template
 	ExprId expr_id;
-	Decl *decl;                // The variable, NULL for other expressions, including `(foo)` which is a copy
+	Decl *decl;                // The variable or function, NULL for other expressions, including `(foo)` which is a copy
 } AsmOperand;
 
 typedef struct
@@ -1617,6 +1619,8 @@ typedef struct
 	AstId asm_stmt;
 	Ast **labels;
 	AsmOperand **operands;
+	Expr **clobber_regs;       // From @clobber
+	bool has_jumps : 1;
 } AsmInlineBlock;
 
 typedef struct
@@ -1626,12 +1630,8 @@ typedef struct
 	bool is_goto : 1;
 	bool is_string : 1;
 	bool is_aligned : 1;
-	union
-	{
-		AsmInlineBlock *block;
-		ExprId asm_string;
-	};
-
+	ExprId asm_string;
+	AsmInlineBlock *block;
 } AstAsmBlock;
 
 typedef struct
@@ -2265,6 +2265,7 @@ extern const char *kw_typekind;
 extern const char *kw_FILE_NOT_FOUND;
 
 extern const char *kw_at_align;
+extern const char *kw_at_clobber;
 extern const char *kw_at_deprecated;
 extern const char *kw_at_ensure;
 extern const char *kw_at_enum_lookup;
@@ -2545,7 +2546,7 @@ TypeInfo *copy_type_info_single(TypeInfo *type_info);
 void init_asm(PlatformTarget *target);
 void print_asm_list(PlatformTarget *target);
 AsmRegister *asm_reg_by_name(PlatformTarget *target, const char *name);
-AsmInstruction *asm_instr_by_name(const char *name);
+AsmInstruction *asm_instr_by_name(const char *name, int arg_count);
 INLINE const char *asm_clobber_by_index(int index);
 INLINE AsmRegister *asm_reg_by_index(int index);
 
@@ -2677,6 +2678,7 @@ const char *expr_kind_to_string(ExprKind kind);
 bool expr_is_simple(Expr *expr, bool to_float);
 bool expr_is_pure(Expr *expr);
 bool expr_is_runtime_const(Expr *expr);
+bool expr_is_runtime_const_without_global_ptr(Expr *expr);
 Expr *expr_new_two(Expr *first, Expr *second);
 void expr_rewrite_two(Expr *original, Expr *first, Expr *second);
 void expr_insert_addr(Expr *original);
@@ -2732,6 +2734,7 @@ void expr_rewrite_to_binary(Expr *expr_to_rewrite, Expr *left, Expr *right, Bina
 Expr *expr_from_const_expr_at_index(Expr *expr, ArrayIndex index);
 bool expr_const_in_range(const ExprConst *left, const ExprConst *left_to, const ExprConst *right, const ExprConst *right_to);
 bool expr_const_compare(const ExprConst *left, const ExprConst *right, BinaryOp op);
+bool const_vector_is_folded(ConstInitializer *init);
 void expr_contract_array(ExprConst *expr_const, ConstKind contract_type);
 bool expr_const_will_overflow(const ExprConst *expr, TypeKind kind);
 const char *expr_const_to_error_string(const ExprConst *expr);

@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 alias Bob = fn void();
 extern fn int a(Bob[] );
 struct Aa

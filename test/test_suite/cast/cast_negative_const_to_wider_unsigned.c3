@@ -1,3 +1,4 @@
+// #opt: --use-stdlib=no
 module test;
 
 const int N = -5;
