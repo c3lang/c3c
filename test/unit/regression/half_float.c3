@@ -52,6 +52,34 @@ fn void vectors() @test
 	assert(bitcast(r[1], ushort) == 0x3e53);
 }
 
+interface Scaler { fn float16 scale(float16 by); }
+struct Scale (Scaler) { float16 factor; }
+fn float16 Scale.scale(&self, float16 by) @dynamic => self.factor * by;
+
+alias Adder = fn float16(float16, float16);
+fn Pair swap(Pair pair) @noinline => { pair.b, pair.a };
+fn float16? positive(float16 x) @noinline => x > 0 ? x : NOT_FOUND~;
+fn double sum(float16... values) @noinline
+{
+	double total;
+	foreach (value : values) total += (double)value;
+	return total;
+}
+
+fn void calls() @test
+{
+	add(1, 2);
+	Adder adder = &add;
+	assert(adder(1.5, 2) == 3.5);
+	Scale scale = { 3 };
+	Scaler scaler = &scale;
+	assert(scaler.scale(0.5) == 1.5);
+	assert(swap(g_pairs[1]).a == -0.25);
+	assert(positive(2)!! == 2);
+	assert(@catch(positive(-2)) == NOT_FOUND);
+	assert(sum(1, 2.5, 3) == 6.5);
+}
+
 // LLVM can't compile a bfloat value for wasm.
 module half_float_bfloat @feat(!WASM);
 import std::atomic, half_float;
@@ -79,4 +107,14 @@ fn void atomics() @test
 	atomic::fetch_add(&a, (bfloat)2);
 	atomic::fetch_max(&a, (bfloat)7);
 	assert(a == 7);
+}
+
+alias Twice = fn bfloat(bfloat);
+fn bfloat twice(bfloat x) @noinline => x + x;
+
+fn void calls() @test
+{
+	Twice function = &twice;
+	assert(function(1.5) == 3);
+	assert(twice(to_bfloat(4)) == 8);
 }

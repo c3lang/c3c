@@ -42,6 +42,7 @@
 - Inline asm can use names with paths.
 - `@naked` functions may only contain asm statements and compile time code.
 - Support for `elf-arm` (Cortex-M) on the C backend. `elf-xtensa` works with the C backend without LLVM support for it.
+- `@weaklink` is now supported on the C backend.
 - C backend: the generated C no longer includes `<stdint.h>`, `<stddef.h>` or `<stdbool.h>`.
 - Changing the stack or frame pointer in x86/x64 inline asm, for example with `push`, requires `asm @align`.
 - Inline asm adds compare, `lea`, shift and rotate instructions for x86/x64. #2485
@@ -202,6 +203,8 @@
 - `String.to_double` and `String.to_float` could round the last bit wrong for exact ties with many trailing zeros, and for negative subnormals.
 - `process::spawn` leaked pipe file descriptors on failure on POSIX. #3793
 - Fixes to debug location after switches, null checks on arguments, temp variable codegen, dynamic dispatch. 
+- C backend: objects can now be mixed with LLVM ones. Faults, typeids, interface calls and `float16` / `bfloat` arguments did not work across them.
+- C backend: different internal names could become the same C name, or clash with an exported one.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

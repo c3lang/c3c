@@ -1,0 +1,32 @@
+// #target: linux-x64
+// #backend: c
+// #opt: --use-stdlib=no
+module app;
+int count = 1;
+int? maybe = 2;
+fn int next() @noinline => count++;
+fn float float[<3>].total(self) @noinline => self[0];
+fn void start() @init => count = 2;
+
+module other;
+import app;
+fn int exported() @export => app::next() + app::count + (app::maybe ?? 0);
+fn float call(float[<3>] v) @export("call_total") => v.total();
+
+/* #expect: app.c
+
+extern int32_t app__next(void) __asm__("app.next");
+__asm__("app.float$5b$3c3$3e$5d.total");
+extern int32_t app__count __asm__("app.count");
+int32_t app__count __asm__("app.count") = 1LL;
+int32_t app__maybe __asm__("app.maybe") = 2LL;
+c3fault_t __c3_optional_app__maybe __asm__("app.maybe..f") = NULL;
+
+// #expect: other.c
+
+extern int32_t other__exported(void);
+extern int32_t app__next(void) __asm__("app.next");
+
+// #expect: __c3_runtime.c
+
+extern void app__start(void) __asm__("app.start");

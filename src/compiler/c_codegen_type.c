@@ -120,32 +120,6 @@ bool c_type_is_resolved(Type *type)
 	}
 }
 
-size_t c_get_type_size(Type *type)
-{
-	type = c_unwrap_alias(type);
-	if (!c_type_is_resolved(type))
-	{
-		return 0;
-	}
-	switch (type->type_kind)
-	{
-		case TYPE_VOID:
-		case TYPE_FLEXIBLE_ARRAY:
-		case TYPE_FUNC_RAW:
-		case TYPE_POISONED:
-		case TYPE_WILDCARD:
-		case TYPE_UNTYPEDLIST:
-		case TYPE_TYPEINFO:
-		case TYPE_MEMBER:
-		case TYPE_REFLECTION:
-		case TYPE_INFERRED_ARRAY:
-		case TYPE_INFERRED_VECTOR:
-			return 0;
-		default:
-			return (size_t)type_size(type);
-	}
-}
-
 // Types whose C form is defined by the file; the scalar ones come from the runtime header.
 static void c_record_used_type(GenContext *c, Type *type)
 {
@@ -680,6 +654,39 @@ const char *c_typeid_name(Type *type)
 	return sym;
 }
 
+// A local type has no name shared with other objects, so its C name, unique in the program, is used.
+static void c_append_decl_asm_name(Decl *decl)
+{
+	scratch_buffer_push();
+	bool is_local = scratch_buffer_set_stable_extern_decl_name(decl, true);
+	const char *name = scratch_buffer_copy();
+	scratch_buffer_pop();
+	scratch_buffer_append(is_local ? c_get_decl_name(decl) : name);
+}
+
+// The typeid's symbol in the LLVM backend: objects of both may share it.
+const char *c_typeid_asm_name(Type *type)
+{
+	scratch_buffer_push();
+	scratch_buffer_clear();
+	if (compiler.platform.object_format == OBJ_FORMAT_MACHO) scratch_buffer_append("_");
+	scratch_buffer_append("$ct.");
+	type_mangle_introspect_name_with(type->canonical, c_append_decl_asm_name);
+	const char *name = scratch_buffer_copy();
+	scratch_buffer_pop();
+	return name;
+}
+
+// What follows the declaration of a typeid or fault, and the name it is defined as (see __C3_SHARED_NAME).
+const char *c_shared_name(const char *name, const char *symbol)
+{
+	return compiler.platform.os == OS_TYPE_WIN32 ? str_printf("__C3_SHARED_NAME(%s, \"%s\")\n", name, symbol) : "";
+}
+const char *c_shared_def(const char *name)
+{
+	return compiler.platform.os == OS_TYPE_WIN32 ? str_printf("__C3_SHARED_DEF(%s)", name) : name;
+}
+
 const char *c_typeid_ref(GenContext *c, Type *type)
 {
 	const char *sym = c_typeid_name(type);
@@ -687,7 +694,8 @@ const char *c_typeid_ref(GenContext *c, Type *type)
 	ASSERT(c->decl_buffer);
 	htable_set(&c->declared_typeids, (void *)sym, (void *)1);
 	ByteBuffer *prev = c_decl_stream_enter(c, c->decl_buffer);
-	PRINTF("extern const c3type_info_t %s;\n", sym);
+	const char *symbol = c_typeid_asm_name(type);
+	PRINTF("extern c3type_info_t %s __C3_DOLLAR_SYM(\"%s\");\n%s", sym, symbol, c_shared_name(sym, symbol));
 	c->buffer = prev;
 	return sym;
 }
@@ -698,6 +706,16 @@ const char *c_fault_symbol_name(Decl *decl)
 	return c_intern(str_printf("__c3_fault_%s", name));
 }
 
+// A fault is the address of its name, a `char[]` under the same symbol as in the LLVM backend: objects of both may share it.
+const char *c_fault_asm_name(Decl *decl)
+{
+	scratch_buffer_push();
+	scratch_buffer_set_stable_extern_decl_name(decl, true);
+	const char *name = scratch_buffer_copy();
+	scratch_buffer_pop();
+	return str_printf("%s%s", compiler.platform.object_format == OBJ_FORMAT_MACHO ? "_" : "", name);
+}
+
 const char *c_fault_ref(GenContext *c, Decl *decl)
 {
 	const char *sym = c_fault_symbol_name(decl);
@@ -705,13 +723,8 @@ const char *c_fault_ref(GenContext *c, Decl *decl)
 	ASSERT(c->decl_buffer);
 	htable_set(&c->declared_faults, (void *)sym, (void *)1);
 	ByteBuffer *prev = c_decl_stream_enter(c, c->decl_buffer);
-	PRINTF("extern const char %s[];\n", sym);
+	const char *symbol = c_fault_asm_name(decl);
+	PRINTF("extern const c3string_t %s __asm__(\"%s\");\n%s", sym, symbol, c_shared_name(sym, symbol));
 	c->buffer = prev;
 	return sym;
-}
-
-Type *c_get_method_target_type(Decl *m)
-{
-	Type *t = c_unwrap_alias(type_infoptr(m->func_decl.type_parent)->type);
-	return type_is_pointer(t) && t->pointer ? c_unwrap_alias(t->pointer) : t;
 }

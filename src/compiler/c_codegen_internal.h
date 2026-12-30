@@ -89,8 +89,6 @@ typedef struct GenContext
 	bool current_block_live;
 
 	CRet cur_ret;
-	// Make c_traverse_all_modules visit interfaces that are not live (see c_emit_dynamic_dispatcher).
-	bool traverse_unused_interfaces;
 	// The catch target of the expression being emitted.
 	CCatch catch;
 	// The fault being propagated while emitting `defer catch` / `defer (catch err)` statements.
@@ -105,12 +103,11 @@ typedef struct GenContext
 	const char *cur_func_name;
 	Decl *cur_func_decl;
 
-	// A file declares only what its code uses. Type declarations, other declarations and dispatchers are written to
+	// A file declares only what its code uses. Type declarations and other declarations are written to
 	// their own buffers, which go in front of the code; types named while recording get full definitions, between
 	// the type declarations and the rest (c_type_name).
 	ByteBuffer *type_decl_buffer;
 	ByteBuffer *decl_buffer;
-	ByteBuffer *dispatch_buffer;
 	bool record_types;
 	HTable used_type_set;
 	Type **used_types;
@@ -159,10 +156,15 @@ VariableId c_emit_value(GenContext *c, CValue *value, Type *type, const char *fm
 /* Module & Utility */
 const char *c_intern(const char *str);
 const char *c_sanitize_name(const char *name);
+const char *c_encode_name(const char *name);
 const char *c_get_decl_name(Decl *decl);
+const char *c_get_member_name(Decl *member);
+const char *c_get_global_fault_name(Decl *var);
 const char *c_get_decl_asm_name(Decl *decl);
 bool c_decl_needs_asm_label(Decl *decl);
 const char *c_decl_ext_symbol(Decl *decl);
+const char *c_get_internal_symbol(Decl *decl);
+const char *c_internal_symbol_label(Decl *decl);
 bool c_fn_is_main(Decl *fn);
 const char *c_decl_lvalue_str(GenContext *c, Decl *decl);
 // The name of a function or global the code refers to, declared in the file on first use.
@@ -206,7 +208,6 @@ const char *c_decl_fault_ref(GenContext *c, Decl *decl);
 typedef struct
 {
 	const char **names; // one per sig->params entry, NULL = types only
-	Type *self_type;    // replaces the type of params[0] (dispatcher: any), NULL = none
 	bool is_main;       // params 1 and 2 print as char**
 } CSigOpts;
 // `ret declarator(params)` for a signature. declarator: "name", "(*)", "(*name)".
@@ -286,8 +287,10 @@ void c_emit_global_decl(GenContext *c, Decl *var);
 bool c_enum_assoc_is_static(Decl *enum_decl, Decl *param);
 void c_emit_enum_assoc_decl(GenContext *c, Decl *enum_decl, Decl *param);
 void c_emit_global_def(GenContext *c, Decl *var);
-void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn);
+const char *c_find_method_str(CValue any, Decl *method);
 void c_emit_runtime_header(const char *dir);
+void c_emit_method_registration(GenContext *c, Decl *method);
+void c_add_startup_function(const char *name);
 void c_emit_statics_startup_function(GenContext *c, const char *name, CStartupInit *inits);
 CStartupInit c_startup_init(GenContext *c, Decl *var);
 void c_emit_unordered_structors(GenContext *c, const char *single_init_globals);
@@ -415,7 +418,6 @@ Type *c_decl_type(Decl *decl);
 Type *c_expr_type(Expr *expr);
 bool c_type_is_aggregate(Type *t);
 bool c_type_is_resolved(Type *type);
-size_t c_get_type_size(Type *type);
 void c_type_names_init(void);
 const char *c_type_name(GenContext *c, Type *type);
 const char *c_type_zero_literal(Type *t);
@@ -426,6 +428,9 @@ const char *c_member_name(Decl *d, int index);
 const char *c_member_path_str(Decl *parent, const int *indices, int depth);
 bool c_type_is_int128(Type *type);
 bool c_type_is_half(Type *type);
+const char *c_arg_type_name(GenContext *c, Type *type);
+const char *c_to_arg_str(Type *type, const char *x);
+const char *c_from_arg_str(Type *type, const char *x);
 const char *c_half_to_f64_str(Type *type, const char *x);
 const char *c_half_from_f64_str(Type *type, const char *x);
 uint64_t c_float_const_bits(Type *type, Real f);
@@ -440,10 +445,13 @@ const char *c_overflow_builtin_name(BinaryOp op, Type *type);
 bool c_emit_type_forward_decl(GenContext *c, Type *type);
 bool c_emit_type_decl(GenContext *c, Type *type);
 const char *c_typeid_name(Type *type);
+const char *c_typeid_asm_name(Type *type);
 const char *c_typeid_ref(GenContext *c, Type *type);
 const char *c_fault_ref(GenContext *c, Decl *decl);
 const char *c_fault_symbol_name(Decl *decl);
-Type *c_get_method_target_type(Decl *m);
+const char *c_fault_asm_name(Decl *decl);
+const char *c_shared_name(const char *name, const char *symbol);
+const char *c_shared_def(const char *name);
 
 static inline Decl *c_type_get_decl(Type *t)
 {

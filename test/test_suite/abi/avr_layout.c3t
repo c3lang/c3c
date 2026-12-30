@@ -6,7 +6,13 @@ struct Mixed { char a; int b; char c; ulong d; char e; double f; char g; void* h
 $assert Mixed::size == 43;
 $assert Mixed::alignment == 1;
 
+struct Slices { char a; int[] b; char c; String d; any e; char f; }
+$assert int[]::size == 4;
+$assert Slices::size == 15;
+$assert Slices::alignment == 1;
+
 Mixed g_mixed @export("g_mixed");
+Slices g_slices @export("g_slices") = { .b = { 1, 2 }, .f = 3 };
 fn double calc(Mixed* m) @export("calc")
 {
 	return m.f * (double)m.d + m.b;
@@ -15,3 +21,4 @@ fn double calc(Mixed* m) @export("calc")
 /* #expect: avr.c
 
 __C3_ASSERT_LAYOUT(sizeof(avr__Mixed) == 43, avr__Mixed_size);
+__C3_ASSERT_LAYOUT(sizeof(avr__Slices) == 15, avr__Slices_size);

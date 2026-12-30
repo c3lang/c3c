@@ -12,5 +12,6 @@ fn int call(Shape sh) @export("nm_call")
 
 /* #expect: nm.c
 
-if (__builtin_expect(!!(!__c3_dyn_resolve_nm__area((c3typeid_t)___var_2.typeid)), 0)) {
+void* ___var_3 = __c3_find_method(___var_2.typeid, __c3_u128_make(0x0ULL, 0x9aade6ULL));
+if (__builtin_expect(!!(!___var_3), 0)) {
 (uint8_t*)"call", 4, 9,
