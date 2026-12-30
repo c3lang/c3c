@@ -200,6 +200,7 @@
 - `std::gfx` windows on Wayland lost their title, app id and fullscreen state when hidden.
 - `gfx::wait` and `gfx::poll` ignored a lost Wayland connection.
 - `String.to_double` and `String.to_float` could round the last bit wrong for exact ties with many trailing zeros, and for negative subnormals.
+- `process::spawn` leaked pipe file descriptors on failure on POSIX. #3793
 
 ### Stdlib changes
 - Add `process::DISCARD`.
