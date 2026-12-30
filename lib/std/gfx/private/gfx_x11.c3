@@ -555,11 +555,12 @@ fn GfxPoint get_global_mouse()
 
 // --- GfxWindow
 
-fn void window_blit_surface(GfxWindow* win, GfxSurface* surface)
+fn void window_blit_surface(GfxWindow* win, GfxSurface* surface, GfxRect rect)
 {
-	GfxPoint min = math::min(win.size, surface.size);
-	gfx::copy_image_data(surface.native.buffer, surface.size.x, min.y, surface.native.format, surface.data, surface.format, surface.convert_fn);
-	xPutImage(ctx.display, win.src.window, win.src.gc, surface.native.bitmap, 0, 0, 0, 0, (uint)min.x, (uint)min.y);
+	sz src_stride = (sz)surface.size.x * surface.format.channels;
+	sz dst_stride = (sz)surface.size.x * 4;
+	gfx::copy_image_rect(surface.native.buffer, dst_stride, surface.native.format, surface.data, src_stride, surface.format, rect, surface.convert_fn);
+	xPutImage(ctx.display, win.src.window, win.src.gc, surface.native.bitmap, ...rect.origin, ...rect.origin, ...(uint[<2>])rect.size);
 	_handle_present(win);
 }
 

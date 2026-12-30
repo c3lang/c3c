@@ -489,15 +489,17 @@ fn GfxPoint get_global_mouse()
 
 // --- GfxWindow
 
-fn void window_blit_surface(GfxWindow* win, GfxSurface* surface)
+fn void window_blit_surface(GfxWindow* win, GfxSurface* surface, GfxRect rect)
 {
 	if (!win.src.configured) return;
 	GfxPoint min = math::min(win.size, surface.size);
-	surface.native.wl_buffer = wl_shm_pool_create_buffer(surface.native.pool, 0, ...min, surface.size.x * 4, WL_SHM_FORMAT_ARGB8888);
-	gfx::copy_image_data(surface.native.buffer, min.x, min.y, surface.native.format, surface.data, surface.format, surface.convert_fn);
+	sz src_stride = (sz)surface.size.x * surface.format.channels;
+	int dst_stride = surface.size.x * 4;
+	surface.native.wl_buffer = wl_shm_pool_create_buffer(surface.native.pool, 0, ...min, dst_stride, WL_SHM_FORMAT_ARGB8888);
+	gfx::copy_image_rect(surface.native.buffer, dst_stride, surface.native.format, surface.data, src_stride, surface.format, rect, surface.convert_fn);
 
 	wl_surface_attach(win.src.surface, surface.native.wl_buffer, 0, 0);
-	wl_surface_damage(win.src.surface, 0, 0, ...min);
+	wl_surface_damage(win.src.surface, ...rect.origin, ...rect.size);
 	wl_surface_commit(win.src.surface);
 	wl_buffer_destroy(surface.native.wl_buffer);
 	surface.native.wl_buffer = null;
