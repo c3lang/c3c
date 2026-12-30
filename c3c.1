@@ -883,9 +883,9 @@ Write Makefile dependency rules to \fIfile\fR.
 .RE
 .PP
 .B --win-sdk
-\fIdir\fR
+\fIdir[;dir]\fR
 .RS
-Set the directory for Windows system library files for cross compilation.
+Set the directory for Windows system library files, or the Windows SDK and Visual Studio library directories.
 .RE
 .PP
 .B --wincrt=
@@ -903,7 +903,7 @@ Use Windows 'def' file for function exports instead of 'dllexport'.
 .B --win-vs-dirs
 \fIdir;dir\fR
 .RS
-Override Windows VS detection.
+Deprecated, use --win-sdk.
 .RE
 .PP
 .B --win-subsystem=
