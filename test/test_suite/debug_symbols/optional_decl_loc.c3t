@@ -1,0 +1,25 @@
+// #target: macos-aarch64
+// #opt: --use-stdlib=no
+// #debuginfo: yes
+module test;
+
+extern fn void foo(int x);
+
+fn void test()
+{
+	foo(1);
+	int? x;
+	foo(2);
+}
+
+/* #expect: test.ll
+
+  call void @foo(i32 1), !dbg !12
+    #dbg_declare(ptr %x, !13, !DIExpression(), !15)
+  store i64 0, ptr %x.f, align 8, !dbg !15
+  store i32 0, ptr %x, align 4, !dbg !15
+  call void @foo(i32 2), !dbg !16
+
+!12 = !DILocation(line: 7, column: 2, scope: !8)
+!15 = !DILocation(line: 8, column: 7, scope: !8)
+!16 = !DILocation(line: 9, column: 2, scope: !8)

@@ -181,7 +181,7 @@ entry:
     #dbg_declare(ptr %args, !47, !DIExpression(), !48)
     #dbg_declare(ptr %asdf, !49, !DIExpression(), !56)
   %2 = call { i32, ptr } @attach.to_scope() #6, !dbg !57
-  store { i32, ptr } %2, ptr %result, align 8
+  store { i32, ptr } %2, ptr %result, align 8, !dbg !57
   %lo = load i32, ptr %result, align 8, !dbg !58
   %ptradd1 = getelementptr inbounds i8, ptr %result, i64 8, !dbg !58
   %hi = load ptr, ptr %ptradd1, align 8, !dbg !58
@@ -233,107 +233,107 @@ entry:
   store <4 x float> %0, ptr %color, align 16
     #dbg_declare(ptr %color, !96, !DIExpression(), !97)
     #dbg_declare(ptr %x, !98, !DIExpression(), !103)
-  %1 = load <4 x float>, ptr %color, align 16
-  store <4 x float> %1, ptr %x, align 16
-  %2 = call ptr @std.io.stdout(), !dbg !105
-    #dbg_declare(ptr %out, !106, !DIExpression(), !118)
-  store ptr %2, ptr %out, align 8
-    #dbg_declare(ptr %x1, !120, !DIExpression(), !121)
-  %3 = load <4 x float>, ptr %x, align 16
-  store <4 x float> %3, ptr %x1, align 16
-    #dbg_declare(ptr %len, !122, !DIExpression(), !123)
-    #dbg_declare(ptr %out2, !124, !DIExpression(), !126)
-  %4 = load ptr, ptr %out, align 8
-  store ptr %4, ptr %out2, align 8
-    #dbg_declare(ptr %x3, !128, !DIExpression(), !129)
-  %5 = load <4 x float>, ptr %x1, align 16
-  store <4 x float> %5, ptr %x3, align 16
-  %6 = load ptr, ptr %out2, align 8, !dbg !130
-  store ptr %x3, ptr %varargslots, align 16, !dbg !131
-  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8, !dbg !131
-  store i64 ptrtoint (ptr @"$ct.foo.Color" to i64), ptr %ptradd, align 8, !dbg !131
-  store ptr %6, ptr %taddr, align 8
-  %ptradd5 = getelementptr inbounds i8, ptr %taddr, i64 8
-  store i64 ptrtoint (ptr @"$ct.std.io.File" to i64), ptr %ptradd5, align 8
-  %lo = load i64, ptr %taddr, align 8
-  %ptradd6 = getelementptr inbounds i8, ptr %taddr, i64 8
-  %hi = load ptr, ptr %ptradd6, align 8
-  %7 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str, i64 2, ptr %varargslots, i64 1), !dbg !132
-  %not_err = icmp eq i64 %7, 0, !dbg !132
-  br i1 %not_err, label %after_check, label %assign_optional, !dbg !132
+  %1 = load <4 x float>, ptr %color, align 16, !dbg !105
+  store <4 x float> %1, ptr %x, align 16, !dbg !105
+  %2 = call ptr @std.io.stdout(), !dbg !106
+    #dbg_declare(ptr %out, !107, !DIExpression(), !119)
+  store ptr %2, ptr %out, align 8, !dbg !106
+    #dbg_declare(ptr %x1, !121, !DIExpression(), !122)
+  %3 = load <4 x float>, ptr %x, align 16, !dbg !123
+  store <4 x float> %3, ptr %x1, align 16, !dbg !123
+    #dbg_declare(ptr %len, !124, !DIExpression(), !125)
+    #dbg_declare(ptr %out2, !126, !DIExpression(), !128)
+  %4 = load ptr, ptr %out, align 8, !dbg !130
+  store ptr %4, ptr %out2, align 8, !dbg !130
+    #dbg_declare(ptr %x3, !131, !DIExpression(), !132)
+  %5 = load <4 x float>, ptr %x1, align 16, !dbg !133
+  store <4 x float> %5, ptr %x3, align 16, !dbg !133
+  %6 = load ptr, ptr %out2, align 8, !dbg !134
+  store ptr %x3, ptr %varargslots, align 16, !dbg !135
+  %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8, !dbg !135
+  store i64 ptrtoint (ptr @"$ct.foo.Color" to i64), ptr %ptradd, align 8, !dbg !135
+  store ptr %6, ptr %taddr, align 8, !dbg !135
+  %ptradd5 = getelementptr inbounds i8, ptr %taddr, i64 8, !dbg !135
+  store i64 ptrtoint (ptr @"$ct.std.io.File" to i64), ptr %ptradd5, align 8, !dbg !135
+  %lo = load i64, ptr %taddr, align 8, !dbg !135
+  %ptradd6 = getelementptr inbounds i8, ptr %taddr, i64 8, !dbg !135
+  %hi = load ptr, ptr %ptradd6, align 8, !dbg !135
+  %7 = call i64 @std.io.fprintf(ptr %retparam, i64 %lo, ptr %hi, ptr @.str, i64 2, ptr %varargslots, i64 1), !dbg !136
+  %not_err = icmp eq i64 %7, 0, !dbg !136
+  br i1 %not_err, label %after_check, label %assign_optional, !dbg !136
 assign_optional:                                  ; preds = %entry
-  store i64 %7, ptr %error_var, align 8, !dbg !132
-  br label %guard_block, !dbg !132
+  store i64 %7, ptr %error_var, align 8, !dbg !136
+  br label %guard_block, !dbg !136
 after_check:                                      ; preds = %entry
-  br label %noerr_block, !dbg !132
+  br label %noerr_block, !dbg !136
 guard_block:                                      ; preds = %assign_optional
-  br label %voiderr, !dbg !132
+  br label %voiderr, !dbg !136
 noerr_block:                                      ; preds = %after_check
-  %8 = load i64, ptr %retparam, align 8, !dbg !132
-  store i64 %8, ptr %len, align 8, !dbg !132
-  %9 = load ptr, ptr %out, align 8, !dbg !133
-  %10 = call i64 @std.io.File.write_byte(ptr %9, i8 zeroext 10), !dbg !134
-  %not_err8 = icmp eq i64 %10, 0, !dbg !134
-  br i1 %not_err8, label %after_check10, label %assign_optional9, !dbg !134
+  %8 = load i64, ptr %retparam, align 8, !dbg !136
+  store i64 %8, ptr %len, align 8, !dbg !136
+  %9 = load ptr, ptr %out, align 8, !dbg !137
+  %10 = call i64 @std.io.File.write_byte(ptr %9, i8 zeroext 10), !dbg !138
+  %not_err8 = icmp eq i64 %10, 0, !dbg !138
+  br i1 %not_err8, label %after_check10, label %assign_optional9, !dbg !138
 assign_optional9:                                 ; preds = %noerr_block
-  store i64 %10, ptr %error_var7, align 8, !dbg !134
-  br label %guard_block11, !dbg !134
+  store i64 %10, ptr %error_var7, align 8, !dbg !138
+  br label %guard_block11, !dbg !138
 after_check10:                                    ; preds = %noerr_block
-  br label %noerr_block12, !dbg !134
+  br label %noerr_block12, !dbg !138
 guard_block11:                                    ; preds = %assign_optional9
-  br label %voiderr, !dbg !134
+  br label %voiderr, !dbg !138
 noerr_block12:                                    ; preds = %after_check10
-  %11 = load ptr, ptr %out, align 8, !dbg !135
-  %12 = call i64 @std.io.File.flush(ptr %11), !dbg !135
-  %not_err14 = icmp eq i64 %12, 0, !dbg !135
-  br i1 %not_err14, label %after_check16, label %assign_optional15, !dbg !135
+  %11 = load ptr, ptr %out, align 8, !dbg !139
+  %12 = call i64 @std.io.File.flush(ptr %11), !dbg !139
+  %not_err14 = icmp eq i64 %12, 0, !dbg !139
+  br i1 %not_err14, label %after_check16, label %assign_optional15, !dbg !139
 assign_optional15:                                ; preds = %noerr_block12
-  store i64 %12, ptr %error_var13, align 8, !dbg !135
-  br label %guard_block17, !dbg !135
+  store i64 %12, ptr %error_var13, align 8, !dbg !139
+  br label %guard_block17, !dbg !139
 after_check16:                                    ; preds = %noerr_block12
-  br label %noerr_block18, !dbg !135
+  br label %noerr_block18, !dbg !139
 guard_block17:                                    ; preds = %assign_optional15
-  br label %voiderr, !dbg !135
+  br label %voiderr, !dbg !139
 noerr_block18:                                    ; preds = %after_check16
-  %13 = load i64, ptr %len, align 8, !dbg !136
-  %add = add i64 %13, 1, !dbg !136
-  br label %voiderr, !dbg !119
+  %13 = load i64, ptr %len, align 8, !dbg !140
+  %add = add i64 %13, 1, !dbg !140
+  br label %voiderr, !dbg !120
 voiderr:                                          ; preds = %noerr_block18, %guard_block17, %guard_block11, %guard_block
-  ret ptr null, !dbg !137
+  ret ptr null, !dbg !141
 }
 
-define ptr @test.test2() #0 !dbg !138 {
+define ptr @test.test2() #0 !dbg !142 {
 entry:
   %conflicts = alloca %"Arena*[]", align 8
   %scratch = alloca %Arena_Cursor, align 8
   %result = alloca %Arena_Cursor, align 8
   %scratch2 = alloca ptr, align 8
   %asdf = alloca ptr, align 8
-    #dbg_declare(ptr %conflicts, !141, !DIExpression(), !155)
-  store ptr null, ptr %conflicts, align 8
-  %ptradd = getelementptr inbounds i8, ptr %conflicts, i64 8
-  store i64 0, ptr %ptradd, align 8
-    #dbg_declare(ptr %scratch, !157, !DIExpression(), !162)
-  %0 = load ptr, ptr %conflicts, align 8, !dbg !163
-  %ptradd1 = getelementptr inbounds i8, ptr %conflicts, i64 8, !dbg !163
-  %1 = load i64, ptr %ptradd1, align 8, !dbg !163
-  %2 = call { ptr, i64 } @arena_scratch_begin(ptr %0, i64 %1), !dbg !164
-  store { ptr, i64 } %2, ptr %result, align 8
-  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %scratch, ptr align 8 %result, i64 16, i1 false)
-    #dbg_declare(ptr %scratch2, !165, !DIExpression(), !166)
-  %3 = load ptr, ptr %scratch, align 8, !dbg !167
-  store ptr %3, ptr %scratch2, align 8, !dbg !167
-    #dbg_declare(ptr %asdf, !169, !DIExpression(), !171)
-  store ptr null, ptr %asdf, align 8, !dbg !171
-  %4 = load ptr, ptr %asdf, align 8, !dbg !172
-  %lo = load ptr, ptr %scratch, align 8, !dbg !173
-  %ptradd3 = getelementptr inbounds i8, ptr %scratch, i64 8, !dbg !173
-  %hi = load i64, ptr %ptradd3, align 8, !dbg !173
-  call void @arena_scratch_end(ptr %lo, i64 %hi) #6, !dbg !175
-  ret ptr %4, !dbg !172
+    #dbg_declare(ptr %conflicts, !145, !DIExpression(), !159)
+  store ptr null, ptr %conflicts, align 8, !dbg !161
+  %ptradd = getelementptr inbounds i8, ptr %conflicts, i64 8, !dbg !161
+  store i64 0, ptr %ptradd, align 8, !dbg !161
+    #dbg_declare(ptr %scratch, !162, !DIExpression(), !167)
+  %0 = load ptr, ptr %conflicts, align 8, !dbg !168
+  %ptradd1 = getelementptr inbounds i8, ptr %conflicts, i64 8, !dbg !168
+  %1 = load i64, ptr %ptradd1, align 8, !dbg !168
+  %2 = call { ptr, i64 } @arena_scratch_begin(ptr %0, i64 %1), !dbg !169
+  store { ptr, i64 } %2, ptr %result, align 8, !dbg !169
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %scratch, ptr align 8 %result, i64 16, i1 false), !dbg !169
+    #dbg_declare(ptr %scratch2, !170, !DIExpression(), !171)
+  %3 = load ptr, ptr %scratch, align 8, !dbg !172
+  store ptr %3, ptr %scratch2, align 8, !dbg !172
+    #dbg_declare(ptr %asdf, !174, !DIExpression(), !176)
+  store ptr null, ptr %asdf, align 8, !dbg !176
+  %4 = load ptr, ptr %asdf, align 8, !dbg !177
+  %lo = load ptr, ptr %scratch, align 8, !dbg !178
+  %ptradd3 = getelementptr inbounds i8, ptr %scratch, i64 8, !dbg !178
+  %hi = load i64, ptr %ptradd3, align 8, !dbg !178
+  call void @arena_scratch_end(ptr %lo, i64 %hi) #6, !dbg !180
+  ret ptr %4, !dbg !177
 }
 
-define i32 @main(i32 %0, ptr %1) #0 !dbg !176 {
+define i32 @main(i32 %0, ptr %1) #0 !dbg !181 {
 entry:
   %.anon = alloca i32, align 4
   %.anon1 = alloca ptr, align 8
@@ -362,180 +362,180 @@ entry:
   %len = alloca i64, align 8
   store ptr null, ptr %.cachedtype, align 8
   store i32 %0, ptr %.anon, align 4
-    #dbg_declare(ptr %.anon, !180, !DIExpression(), !181)
+    #dbg_declare(ptr %.anon, !185, !DIExpression(), !186)
   store ptr %1, ptr %.anon1, align 8
-    #dbg_declare(ptr %.anon1, !182, !DIExpression(), !181)
-    #dbg_declare(ptr %argc, !183, !DIExpression(), !186)
-  %2 = load i32, ptr %.anon, align 4
-  store i32 %2, ptr %argc, align 4
-    #dbg_declare(ptr %argv, !187, !DIExpression(), !188)
-  %3 = load ptr, ptr %.anon1, align 8
-  store ptr %3, ptr %argv, align 8
-    #dbg_declare(ptr %list, !189, !DIExpression(), !190)
-    #dbg_declare(ptr %argc2, !191, !DIExpression(), !195)
-  %4 = load i32, ptr %argc, align 4
-  store i32 %4, ptr %argc2, align 4
-    #dbg_declare(ptr %argv3, !197, !DIExpression(), !198)
-  %5 = load ptr, ptr %argv, align 8
-  store ptr %5, ptr %argv3, align 8
-    #dbg_declare(ptr %list5, !199, !DIExpression(), !200)
-  %6 = load i32, ptr %argc2, align 4, !dbg !201
-  %sext = sext i32 %6 to i64, !dbg !201
-    #dbg_declare(ptr %elements, !202, !DIExpression(), !206)
-  store i64 %sext, ptr %elements, align 8
-  %7 = call ptr @llvm.threadlocal.address.p0(ptr @std.core.mem.allocators.thread_allocator), !dbg !208
-    #dbg_declare(ptr %allocator, !209, !DIExpression(), !222)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %allocator, ptr align 8 %7, i64 16, i1 false)
-    #dbg_declare(ptr %elements7, !224, !DIExpression(), !225)
-  %8 = load i64, ptr %elements, align 8
-  store i64 %8, ptr %elements7, align 8
-  %9 = load ptr, ptr %allocator, align 8, !dbg !226
-  %ne = icmp ne ptr %9, null, !dbg !226
-  call void @llvm.assume(i1 %ne), !dbg !226
-  %10 = load i64, ptr %elements7, align 8, !dbg !228
-  %ge = icmp sge i64 %10, 0, !dbg !229
-  call void @llvm.assume(i1 %ge), !dbg !229
-    #dbg_declare(ptr %allocator9, !230, !DIExpression(), !239)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %allocator9, ptr align 8 %allocator, i64 16, i1 false)
-    #dbg_declare(ptr %elements10, !241, !DIExpression(), !242)
-  %11 = load i64, ptr %elements7, align 8
-  store i64 %11, ptr %elements10, align 8
-  %12 = load ptr, ptr %allocator9, align 8, !dbg !243
-  %ne12 = icmp ne ptr %12, null, !dbg !243
-  call void @llvm.assume(i1 %ne12), !dbg !243
-  %13 = load i64, ptr %elements10, align 8, !dbg !245
-  %ge13 = icmp sge i64 %13, 0, !dbg !246
-  call void @llvm.assume(i1 %ge13), !dbg !246
-    #dbg_declare(ptr %allocator14, !247, !DIExpression(), !251)
-  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %allocator14, ptr align 8 %allocator9, i64 16, i1 false)
-  %14 = load i64, ptr %elements10, align 8, !dbg !253
-  %mul = mul i64 16, %14, !dbg !254
-    #dbg_declare(ptr %size, !255, !DIExpression(), !256)
-  store i64 %mul, ptr %size, align 8
-  %15 = load ptr, ptr %allocator14, align 8, !dbg !257
-  %ne16 = icmp ne ptr %15, null, !dbg !257
-  call void @llvm.assume(i1 %ne16), !dbg !257
-  %16 = load i64, ptr %size, align 8, !dbg !259
-  %ge17 = icmp sge i64 %16, 0, !dbg !260
-  call void @llvm.assume(i1 %ge17), !dbg !260
-  %17 = load i64, ptr %size, align 8, !dbg !261
-  %i2nb = icmp eq i64 %17, 0, !dbg !261
-  br i1 %i2nb, label %if.then, label %if.exit, !dbg !261
+    #dbg_declare(ptr %.anon1, !187, !DIExpression(), !186)
+    #dbg_declare(ptr %argc, !188, !DIExpression(), !191)
+  %2 = load i32, ptr %.anon, align 4, !dbg !186
+  store i32 %2, ptr %argc, align 4, !dbg !186
+    #dbg_declare(ptr %argv, !192, !DIExpression(), !193)
+  %3 = load ptr, ptr %.anon1, align 8, !dbg !186
+  store ptr %3, ptr %argv, align 8, !dbg !186
+    #dbg_declare(ptr %list, !194, !DIExpression(), !195)
+    #dbg_declare(ptr %argc2, !196, !DIExpression(), !200)
+  %4 = load i32, ptr %argc, align 4, !dbg !202
+  store i32 %4, ptr %argc2, align 4, !dbg !202
+    #dbg_declare(ptr %argv3, !203, !DIExpression(), !204)
+  %5 = load ptr, ptr %argv, align 8, !dbg !205
+  store ptr %5, ptr %argv3, align 8, !dbg !205
+    #dbg_declare(ptr %list5, !206, !DIExpression(), !207)
+  %6 = load i32, ptr %argc2, align 4, !dbg !208
+  %sext = sext i32 %6 to i64, !dbg !208
+    #dbg_declare(ptr %elements, !209, !DIExpression(), !213)
+  store i64 %sext, ptr %elements, align 8, !dbg !208
+  %7 = call ptr @llvm.threadlocal.address.p0(ptr @std.core.mem.allocators.thread_allocator), !dbg !215
+    #dbg_declare(ptr %allocator, !216, !DIExpression(), !229)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %allocator, ptr align 8 %7, i64 16, i1 false), !dbg !215
+    #dbg_declare(ptr %elements7, !231, !DIExpression(), !232)
+  %8 = load i64, ptr %elements, align 8, !dbg !233
+  store i64 %8, ptr %elements7, align 8, !dbg !233
+  %9 = load ptr, ptr %allocator, align 8, !dbg !234
+  %ne = icmp ne ptr %9, null, !dbg !234
+  call void @llvm.assume(i1 %ne), !dbg !234
+  %10 = load i64, ptr %elements7, align 8, !dbg !236
+  %ge = icmp sge i64 %10, 0, !dbg !237
+  call void @llvm.assume(i1 %ge), !dbg !237
+    #dbg_declare(ptr %allocator9, !238, !DIExpression(), !247)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %allocator9, ptr align 8 %allocator, i64 16, i1 false), !dbg !249
+    #dbg_declare(ptr %elements10, !250, !DIExpression(), !251)
+  %11 = load i64, ptr %elements7, align 8, !dbg !252
+  store i64 %11, ptr %elements10, align 8, !dbg !252
+  %12 = load ptr, ptr %allocator9, align 8, !dbg !253
+  %ne12 = icmp ne ptr %12, null, !dbg !253
+  call void @llvm.assume(i1 %ne12), !dbg !253
+  %13 = load i64, ptr %elements10, align 8, !dbg !255
+  %ge13 = icmp sge i64 %13, 0, !dbg !256
+  call void @llvm.assume(i1 %ge13), !dbg !256
+    #dbg_declare(ptr %allocator14, !257, !DIExpression(), !261)
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %allocator14, ptr align 8 %allocator9, i64 16, i1 false), !dbg !263
+  %14 = load i64, ptr %elements10, align 8, !dbg !264
+  %mul = mul i64 16, %14, !dbg !265
+    #dbg_declare(ptr %size, !266, !DIExpression(), !267)
+  store i64 %mul, ptr %size, align 8, !dbg !265
+  %15 = load ptr, ptr %allocator14, align 8, !dbg !268
+  %ne16 = icmp ne ptr %15, null, !dbg !268
+  call void @llvm.assume(i1 %ne16), !dbg !268
+  %16 = load i64, ptr %size, align 8, !dbg !270
+  %ge17 = icmp sge i64 %16, 0, !dbg !271
+  call void @llvm.assume(i1 %ge17), !dbg !271
+  %17 = load i64, ptr %size, align 8, !dbg !272
+  %i2nb = icmp eq i64 %17, 0, !dbg !272
+  br i1 %i2nb, label %if.then, label %if.exit, !dbg !272
 if.then:                                          ; preds = %entry
-  store ptr null, ptr %blockret15, align 8, !dbg !263
-  br label %expr_block.exit, !dbg !263
+  store ptr null, ptr %blockret15, align 8, !dbg !274
+  br label %expr_block.exit, !dbg !274
 if.exit:                                          ; preds = %entry
-  %ptradd = getelementptr inbounds i8, ptr %allocator14, i64 8, !dbg !264
-  %18 = load i64, ptr %ptradd, align 8, !dbg !264
-  %19 = inttoptr i64 %18 to ptr, !dbg !264
-  %20 = load ptr, ptr %.cachedtype, align 8
-  %21 = icmp eq ptr %19, %20
-  br i1 %21, label %cache_hit, label %cache_miss
+  %ptradd = getelementptr inbounds i8, ptr %allocator14, i64 8, !dbg !275
+  %18 = load i64, ptr %ptradd, align 8, !dbg !275
+  %19 = inttoptr i64 %18 to ptr, !dbg !275
+  %20 = load ptr, ptr %.cachedtype, align 8, !dbg !275
+  %21 = icmp eq ptr %19, %20, !dbg !275
+  br i1 %21, label %cache_hit, label %cache_miss, !dbg !275
 cache_miss:                                       ; preds = %if.exit
   %22 = call ptr @.dyn_search(ptr %19,
-  store ptr %22, ptr %.inlinecache, align 8
-  store ptr %19, ptr %.cachedtype, align 8
-  br label %24
+  store ptr %22, ptr %.inlinecache, align 8, !dbg !275
+  store ptr %19, ptr %.cachedtype, align 8, !dbg !275
+  br label %24, !dbg !275
 cache_hit:                                        ; preds = %if.exit
-  %23 = load ptr, ptr %.inlinecache, align 8
-  br label %24
+  %23 = load ptr, ptr %.inlinecache, align 8, !dbg !275
+  br label %24, !dbg !275
 24:                                               ; preds = %cache_hit, %cache_miss
-  %fn_phi = phi ptr [ %23, %cache_hit ], [ %22, %cache_miss ]
-  %25 = icmp eq ptr %fn_phi, null
-  br i1 %25, label %missing_function, label %match
+  %fn_phi = phi ptr [ %23, %cache_hit ], [ %22, %cache_miss ], !dbg !275
+  %25 = icmp eq ptr %fn_phi, null, !dbg !275
+  br i1 %25, label %missing_function, label %match, !dbg !275
 missing_function:                                 ; preds = %24
-  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.1, i32 97, ptr @.panic_str.2) #7, !dbg !266
-  unreachable, !dbg !266
+  call void @std.core.runtime.panics.no_method(ptr @.panic_str, ptr @.panic_str.1, i32 97, ptr @.panic_str.2) #7, !dbg !277
+  unreachable, !dbg !277
 match:                                            ; preds = %24
-  %26 = load ptr, ptr %allocator14, align 8
-  %27 = load i64, ptr %size, align 8
-  %28 = call i64 %fn_phi(ptr %retparam, ptr %26, i64 %27, i32 0, i64 0), !dbg !266
-  %not_err = icmp eq i64 %28, 0, !dbg !266
-  br i1 %not_err, label %after_check, label %assign_optional, !dbg !266
+  %26 = load ptr, ptr %allocator14, align 8, !dbg !277
+  %27 = load i64, ptr %size, align 8, !dbg !277
+  %28 = call i64 %fn_phi(ptr %retparam, ptr %26, i64 %27, i32 0, i64 0), !dbg !277
+  %not_err = icmp eq i64 %28, 0, !dbg !277
+  br i1 %not_err, label %after_check, label %assign_optional, !dbg !277
 assign_optional:                                  ; preds = %match
-  store i64 %28, ptr %error_var, align 8, !dbg !266
-  br label %panic_block, !dbg !266
+  store i64 %28, ptr %error_var, align 8, !dbg !277
+  br label %panic_block, !dbg !277
 after_check:                                      ; preds = %match
-  %29 = load ptr, ptr %retparam, align 8, !dbg !266
-  store ptr %29, ptr %blockret15, align 8, !dbg !266
-  br label %expr_block.exit, !dbg !266
+  %29 = load ptr, ptr %retparam, align 8, !dbg !277
+  store ptr %29, ptr %blockret15, align 8, !dbg !277
+  br label %expr_block.exit, !dbg !277
 expr_block.exit:                                  ; preds = %after_check, %if.then
-  %30 = load ptr, ptr %blockret15, align 8, !dbg !266
-  %31 = load i64, ptr %elements10, align 8, !dbg !267
-  %add = add i64 0, %31, !dbg !267
-  %size18 = sub i64 %add, 0, !dbg !267
-  br label %noerr_block, !dbg !267
+  %30 = load ptr, ptr %blockret15, align 8, !dbg !277
+  %31 = load i64, ptr %elements10, align 8, !dbg !278
+  %add = add i64 0, %31, !dbg !278
+  %size18 = sub i64 %add, 0, !dbg !278
+  br label %noerr_block, !dbg !278
 panic_block:                                      ; preds = %assign_optional
-  %32 = load i64, ptr %error_var, align 8, !dbg !240
-  call void @std.core.runtime.panics.unwrap.fault(ptr @.panic_str, ptr @.panic_str.1, i32 489, i64 %32) #7, !dbg !240
-  unreachable, !dbg !240
+  %32 = load i64, ptr %error_var, align 8, !dbg !248
+  call void @std.core.runtime.panics.unwrap.fault(ptr @.panic_str, ptr @.panic_str.1, i32 489, i64 %32) #7, !dbg !248
+  unreachable, !dbg !248
 noerr_block:                                      ; preds = %expr_block.exit
-  store ptr %30, ptr %list5, align 8, !dbg !240
-  %ptradd19 = getelementptr inbounds i8, ptr %list5, i64 8, !dbg !240
-  store i64 %size18, ptr %ptradd19, align 8, !dbg !240
-    #dbg_declare(ptr %i, !268, !DIExpression(), !270)
-  store i32 0, ptr %i, align 4, !dbg !271
-  br label %loop.cond, !dbg !271
+  store ptr %30, ptr %list5, align 8, !dbg !248
+  %ptradd19 = getelementptr inbounds i8, ptr %list5, i64 8, !dbg !248
+  store i64 %size18, ptr %ptradd19, align 8, !dbg !248
+    #dbg_declare(ptr %i, !279, !DIExpression(), !281)
+  store i32 0, ptr %i, align 4, !dbg !282
+  br label %loop.cond, !dbg !282
 loop.cond:                                        ; preds = %loop.exit, %noerr_block
-  %33 = load i32, ptr %i, align 4, !dbg !272
-  %34 = load i32, ptr %argc2, align 4, !dbg !273
-  %lt = icmp slt i32 %33, %34, !dbg !272
-  br i1 %lt, label %loop.body, label %loop.exit32, !dbg !272
+  %33 = load i32, ptr %i, align 4, !dbg !283
+  %34 = load i32, ptr %argc2, align 4, !dbg !284
+  %lt = icmp slt i32 %33, %34, !dbg !283
+  br i1 %lt, label %loop.body, label %loop.exit32, !dbg !283
 loop.body:                                        ; preds = %loop.cond
-    #dbg_declare(ptr %arg, !274, !DIExpression(), !276)
-  %35 = load ptr, ptr %argv3, align 8, !dbg !277
-  %36 = load i32, ptr %i, align 4, !dbg !278
-  %sext20 = sext i32 %36 to i64, !dbg !278
-  %ptroffset = getelementptr inbounds [8 x i8], ptr %35, i64 %sext20, !dbg !278
-  %37 = load ptr, ptr %ptroffset, align 8, !dbg !278
-  store ptr %37, ptr %arg, align 8, !dbg !278
-  %38 = load ptr, ptr %arg, align 8, !dbg !279
-    #dbg_declare(ptr %ptr, !280, !DIExpression(), !284)
-  %39 = load ptr, ptr %arg, align 8
-  store ptr %39, ptr %ptr, align 8
-    #dbg_declare(ptr %len, !286, !DIExpression(), !287)
-  store i64 0, ptr %len, align 8, !dbg !287
-  br label %loop.cond22, !dbg !288
+    #dbg_declare(ptr %arg, !285, !DIExpression(), !287)
+  %35 = load ptr, ptr %argv3, align 8, !dbg !288
+  %36 = load i32, ptr %i, align 4, !dbg !289
+  %sext20 = sext i32 %36 to i64, !dbg !289
+  %ptroffset = getelementptr inbounds [8 x i8], ptr %35, i64 %sext20, !dbg !289
+  %37 = load ptr, ptr %ptroffset, align 8, !dbg !289
+  store ptr %37, ptr %arg, align 8, !dbg !289
+  %38 = load ptr, ptr %arg, align 8, !dbg !290
+    #dbg_declare(ptr %ptr, !291, !DIExpression(), !295)
+  %39 = load ptr, ptr %arg, align 8, !dbg !297
+  store ptr %39, ptr %ptr, align 8, !dbg !297
+    #dbg_declare(ptr %len, !298, !DIExpression(), !299)
+  store i64 0, ptr %len, align 8, !dbg !299
+  br label %loop.cond22, !dbg !300
 loop.cond22:                                      ; preds = %loop.body24, %loop.body
-  %40 = load ptr, ptr %ptr, align 8, !dbg !289
-  %41 = load i64, ptr %len, align 8, !dbg !291
-  %ptradd23 = getelementptr inbounds i8, ptr %40, i64 %41, !dbg !291
-  %42 = load i8, ptr %ptradd23, align 1, !dbg !291
-  %i2b = icmp ne i8 %42, 0, !dbg !291
-  br i1 %i2b, label %loop.body24, label %loop.exit, !dbg !291
+  %40 = load ptr, ptr %ptr, align 8, !dbg !301
+  %41 = load i64, ptr %len, align 8, !dbg !303
+  %ptradd23 = getelementptr inbounds i8, ptr %40, i64 %41, !dbg !303
+  %42 = load i8, ptr %ptradd23, align 1, !dbg !303
+  %i2b = icmp ne i8 %42, 0, !dbg !303
+  br i1 %i2b, label %loop.body24, label %loop.exit, !dbg !303
 loop.body24:                                      ; preds = %loop.cond22
-  %43 = load i64, ptr %len, align 8, !dbg !292
-  %add25 = add i64 %43, 1, !dbg !292
-  store i64 %add25, ptr %len, align 8, !dbg !292
-  br label %loop.cond22, !dbg !292
+  %43 = load i64, ptr %len, align 8, !dbg !304
+  %add25 = add i64 %43, 1, !dbg !304
+  store i64 %add25, ptr %len, align 8, !dbg !304
+  br label %loop.cond22, !dbg !304
 loop.exit:                                        ; preds = %loop.cond22
-  %44 = load i64, ptr %len, align 8, !dbg !293
-  %add26 = add i64 0, %44, !dbg !293
-  %size27 = sub i64 %add26, 0, !dbg !293
-  %45 = load ptr, ptr %list5, align 8, !dbg !294
-  %46 = load i32, ptr %i, align 4, !dbg !295
-  %sext28 = sext i32 %46 to i64, !dbg !295
-  %ptroffset29 = getelementptr inbounds [16 x i8], ptr %45, i64 %sext28, !dbg !295
-  store ptr %38, ptr %ptroffset29, align 8, !dbg !295
-  %ptradd30 = getelementptr inbounds i8, ptr %ptroffset29, i64 8, !dbg !295
-  store i64 %size27, ptr %ptradd30, align 8, !dbg !295
-  %47 = load i32, ptr %i, align 4, !dbg !296
-  %add31 = add i32 %47, 1, !dbg !296
-  store i32 %add31, ptr %i, align 4, !dbg !296
-  br label %loop.cond, !dbg !296
+  %44 = load i64, ptr %len, align 8, !dbg !305
+  %add26 = add i64 0, %44, !dbg !305
+  %size27 = sub i64 %add26, 0, !dbg !305
+  %45 = load ptr, ptr %list5, align 8, !dbg !306
+  %46 = load i32, ptr %i, align 4, !dbg !307
+  %sext28 = sext i32 %46 to i64, !dbg !307
+  %ptroffset29 = getelementptr inbounds [16 x i8], ptr %45, i64 %sext28, !dbg !307
+  store ptr %38, ptr %ptroffset29, align 8, !dbg !307
+  %ptradd30 = getelementptr inbounds i8, ptr %ptroffset29, i64 8, !dbg !307
+  store i64 %size27, ptr %ptradd30, align 8, !dbg !307
+  %47 = load i32, ptr %i, align 4, !dbg !308
+  %add31 = add i32 %47, 1, !dbg !308
+  store i32 %add31, ptr %i, align 4, !dbg !308
+  br label %loop.cond, !dbg !308
 loop.exit32:                                      ; preds = %loop.cond
-  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %list, ptr align 8 %list5, i64 16, i1 false), !dbg !297
-  %48 = load ptr, ptr %list, align 8, !dbg !298
-  %ptradd33 = getelementptr inbounds i8, ptr %list, i64 8, !dbg !298
-  %49 = load i64, ptr %ptradd33, align 8, !dbg !298
-  %50 = call i32 @test.main(ptr %48, i64 %49), !dbg !299
-  store i32 %50, ptr %blockret, align 4, !dbg !299
-  %51 = load ptr, ptr %list, align 8, !dbg !300
-  call void @std.core.mem.free(ptr %51) #6, !dbg !302
-  br label %expr_block.exit34, !dbg !299
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %list, ptr align 8 %list5, i64 16, i1 false), !dbg !309
+  %48 = load ptr, ptr %list, align 8, !dbg !310
+  %ptradd33 = getelementptr inbounds i8, ptr %list, i64 8, !dbg !310
+  %49 = load i64, ptr %ptradd33, align 8, !dbg !310
+  %50 = call i32 @test.main(ptr %48, i64 %49), !dbg !311
+  store i32 %50, ptr %blockret, align 4, !dbg !311
+  %51 = load ptr, ptr %list, align 8, !dbg !312
+  call void @std.core.mem.free(ptr %51) #6, !dbg !314
+  br label %expr_block.exit34, !dbg !311
 expr_block.exit34:                                ; preds = %loop.exit32
-  %52 = load i32, ptr %blockret, align 4, !dbg !299
-  ret i32 %52, !dbg !299
+  %52 = load i32, ptr %blockret, align 4, !dbg !311
+  ret i32 %52, !dbg !311
 }
 
 declare { i32, ptr } @attach.to_scope() #0
@@ -695,37 +695,37 @@ attributes #0 = { nounwind ssp uwtable "no-trapping-math"="true" "stack-protecto
 !101 = !DISubroutineType(types: !102)
 !102 = !{null, !90}
 !104 = !DILocation(line: 47, column: 2, scope: !87)
-!106 = !DILocalVariable(name: "out", arg: 1, scope: !107, file: !7
-!107 = distinct !DISubprogram(name: "fprintn", linkageName: "fprintn", scope:
-!108 = !DISubroutineType(types: !109)
-!109 = !{!45, !110, !90}
-!110 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !111, size: 64, align: 64, dwarfAddressSpace: 0)
-!111 = !DICompositeType(tag: DW_TAG_structure_type, name: "File", scope: !112, file: !7, line: 4, size: 64, align: 64, elements: !114, identifier: "std.io.File")
-!112 = !DINamespace(name: "io", scope: !113)
-!113 = !DINamespace(name: "std", scope: null)
-!114 = !{!115}
-!115 = !DIDerivedType(tag: DW_TAG_member, name: "file", scope: !111, file: !7, line: 6, baseType: !116, size: 64, align: 64)
-!116 = !DIDerivedType(tag: DW_TAG_typedef, name: "CFile", scope: !117, file: !7, line: 400, baseType: !55, align: 64)
-!117 = !DINamespace(name: "libc", scope: null)
-!120 = !DILocalVariable(name: "x", arg: 2, scope: !107, file: !7, line: 231, type: !90)
-!122 = !DILocalVariable(name: "len", scope: !107, file: !7, line: 233, type: !44, align: 64)
-!124 = !DILocalVariable(name: "out", arg: 1, scope: !125, file: !7, line: 173, type: !110)
-!125 = distinct !DISubprogram(name: "fprint", linkageName: "fprint", scope:
-!128 = !DILocalVariable(name: "x", arg: 2, scope: !125, file: !7, line: 173, type: !90)
-!137 = !DILocation(line: 48, column: 9, scope: !87)
-!138 = distinct !DISubprogram(name: "test2", linkageName: "test.test2", scope: !7, file: !7, line: 51, type: !139, scopeLine: 51, flags: DIFlagPrototyped, spFlags: DISPFlagDefinition, unit: !6, retainedNodes: !17)
-!139 = !DISubroutineType(types: !140)
-!140 = !{!55}
-!141 = !DILocalVariable(name: "conflicts", arg: 1, scope: !142, file: !7, line: 121, type: !145)
-!142 = distinct !DISubprogram(name: "@scratch", linkageName: "@scratch", scope: !7, file: !7, line: 121, type: !143, scopeLine: 121, flags: DIFlagPrototyped, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition, unit: !6, retainedNodes: !17)
+!107 = !DILocalVariable(name: "out", arg: 1, scope: !108, file: !7
+!108 = distinct !DISubprogram(name: "fprintn", linkageName: "fprintn", scope:
+!109 = !DISubroutineType(types: !110)
+!110 = !{!45, !111, !90}
+!111 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !112, size: 64, align: 64, dwarfAddressSpace: 0)
+!112 = !DICompositeType(tag: DW_TAG_structure_type, name: "File", scope: !113, file: !7, line: 4, size: 64, align: 64, elements: !115, identifier: "std.io.File")
+!113 = !DINamespace(name: "io", scope: !114)
+!114 = !DINamespace(name: "std", scope: null)
+!115 = !{!116}
+!116 = !DIDerivedType(tag: DW_TAG_member, name: "file", scope: !112, file: !7, line: 6, baseType: !117, size: 64, align: 64)
+!117 = !DIDerivedType(tag: DW_TAG_typedef, name: "CFile", scope: !118, file: !7, line: 400, baseType: !55, align: 64)
+!118 = !DINamespace(name: "libc", scope: null)
+!121 = !DILocalVariable(name: "x", arg: 2, scope: !108, file: !7, line: 231, type: !90)
+!124 = !DILocalVariable(name: "len", scope: !108, file: !7, line: 233, type: !44, align: 64)
+!126 = !DILocalVariable(name: "out", arg: 1, scope: !127, file: !7, line: 173, type: !111)
+!127 = distinct !DISubprogram(name: "fprint", linkageName: "fprint", scope:
+!131 = !DILocalVariable(name: "x", arg: 2, scope: !127, file: !7, line: 173, type: !90)
+!141 = !DILocation(line: 48, column: 9, scope: !87)
+!142 = distinct !DISubprogram(name: "test2", linkageName: "test.test2", scope: !7, file: !7, line: 51, type: !143, scopeLine: 51, flags: DIFlagPrototyped, spFlags: DISPFlagDefinition, unit: !6, retainedNodes: !17)
 !143 = !DISubroutineType(types: !144)
-!144 = !{null, !145}
-!145 = !DICompositeType(tag: DW_TAG_structure_type, name: "Arena*[]", size: 128, align: 64, elements: !146, identifier: "Arena*[]")
-!146 = !{!147, !154}
-!147 = !DIDerivedType(tag: DW_TAG_member, name: "ptr", scope: !145, baseType: !148, size: 64, align: 64)
-!148 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !149, size: 64, align: 64, dwarfAddressSpace: 0)
-!149 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !150, size: 64, align: 64, dwarfAddressSpace: 0)
-!150 = !DICompositeType(tag: DW_TAG_structure_type, name: "Arena", scope: !91, file: !7, line: 92, size: 64, align: 64, elements: !151, identifier: "foo__Arena")
-!151 = !{!152}
-!152 = !DIDerivedType(tag: DW_TAG_member, name: "cursor", scope: !150, file: !7, line: 94, baseType: !153, size: 64, align: 64)
-!153 = !DIDerivedType(tag: DW_TAG_typedef, name: "usz", baseType: !74)
+!144 = !{!55}
+!145 = !DILocalVariable(name: "conflicts", arg: 1, scope: !146, file: !7, line: 121, type: !149)
+!146 = distinct !DISubprogram(name: "@scratch", linkageName: "@scratch", scope: !7, file: !7, line: 121, type: !147, scopeLine: 121, flags: DIFlagPrototyped, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition, unit: !6, retainedNodes: !17)
+!147 = !DISubroutineType(types: !148)
+!148 = !{null, !149}
+!149 = !DICompositeType(tag: DW_TAG_structure_type, name: "Arena*[]", size: 128, align: 64, elements: !150, identifier: "Arena*[]")
+!150 = !{!151, !158}
+!151 = !DIDerivedType(tag: DW_TAG_member, name: "ptr", scope: !149, baseType: !152, size: 64, align: 64)
+!152 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !153, size: 64, align: 64, dwarfAddressSpace: 0)
+!153 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !154, size: 64, align: 64, dwarfAddressSpace: 0)
+!154 = !DICompositeType(tag: DW_TAG_structure_type, name: "Arena", scope: !91, file: !7, line: 92, size: 64, align: 64, elements: !155, identifier: "foo__Arena")
+!155 = !{!156}
+!156 = !DIDerivedType(tag: DW_TAG_member, name: "cursor", scope: !154, file: !7, line: 94, baseType: !157, size: 64, align: 64)
+!157 = !DIDerivedType(tag: DW_TAG_typedef, name: "usz", baseType: !74)

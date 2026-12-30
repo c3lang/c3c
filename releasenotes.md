@@ -201,6 +201,7 @@
 - `gfx::wait` and `gfx::poll` ignored a lost Wayland connection.
 - `String.to_double` and `String.to_float` could round the last bit wrong for exact ties with many trailing zeros, and for negative subnormals.
 - `process::spawn` leaked pipe file descriptors on failure on POSIX. #3793
+- Fixes to debug location after switches, null checks on arguments, temp variable codegen, dynamic dispatch. 
 
 ### Stdlib changes
 - Add `process::DISCARD`.
