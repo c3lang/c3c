@@ -201,6 +201,8 @@
 - `std::gfx` windows on Wayland lost their title, app id and fullscreen state when hidden.
 - `gfx::wait` and `gfx::poll` ignored a lost Wayland connection.
 - `String.to_double` and `String.to_float` could round the last bit wrong for exact ties with many trailing zeros, and for negative subnormals.
+- `process::spawn` leaked pipe file descriptors on failure on POSIX. #3793
+- Fixes to debug location after switches, null checks on arguments, temp variable codegen, dynamic dispatch. 
 - C backend: objects can now be mixed with LLVM ones. Faults, typeids, interface calls and `float16` / `bfloat` arguments did not work across them.
 - C backend: different internal names could become the same C name, or clash with an exported one.
 
@@ -218,6 +220,7 @@
 - Optimizations to `String` methods: `index_of_char`, `rindex_of_char`, `index_of`, `rindex_of`, `convert_to_upper` and `convert_to_lower`.
 - Optimizations to `String.to_double` and `String.to_float`.
 - Faster decimal integer parsing, `String.to_int` etc.
+- Allow blitting to a sub rectangle.
 
 ## 0.8.7 Change list
 

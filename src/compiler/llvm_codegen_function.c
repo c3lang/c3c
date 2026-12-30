@@ -9,8 +9,8 @@
 static void llvm_append_xxlizer(GenContext *c, int  priority, bool is_initializer, LLVMValueRef function);
 static inline void llvm_emit_return_value(GenContext *context, LLVMValueRef value);
 static void llvm_expand_from_args(GenContext *c, Type *type, LLVMValueRef ref, int *index, AlignSize alignment);
-static inline void llvm_process_parameter_value(GenContext *c, Decl *decl, ABIArgInfo *info, int *index);
-static inline void llvm_emit_func_parameter(GenContext *context, Decl *decl, ABIArgInfo ***abi_info_ref, int *index, int real_index);
+static inline void llvm_process_parameter_value(GenContext *c, Decl *decl, ABIArgInfo *info, int *index, NullCheckPair **ptr_to_checks_ref);
+static inline void llvm_emit_func_parameter(GenContext *context, Decl *decl, ABIArgInfo ***abi_info_ref, int *index, int real_index, NullCheckPair **ptr_to_check_ref);
 static inline void llvm_emit_body(GenContext *c, LLVMValueRef function, FunctionPrototype *prototype, Signature *signature, Ast *body, Decl *decl, bool is_naked);
 
 
@@ -129,7 +129,7 @@ LLVMValueRef llvm_get_next_param(GenContext *c, int *index)
 }
 
 
-static inline void llvm_process_parameter_value_inner(GenContext *c, Decl *decl, ABIArgInfo *info, int *index)
+static inline void llvm_process_parameter_value_inner(GenContext *c, Decl *decl, ABIArgInfo *info, int *index, NullCheckPair **ptr_to_checks_ref)
 {
 	switch (info->kind)
 	{
@@ -196,8 +196,9 @@ static inline void llvm_process_parameter_value_inner(GenContext *c, Decl *decl,
 			LLVMValueRef param_value = llvm_get_next_param(c, index);
 			if (decl->var.not_null && safe_mode_enabled())
 			{
-				LLVMValueRef is_null = LLVMBuildIsNull(c->builder, param_value, "");
-				llvm_emit_panic_on_true(c, is_null, PANIC_FN_REF_PARAM, decl->loc, decl->name ? decl->name : "(anon)", NULL, NULL);
+				assert(ptr_to_checks_ref);
+				**ptr_to_checks_ref = (NullCheckPair) { .decl = decl, .value = param_value };
+				*(++(*ptr_to_checks_ref)) = (NullCheckPair) { .decl = NULL };
 			}
 			if (!decl->var.is_written && !decl->var.is_addr && !llvm_use_accurate_debug_info(c))
 			{
@@ -266,17 +267,17 @@ static inline void llvm_process_parameter_value_inner(GenContext *c, Decl *decl,
 	}
 }
 
-static inline void llvm_process_parameter_value(GenContext *c, Decl *decl, ABIArgInfo *info, int *index)
+static inline void llvm_process_parameter_value(GenContext *c, Decl *decl, ABIArgInfo *info, int *index, NullCheckPair **ptr_to_checks_ref)
 {
 	switch (info->rewrite)
 	{
 		case PARAM_RW_NONE:
-			llvm_process_parameter_value_inner(c, decl, info, index);
+			llvm_process_parameter_value_inner(c, decl, info, index, ptr_to_checks_ref);
 			break;
 		case PARAM_RW_VEC_TO_ARRAY:
 		{
 			Decl *temp = decl_new_generated_var(info->original_type, VARDECL_PARAM, decl->loc);
-			llvm_process_parameter_value_inner(c, temp, info, index);
+			llvm_process_parameter_value_inner(c, temp, info, index, NULL);
 			BEValue value;
 			llvm_value_set_decl(c, &value, temp);
 			llvm_emit_array_to_vector(c, &value, decl->type);
@@ -301,18 +302,20 @@ static inline void llvm_process_parameter_value(GenContext *c, Decl *decl, ABIAr
 			break;
 	}
 }
-static inline void llvm_emit_func_parameter(GenContext *context, Decl *decl, ABIArgInfo ***abi_info_ref, int *index, int real_index)
+static inline void llvm_emit_func_parameter(GenContext *context, Decl *decl, ABIArgInfo ***abi_info_ref, int *index, int real_index, NullCheckPair **
+                                            ptr_to_check_ref)
 {
 	ASSERT(decl->decl_kind == DECL_VAR && decl->var.kind == VARDECL_PARAM);
 
 	ABIArgInfo *info = *((*abi_info_ref)++);
-	llvm_process_parameter_value(context, decl, info, index);
+	llvm_process_parameter_value(context, decl, info, index, ptr_to_check_ref);
 	if (info->rewrite == PARAM_RW_EXPAND_ELEMENTS) (*abi_info_ref)++;
 	if (llvm_use_debug_variables(context))
 	{
 		llvm_emit_debug_parameter(context, decl, real_index, context->debug.function);
 	}
 }
+
 
 static inline void llvm_emit_return_value(GenContext *context, LLVMValueRef value)
 {
@@ -572,14 +575,25 @@ void llvm_emit_body(GenContext *c, LLVMValueRef function, FunctionPrototype *pro
 	// Generate LLVMValueRef's for all parameters, so we can use them as local vars in code
 	if (!is_naked)
 	{
+		NullCheckPair nullchecks[MAX_PARAMS + 1];
+		NullCheckPair *ptr = nullchecks;
+		nullchecks[0] = (NullCheckPair) { .decl = NULL };
 		FOREACH_IDX(i, Decl *, param, signature->params)
 		{
-			llvm_emit_func_parameter(c, param, &abi_args, &arg, i);
+			LLVMSetCurrentDebugLocation2(c->builder, NULL);
+			llvm_emit_func_parameter(c, param, &abi_args, &arg, i, &ptr);
+		}
+		ptr = nullchecks;
+		NullCheckPair val;
+		while ((val = ptr++[0]).decl != NULL)
+		{
+			EMIT_LOC(c, val.decl);
+			LLVMValueRef is_null = LLVMBuildIsNull(c->builder, val.value, "");
+			llvm_emit_panic_on_true(c, is_null, PANIC_FN_REF_PARAM, val.decl->loc, val.decl->name ? val.decl->name : "(anon)", NULL, NULL);
 		}
 	}
 
 	LLVMSetCurrentDebugLocation2(c->builder, NULL);
-
 	AstId current = body->compound_stmt.first_stmt;
 
 	while (current)

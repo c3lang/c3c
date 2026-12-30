@@ -888,7 +888,7 @@ static inline void llvm_emit_pointer_offset(GenContext *c, BEValue *value, Expr 
 static void llvm_emit_member_addr(GenContext *c, BEValue *value, Decl *parent, Decl *member)
 {
 	ASSERT(member->resolve_status == RESOLVE_DONE);
-	Decl *found = NULL;
+	Decl *found = NULL; // NOLINT
 
 	do
 	{
@@ -903,7 +903,7 @@ static void llvm_emit_member_addr(GenContext *c, BEValue *value, Decl *parent, D
 				break;
 			case TYPE_STRUCT:
 				llvm_value_addr(c, value);
-				llvm_value_struct_gep(c, value, value, index);
+				llvm_value_struct_gep(c, value, value, (int)index);
 				break;
 			default:
 				UNREACHABLE_VOID
@@ -5677,6 +5677,7 @@ void llvm_emit_raw_call(GenContext *c, BEValue *result_value, FunctionPrototype 
 
 static LLVMValueRef llvm_emit_dynamic_search(GenContext *c, LLVMValueRef type_id_ptr, const char *selector)
 {
+	LLVMMetadataRef loc = LLVMGetCurrentDebugLocation2(c->builder);
 	LLVMTypeRef type = c->dyn_find_function_type;
 	LLVMValueRef func = c->dyn_find_function;
 	if (!c->dyn_find_function)
@@ -5800,6 +5801,7 @@ static LLVMValueRef llvm_emit_dynamic_search(GenContext *c, LLVMValueRef type_id
 	}
 	llvm_store_zero(c, &cache_type_id_ptr);
 	LLVMPositionBuilderAtEnd(c->builder, current_block);
+	LLVMSetCurrentDebugLocation2(c->builder, loc);
 	LLVMBasicBlockRef cache_miss = llvm_basic_block_new(c, "cache_miss");
 	LLVMBasicBlockRef cache_hit = llvm_basic_block_new(c, "cache_hit");
 	LLVMBasicBlockRef exit = llvm_basic_block_new(c, "");

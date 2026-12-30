@@ -35,6 +35,23 @@ void yyerror(YYLTYPE * yylloc_param , yyscan_t yyscanner, const char *yymsgp);
 %token CT_DEFINED CT_EMBED CT_EVAL CT_FEAT CT_FEATURE CT_REFLECT CT_STRINGIFY
 %token CT_TYPEFROM CT_TYPEOF CT_VAARG
 
+/*
+ * Conflict resolution, lowest level first. Tokens on a higher level than a
+ * rule are shifted, tokens on a lower level make the rule reduce.
+ * PREFER_SHIFT   - greedy: lambda bodies, macro body blocks, etc.
+ * '{', TYPE_END  - "(Type) {" is always a compound literal, never a cast.
+ * BLOCK_START    - a statement starting with '{' is always a block.
+ */
+%nonassoc PREFER_SHIFT
+%nonassoc '{'
+%nonassoc TYPE_END BLOCK_START
+%nonassoc '.' '[' '*' '?' INC_OP DEC_OP BANGBANG '(' '~' '!' '/' '%'
+%nonassoc SHL_OP SHR_OP ELVIS OPTELSE '&' '^' '|' CT_CONCAT_OP '+' '-'
+%nonassoc LE_OP GE_OP EQ_OP NE_OP '<' '>' AND_OP CT_AND_OP OR_OP CT_OR_OP
+%nonassoc CT_TERNARY MUL_ASSIGN DIV_ASSIGN MOD_ASSIGN ADD_ASSIGN
+%nonassoc SUB_ASSIGN SHL_ASSIGN SHR_ASSIGN AND_ASSIGN XOR_ASSIGN OR_ASSIGN
+%nonassoc CT_CONCAT_ASSIGN '=' ')' CONST_IDENT IDENT AT_IDENT
+
 %start translation_unit
 %%
 
@@ -60,7 +77,7 @@ module_path
 	;
 
 empty
-	: /*empty*/
+	: /* empty */ %prec PREFER_SHIFT
 	;
 
 opt_comma
@@ -500,9 +517,9 @@ parameter
 parameter_decl
 	: parameter_name
 	| IDENT ELLIPSIS
-	| type
+	| type %prec PREFER_SHIFT
 	| type parameter_name
-	| type ELLIPSIS
+	| type ELLIPSIS %prec PREFER_SHIFT
 	| type ELLIPSIS parameter_name
 	;
 
@@ -558,7 +575,7 @@ type_suffix
 	| '[' '*' ']'
 	| '[' expr ']'
 	| LVEC '*' RVEC
-	| LVEC expr RVEC
+	| LVEC expr RVEC %prec PREFER_SHIFT
 	| LVEC expr RVEC AT_IDENT /* @simd */
 	;
 
@@ -574,23 +591,36 @@ type
 	;
 
 optional_type
-	: type
+	: type %prec PREFER_SHIFT
 	| type '?'
 	;
 
-/* This must precede initializer_list: a statement starting with '{}' is a block. */
+/* A statement starting with "{" is a block, see block_start. */
 compound_statement
+	: block_start block
+	;
+
+block_start
+	: /* empty */ %prec BLOCK_START
+	;
+
+/* Used directly where no expression can start, so no block_start is needed. */
+block
 	: '{' '}'
 	| '{' statement_list '}'
 	;
 
 /* Expressions, lowest precedence last */
 
+/* Reduced after "(Type)" unless a cast operand follows, which cannot be '{'. */
+type_end
+	: /* empty */ %prec TYPE_END
+	;
+
 base_expr
 	: string_expr
 	| bytes_expr
 	| INTEGER
-	| '-' INTEGER
 	| REAL
 	| CHAR_LITERAL
 	| TRUE
@@ -607,8 +637,8 @@ base_expr
 	| type SCOPE TYPEID
 	| type '.' access_ident
 	| '(' expr ')'
-	| '(' optional_type ')'
-	| '(' optional_type ')' initializer_list /* Must precede initializer_list */
+	| '(' optional_type ')' type_end %prec PREFER_SHIFT
+	| '(' optional_type ')' type_end initializer_list
 	| initializer_list
 	| lambda_decl compound_statement
 	| lambda_decl IMPLIES expr
@@ -736,18 +766,18 @@ subscript
 
 /* The attributes may be @pure, @inline and @noinline */
 call_invocation
-	: '(' opt_args ')' at_idents
+	: '(' opt_args ')' at_idents %prec PREFER_SHIFT
 	;
 
 macro_body_call
-	: call_expr call_invocation compound_statement
-	| call_expr '(' opt_args ';' parameters opt_comma ')' compound_statement
+	: call_expr call_invocation block
+	| call_expr '(' opt_args ';' parameters opt_comma ')' block
 	;
 
 call_expr
 	: base_expr
 	| macro_body_call
-	| call_expr call_invocation
+	| call_expr call_invocation %prec PREFER_SHIFT
 	| call_expr generic_args
 	| call_expr subscript
 	| call_expr '.' subscript
@@ -760,8 +790,8 @@ call_expr
 	;
 
 unary_expr
-	: call_expr
-	| optional_type
+	: call_expr %prec PREFER_SHIFT
+	| optional_type %prec PREFER_SHIFT
 	| '(' optional_type ')' unary_expr
 	| unary_op unary_expr
 	;
@@ -791,8 +821,8 @@ mult_op
 	;
 
 shift_expr
-	: mult_expr
-	| shift_expr shift_op mult_expr
+	: mult_expr %prec PREFER_SHIFT
+	| shift_expr shift_op mult_expr %prec PREFER_SHIFT
 	;
 
 shift_op
@@ -801,8 +831,8 @@ shift_op
 	;
 
 bit_expr
-	: shift_expr
-	| bit_expr bit_op shift_expr
+	: shift_expr %prec PREFER_SHIFT
+	| bit_expr bit_op shift_expr %prec PREFER_SHIFT
 	;
 
 bit_op
@@ -812,7 +842,7 @@ bit_op
 	;
 
 orelse_expr
-	: bit_expr
+	: bit_expr %prec PREFER_SHIFT
 	| bit_expr OPTELSE orelse_expr
 	| bit_expr ELVIS orelse_expr
 	;
@@ -829,8 +859,8 @@ additive_op
 	;
 
 relational_expr
-	: additive_expr
-	| relational_expr relational_op additive_expr
+	: additive_expr %prec PREFER_SHIFT
+	| relational_expr relational_op additive_expr %prec PREFER_SHIFT
 	;
 
 relational_op
@@ -843,8 +873,8 @@ relational_op
 	;
 
 and_expr
-	: relational_expr
-	| and_expr and_op relational_expr
+	: relational_expr %prec PREFER_SHIFT
+	| and_expr and_op relational_expr %prec PREFER_SHIFT
 	;
 
 and_op
@@ -853,8 +883,8 @@ and_op
 	;
 
 or_expr
-	: and_expr
-	| or_expr or_op and_expr
+	: and_expr %prec PREFER_SHIFT
+	| or_expr or_op and_expr %prec PREFER_SHIFT
 	;
 
 or_op
@@ -863,13 +893,13 @@ or_op
 	;
 
 constant_expr
-	: or_expr
+	: or_expr %prec PREFER_SHIFT
 	| or_expr '?' expr ':' constant_expr
 	| or_expr CT_TERNARY expr ':' constant_expr
 	;
 
 expr
-	: constant_expr
+	: constant_expr %prec PREFER_SHIFT
 	| constant_expr assignment_op expr
 	| ELLIPSIS expr
 	;
@@ -1172,7 +1202,7 @@ asm_stmt
 
 asm_instr
 	: asm_mnemonic
-	| asm_mnemonic '.' IDENT
+	| asm_instr '.' IDENT
 	;
 
 asm_mnemonic

@@ -54,30 +54,30 @@ assert_ok:                                        ; preds = %and.phi
   ret i32 %3, !dbg !26
 }
 
-define i32 @test.test2(i32 %0) #0 !dbg !43 {
+define i32 @test.test2(i32 %0) #0 !dbg !44 {
 entry:
   %a = alloca i32, align 4
   %x = alloca i32, align 4
   %tmp = alloca i32, align 4
   store i32 %0, ptr %a, align 4
-    #dbg_declare(ptr %a, !44, !DIExpression(), !45)
-  %1 = load i32, ptr %a, align 4, !dbg !46
-    #dbg_declare(ptr %x, !47, !DIExpression(), !49)
-  store i32 %1, ptr %x, align 4
-    #dbg_declare(ptr %tmp, !51, !DIExpression(), !52)
-  %2 = load i32, ptr %x, align 4, !dbg !50
-  %mul = mul i32 %2, 2, !dbg !50
-  store i32 %mul, ptr %tmp, align 4, !dbg !50
-  %3 = load i32, ptr %tmp, align 4, !dbg !50
-  %gt = icmp sgt i32 %3, 0, !dbg !50
-  br i1 %gt, label %assert_ok, label %assert_fail, !dbg !50
+    #dbg_declare(ptr %a, !45, !DIExpression(), !46)
+  %1 = load i32, ptr %a, align 4, !dbg !47
+    #dbg_declare(ptr %x, !48, !DIExpression(), !50)
+  store i32 %1, ptr %x, align 4, !dbg !51
+    #dbg_declare(ptr %tmp, !52, !DIExpression(), !53)
+  %2 = load i32, ptr %x, align 4, !dbg !51
+  %mul = mul i32 %2, 2, !dbg !51
+  store i32 %mul, ptr %tmp, align 4, !dbg !51
+  %3 = load i32, ptr %tmp, align 4, !dbg !51
+  %gt = icmp sgt i32 %3, 0, !dbg !51
+  br i1 %gt, label %assert_ok, label %assert_fail, !dbg !51
 assert_fail:                                      ; preds = %entry
-  call void @std.core.runtime.panics.require(ptr @.panic_str, ptr @.panic_str.6, i32 23, ptr @.panic_str.5) #2, !dbg !50
-  unreachable, !dbg !50
+  call void @std.core.runtime.panics.require(ptr @.panic_str, ptr @.panic_str.6, i32 23, ptr @.panic_str.5) #2, !dbg !51
+  unreachable, !dbg !51
 assert_ok:                                        ; preds = %entry
-  %4 = call i32 @test.bar(i32 %1), !dbg !50
-  ret i32 %4, !dbg !50
+  %4 = call i32 @test.bar(i32 %1), !dbg !51
+  ret i32 %4, !dbg !51
 }
 
 !25 = !DILocation(line: 10, column: 10, scope: !19)
-!50 = !DILocation(line: 23, column: 9, scope: !43)
+!51 = !DILocation(line: 23, column: 9, scope: !44)
