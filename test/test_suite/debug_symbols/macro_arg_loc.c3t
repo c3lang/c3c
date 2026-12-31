@@ -1,0 +1,32 @@
+// #target: macos-aarch64
+// #opt: --use-stdlib=no
+// #debuginfo: yes
+module test;
+
+extern fn void foo(int x);
+
+macro int add_one(x)
+{
+	return x + 1;
+}
+
+fn void test(int x)
+{
+	foo(1);
+	add_one(x);
+	foo(2);
+}
+
+/* #expect: test.ll
+
+  call void @foo(i32 1), !dbg !15
+    #dbg_declare(ptr %x1, !16, !DIExpression(), !20)
+  %1 = load i32, ptr %x, align 4, !dbg !22
+  store i32 %1, ptr %x1, align 4, !dbg !22
+  %2 = load i32, ptr %x1, align 4, !dbg !23
+  %add = add i32 %2, 1, !dbg !23
+  call void @foo(i32 2), !dbg !24
+
+!21 = !DILocation(line: 13, column: 2, scope: !8)
+!22 = !DILocation(line: 13, column: 10, scope: !8)
+!23 = !DILocation(line: 7, column: 9, scope: !17, inlinedAt: !21)

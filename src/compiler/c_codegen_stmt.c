@@ -616,7 +616,7 @@ static void c_emit_return_value(GenContext *c, bool has_ret, CValue ret_val)
 			ASSERT(strcmp(tname, c_type_name(c, c_safe_type_lower(ret_val.type))) == 0);
 			value = str_printf("___var_%d", ret_val.var);
 		}
-		PRINTF("%s%s;\n", ret.optional ? "*___ret_out = " : "return ", value);
+		PRINTF("%s%s;\n", ret.optional ? "*___ret_out = " : "return ", ret.optional ? value : c_to_arg_str(ret.value, value));
 	}
 	if (ret.optional)
 	{
@@ -685,18 +685,21 @@ static void c_emit_asm_template(GenContext *c, const char *template)
 	PRINT("\"");
 }
 
-static void c_emit_asm_begin(GenContext *c, const char *template)
+static void c_emit_asm_begin(GenContext *c, const char *template, bool is_stack_aligned)
 {
 	PRINT("#if defined(_MSC_VER) && !defined(__clang__)\n");
 	PRINT("#error \"Inline assembly is not supported when compiling with MSVC (cl.exe). Use clang-cl, clang, gcc, or the LLVM backend instead.\"\n");
 	PRINT("#else\n");
+	// The C compiler only keeps the stack aligned if something needs it.
+	if (is_stack_aligned) PRINT("\t{ __attribute__((aligned(16))) long long __c3_align; __asm__ __volatile__ (\"\" :: \"m\" (__c3_align));\n");
 	PRINT("\t__asm__ __volatile__ (");
 	c_emit_asm_template(c, template);
 }
 
-static void c_emit_asm_end(GenContext *c)
+static void c_emit_asm_end(GenContext *c, bool is_stack_aligned)
 {
 	PRINT(");\n");
+	if (is_stack_aligned) PRINT("\t}\n");
 	PRINT("#endif\n");
 }
 
@@ -730,7 +733,7 @@ static void c_append_asm_output(GenContext *c, char **list, AsmOperand *operand,
 	}
 	else
 	{
-		scratch_buffer_printf("=%s%s", operand->early_clobber ? "&" : "", codegen_asm_reg_constraint(decl->type));
+		scratch_buffer_printf("=%s%s", operand->early_clobber ? "&" : "", codegen_asm_reg_constraint(operand, decl->type));
 	}
 	c_append_asm_operand(list, scratch_buffer_to_string(), c_get_asm_operand_name(c, decl));
 	scratch_buffer_pop();
@@ -743,6 +746,10 @@ static void c_append_asm_input(GenContext *c, char **list, AsmOperand *operand, 
 	Expr *expr = exprptr(operand->expr_id);
 	switch (operand->kind)
 	{
+		case ASM_ARG_SYMBOL:
+			c_emit_function_decl(c, operand->decl);
+			c_append_asm_operand(list, "\" __C3_ASM_SYMBOL \"", c_get_decl_name(operand->decl));
+			return;
 		case ASM_ARG_MEMVAR:
 			c_append_asm_operand(list, mem_constraint, c_get_asm_operand_name(c, operand->decl));
 			return;
@@ -751,9 +758,11 @@ static void c_append_asm_input(GenContext *c, char **list, AsmOperand *operand, 
 		{
 			CValue value = c_emit_rvalue(c, expr);
 			c_ensure_cvalue_var(c, &value, expr->type);
-			const char *constraint = operand->is_output ? str_printf("%d", operand->number) : codegen_asm_reg_constraint(expr->type);
+			const char *constraint = operand->is_output ? str_printf("%d", operand->number) : codegen_asm_reg_constraint(operand, expr->type);
 			// gcc uses the stack pointer for "r" if it has the same value, "l" is any other register.
 			if (asm_target_is_x86() && str_eq(constraint, "r")) constraint = "l";
+			// There is no such alternative to "R", so hide that they are the same.
+			if (str_eq(constraint, "R")) PRINTF("__asm__ (\"\" : \"+r\" (___var_%d));\n", value.var);
 			c_append_asm_operand(list, constraint, str_printf("___var_%d", value.var));
 			return;
 		}
@@ -789,19 +798,14 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 {
 	bool is_aarch64 = asm_target_is_aarch64();
 	bool is_x86 = asm_target_is_x86();
+	bool is_stack_aligned = is_x86 && stmt->asm_block_stmt.is_aligned && !c->cur_func_decl->func_decl.attr_naked;
 
-	if (stmt->asm_block_stmt.is_string)
-	{
-		c_emit_asm_begin(c, exprptr(stmt->asm_block_stmt.asm_string)->const_expr.bytes.ptr);
-		PRINT(" ::: \"memory\", \"cc\"");
-		c_emit_asm_end(c);
-		return;
-	}
+	bool is_string = stmt->asm_block_stmt.is_string;
 
 	AsmInlineBlock *block = stmt->asm_block_stmt.block;
 
 	// LLVM always uses a plain base register on AArch64.
-	const char *mem_constraint = is_aarch64 ? "Q" : "m";
+	const char *mem_constraint = is_aarch64 ? "Q" : asm_target_is_riscv() ? "A" : "m";
 
 	char *outputs = "";
 	char *inputs  = "";
@@ -819,14 +823,14 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 	}
 	if (*tied_inputs) inputs = str_printf("%s%s%s", inputs, *inputs ? ", " : "", tied_inputs);
 
-	c_emit_asm_begin(c, codegen_create_asm(stmt));
+	c_emit_asm_begin(c, is_string ? exprptr(stmt->asm_block_stmt.asm_string)->const_expr.bytes.ptr : codegen_create_asm(stmt), is_stack_aligned);
 	PRINTF("\n\t\t: %s\n\t\t: %s", outputs, inputs);
 
 	PRINT("\n\t\t: ");
 
 	scratch_buffer_push();
 	scratch_buffer_append("\"memory\"");
-	if (is_x86) scratch_buffer_append(", \"cc\"");
+	if (is_x86 || is_string) scratch_buffer_append(", \"cc\"");
 	for (int i = 0; i < MAX_CLOBBER_FLAGS; i++)
 	{
 		if (!(block->clobbers.mask[i / 64] & (1ULL << (i % 64)))) continue;
@@ -845,7 +849,7 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 	PRINT(scratch_buffer_to_string());
 	scratch_buffer_pop();
 
-	c_emit_asm_end(c);
+	c_emit_asm_end(c, is_stack_aligned);
 }
 
 void c_emit_stmt(GenContext *c, Ast *stmt)

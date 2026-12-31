@@ -1,9 +1,12 @@
-module std::gfx::x11 @private @feat(X11_ENABLED) @link("X11", "Xext", "Xrandr", "GL", "xkbcommon");
+module std::gfx::x11 @private @feat(X11_ENABLED) @link("X11", "Xext", "Xrandr", "xkbcommon");
 import libc;
 
 alias XcursorImageCreateFn = fn XcursorImage*(int, int);
 alias XcursorImageDestroyFn = fn void(XcursorImage*);
 alias XcursorImageLoadCursorFn = fn XCursor(XDisplay*, XcursorImage*);
+alias XIFreeDeviceInfoFn = fn void(XIDeviceInfo*);
+alias XIQueryDeviceFn = fn XIDeviceInfo*(XDisplay*, int, int*);
+alias XIQueryVersionFn = fn int(XDisplay*, int*, int*);
 alias XISelectEventsFn = fn int(XDisplay*, XWindow, XIEventMask*, int);
 alias XSyncIntToValueFn = fn void(XSyncValue*, int);
 alias XSyncSetCounterFn = fn int(XDisplay*, XSyncCounter, XSyncValue);
@@ -16,6 +19,9 @@ alias XShapeCombineRegionFn = fn void(XDisplay*, XWindow, int, int, int, Region,
 XcursorImageCreateFn     xcursor_image_create_fn;
 XcursorImageDestroyFn    xcursor_image_destroy_fn;
 XcursorImageLoadCursorFn xcursor_image_load_cursor_fn;
+XIFreeDeviceInfoFn       xi_free_device_info_fn;
+XIQueryDeviceFn          xi_query_device_fn;
+XIQueryVersionFn         xi_query_version_fn;
 XISelectEventsFn         xi_select_events_fn;
 XSyncIntToValueFn        xsync_int_to_value_fn;
 XSyncSetCounterFn        xsync_set_counter_fn;
@@ -58,6 +64,29 @@ struct XIValuatorState
 	int mask_len;
 	char* mask;
 	double* values;
+}
+struct XIValuatorClassInfo
+{
+	int type;
+	int sourceid;
+	int number;
+	Atom label;
+	double min;
+	double max;
+	double value;
+	int resolution;
+	int mode;
+}
+struct XIDeviceInfo
+{
+	int deviceid;
+	char* name;
+	int use;
+	int attachment;
+	int enabled;
+	int num_classes;
+	<* Really a mix of structs: check `type` before reading past `sourceid` *>
+	XIValuatorClassInfo** classes;
 }
 struct XIRawEvent
 {
@@ -368,7 +397,13 @@ fn void dload_cursor_xi_ext()
 		xcursor_image_load_cursor_fn = libc::dlsym(cursor_handle, "XcursorImageLoadCursor");
 	}
 	xi_handle = libc::dlopen("libXi.so.6", libc::RTLD_LAZY | libc::RTLD_LOCAL);
-	if (xi_handle) xi_select_events_fn = libc::dlsym(xi_handle, "XISelectEvents");
+	if (xi_handle)
+	{
+		xi_free_device_info_fn = libc::dlsym(xi_handle, "XIFreeDeviceInfo");
+		xi_query_device_fn = libc::dlsym(xi_handle, "XIQueryDevice");
+		xi_query_version_fn = libc::dlsym(xi_handle, "XIQueryVersion");
+		xi_select_events_fn = libc::dlsym(xi_handle, "XISelectEvents");
+	}
 	ext_handle = libc::dlopen("libXext.so.6", libc::RTLD_LAZY | libc::RTLD_LOCAL);
 	if (ext_handle)
 	{

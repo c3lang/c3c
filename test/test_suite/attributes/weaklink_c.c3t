@@ -1,0 +1,21 @@
+// #target: linux-x64
+// #backend: c
+// #opt: --use-stdlib=no
+module test;
+extern int a @weaklink;
+extern int? b @weaklink;
+extern fn void f() @weaklink;
+int? c @export("c") = 1;
+
+fn int* get_a() @export => &a;
+fn void* get_f() @export => (void*)&f;
+fn int? get_b() @export => b;
+fn int? get_c() @export => c;
+
+/* #expect: test.c
+
+extern __c3_weak_extern int32_t a;
+extern __c3_weak_extern void (__C3_EXT(f))(void) __C3_EXT_SYM("f");
+extern __c3_weak_extern int32_t b;
+extern __c3_weak_extern c3fault_t __c3_optional_b __asm__("b.f");
+c3fault_t __c3_optional_c __asm__("c.f") = NULL;

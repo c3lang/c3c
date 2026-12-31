@@ -125,7 +125,7 @@ const char *c_decl_fault_ref(GenContext *c, Decl *decl)
 	if (c_is_file_global(decl))
 	{
 		c_emit_global_decl(c, decl);
-		return str_printf("%s__f", c_get_decl_name(decl));
+		return c_get_global_fault_name(decl);
 	}
 	return str_printf("___var_%d", c_get_decl_fault_var(c, decl));
 }
@@ -343,14 +343,14 @@ const char *c_signature_str(GenContext *c, Signature *sig, const char *declarato
 {
 	CRet ret = c_signature_ret(sig);
 	if (c && ret.value) c_emit_type_forward_decl(c, ret.value);
-	const char *ret_tname = ret.optional ? "c3fault_t" : (ret.value ? c_type_name(c, ret.value) : "void");
+	const char *ret_tname = ret.optional ? "c3fault_t" : (ret.value ? c_arg_type_name(c, ret.value) : "void");
 	// The value of an optional comes back through a pointer in front of the other parameters.
 	const char *params = (ret.optional && ret.value) ? str_printf("%s *%s", c_type_name(c, ret.value), opts.names ? "___ret_out" : "") : "";
 	int count          = params[0] ? 1 : 0;
 	int arg_index      = 0;
 	FOREACH_IDX(i, Decl *, p, sig->params)
 	{
-		Type *ptype = (i == 0 && opts.self_type) ? opts.self_type : c_decl_type(p);
+		Type *ptype = c_decl_type(p);
 		if (c_type_is_zero_sized(ptype)) continue;
 		if (c_param_is_split(ptype))
 		{
@@ -362,7 +362,7 @@ const char *c_signature_str(GenContext *c, Signature *sig, const char *declarato
 			continue;
 		}
 		if (c) c_emit_type_forward_decl(c, ptype);
-		const char *tname = (opts.is_main && (arg_index == 1 || arg_index == 2)) ? "char**" : c_type_name(c, ptype);
+		const char *tname = (opts.is_main && (arg_index == 1 || arg_index == 2)) ? "char**" : c_arg_type_name(c, ptype);
 		if (c_param_by_ref(ptype)) tname = str_printf("%s*", tname);
 		params            = str_printf("%s%s%s%s%s", params, count ? ", " : "", tname, opts.names ? " " : "", opts.names ? opts.names[i] : "");
 		count++;
@@ -449,11 +449,12 @@ static bool c_emit_function_decl_here(GenContext *c, Decl *fn)
 	htable_set(&c->decl_names, (void *)fn_name, (void *)signature);
 	// `(name)` keeps a function-like macro of the runtime header (MSVC's `_setjmp`) from expanding.
 	if (fn->is_extern) signature = c_signature_str(c, &fn->func_decl.signature, str_printf("(%s)", fn_name), opts);
-	PRINTF("%s%s%s %s", c_function_attrs(fn, false), c_decl_export_attrs(fn, false), c_fn_is_internal(fn) ? "static" : "extern", signature);
+	PRINTF("%s%s%s %s", c_function_attrs(fn, false), c_decl_export_attrs(fn, false), c_fn_is_internal(fn) ? "static" : (decl_may_be_missing(fn) ? "extern __c3_weak_extern" : "extern"), signature);
 	if (c_decl_needs_asm_label(fn))
 	{
 		PRINTF(" __asm__(\"%s\")", c_get_decl_asm_name(fn));
 	}
+	if (!c_fn_is_internal(fn)) PRINT(c_internal_symbol_label(fn));
 	const char *ext_symbol = c_decl_ext_symbol(fn);
 	if (ext_symbol)
 	{
@@ -583,6 +584,11 @@ void c_emit_function(GenContext *c, Decl *fn)
 			c_register_function_local(c, vid, ptype, false, d);
 			PRINTF("__c3_memcpy(&___var_%d, ___ref_%d, sizeof(%s));\n", vid, vid, c_type_name(c, ptype));
 		}
+		else if (c_type_is_half(ptype))
+		{
+			c_register_function_local(c, vid, ptype, false, d);
+			PRINTF("___var_%d = %s;\n", vid, c_from_arg_str(ptype, str_printf("___arg_%d", vid)));
+		}
 		else
 		{
 			htable_set(&c->declared_vars, c_id_to_ptr(vid), (void *)1);
@@ -603,7 +609,8 @@ void c_emit_function(GenContext *c, Decl *fn)
 		}
 		else if (c->cur_ret.value)
 		{
-			PRINTF("return (%s)%s;\n", c_type_name(c, c->cur_ret.value), c_type_zero_literal(c->cur_ret.value));
+			const char *zero = str_printf("(%s)%s", c_type_name(c, c->cur_ret.value), c_type_zero_literal(c->cur_ret.value));
+			PRINTF("return %s;\n", c_to_arg_str(c->cur_ret.value, zero));
 		}
 		else
 		{
@@ -680,7 +687,8 @@ void c_emit_function(GenContext *c, Decl *fn)
 	{
 		Decl *rd       = d ? c_decl_unwrap(d) : NULL;
 		VariableId vid = split_ids[i] ? split_ids[i] : c_ptr_to_id(htable_get(&c->local_vars, rd));
-		vec_add(names, str_printf(c_param_by_ref(c_decl_type(d)) ? "___ref_%d" : "___var_%d", vid));
+		Type *ptype    = c_decl_type(d);
+		vec_add(names, str_printf(c_param_by_ref(ptype) ? "___ref_%d" : c_type_is_half(ptype) ? "___arg_%d" : "___var_%d", vid));
 	}
 	// A NULL list means unnamed parameters, but ___ret_out still needs its name without parameters.
 	const char *no_params[1] = { NULL };

@@ -2,6 +2,8 @@
 // #opt: --use-stdlib=no
 module test;
 
+extern fn void other();
+
 fn int loop(int n) @export
 {
 	int sum = 0;
@@ -17,13 +19,14 @@ fn int loop(int n) @export
 	return sum;
 }
 
-fn void jumps(void* p) @export
+fn void calls(void* p) @export
 {
 	asm
 	{
+		bl &other;
 		blr p;
 		adr $x0, END;
-		b END;
+		b &other;
 	END:
 	}
 }
@@ -31,4 +34,4 @@ fn void jumps(void* p) @export
 /* #expect: test.ll
 
 asm sideeffect "${:private}LOOP.${:uid}:\0Acbz ${0:w}, ${:private}END.${:uid}\0Aadd ${1:w}, ${1:w}, ${0:w}\0Asubs ${0:w}, ${0:w}, 1\0Ab.ne ${:private}LOOP.${:uid}\0A${:private}END.${:uid}:\0A", "=&r,=&r,0,1,~{cc},~{memory}"(i32 %1, i32 %2)
-asm sideeffect "blr $0\0Aadr x0, ${:private}END.${:uid}\0Ab ${:private}END.${:uid}\0A${:private}END.${:uid}:\0A", "r,~{cc},~{x0},~{x1},~{x2},~{x3},~{x4},~{x5},~{x6},~{x7},~{x8},~{x9},~{x10},~{x11},~{x12},~{x13},~{x14},~{x15},~{x16},~{x17},~{x18},
+asm sideeffect "bl $0\0Ablr $1\0Aadr x0, ${:private}END.${:uid}\0Ab $0\0A${:private}END.${:uid}:\0A", "S,r,~{cc},~{x0},~{x1},~{x2},~{x3},~{x4},~{x5},~{x6},~{x7},~{x8},~{x9},~{x10},~{x11},~{x12},~{x13},~{x14},~{x15},~{x16},~{x17},~{x18},

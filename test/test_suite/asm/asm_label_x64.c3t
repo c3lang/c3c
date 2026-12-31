@@ -2,6 +2,8 @@
 // #opt: --use-stdlib=no
 module test;
 
+extern fn void other();
+
 fn int loop(int n) @export
 {
 	int sum = 0;
@@ -15,19 +17,31 @@ fn int loop(int n) @export
 	return sum;
 }
 
-fn void jumps(void* p) @export
+fn void calls(void* p) @export
 {
-	asm
+	asm @align
 	{
-		jmp p;
-		jmp [p + 8];
+		call &other;
+		call p;
+		call [p + 8];
 		leaq $rax, [&END];
 		jmp $rax;
+		jmp &other;
 	END:
+	}
+}
+
+fn void far(void* p) @export
+{
+	asm @align
+	{
+		lcallq [p];
+		ljmpl [p + 16];
 	}
 }
 
 /* #expect: test.ll
 
 asm sideeffect "${:private}LOOP.${:uid}:\0Aaddl $0, $1\0Adecl $0\0Ajnz ${:private}LOOP.${:uid}\0A", "=&r,=&r,0,1,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"(i32 %1, i32 %2)
-asm sideeffect "jmp *$0\0Ajmp *8($0)\0Aleaq ${:private}END.${:uid}(%rip), %rax\0Ajmp *%rax\0A${:private}END.${:uid}:\0A", "r,~{rax},~{memory},~{flags},~{dirflag},~{fpsr}"(ptr %0)
+asm sideeffect alignstack "call ${0:P}\0Acall *$1\0Acall *8($1)\0Aleaq ${:private}END.${:uid}(%rip), %rax\0Ajmp *%rax\0Ajmp ${0:P}\0A${:private}END.${:uid}:\0A", "s,r,~{cc},~{rax},~{rcx},~{rdx},~{rsp},~{rsi},~{rdi},~{r8},~{r9},~{r10},~{r11},~{xmm0},~{xmm1},~{xmm2},~{xmm3},~{xmm4},~{xmm5},~{xmm6},~{xmm7},~{xmm8},~{xmm9},~{xmm10},~{xmm11},~{xmm12},~{xmm13},~{xmm14},~{xmm15},~{xmm16},~{xmm17},~{xmm18},~{xmm19},~{xmm20},~{xmm21},~{xmm22},~{xmm23},~{xmm24},~{xmm25},~{xmm26},~{xmm27},~{xmm28},~{xmm29},~{xmm30},~{xmm31},~{k0},~{k1},~{k2},~{k3},~{k4},~{k5},~{k6},~{k7},~{st},~{st(1)},~{st(2)},~{st(3)},~{st(4)},~{st(5)},~{st(6)},~{st(7)},~{mm0},~{mm1},~{mm2},~{mm3},~{mm4},~{mm5},~{mm6},~{mm7},~{tmm0},~{tmm1},~{tmm2},~{tmm3},~{tmm4},~{tmm5},~{tmm6},~{tmm7},~{r16},~{r17},~{r18},~{r19},~{r20},~{r21},~{r22},~{r23},~{r24},~{r25},~{r26},~{r27},~{r28},~{r29},~{r30},~{r31},~{memory},~{flags},~{dirflag},~{fpsr}"(ptr @other, ptr %0)
+asm sideeffect alignstack "lcallq *($0)\0Aljmpl *16($0)\0A", "r,~{cc},~{rax},~{rcx},~{rdx},~{rsp},~{rsi},~{rdi},~{r8},~{r9},~{r10},~{r11},~{xmm0},~{xmm1},~{xmm2},~{xmm3},~{xmm4},~{xmm5},~{xmm6},~{xmm7},~{xmm8},~{xmm9},~{xmm10},~{xmm11},~{xmm12},~{xmm13},~{xmm14},~{xmm15},~{xmm16},~{xmm17},~{xmm18},~{xmm19},~{xmm20},~{xmm21},~{xmm22},~{xmm23},~{xmm24},~{xmm25},~{xmm26},~{xmm27},~{xmm28},~{xmm29},~{xmm30},~{xmm31},~{k0},~{k1},~{k2},~{k3},~{k4},~{k5},~{k6},~{k7},~{st},~{st(1)},~{st(2)},~{st(3)},~{st(4)},~{st(5)},~{st(6)},~{st(7)},~{mm0},~{mm1},~{mm2},~{mm3},~{mm4},~{mm5},~{mm6},~{mm7},~{tmm0},~{tmm1},~{tmm2},~{tmm3},~{tmm4},~{tmm5},~{tmm6},~{tmm7},~{r16},~{r17},~{r18},~{r19},~{r20},~{r21},~{r22},~{r23},~{r24},~{r25},~{r26},~{r27},~{r28},~{r29},~{r30},~{r31},~{memory},~{flags},~{dirflag},~{fpsr}"(ptr %0)

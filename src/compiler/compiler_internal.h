@@ -1602,14 +1602,15 @@ typedef struct
 
 typedef struct
 {
-	AsmArgKind kind : 8;       // REGVAR, MEMVAR or VALUE
+	AsmArgKind kind : 8;       // REGVAR, MEMVAR, VALUE or SYMBOL
 	bool is_input : 1;
 	bool is_output : 1;
 	bool early_clobber : 1;
 	bool is_changed : 1;       // The variable is written to, either directly or by address
+	bool no_rex : 1;           // x64 only: must be encodable without a REX prefix
 	unsigned short number;     // The number in the asm template
 	ExprId expr_id;
-	Decl *decl;                // The variable, NULL for other expressions, including `(foo)` which is a copy
+	Decl *decl;                // The variable or function, NULL for other expressions, including `(foo)` which is a copy
 } AsmOperand;
 
 typedef struct
@@ -1618,6 +1619,7 @@ typedef struct
 	AstId asm_stmt;
 	Ast **labels;
 	AsmOperand **operands;
+	Expr **clobber_regs;       // From @clobber
 	bool has_jumps : 1;
 } AsmInlineBlock;
 
@@ -1628,12 +1630,8 @@ typedef struct
 	bool is_goto : 1;
 	bool is_string : 1;
 	bool is_aligned : 1;
-	union
-	{
-		AsmInlineBlock *block;
-		ExprId asm_string;
-	};
-
+	ExprId asm_string;
+	AsmInlineBlock *block;
 } AstAsmBlock;
 
 typedef struct
@@ -2267,6 +2265,7 @@ extern const char *kw_typekind;
 extern const char *kw_FILE_NOT_FOUND;
 
 extern const char *kw_at_align;
+extern const char *kw_at_clobber;
 extern const char *kw_at_deprecated;
 extern const char *kw_at_ensure;
 extern const char *kw_at_enum_lookup;
@@ -2547,7 +2546,7 @@ TypeInfo *copy_type_info_single(TypeInfo *type_info);
 void init_asm(PlatformTarget *target);
 void print_asm_list(PlatformTarget *target);
 AsmRegister *asm_reg_by_name(PlatformTarget *target, const char *name);
-AsmInstruction *asm_instr_by_name(const char *name);
+AsmInstruction *asm_instr_by_name(const char *name, int arg_count);
 INLINE const char *asm_clobber_by_index(int index);
 INLINE AsmRegister *asm_reg_by_index(int index);
 

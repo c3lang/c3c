@@ -75,7 +75,7 @@ static void c_emit_bitstruct_accessors(GenContext *c, Decl *decl)
 	{
 		Type *m_type          = c_safe_type_lower(m->type);
 		const char *ret_tname = c_type_name(NULL, m_type);
-		const char *m_name    = m->name ? m->name : "_anon";
+		const char *m_name    = c_get_member_name(m);
 		int start_bit = (int)m->var.start_bit;
 		int end_bit   = (int)m->var.end_bit;
 		int bit_size = end_bit - start_bit + 1;
@@ -87,7 +87,7 @@ static void c_emit_bitstruct_accessors(GenContext *c, Decl *decl)
 		Type *res_type     = is_wide ? type_u128 : (is_signed ? type_long : type_ulong);
 		const char *result = c_scalar_convert_str(c, m_type, res_type, "res");
 
-		PRINTF("static inline %s %s_get_%s(const void *p) {\n", ret_tname, bs_name, m_name);
+		PRINTF("static inline %s __c3_bitget_%s__%s(const void *p) {\n", ret_tname, bs_name, m_name);
 		if (is_array)
 		{
 			PRINT("\tconst uint8_t *b = (const uint8_t *)p;\n");
@@ -164,7 +164,7 @@ static void c_emit_bitstruct_accessors(GenContext *c, Decl *decl)
 		}
 		PRINT("}\n");
 
-		PRINTF("static inline void %s_set_%s(void *p, %s val) {\n", bs_name, m_name, ret_tname);
+		PRINTF("static inline void __c3_bitset_%s__%s(void *p, %s val) {\n", bs_name, m_name, ret_tname);
 		bool is_wide_container = !is_array && type_size(container_type) > 8;
 		const char *val        = "val";
 		if (c_type_is_int128(m_type) || is_wide || is_wide_container)
@@ -404,6 +404,11 @@ static void c_emit_lvalue_addr_of(GenContext *c, Expr *expr, CValue *out_val, Ty
 	if (expr->expr_kind == EXPR_IDENTIFIER)
 	{
 		Decl *d = c_decl_unwrap(expr->ident_expr);
+		if (d->decl_kind == DECL_FUNC)
+		{
+			PRINTF("%s ___var_%d = (%s)&%s;\n", tname, temp, tname, c_decl_ref(c, d));
+			return;
+		}
 		ASSERT(d->decl_kind == DECL_VAR && d->var.kind != VARDECL_PARAM_EXPR);
 		// An optional variable is only assigned directly, so taking its address reads it.
 		const char *fault = IS_OPTIONAL(expr) ? c_ident_read_fault_ref(c, d) : NULL;
@@ -422,8 +427,7 @@ static void c_emit_lvalue_addr_of(GenContext *c, Expr *expr, CValue *out_val, Ty
 			ASSERT(member->decl_kind == DECL_FUNC);
 			CValue parent_val = c_emit_rvalue(c, expr->access_resolved_expr.parent);
 			c_ensure_cvalue_var(c, &parent_val, parent_type);
-			c_emit_dynamic_dispatcher(c, member);
-			PRINTF("%s ___var_%d = (%s)__c3_dyn_resolve_%s((c3typeid_t)___var_%d.typeid);\n", tname, temp, tname, c_get_decl_name(member), parent_val.var);
+			PRINTF("%s ___var_%d = (%s)%s;\n", tname, temp, tname, c_find_method_str(parent_val, member));
 			return;
 		}
 		CValue parent_addr = {0};

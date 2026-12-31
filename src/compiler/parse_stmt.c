@@ -346,7 +346,7 @@ static inline Expr *parse_asm_ident(ParseContext *c)
  * asm_expr ::= asm_addr | asm_reg | asm_regvar | asm_addrof | asm_argvalue
  * asm_reg = CT_IDENT | CT_CONST_IDENT (register name)
  * asm_regvar = path? IDENT (variable)
- * asm_addof = '&' path? (IDENT | CONST_IDENT) (variable address)
+ * asm_addof = '&' path? (IDENT | CONST_IDENT) (variable or function address)
  * asm_argvalue = ('-'? INTEGER) | path? CONST_IDENT | FLOAT | '(' expr ')'
  */
 static inline Expr *parse_asm_expr(ParseContext *c)
@@ -408,7 +408,7 @@ static inline Expr *parse_asm_expr(ParseContext *c)
 /*
  * asm_label | asm_stmt
  * asm_label     ::= CONST_IDENT ':'
- * asm_stmt      ::= (IDENT | 'int') ('.' IDENT)? asm_expr_list? ';'
+ * asm_stmt      ::= (IDENT | 'int') ('.' IDENT)* asm_expr_list? ';'
  * asm_expr_list ::= asm_expr (',' asm_expr)* ','?
  */
 static inline Ast *parse_asm_stmt(ParseContext *c)
@@ -430,7 +430,7 @@ static inline Ast *parse_asm_stmt(ParseContext *c)
 	}
 	asm_stmt->asm_stmt.instruction = symstr(c);
 	advance(c);
-	if (try_consume(c, TOKEN_DOT))
+	while (try_consume(c, TOKEN_DOT))
 	{
 		if (!tok_is(c, TOKEN_IDENT))
 		{
@@ -454,7 +454,7 @@ static inline Ast *parse_asm_stmt(ParseContext *c)
 	return asm_stmt;
 }
 
-static inline bool read_asm_attributes(ParseContext *c, bool* is_volatile_ref, bool *is_aligned_ref, bool after_start)
+static inline bool read_asm_attributes(ParseContext *c, AsmInlineBlock *block, bool* is_volatile_ref, bool *is_aligned_ref, bool after_start)
 {
 	bool is_volatile = true;
 	bool is_aligned = false;
@@ -471,11 +471,23 @@ static inline bool read_asm_attributes(ParseContext *c, bool* is_volatile_ref, b
 			if (is_aligned) RETURN_PRINT_ERROR_HERE("'@align' should only appear once.");
 			is_aligned = true;
 		}
+		else if (kw == kw_at_clobber)
+		{
+			advance(c);
+			TRY_CONSUME_OR_RET(TOKEN_LPAREN, "Expected a list of registers, like '($foo, $bar)'.", false);
+			do
+			{
+				ASSIGN_EXPR_OR_RET(Expr *reg, parse_asm_expr(c), false);
+				vec_add(block->clobber_regs, reg);
+			}
+			while (try_consume(c, TOKEN_COMMA));
+			if (!tok_is(c, TOKEN_RPAREN)) RETURN_PRINT_ERROR_HERE("Expected ')' after the registers.");
+		}
 		else
 		{
-			RETURN_PRINT_ERROR_HERE("Only '@pure' and '@align' attributes are allowed.");
+			RETURN_PRINT_ERROR_HERE("Only '@pure', '@align' and '@clobber' attributes are allowed.");
 		}
-		advance_and_verify(c, TOKEN_AT_IDENT);
+		advance(c);
 		if (!tok_is(c, TOKEN_AT_IDENT))
 		{
 			if (after_start && !tok_is(c, TOKEN_LBRACE)) RETURN_PRINT_ERROR_HERE("Expected '{' after the attribute.");
@@ -488,7 +500,8 @@ static inline bool read_asm_attributes(ParseContext *c, bool* is_volatile_ref, b
 }
 
 /**
- * asm ::= 'asm' @pure? @inline? '{' asm_stmt* '}' | 'asm' '(' string ')' @pure? @inline?
+ * asm ::= 'asm' asm_attribute* '{' asm_stmt* '}' | 'asm' '(' string ')' asm_attribute* ';'
+ * asm_attribute ::= '@pure' | '@align' | '@clobber' '(' asm_reg (',' asm_reg)* ')'
  * @param c
  * @return
  */
@@ -498,10 +511,11 @@ static inline Ast* parse_asm_block_stmt(ParseContext *c)
 	advance_and_verify(c, TOKEN_ASM);
 	bool is_volatile = false;
 	bool is_aligned = false;
-	if (!read_asm_attributes(c, &is_volatile, &is_aligned, true)) return poisoned_ast;
+	AsmInlineBlock *block = CALLOCS(AsmInlineBlock);
+	ast->asm_block_stmt.block = block;
+	if (!read_asm_attributes(c, block, &is_volatile, &is_aligned, true)) return poisoned_ast;
 	if (try_consume(c, TOKEN_LBRACE))
 	{
-		AsmInlineBlock *block = CALLOCS(AsmInlineBlock);
 		AstId *prev = &block->asm_stmt;
 		while (!try_consume(c, TOKEN_RBRACE))
 		{
@@ -509,7 +523,6 @@ static inline Ast* parse_asm_block_stmt(ParseContext *c)
 			*prev = astid(block_stmt);
 			prev = &block_stmt->next;
 		}
-		ast->asm_block_stmt.block = block;
 		ast->asm_block_stmt.is_volatile = is_volatile;
 		ast->asm_block_stmt.is_aligned = is_aligned;
 		return ast;
@@ -518,7 +531,7 @@ static inline Ast* parse_asm_block_stmt(ParseContext *c)
 	CONSUME_OR_RET(TOKEN_LPAREN, poisoned_ast);
 	ASSIGN_EXPRID_OR_RET(ast->asm_block_stmt.asm_string, parse_expr(c), poisoned_ast);
 	CONSUME_OR_RET(TOKEN_RPAREN, poisoned_ast);
-	if (!read_asm_attributes(c, &is_volatile, &is_aligned, false)) return poisoned_ast;
+	if (!read_asm_attributes(c, block, &is_volatile, &is_aligned, false)) return poisoned_ast;
 	ast->asm_block_stmt.is_volatile = is_volatile;
 	ast->asm_block_stmt.is_aligned = is_aligned;
 	RANGE_EXTEND_PREV(ast);

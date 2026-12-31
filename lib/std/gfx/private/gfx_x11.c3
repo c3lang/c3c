@@ -22,6 +22,15 @@ struct X11SelectionPaste
 	Clock last_progress;
 }
 
+struct X11RawAxis
+{
+	bool absolute;
+	bool has_last;
+	double last;
+	<* Device units to pixels *>
+	double scale;
+}
+
 struct GfxX11Ctx
 {
 	XDisplay* display;
@@ -30,6 +39,10 @@ struct GfxX11Ctx
 	String class_name;
 	XlibIM im;
 	int xrandr_event_base;
+	<* 0 without XInput 2 *>
+	int xi_opcode;
+	int raw_device;
+	X11RawAxis[2] raw_axes;
 	XWindow x11_source;
 	int x11_version;
 	int x11_format;
@@ -117,6 +130,18 @@ fn void? init_platform(String class_name, GfxInitOption flags)
 	if (!ctx.helper_window) return gfx::X11_WINDOW_CREATION_FAILED~;
 
 	dload_cursor_xi_ext();
+	if (xi_query_version_fn)
+	{
+		// From 2.1, raw motion also arrives while a mouse button is held.
+		int major = 2;
+		int minor = 2;
+		int opcode, event_base, error;
+		if (xQueryExtension(ctx.display, "XInputExtension", &opcode, &event_base, &error)
+			&& xi_query_version_fn(ctx.display, &major, &minor) == 0)
+		{
+			ctx.xi_opcode = opcode;
+		}
+	}
 
 	Pixmap blank = xCreateBitmapFromData(ctx.display, xDefaultRootWindow(ctx.display), &&(char[1]){}, 1, 1);
 	if (blank)
@@ -530,11 +555,12 @@ fn GfxPoint get_global_mouse()
 
 // --- GfxWindow
 
-fn void window_blit_surface(GfxWindow* win, GfxSurface* surface)
+fn void window_blit_surface(GfxWindow* win, GfxSurface* surface, GfxRect rect)
 {
-	GfxPoint min = math::min(win.size, surface.size);
-	gfx::copy_image_data(surface.native.buffer, surface.size.x, min.y, surface.native.format, surface.data, surface.format, surface.convert_fn);
-	xPutImage(ctx.display, win.src.window, win.src.gc, surface.native.bitmap, 0, 0, 0, 0, (uint)min.x, (uint)min.y);
+	sz src_stride = (sz)surface.size.x * surface.format.channels;
+	sz dst_stride = (sz)surface.size.x * 4;
+	gfx::copy_image_rect(surface.native.buffer, dst_stride, surface.native.format, surface.data, src_stride, surface.format, rect, surface.convert_fn);
+	xPutImage(ctx.display, win.src.window, win.src.gc, surface.native.bitmap, ...rect.origin, ...rect.origin, ...(uint[<2>])rect.size);
 	_handle_present(win);
 }
 
@@ -779,7 +805,8 @@ fn void window_set_capture_mouse_platform(GfxWindow* win, bool state)
 	if (state)
 	{
 		uint event_mask = (1 << 2) | (1 << 3) | (1 << 6); // Button press/release + pointer motion
-		xGrabPointer(ctx.display, win.src.window, X_TRUE, event_mask, 1, 1, win.src.window, 0, 0);
+		// With owner_events on, each raw motion would arrive twice.
+		xGrabPointer(ctx.display, win.src.window, 0, event_mask, 1, 1, win.src.window, 0, 0);
 	}
 	else
 	{
@@ -906,13 +933,15 @@ fn void window_set_opacity(GfxWindow* win, float opacity)
 
 fn void window_set_raw_mouse_mode_platform(GfxWindow* win, bool state)
 {
+	if (!ctx.xi_opcode) return;
+	ctx.raw_device = 0;
 	char[4] mask;
-	if (state) xi_set_mask((char*)&mask, 6 /* XI_RawMotion */);
+	if (gfx::_raw_mouse_enabled()) xi_set_mask(&mask, 17 /* XI_RawMotion */);
 	XIEventMask em;
 	em.deviceid = 1; // XIAllMasterDevices
 	em.mask_len = 4;
 	em.mask = (char*)&mask;
-	if (xi_select_events_fn) xi_select_events_fn(ctx.display, xDefaultRootWindow(ctx.display), &em, 1);
+	xi_select_events_fn(ctx.display, xDefaultRootWindow(ctx.display), &em, 1);
 }
 
 fn void window_show_platform(GfxWindow* win)
@@ -1689,17 +1718,58 @@ fn void _handle_present(GfxWindow* win) @local
 	win.src.resize_in_progress = false;
 }
 
+fn void _query_raw_device(int device) @local
+{
+	ctx.raw_device = device;
+	ctx.raw_axes = {};
+	int count;
+	XIDeviceInfo* info = xi_query_device_fn(ctx.display, device, &count);
+	if (!info) return;
+	defer xi_free_device_info_fn(info);
+	XWindowAttributes root;
+	xGetWindowAttributes(ctx.display, xDefaultRootWindow(ctx.display), &root);
+	double[2] screen_size = { root.width, root.height };
+	foreach (axis : info.classes[:info.num_classes])
+	{
+		if (axis.type != 2 /* XIValuatorClass */ || axis.number > 1) continue;
+		if (axis.mode != 1 /* XIModeAbsolute */) continue;
+		double range = axis.max - axis.min;
+		ctx.raw_axes[axis.number] = { .absolute = true, .scale = range > 0 ? screen_size[axis.number] / range : 1 };
+	}
+}
+
+fn void _handle_raw_motion(XIRawEvent* raw) @local
+{
+	if (raw.valuators.mask_len == 0) return;
+	if (raw.sourceid != ctx.raw_device) _query_raw_device(raw.sourceid);
+	Vec2 delta;
+	int index;
+	foreach (int i, &axis : ctx.raw_axes)
+	{
+		if (!xi_mask_is_set(raw.valuators.mask, i)) continue;
+		double value = raw.raw_values[index++];
+		if (!axis.absolute)
+		{
+			delta[i] = (float)value;
+			continue;
+		}
+		if (axis.has_last) delta[i] = (float)((value - axis.last) * axis.scale);
+		axis.last = value;
+		axis.has_last = true;
+	}
+	if (!delta.x && !delta.y) return;
+	foreach (win : gfx::_gfx.windows)
+	{
+		if (win.internal.is_collected || !win.internal.in_focus) continue;
+		gfx::_raw_motion_callback(win, delta);
+		return;
+	}
+}
+
 fn void _handle_event() @local
 {
-	static Vec2 delta = {};
-
 	XEvent e;
 	xNextEvent(ctx.display, &e);
-
-	if (e.type != 35 /* GenericEvent */)
-	{
-		delta = {};
-	}
 
 	if (e.type == ctx.xrandr_event_base + 1 /* RRNotify */)
 	{
@@ -1723,23 +1793,8 @@ fn void _handle_event() @local
 
 	if (e.type == 35 /* GenericEvent */)
 	{
-		xGetEventData(ctx.display, &e.xcookie);
-		if (e.xcookie.evtype == 17 /* XI_RawMotion */)
-		{
-			XIRawEvent* raw = (XIRawEvent*)e.xcookie.data;
-			if (raw.valuators.mask_len != 0)
-			{
-				int index = 0;
-				if (xi_mask_is_set(raw.valuators.mask, 0))
-				{
-					delta.x += (float)raw.raw_values[index];
-					index++;
-				}
-				if (xi_mask_is_set(raw.valuators.mask, 1)) delta.y += (float)raw.raw_values[index];
-				gfx::_gfx.vector = delta;
-				gfx::_raw_motion_callback(gfx::_gfx.root, delta);
-			}
-		}
+		if (e.xcookie.extension != ctx.xi_opcode || !xGetEventData(ctx.display, &e.xcookie)) return;
+		if (e.xcookie.evtype == 17 /* XI_RawMotion */) _handle_raw_motion(e.xcookie.data);
 		xFreeEventData(ctx.display, &e.xcookie);
 		return;
 	}

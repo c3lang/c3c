@@ -1,0 +1,17 @@
+// #target: linux-x64
+// #backend: c
+// #opt: --use-stdlib=no
+module app;
+float16 half = 1.5;
+bfloat[2] brains = { 1, -2 };
+fn float16 add(float16 a, bfloat b) @export("add") => a;
+fn float16 call() @export("call") => add(half, brains[1]);
+
+/* #expect: app.c
+
+extern __c3_f16_arg add(__c3_f16_arg, __c3_bf16_arg);
+__c3_f16 app__half __asm__("app.half") = __C3_F16_INIT(0x3E00, 1.5);
+__C3_BF16_INIT(0x3F80, 1), __C3_BF16_INIT(0xC000, -2)
+__c3_f16_from_arg(___arg_
+return __c3_f16_to_arg(___var_
+__c3_f16_arg ___var_

@@ -27,10 +27,22 @@ static void codegen_asm_operand(AsmInlineBlock *block, Expr *expr)
 	const char *modifier = NULL;
 	switch (compiler.platform.arch)
 	{
+		case ARCH_TYPE_X86:
+		case ARCH_TYPE_X86_64:
+			// Print the symbol without any decoration
+			if (operand->kind == ASM_ARG_SYMBOL) modifier = "P";
+			break;
 		case ARCH_TYPE_AARCH64:
 		case ARCH_TYPE_AARCH64_BE:
+			if (operand->kind != ASM_ARG_REGVAR && operand->kind != ASM_ARG_VALUE) break;
+			if (type_is_float(type))
+			{
+				int size = (int)type_bit_size(type);
+				modifier = size == 16 ? "h" : size == 32 ? "s" : size == 64 ? "d" : "q";
+				break;
+			}
 			// The default is to use the 64 bit register
-			if ((operand->kind == ASM_ARG_REGVAR || operand->kind == ASM_ARG_VALUE) && type_bit_size(type) == 32) modifier = "w";
+			if (type_bit_size(type) == 32) modifier = "w";
 			break;
 		default:
 			break;
@@ -54,7 +66,15 @@ static void codegen_asm_reg(AsmInlineBlock *block, Expr *expr)
 		return;
 	}
 	if (asm_target_is_x86()) scratch_buffer_append_char('%');
-	scratch_buffer_append(&arg->reg.ref->name[1]);
+	const char *name = &arg->reg.ref->name[1];
+	const char *arrangement = asm_target_is_aarch64() ? strchr(name, '_') : NULL;
+	if (arrangement)
+	{
+		scratch_buffer_append_len(name, (size_t)(arrangement - name));
+		scratch_buffer_append_char('.');
+		name = arrangement + 1;
+	}
+	scratch_buffer_append(name);
 }
 
 static void codegen_asm_address(AsmInlineBlock *block, ExprAsmArg *address)
@@ -102,6 +122,7 @@ static void codegen_asm_arg(AsmInlineBlock *block, Expr *expr)
 		case ASM_ARG_REG:
 		case ASM_ARG_VALUE:
 		case ASM_ARG_REGVAR:
+		case ASM_ARG_SYMBOL:
 		case ASM_ARG_MEMVAR:
 			codegen_asm_reg(block, expr);
 			return;
@@ -139,7 +160,7 @@ const char *codegen_create_asm(Ast *ast)
 		scratch_buffer_append_char(' ');
 		bool is_x86 = asm_target_is_x86();
 		int arg_count = vec_size(stmt->asm_stmt.args);
-		AsmInstruction *instr = asm_instr_by_name(stmt->asm_stmt.instruction);
+		AsmInstruction *instr = asm_instr_by_name(stmt->asm_stmt.instruction, arg_count);
 		for (int i = 0; i < arg_count; i++)
 		{
 			if (i > 0) scratch_buffer_append(", ");
@@ -147,7 +168,7 @@ const char *codegen_create_asm(Ast *ast)
 			int index = is_x86 ? arg_count - 1 - i : i;
 			Expr *arg = stmt->asm_stmt.args[index];
 			AsmArgKind kind = arg->expr_asm_arg.kind;
-			if (is_x86 && instr->param[index].is_label && kind != ASM_ARG_LABEL) scratch_buffer_append_char('*');
+			if (is_x86 && instr->param[index].is_label && kind != ASM_ARG_LABEL && kind != ASM_ARG_SYMBOL) scratch_buffer_append_char('*');
 			codegen_asm_arg(block, arg);
 		}
 		scratch_buffer_append_char('\n');
@@ -157,8 +178,14 @@ const char *codegen_create_asm(Ast *ast)
 
 
 // The class of register to use for an operand.
-const char *codegen_asm_reg_constraint(Type *type)
+const char *codegen_asm_reg_constraint(AsmOperand *operand, Type *type)
 {
+	type = type_flatten(type);
+	if (type_is_float(type) && asm_target_is_aarch64()) return "w";
+	if (type_is_float(type) && asm_target_is_riscv()) return "f";
+	bool is_byte = type_bit_size(type) == 8;
+	// "Q" is a, b, c and d, "R" is the eight registers not needing a REX prefix.
+	if (operand->no_rex) return is_byte ? "Q" : "R";
 	// Only the first four registers have a low byte on x86.
-	return compiler.platform.arch == ARCH_TYPE_X86 && type_bit_size(type_flatten(type)) == 8 ? "q" : "r";
+	return compiler.platform.arch == ARCH_TYPE_X86 && is_byte ? "q" : "r";
 }

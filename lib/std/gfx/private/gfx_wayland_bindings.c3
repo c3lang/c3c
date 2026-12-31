@@ -165,11 +165,6 @@ struct ZwpRelativePointerV1Listener
 {
 	void* relative_motion;
 }
-struct ZwpLockedPointerV1Listener
-{
-	void* locked;
-	void* unlocked;
-}
 struct ZxdgOutputV1Listener
 {
 	void* logical_position;
@@ -200,6 +195,7 @@ fn void wl_region_destroy(WlProxy* region) => wl_proxy_marshal_flags(region, 0, 
 fn int wl_surface_add_listener(WlProxy* surface, WlSurfaceListener* listener, void* data) => wl_proxy_add_listener(surface, listener, data);
 fn void wl_surface_attach(WlProxy* surface, WlProxy* buffer, int x, int y) => wl_proxy_marshal_flags(surface, 1, null, wl_proxy_get_version(surface), 0, buffer, x, y);
 fn void wl_surface_damage(WlProxy* surface, int x, int y, int w, int h) => wl_proxy_marshal_flags(surface, 2, null, wl_proxy_get_version(surface), 0, x, y, w, h);
+fn WlProxy* wl_surface_frame(WlProxy* surface) => wl_proxy_marshal_flags(surface, 3, &wlCallbackInterface, wl_proxy_get_version(surface), 0, null);
 fn void wl_surface_commit(WlProxy* surface) => wl_proxy_marshal_flags(surface, 6, null, wl_proxy_get_version(surface), 0);
 fn void wl_surface_set_opaque_region(WlProxy* surface, WlProxy* region) => wl_proxy_marshal_flags(surface, 4, null, wl_proxy_get_version(surface), 0, region);
 fn void wl_surface_destroy(WlProxy* surface) => wl_proxy_marshal_flags(surface, 0, null, wl_proxy_get_version(surface), WL_MARSHAL_FLAG_DESTROY);
@@ -348,10 +344,9 @@ extern fn int xkb_compose_state_get_status(XkbComposeState* state);
 extern fn XkbKeysym xkb_compose_state_get_one_sym(XkbComposeState* state);
 
 // ---- pointer-constraints-unstable-v1 ----
-fn WlProxy* zwp_pointer_constraints_v1_lock_pointer(WlProxy* mgr, WlProxy* surface, WlProxy* pointer, WlProxy* region, uint lifetime) => wl_proxy_marshal_flags(mgr, 1, &zwpLockedPointerV1Interface, wl_proxy_get_version(mgr), 0, null, surface, pointer, region, lifetime);
+fn WlProxy* zwp_pointer_constraints_v1_confine_pointer(WlProxy* mgr, WlProxy* surface, WlProxy* pointer, WlProxy* region, uint lifetime) => wl_proxy_marshal_flags(mgr, 2, &zwpConfinedPointerV1Interface, wl_proxy_get_version(mgr), 0, null, surface, pointer, region, lifetime);
 fn void zwp_pointer_constraints_v1_destroy(WlProxy* mgr) => wl_proxy_marshal_flags(mgr, 0, null, wl_proxy_get_version(mgr), WL_MARSHAL_FLAG_DESTROY);
-fn void zwp_locked_pointer_v1_add_listener(WlProxy* lp, ZwpLockedPointerV1Listener* listener, void* data) => wl_proxy_add_listener(lp, listener, data);
-fn void zwp_locked_pointer_v1_destroy(WlProxy* lp) => wl_proxy_marshal_flags(lp, 0, null, wl_proxy_get_version(lp), WL_MARSHAL_FLAG_DESTROY);
+fn void zwp_confined_pointer_v1_destroy(WlProxy* cp) => wl_proxy_marshal_flags(cp, 0, null, wl_proxy_get_version(cp), WL_MARSHAL_FLAG_DESTROY);
 
 // ---- relative-pointer-unstable-v1 ----
 fn WlProxy* zwp_relative_pointer_manager_v1_get_relative_pointer(WlProxy* mgr, WlProxy* pointer) => wl_proxy_marshal_flags(mgr, 1, &zwpRelativePointerV1Interface, wl_proxy_get_version(mgr), 0, null, pointer);
@@ -611,19 +606,18 @@ WlInterface zwpPointerConstraintsV1Interface @weak @export("zwp_pointer_constrai
 	.event_count = 0, .events = null,
 };
 
-WlMessage[3] zwp_locked_pointer_v1_requests = {
+WlMessage[2] zwp_confined_pointer_v1_requests = {
 	{ "destroy", "", null },
-	{ "set_cursor_position_hint", "ff", null },
 	{ "set_region", "?o", &wl_untyped_args },
 };
-WlMessage[2] zwp_locked_pointer_v1_events = {
-	{ "locked", "", null },
-	{ "unlocked", "", null },
+WlMessage[2] zwp_confined_pointer_v1_events = {
+	{ "confined", "", null },
+	{ "unconfined", "", null },
 };
-WlInterface zwpLockedPointerV1Interface @weak @export("zwp_locked_pointer_v1_interface") = {
-	.name = "zwp_locked_pointer_v1", .version = 1,
-	.method_count = 3, .methods = &zwp_locked_pointer_v1_requests[0],
-	.event_count = 2, .events = &zwp_locked_pointer_v1_events[0],
+WlInterface zwpConfinedPointerV1Interface @weak @export("zwp_confined_pointer_v1_interface") = {
+	.name = "zwp_confined_pointer_v1", .version = 1,
+	.method_count = 2, .methods = &zwp_confined_pointer_v1_requests[0],
+	.event_count = 2, .events = &zwp_confined_pointer_v1_events[0],
 };
 
 // zwp_relative_pointer_manager_v1

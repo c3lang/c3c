@@ -17,6 +17,30 @@ fn void addresses(int[4]* p, long i, uint u) @export
 	}
 }
 
+fn void high_byte(char c, int i, char* p) @export
+{
+	char d;
+	asm
+	{
+		movb $ah, c;
+		movb d, $ah;
+		movb $ah, [p];
+	}
+	asm { movzbl i, $ah; }
+}
+
+macro @clobber_in_macro()
+{
+	asm("nop") @clobber($rbx, $xmm3) @pure;
+}
+
+fn void clobber_registers(long l) @export
+{
+	asm @clobber($rbx, $r12) @clobber($xmm3) { movq $rax, l; }
+	@clobber_in_macro();
+	@clobber_in_macro();
+}
+
 fn void immediates(long l) @export
 {
 	asm
@@ -47,6 +71,11 @@ fn void shift(int x) @export
 /* #expect: test.ll
 
 asm sideeffect "movl ($1), $0\0Amovl 8($1,$2,4), $0\0Amovl -4($3), $0\0Amovl ($3,$2,8), $0\0Amovl (%rsp,$2,1), $0\0Amovl ($4), $0\0A", "=&r,r,r,r,r,~{memory},~{flags},~{dirflag},~{fpsr}"(ptr %a, i64 %1, ptr %0, i32 %2)
+asm sideeffect "movb $1, %ah\0Amovb %ah, $0\0Amovb ($2), %ah\0A", "=&Q,Q,R,~{rax},~{memory},~{flags},~{dirflag},~{fpsr}"(i8 %0, ptr %2)
+asm sideeffect "movzbl %ah, $0\0A", "=R,~{memory},~{flags},~{dirflag},~{fpsr}"()
+asm sideeffect "movq $0, %rax\0A", "r,~{rax},~{rbx},~{r12},~{xmm3},~{memory},~{flags},~{dirflag},~{fpsr}"(i64 %0)
+asm "nop", "~{rbx},~{xmm3},~{flags},~{dirflag},~{fpsr}"()
+asm "nop", "~{rbx},~{xmm3},~{flags},~{dirflag},~{fpsr}"()
 asm sideeffect "movq $$-1, $0\0Aaddq $$-2147483648, $0\0Amovq $$18446744073709551615, $0\0A", "=&r,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"()
 asm sideeffect alignstack "pushq $0\0Apopq $0\0A", "=r,0,~{rsp},~{memory},~{flags},~{dirflag},~{fpsr}"(i64 %1)
 asm sideeffect "shll %cl, $0\0A", "=r,0,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"(i32 %1)

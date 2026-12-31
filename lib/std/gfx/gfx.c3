@@ -35,6 +35,7 @@ excuse
 	GFX_CONTEXT_NOT_INITIALIZED,
 	SURFACE_CREATION_FAILED,
 	WAYLAND_DISPLAY_NOT_LOADED,
+	WAYLAND_CONNECTION_LOST,
 	WAYLAND_COMPOSITOR_NOT_FOUND,
 	WAYLAND_LAYER_SHELL_NOT_SUPPORTED,
 	X11_DISPLAY_NOT_LOADED,
@@ -223,8 +224,7 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 		WlProxy* xdg_surface;
 		WlProxy* xdg_toplevel;
 		WlProxy* decoration;
-		WlProxy* locked_pointer;
-		WlProxy* custom_cursor_surface;
+		WlProxy* confined_pointer;
 		GfxMonitorNode* active_monitor;
 		uint decoration_mode;
 		bool pending_activated;
@@ -234,8 +234,28 @@ struct GfxWindowSrc @feat(BSD, LINUX)
 		bool maximized;
 		bool minimized;
 		bool configured;
-		bool using_custom_cursor;
+		<* Vulkan or WebGPU presents to the wl_surface *>
+		bool has_swapchain;
+		GfxWaylandRole role;
 	}
+}
+
+<*
+ The window attributes stored in the xdg or layer surface. That object only exists while
+ the window is shown, so they are kept here to create it again.
+*>
+struct GfxWaylandRole @feat(WAYLAND_ENABLED)
+{
+	String app_id;
+	String title;
+	GfxSize min_size;
+	GfxSize max_size;
+	WlProxy* icon;
+	GfxSurface* icon_surface;
+	bool is_layer;
+	GfxSize layer_size;
+	WlLayerConfig layer;
+	WlAnchor exclusive_edge;
 }
 
 struct GfxNativeImage
@@ -251,6 +271,8 @@ struct GfxNativeImage
 		void* pool;      // wl_shm_pool* (Wayland)
 		int fd;          // Wayland
 		void* wl_buffer; // wl_buffer* (Wayland)
+		<* Hotspot of a cursor (Wayland) *>
+		GfxPoint hotspot;
 	}
 	struct @feat(WIN32)
 	{
@@ -380,6 +402,14 @@ struct GfxEglContext
 	void* ctx;
 	void* surface;
 	void* egl_window;
+	struct @feat(WAYLAND_ENABLED)
+	{
+		void* config;
+		int swap_interval;
+		bool is_swapping;
+		<* The wl_surface it draws to. Differs from the one of the window after hide(), until the next use *>
+		void* wl_surface;
+	}
 }
 
 const GfxGlHints GLOBAL_HINTS = {
@@ -855,6 +885,36 @@ fn void copy_image_data_64(char* dst_data, int dst_w, int dst_h, GfxFormat dst_f
 fn void copy_image_data(char* dst_data, int w, int h, GfxFormat dst_format, char* src_data, GfxFormat src_format, GfxConvertImageDataFn func)
 {
 	copy_image_data_64(dst_data, w, h, dst_format, src_data, src_format, false, func);
+}
+
+<*
+ Copy a region of an image to the same position in another, converting between pixel formats if they differ.
+
+ Pixels outside the region are left untouched.
+
+ @param [out] dst : "Destination pixel buffer, pointing to the top left of the whole image"
+ @param dst_stride : "Bytes per destination row, including any padding"
+ @param dst_format : "Pixel format to write"
+ @param [in] src : "Source pixel buffer, pointing to the top left of the whole image"
+ @param src_stride : "Bytes per source row, including any padding"
+ @param src_format : "Pixel format of the source"
+ @param rect : "The region to copy in pixels, must be inside both images"
+ @param func : "Optional accelerated converter, null to use the generic path"
+ @require rect.x >= 0 && rect.y >= 0 : "The region may not start outside the image"
+ @require rect.width >= 0 && rect.height >= 0 : "Dimensions may not be negative"
+ @require dst_stride >= ((sz)rect.x + rect.width) * dst_format.channels : "The region is wider than a destination row"
+ @require src_stride >= ((sz)rect.x + rect.width) * src_format.channels : "The region is wider than a source row"
+*>
+fn void copy_image_rect(char* dst, sz dst_stride, GfxFormat dst_format, char* src, sz src_stride, GfxFormat src_format, GfxRect rect, GfxConvertImageDataFn func)
+{
+	dst += rect.y * dst_stride + (sz)rect.x * dst_format.channels;
+	src += rect.y * src_stride + (sz)rect.x * src_format.channels;
+	for (int y = 0; y < rect.height; y++)
+	{
+		copy_image_data(dst, rect.width, 1, dst_format, src, src_format, func);
+		dst += dst_stride;
+		src += src_stride;
+	}
 }
 
 <*
@@ -1710,9 +1770,12 @@ fn void set_dual_event_callback(GfxEventType type, GfxGenericFn func, GfxGeneric
 
  Blocking is not possible while the platform owns the loop -- see poll().
 
+ If the Wayland connection is lost, every window gets WINDOW_CLOSE.
+
  @param duration : "How long to wait; WAIT_FOREVER to block indefinitely"
  @return "The event that ended the wait"
  @return? NO_MORE_ELEMENT : "On timeout, on interruption, or if the event was filtered"
+ @return? WAYLAND_CONNECTION_LOST : "After those events, if the Wayland connection was lost"
 *>
 fn GfxEvent? wait(Duration duration)
 {
@@ -1879,6 +1942,7 @@ fn void? request_clipboard(GfxDataTransferType type)
  @param [in] window : "Optionally only get events pertaining to a particular window"
  @return "The next event"
  @return? NO_MORE_ELEMENT : "If no event is pending"
+ @return? WAYLAND_CONNECTION_LOST : "If the queue is empty and the Wayland connection was lost"
 *>
 fn GfxEvent? poll(GfxWindow* window = null)
 {
@@ -1906,11 +1970,16 @@ fn GfxEvent? poll(GfxWindow* window = null)
  @param [in] window : "Optionally the window to filter on"
  @return "The next event"
  @return? NO_MORE_ELEMENT : "If the queue is empty"
+ @return? WAYLAND_CONNECTION_LOST : "If the queue is empty and the Wayland connection was lost"
 *>
 fn GfxEvent? peep(GfxWindow* window = null)
 {
 	_gfx.queue_events = true;
-	return window ? _window_event_queue_pop(window) : event_queue_pop();
+	GfxEvent? event = window ? _window_event_queue_pop(window) : event_queue_pop();
+	$if $feat(WAYLAND_ENABLED):
+		if (_gfx.connection_lost && @catch(event)) return WAYLAND_CONNECTION_LOST~;
+	$endif
+	return event;
 }
 
 <*
@@ -1974,6 +2043,9 @@ fn void set_queue_events(bool queue)
 
 <*
  Get the payload of a completed drag-and-drop on this window.
+
+ On Emscripten, dropped files are read-only and stay under /tmp until deleted. Their contents are
+ read from disk when needed, so reading may fail if the original file was changed or removed.
 
  @return "The head of the dropped-item list, or null if this window has no drop"
 *>
@@ -2424,7 +2496,22 @@ fn bool GfxWindow.is_hidden(&self)
 *>
 fn void GfxWindow.blit_surface(&self, GfxSurface* surface)
 {
-	_window_blit_surface(self, surface);
+	_window_blit_surface(self, surface, { .size = surface.size });
+}
+
+<*
+ Draw a region of a surface to the same position in the window.
+
+ The surface must already have been drawn in full at the current window size, otherwise the pixels outside the region are undefined.
+ Some platforms draw the entire surface.
+
+ @param [in] surface : "The surface to present"
+ @param rect : "The region to draw in pixels, clipped to the surface"
+ @require surface != null
+*>
+fn void GfxWindow.blit_surface_rect(&self, GfxSurface* surface, GfxRect rect)
+{
+	(void)_window_blit_surface(self, surface, rect.intersection({ .size = surface.size }));
 }
 
 <*
@@ -2476,7 +2563,7 @@ fn bool GfxWindow.is_minimized(&self)
 }
 
 <*
- Confine the mouse to the window, or release it.
+ Confine the mouse to the window, or release it. On macOS and WASM it is locked in place instead.
 
  @param capture : "True to capture the mouse"
 *>
@@ -2510,6 +2597,8 @@ fn void GfxWindow.set_raw_mouse_mode(&self, bool enabled)
 
 <*
  Capture the mouse and switch to raw motion in one call.
+
+ For mouse look in games, also hide the cursor with show_mouse(false) and read MOUSE_RAW_MOTION events.
 
  @param enabled : "True to capture and use raw motion, false to undo both"
 *>
@@ -2640,10 +2729,16 @@ fn void GfxWindow.set_mouse(&self, GfxMouse* mouse)
 }
 
 <*
- Release a cursor created with create_mouse().
+ Release a cursor created with create_mouse(). Windows using it go back to the arrow.
 *>
 fn void GfxMouse.free_mouse(&self)
 {
+	foreach (win : _gfx.windows)
+	{
+		if (win.internal.is_collected || win.internal.mouse != self) continue;
+		win.internal.mouse = _gfx.standard_mice[GfxMouseIcon.NORMAL];
+		win.show_mouse(!win.is_mouse_hidden());
+	}
 	return _free_mouse(self);
 }
 
@@ -2676,6 +2771,8 @@ fn void set_raw_mouse_mode(bool enabled)
 
 <*
  Hide the window without destroying it.
+
+ Its content is not kept, draw it again after show().
 *>
 fn void GfxWindow.hide(&self)
 {

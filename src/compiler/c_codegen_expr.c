@@ -171,7 +171,7 @@ static int c_emit_call_invocation(GenContext *c, CValue *value, CRet ret, Type *
 	{
 		c_emit_type_forward_decl(c, return_type);
 		int ret_var = c_emit_temp_var(c, value, return_type);
-		PRINTF("%s ___var_%d = %s(", c_type_name(c, return_type), ret_var, target);
+		PRINTF("%s ___var_%d = %s(", c_arg_type_name(c, return_type), ret_var, target);
 		return 0;
 	}
 
@@ -332,12 +332,11 @@ static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
 	Decl *dyn_fn = call->is_dynamic_dispatch && call->is_func_ref ? declptrzero(call->func_ref) : NULL;
 	if (dyn_fn)
 	{
-		c_emit_dynamic_dispatcher(c, dyn_fn);
-		callee_str = c_intern(str_printf("__c3_dyn_%s", c_get_decl_name(dyn_fn)));
-		// A missing method panics here, at the call.
-		const char *resolve = c_intern(str_printf("__c3_dyn_resolve_%s", c_get_decl_name(dyn_fn)));
-		c_emit_panic_if(c, str_printf("!%s((c3typeid_t)___var_%d.typeid)", resolve, c_args[0].var), PANIC_FN_NO_METHOD,
-		                expr->loc, dyn_fn->name, NULL, NULL);
+		CValue method;
+		int method_var = c_emit_temp_var(c, &method, type_voidptr);
+		PRINTF("void* ___var_%d = %s;\n", method_var, c_find_method_str(c_args[0], dyn_fn));
+		c_emit_panic_if(c, str_printf("!___var_%d", method_var), PANIC_FN_NO_METHOD, expr->loc, dyn_fn->name, NULL, NULL);
+		callee_str = str_printf("((%s)___var_%d)", c_signature_str(c, sig, "(*)", (CSigOpts){0}), method_var);
 	}
 	else if (!function_decl)
 	{
@@ -379,17 +378,19 @@ static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
 	{
 		// NULL for C variadic arguments past the declared parameters.
 		Type *expected_type = NULL;
-		if (i < vec_size(sig->params) && sig->params[i])
-		{
-			// A dispatcher takes self as an `any`.
-			expected_type = dyn_fn && i == 0 ? type_any : c_decl_type(sig->params[i]);
-		}
+		if (i < vec_size(sig->params) && sig->params[i]) expected_type = c_decl_type(sig->params[i]);
 
 		if (emitted_call_args != 0)
 		{
 			PRINT(", ");
 		}
 		emitted_call_args++;
+
+		if (dyn_fn && i == 0)
+		{
+			PRINTF("(%s)___var_%d.ptr", c_type_name(c, expected_type), c_args[0].var);
+			continue;
+		}
 
 		Type *arg_type = c_safe_type_lower(c_args[i].type);
 		// Sema converts every argument to its parameter type. Without a signature the argument's type is used.
@@ -404,7 +405,8 @@ static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
 		{
 			if (expected_type)
 			{
-				PRINTF("%s(%s)%s", c_param_by_ref(expected_type) ? "&" : "", c_type_name(c, expected_type), c_type_zero_literal(expected_type));
+				const char *zero = str_printf("(%s)%s", c_type_name(c, expected_type), c_type_zero_literal(expected_type));
+				PRINTF("%s%s", c_param_by_ref(expected_type) ? "&" : "", c_to_arg_str(expected_type, zero));
 			}
 			else
 			{
@@ -413,9 +415,15 @@ static void c_emit_call_expr(GenContext *c, CValue *value, Expr *expr)
 			continue;
 		}
 
-		PRINTF("%s___var_%d", expected_type && c_param_by_ref(expected_type) ? "&" : "", c_args[i].var);
+		PRINTF("%s%s", expected_type && c_param_by_ref(expected_type) ? "&" : "", c_to_arg_str(expected_type, str_printf("___var_%d", c_args[i].var)));
 	}
 	PRINT(");\n");
+	if (value && has_return && !ret.optional && c_type_is_half(return_type))
+	{
+		const char *result = str_printf("___var_%d", value->var);
+		int var            = c_emit_temp_var(c, value, return_type);
+		PRINTF("%s ___var_%d = %s;\n", c_type_name(c, return_type), var, c_from_arg_str(return_type, result));
+	}
 	c_emit_call_fault_check(c, fault);
 	if (call->no_return)
 	{
@@ -632,7 +640,7 @@ static void c_emit_designated_store(GenContext *c, const char *ref, Type *type, 
 			ASSERT(p + 1 == vec_size(path));
 			Decl *field = flat->decl->strukt.members[de->index];
 			c_declare_bitstruct_accessors(c, flat->decl);
-			PRINTF("%s_set_%s((void*)&%s, ___var_%d);\n", c_get_decl_name(flat->decl), field->name ? field->name : "_anon", ref, val->var);
+			PRINTF("__c3_bitset_%s__%s((void*)&%s, ___var_%d);\n", c_get_decl_name(flat->decl), c_get_member_name(field), ref, val->var);
 			return;
 		}
 		case TYPE_ARRAY:
@@ -910,8 +918,8 @@ static void c_emit_bitstruct_read_container(GenContext *c, CValue *value, Decl *
 	ASSERT(bitstruct_decl->decl_kind == DECL_BITSTRUCT);
 	c_declare_bitstruct_accessors(c, bitstruct_decl);
 	int temp = c_emit_temp_var(c, value, member_type);
-	PRINTF("%s ___var_%d = %s_get_%s((const void*)___var_%d);\n", c_type_name(c, member_type), temp,
-	       c_get_decl_name(bitstruct_decl), member->name, container_ptr_var);
+	PRINTF("%s ___var_%d = __c3_bitget_%s__%s((const void*)___var_%d);\n", c_type_name(c, member_type), temp,
+	       c_get_decl_name(bitstruct_decl), c_get_member_name(member), container_ptr_var);
 }
 
 static void c_emit_bitstruct_write_container(GenContext *c, Decl *bitstruct_decl, Decl *member, int container_ptr_var, CValue *val)
@@ -919,7 +927,7 @@ static void c_emit_bitstruct_write_container(GenContext *c, Decl *bitstruct_decl
 	ASSERT(bitstruct_decl->decl_kind == DECL_BITSTRUCT);
 	c_ensure_cvalue_var(c, val, c_safe_type_lower(member->type));
 	c_declare_bitstruct_accessors(c, bitstruct_decl);
-	PRINTF("%s_set_%s((void*)___var_%d, ___var_%d);\n", c_get_decl_name(bitstruct_decl), member->name, container_ptr_var, val->var);
+	PRINTF("__c3_bitset_%s__%s((void*)___var_%d, ___var_%d);\n", c_get_decl_name(bitstruct_decl), c_get_member_name(member), container_ptr_var, val->var);
 }
 
 void c_emit_inc_dec(GenContext *c, CValue *value, Expr *expr, bool is_post)
@@ -1714,8 +1722,8 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 					Decl *m       = members[i];
 					CValue el_val = c_emit_rvalue(c, elements[i]);
 					c_ensure_cvalue_var(c, &el_val, type_uint);
-					const char *m_name = (m && m->name) ? m->name : "_anon";
-					PRINTF("%s_set_%s((void*)&___var_%d, ___var_%d);\n",
+					const char *m_name = c_get_member_name(m);
+					PRINTF("__c3_bitset_%s__%s((void*)&___var_%d, ___var_%d);\n",
 					       bs_name, m_name, temp, el_val.var);
 				}
 				return;
@@ -1817,16 +1825,16 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 				case ACCESS_FAULTNAME:
 				{
 					const char *ptr_expr = str_printf("___var_%d", inner_val.var);
-					PRINTF("%s ___var_%d = (%s != NULL) ? (%s){ .ptr = (void*)(uintptr_t)%s, .len = __builtin_strlen((const char*)(uintptr_t)%s) } : (%s){ .ptr = NULL, .len = 0 };\n",
-					       tname, temp, ptr_expr, tname, ptr_expr, ptr_expr, tname);
+					PRINTF("%s ___var_%d = (%s != NULL) ? *(const %s*)%s : (%s){ .ptr = NULL, .len = 0 };\n",
+					       tname, temp, ptr_expr, tname, ptr_expr, tname);
 					return;
 				}
 				case ACCESS_ENUMNAME:
 				{
 					Type *inner_type = type_no_optional(inner->type)->canonical;
 					const char *sym  = c_typeid_ref(c, inner_type);
-					PRINTF("%s ___var_%d = (%s){ .ptr = (%s.names && (size_t)___var_%d < %s.len) ? (uint8_t*)%s.names[(size_t)___var_%d].ptr : (uint8_t*)\"\", .len = (%s.names && (size_t)___var_%d < %s.len) ? %s.names[(size_t)___var_%d].len : 0 };\n",
-					       tname, temp, tname, sym, inner_val.var, sym, sym, inner_val.var, sym, inner_val.var, sym, sym, inner_val.var);
+					PRINTF("%s ___var_%d = (size_t)___var_%d < %s.len ? *(const %s*)&%s.names[(size_t)___var_%d] : (%s){ .ptr = (uint8_t*)\"\", .len = 0 };\n",
+					       tname, temp, inner_val.var, sym, tname, sym, inner_val.var, tname);
 					return;
 				}
 				case ACCESS_TYPEOFANYFAULT:
@@ -2140,7 +2148,7 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 					PRINTF("%s ___var_%d = (%s != NULL && %s->parentof != NULL) ? %s->parentof : (c3typeid_t)&__c3_typeid_void;\n", tname, temp, pname, info, info);
 					return;
 				case TYPEID_INFO_NAMES:
-					PRINTF("%s ___var_%d = (%s != NULL && %s->names != NULL) ? (%s){ .ptr = (void*)%s->names, .len = %s->len } : (%s){ .ptr = NULL, .len = 0 };\n", tname, temp, pname, info, tname, info, info, tname);
+					PRINTF("%s ___var_%d = (%s != NULL) ? (%s){ .ptr = (void*)%s->names, .len = %s->len } : (%s){ .ptr = NULL, .len = 0 };\n", tname, temp, pname, tname, info, info, tname);
 					return;
 			}
 			PRINTF("%s ___var_%d = (%s != NULL) ? %s->%s : %s;\n", tname, temp, pname, info, member, none);

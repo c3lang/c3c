@@ -1,0 +1,152 @@
+// #target: linux-riscv64
+module test;
+
+fn double multiply_add(double x, double y, float z) @export
+{
+	double result;
+	asm
+	{
+		fcvt.d.s result, z;
+		fmadd.d result, x, y, result;
+	}
+	return result;
+}
+
+fn long round(double x) @export
+{
+	long result;
+	asm { fcvt.l.d result, x; }
+	return result;
+}
+
+fn long atomic(long* p, long x) @export
+{
+	long old;
+	asm
+	{
+		amoadd.d.aqrl old, x, [p];
+		amocas.d old, x, [p];
+	}
+	return old;
+}
+
+fn long vectors(int* p, long n) @export
+{
+	long length;
+	asm
+	{
+		vsetvli length, n, 208;
+		vle32.v $v8, [p];
+		vadd.vv $v8, $v8, $v8;
+		vse32.v $v8, [p];
+	}
+	return length;
+}
+
+fn void registers(double* p) @export
+{
+	asm
+	{
+		fld $fa0, [p + 8];
+		fsqrt.d $ft1, $fa0;
+		fsd $ft1, [p];
+		vadc.vvm $v2, $v4, $v6, $v0;
+	}
+}
+
+fn long memory(long x) @export
+{
+	long value = 5;
+	long old;
+	asm
+	{
+		amoadd.d old, x, [&value];
+		cbo.clean [&value];
+	}
+	return old + value;
+}
+
+fn double vector_float(double x, float y) @export
+{
+	asm
+	{
+		vfadd.vf $v8, $v8, x;
+		vfadd.vf $v9, $v9, y;
+		vfmv.f.s x, $v8;
+		vmsge.vi $v1, $v8, 16;
+	}
+	return x;
+}
+
+/* #expect: test.ll
+
+define double @test__multiply_add(double %0, double %1, float %2) #0 {
+entry:
+  %result = alloca double, align 8
+  store double 0.000000e+00, ptr %result, align 8
+  %3 = call double asm sideeffect "fcvt.d.s $0, $1\0Afmadd.d $0, $2, $3, $0\0A", "=&f,f,f,f,~{memory}"(float %2, double %0, double %1)
+  store double %3, ptr %result, align 8
+  %4 = load double, ptr %result, align 8
+  ret double %4
+}
+
+define i64 @test__round(double %0) #0 {
+entry:
+  %result = alloca i64, align 8
+  store i64 0, ptr %result, align 8
+  %1 = call i64 asm sideeffect "fcvt.l.d $0, $1\0A", "=r,f,~{memory}"(double %0)
+  store i64 %1, ptr %result, align 8
+  %2 = load i64, ptr %result, align 8
+  ret i64 %2
+}
+
+define i64 @test__atomic(ptr %0, i64 %1) #0 {
+entry:
+  %old = alloca i64, align 8
+  store i64 0, ptr %old, align 8
+  %2 = call i64 asm sideeffect "amoadd.d.aqrl $0, $1, 0($2)\0Aamocas.d $0, $1, 0($2)\0A", "=&r,r,r,~{memory}"(i64 %1, ptr %0)
+  store i64 %2, ptr %old, align 8
+  %3 = load i64, ptr %old, align 8
+  ret i64 %3
+}
+
+define i64 @test__vectors(ptr %0, i64 %1) #0 {
+entry:
+  %length = alloca i64, align 8
+  store i64 0, ptr %length, align 8
+  %2 = call i64 asm sideeffect "vsetvli $0, $1, 208\0Avle32.v v8, 0($2)\0Avadd.vv v8, v8, v8\0Avse32.v v8, 0($2)\0A", "=&r,r,r,~{v0},~{v1},~{v2},~{v3},~{v4},~{v5},~{v6},~{v7},~{v8},~{v9},~{v10},~{v11},~{v12},~{v13},~{v14},~{v15},~{v16},~{v17},~{v18},~{v19},~{v20},~{v21},~{v22},~{v23},~{v24},~{v25},~{v26},~{v27},~{v28},~{v29},~{v30},~{v31},~{memory}"(i64 %1, ptr %0)
+  store i64 %2, ptr %length, align 8
+  %3 = load i64, ptr %length, align 8
+  ret i64 %3
+}
+
+define void @test__registers(ptr %0) #0 {
+entry:
+  call void asm sideeffect "fld fa0, 8($0)\0Afsqrt.d ft1, fa0\0Afsd ft1, 0($0)\0Avadc.vvm v2, v4, v6, v0\0A", "r,~{f1},~{f10},~{v0},~{v1},~{v2},~{v3},~{v4},~{v5},~{v6},~{v7},~{v8},~{v9},~{v10},~{v11},~{v12},~{v13},~{v14},~{v15},~{v16},~{v17},~{v18},~{v19},~{v20},~{v21},~{v22},~{v23},~{v24},~{v25},~{v26},~{v27},~{v28},~{v29},~{v30},~{v31},~{memory}"(ptr %0)
+  ret void
+}
+
+define i64 @test__memory(i64 %0) #0 {
+entry:
+  %value = alloca i64, align 8
+  %old = alloca i64, align 8
+  store i64 5, ptr %value, align 8
+  store i64 0, ptr %old, align 8
+  %1 = call i64 asm sideeffect "amoadd.d $0, $2, $1\0Acbo.clean $1\0A", "=&r,=*A,r,*A,~{memory}"(ptr elementtype(i64) %value, i64 %0, ptr elementtype(i64) %value)
+  store i64 %1, ptr %old, align 8
+  %2 = load i64, ptr %old, align 8
+  %3 = load i64, ptr %value, align 8
+  %add = add i64 %2, %3
+  ret i64 %add
+}
+
+define double @test__vector_float(double %0, float %1) #0 {
+entry:
+  %x = alloca double, align 8
+  store double %0, ptr %x, align 8
+  %2 = load double, ptr %x, align 8
+  %3 = call double asm sideeffect "vfadd.vf v8, v8, $0\0Avfadd.vf v9, v9, $1\0Avfmv.f.s $0, v8\0Avmsge.vi v1, v8, 16\0A", "=f,f,0,~{v0},~{v1},~{v2},~{v3},~{v4},~{v5},~{v6},~{v7},~{v8},~{v9},~{v10},~{v11},~{v12},~{v13},~{v14},~{v15},~{v16},~{v17},~{v18},~{v19},~{v20},~{v21},~{v22},~{v23},~{v24},~{v25},~{v26},~{v27},~{v28},~{v29},~{v30},~{v31},~{memory}"(float %1, double %2)
+  store double %3, ptr %x, align 8
+  %4 = load double, ptr %x, align 8
+  ret double %4
+}

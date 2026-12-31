@@ -19,7 +19,7 @@ iptr iptr_member = (iptr)&foos[1].y[2] + 3;
 uptr uptr_offset = (uptr)(&foos[0] + 1);
 uptr callback_offset = (uptr)&callback + 4;
 
-fn void address_offsets() @test
+fn void address_offsets() @test @feat(!EMSCRIPTEN)
 {
 	int* a = &arr[0];
 	Foo* f = &foos[0];

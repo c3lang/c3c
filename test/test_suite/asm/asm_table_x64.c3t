@@ -1,0 +1,60 @@
+// #opt: --use-stdlib=no
+// #target: linux-x64
+module test;
+
+// The same name with one, two and three operands.
+fn long multiply(long x, long y) @export
+{
+	long z;
+	asm
+	{
+		imulq y;
+		imulq x, y;
+		imulq z, x, 1000;
+	}
+	return z + x;
+}
+
+fn void vectors(float* p, float* q) @export
+{
+	asm
+	{
+		movups $xmm1, [p];
+		pshufd $xmm2, $xmm1, 27;
+		vfmadd231ps $ymm3, $ymm4, [p + 32];
+		vpternlogd $zmm5, $zmm6, $zmm7, 150;
+		movups [q], $xmm2;
+	}
+}
+
+fn uint bits(uint x, uint* p) @export
+{
+	uint y;
+	asm
+	{
+		bsfl y, x;
+		btsl x, 3;
+		movbel [p], x;
+		cmovnzl y, x;
+		sete $al;
+	}
+	return y;
+}
+
+fn void copy(void* to, void* from) @export
+{
+	asm
+	{
+		movq $rdi, to;
+		movq $rsi, from;
+		movsq;
+		prefetchnta [$rsi];
+	}
+}
+
+/* #expect: test.ll
+
+asm sideeffect "imulq $2\0Aimulq $2, $0\0Aimulq $$1000, $0, $1\0A", "=&r,=r,r,0,~{cc},~{rax},~{rdx},~{memory},~{flags},~{dirflag},~{fpsr}"
+asm sideeffect "movups ($0), %xmm1\0Apshufd $$27, %xmm1, %xmm2\0Avfmadd231ps 32($0), %ymm4, %ymm3\0Avpternlogd $$150, %zmm7, %zmm6, %zmm5\0Amovups %xmm2, ($1)\0A", "r,r,~{xmm1},~{xmm2},~{xmm3},~{xmm5},~{memory},~{flags},~{dirflag},~{fpsr}"
+asm sideeffect "bsfl $0, $1\0Abtsl $$3, $0\0Amovbel $0, ($2)\0Acmovnzl $0, $1\0Asete %al\0A", "=&r,=&r,r,0,1,~{cc},~{rax},~{memory},~{flags},~{dirflag},~{fpsr}"
+asm sideeffect "movq $0, %rdi\0Amovq $1, %rsi\0Amovsq \0Aprefetchnta (%rsi)\0A", "r,r,~{rsi},~{rdi},~{memory},~{flags},~{dirflag},~{fpsr}"

@@ -84,7 +84,12 @@ fn void destroy_context_in_window(GfxEglContext* ctx, GfxWindow* win)
 		if (ctx.ctx) egl::destroy_context_fn(gfx::_gfx.egl.display, ctx.ctx);
 
 		$if $feat(WAYLAND_ENABLED):
-			if (ctx.egl_window) wl::wl_egl_window_destroy(ctx.egl_window);
+			if (ctx.egl_window)
+			{
+				wl::wl_egl_window_destroy(ctx.egl_window);
+				GfxWindow* owner = wl::wl_surface_get_user_data(ctx.wl_surface);
+				if (owner.src.surface != ctx.wl_surface) wl::wl_surface_destroy(ctx.wl_surface);
+			}
 			ctx.egl_window = null;
 		$endif
 		ctx.surface = null;
@@ -127,6 +132,9 @@ fn void set_current_window(GfxWindow* win)
 			return;
 		}
 		GfxEglContext* ctx = win.src.ctx.egl;
+		$if $feat(WAYLAND_ENABLED):
+			if (ctx.wl_surface != win.src.surface) return _replace_surface(win);
+		$endif
 		make_current_fn((EglDisplay)gfx::_gfx.egl.display, (EglSurface)ctx.surface, (EglSurface)ctx.surface, (EglContext)ctx.ctx);
 	$endif
 }
@@ -138,6 +146,14 @@ fn void swap_window_buffers(GfxWindow* win)
 		return;
 	$else
 		if (!win.src.ctx.egl || !swap_buffers_fn) return;
+		$if $feat(WAYLAND_ENABLED):
+			GfxEglContext* ctx = win.src.ctx.egl;
+			ctx.is_swapping = true;
+			defer ctx.is_swapping = false;
+			if (win.internal.flags.hide || !win.src.configured) return;
+			// Hidden from another thread, this frame was drawn to the old surface.
+			if (ctx.wl_surface != win.src.surface) return _replace_surface(win);
+		$endif
 		swap_buffers_fn((EglDisplay)gfx::_gfx.egl.display, (EglSurface)win.src.ctx.egl.surface);
 	$endif
 }
@@ -170,7 +186,30 @@ fn void? set_swap_interval(GfxWindow* win, int swap_interval)
 			log::warn("eglSwapInterval(%d) failed with EGL error 0x%x.", swap_interval, get_error_fn(), category: log::CATEGORY_VIDEO);
 			return gfx::GENERAL_ERROR~;
 		}
+		$if $feat(WAYLAND_ENABLED):
+			win.src.ctx.egl.swap_interval = swap_interval;
+		$endif
 	$endif
+}
+
+<*
+ Make the window current with a new EGL surface, after hide() gave it a new Wayland surface.
+
+ @param [&inout] win
+*>
+fn void _replace_surface(GfxWindow* win) @local @feat(WAYLAND_ENABLED)
+{
+	EglDisplay display = (EglDisplay)gfx::_gfx.egl.display;
+	GfxEglContext* ctx = win.src.ctx.egl;
+	GfxEglContext old = *ctx;
+	ctx.wl_surface = win.src.surface;
+	ctx.egl_window = wl::wl_egl_window_create(win.src.surface, win.width, win.height);
+	ctx.surface = create_window_surface_fn(display, ctx.config, ctx.egl_window, null);
+	make_current_fn(display, ctx.surface, ctx.surface, ctx.ctx);
+	swap_interval_fn(display, ctx.swap_interval);
+	destroy_surface_fn(display, old.surface);
+	wl::wl_egl_window_destroy(old.egl_window);
+	wl::wl_surface_destroy(old.wl_surface);
 }
 
 fn void? init_window_context(GfxWindow* win, GfxEglContext* ctx, GfxGlHints* hints, void* display) @feat(WAYLAND_ENABLED, MACOS)
@@ -227,6 +266,9 @@ fn void? init_window_context(GfxWindow* win, GfxEglContext* ctx, GfxGlHints* hin
 		$case $feat(WAYLAND_ENABLED):
 			WlEglWindow* egl_window = wl::wl_egl_window_create(win.src.surface, win.width, win.height);
 			ctx.egl_window = egl_window;
+			ctx.config = config;
+			ctx.swap_interval = 1;
+			ctx.wl_surface = win.src.surface;
 			ctx.surface = create_window_surface_fn(gfx::_gfx.egl.display, config, egl_window, null);
 			if (!ctx.surface) return gfx::EGL_SURFACE_CREATION_FAILED~;
 		$default:

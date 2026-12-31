@@ -3,6 +3,10 @@ module test::inline_asm::x64 @feat(X86_64);
 int global = 10;
 tlocal int thread_local = 20;
 
+alias AddMul = fn long(long a, long b);
+
+fn long add_mul(long a, long b) @noinline => a * 10 + b;
+
 fn void rewrite_variable() @test
 {
 	int x;
@@ -134,6 +138,74 @@ fn void shifts() @test
 	assert(x == 3ul << 33);
 }
 
+fn char high_byte_sum(char a, char b, char* p, long index) @noinline
+{
+	char high;
+	char low;
+	int extended;
+	asm
+	{
+		movb $al, a;
+		movb $ah, b;
+		addb $ah, [p + index];
+		movb high, $ah;
+		movb low, $al;
+		movzbl extended, $ah;
+	}
+	assert(extended == high);
+	return high * 10 + low;
+}
+
+fn void high_byte() @test
+{
+	char[2] values = { 1, 4 };
+	assert(high_byte_sum(3, 5, &values, 1) == 93);
+}
+
+fn void call_function() @test
+{
+	long res;
+	long keep = 5;
+	asm @align
+	{
+		movq $rdi, 4;
+		movq $rsi, 2;
+		movq $rcx, 4;
+		movq $rdx, 2;
+		subq $rsp, 32;
+		call &add_mul;
+		addq $rsp, 32;
+		movq res, $rax;
+	}
+	assert(res == 42 && keep == 5);
+	AddMul func = &add_mul;
+	asm @align
+	{
+		movq $rdi, 5;
+		movq $rsi, 2;
+		movq $rcx, 5;
+		movq $rdx, 2;
+		movq $rax, &add_mul;
+		subq $rsp, 32;
+		call $rax;
+		addq $rsp, 32;
+		movq res, $rax;
+	}
+	assert(res == 52);
+	asm @align
+	{
+		movq $rdi, 6;
+		movq $rsi, 2;
+		movq $rcx, 6;
+		movq $rdx, 2;
+		subq $rsp, 32;
+		call func;
+		addq $rsp, 32;
+		movq res, $rax;
+	}
+	assert(res == 62);
+}
+
 fn long overwrite_arguments(long a, long b) @noinline
 {
 	long c;
@@ -171,6 +243,88 @@ fn void store_through_pointer() @test
 {
 	long x = 1;
 	assert(load_before_store(&x, true) == 14 && x == 9);
+}
+
+fn void save_stack_pointer() @naked
+{
+	asm
+	{
+		movq $rax, $rsp;
+		ret;
+	}
+}
+
+fn long leaf_call(long x) @noinline
+{
+	long y = x;
+	long stack;
+	asm @align
+	{
+		call &save_stack_pointer;
+		movq stack, $rax;
+		incq [&y];
+	}
+	return ((stack + 8) & 15) + y;
+}
+
+fn void aligned_call() @test
+{
+	assert(leaf_call(4) == 5);
+}
+
+fn void change_saved_registers() @naked @noinline @local
+{
+	asm { movq $rbx, 77; movq $r12, 77; ret; }
+}
+
+fn long call_with_clobber(long a) @noinline @local
+{
+	long b = a * 3;
+	long c = a * 5;
+	asm @align @clobber($rbx, $r12) { call &change_saved_registers; }
+	return b * 100 + c;
+}
+
+fn long string_with_clobber(long* p) @noinline @local
+{
+	long a = @volatile_load(*p);
+	asm("movq $$77, %rax; movq $$77, %rcx; movq $$77, %rdi") @clobber($rax, $rcx, $rdi);
+	return a * 3;
+}
+
+fn void clobber_registers() @test
+{
+	assert(call_with_clobber(2) == 610);
+	long a = 5;
+	assert(string_with_clobber(&a) == 15);
+}
+
+// Follows the System V ABI on all targets.
+fn long naked_add() @naked
+{
+	asm
+	{
+		movq $rcx, 0;
+		movq $rax, $rdi;
+		addq $rax, $rsi;
+		addq $rax, $rdx;
+		addq $rax, 100;
+		ret;
+	}
+}
+
+fn void naked_function() @test
+{
+	long result;
+	asm @align
+	{
+		movq $rdi, 1;
+		movq $rsi, 2;
+		movq $rdx, 3;
+		call &naked_add;
+		movq result, $rax;
+	}
+	assert(result == 106);
 }
 
 fn void partial_write() @test
@@ -276,6 +430,42 @@ fn void sign_extended_immediates() @test
 		orq y, 0xFFFFFFFFFFFFFFF0;
 	}
 	assert(x == -6 && y == -11);
+}
+
+alias VoidFn @local = fn void();
+int call_count @local;
+
+fn void count_call() @local
+{
+	call_count++;
+}
+
+fn void indirect_call() @test
+{
+	call_count = 0;
+	VoidFn f = &count_call;
+	VoidFn[2] fns = { &count_call, &count_call };
+	asm @align
+	{
+		subq $rsp, 128;
+		call (f);
+		call (fns[1]);
+		call &count_call;
+		addq $rsp, 128;
+	}
+	assert(call_count == 3);
+}
+
+fn long digits(long a, long b, long c, long d) @noinline @local => a * 1000 + b * 100 + c * 10 + d;
+
+fn long jump_function(long a, long b, long c, long d) @naked @local
+{
+	asm { jmp &digits; }
+}
+
+fn void naked_keeps_arguments() @test
+{
+	assert(jump_function(1, 2, 3, 4) == 1234);
 }
 
 fn void write_unwrapped() @test

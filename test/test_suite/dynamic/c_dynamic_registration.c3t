@@ -1,0 +1,33 @@
+// #target: linux-x64
+// #backend: c
+module reg;
+interface Shape
+{
+	fn int area(int scale);
+}
+struct Square (Shape) { int side; }
+fn int Square.area(&self, int scale) @dynamic => self.side * scale;
+enum Color : char { RED, GREEN }
+fn int call(Shape sh) @export("reg_call")
+{
+	return sh.area(2);
+}
+Square square = { 3 };
+fn Shape get() @export("reg_get") => &square;
+fn typeid color() @export("reg_color") => Color;
+
+/* #expect: reg.c
+
+extern c3type_info_t __c3_typeid_reg____Square __C3_DOLLAR_SYM("$ct.reg.Square");
+void* ___var_4 = __c3_find_method(___var_2.typeid, __c3_u128_make(0x0ULL, 0x9aade6ULL));
+int32_t ___var_5 = ((int32_t (*)(void*, int32_t))___var_4)((void*)___var_2.ptr, ___var_3);
+__c3_linkonce __c3_method_t __c3_method_reg__Square__area __C3_DOLLAR_SYM("$ct.dyn.reg.Square.area") = { (void *)reg__Square__area, __C3_METHOD_UNREGISTERED, __C3_U128_INIT(0x0ULL, 0x9aade6ULL) };
+__C3_INIT(1) __C3_STATICS_INIT_FN void __c3_register_reg__Square__area(void) { __c3_register_method(&__c3_typeid_reg____Square, &__c3_method_reg__Square__area); }
+__C3_INIT_ENTRY(__c3_register_reg__Square__area, ".CRT$XCA00001")
+
+// #expect: __c3_runtime.c
+
+struct __c3_typeid_reg____Color { __C3_TYPE_INFO_FIELDS c3string_t names[2]; };
+extern struct __c3_typeid_reg____Color __c3_typeid_reg____Color __C3_DOLLAR_SYM("$ct.reg.Color");
+__c3_linkonce struct __c3_typeid_reg____Color __c3_typeid_reg____Color = { .kind = 8, .parentof = NULL, .size = 1, .inner = (c3typeid_t)&__c3_typeid_char, .len = 2, .names = { { "RED", 3 }, { "GREEN", 5 } } };
+__c3_register_reg__Square__area();

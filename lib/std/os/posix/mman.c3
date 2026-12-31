@@ -13,7 +13,7 @@ const CInt MAP_PRIVATE   = 0x0002;  // changes are private
 
 const CInt MAP_FILE       = 0x0000; // map from file (default)
 
-const CInt MAP_ANONYMOUS  =  env::LINUX || env::ANDROID ??? 0x20 : 0x1000; // allocated from memory, swap space
+const CInt MAP_ANONYMOUS  =  env::LINUX || env::ANDROID || env::EMSCRIPTEN ??? 0x20 : 0x1000; // allocated from memory, swap space
 
 const void* MAP_FAILED = (void *)(uptr)-1; // mmap failed
 const MADV_NORMAL     = 0; // no further special treatment

@@ -2,6 +2,8 @@
 // #opt: --use-stdlib=no
 module test;
 
+extern fn void other();
+
 fn int loop(long n) @export
 {
 	long sum = 0;
@@ -17,10 +19,11 @@ fn int loop(long n) @export
 	return (int)sum;
 }
 
-fn void jumps(void* p) @export
+fn void calls(void* p) @export
 {
 	asm
 	{
+		call &other;
 		jalr $ra, p, 0;
 		la $a0, END;
 		j END;
@@ -31,4 +34,4 @@ fn void jumps(void* p) @export
 /* #expect: test.ll
 
 asm sideeffect "${:private}LOOP.${:uid}:\0Abeqz $0, ${:private}END.${:uid}\0Aadd $1, $1, $0\0Aaddi $0, $0, -1\0Abne $0, zero, ${:private}LOOP.${:uid}\0A${:private}END.${:uid}:\0A", "=&r,=&r,0,1,~{memory}"(i64 %1, i64 %2)
-asm sideeffect "jalr ra, $0, 0\0Ala a0, ${:private}END.${:uid}\0Aj ${:private}END.${:uid}\0A${:private}END.${:uid}:\0A", "r,~{x1},~{x5},~{x6},~{x7},~{x10},~{x11},~{x12},~{x13},~{x14},~{x15},~{x16},~{x17},~{x28},~{x29},~{x30},~{x31},~{f0},~{f1},~{f2},~{f3},~{f4},~{f5},~{f6},~{f7},~{f10},~{f11},~{f12},~{f13},~{f14},~{f15},~{f16},~{f17},~{f28},~{f29},~{f30},~{f31},~{v0},~{v1},~{v2},~{v3},~{v4},~{v5},~{v6},~{v7},~{v8},~{v9},~{v10},~{v11},~{v12},~{v13},~{v14},~{v15},~{v16},~{v17},~{v18},~{v19},~{v20},~{v21},~{v22},~{v23},~{v24},~{v25},~{v26},~{v27},~{v28},~{v29},~{v30},~{v31},~{memory}"(ptr %0)
+asm sideeffect "call $0\0Ajalr ra, $1, 0\0Ala a0, ${:private}END.${:uid}\0Aj ${:private}END.${:uid}\0A${:private}END.${:uid}:\0A", "S,r,~{x1},~{x5},~{x6},~{x7},~{x10},~{x11},~{x12},~{x13},~{x14},~{x15},~{x16},~{x17},~{x28},~{x29},~{x30},~{x31},~{f0},~{f1},~{f2},~{f3},~{f4},~{f5},~{f6},~{f7},~{f10},~{f11},~{f12},~{f13},~{f14},~{f15},~{f16},~{f17},~{f28},~{f29},~{f30},~{f31},~{v0},~{v1},~{v2},~{v3},~{v4},~{v5},~{v6},~{v7},~{v8},~{v9},~{v10},~{v11},~{v12},~{v13},~{v14},~{v15},~{v16},~{v17},~{v18},~{v19},~{v20},~{v21},~{v22},~{v23},~{v24},~{v25},~{v26},~{v27},~{v28},~{v29},~{v30},~{v31},~{memory}"(ptr @other, ptr %0)

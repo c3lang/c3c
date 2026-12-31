@@ -41,6 +41,8 @@ Design:
   Members whose C type has an alignment attribute (int128, @simd, @align structs) have a packed copy of that type,
   T__p, as #pragma pack can't lower that alignment on Windows. Loads and stores through an address less aligned than
   its C type (CValue.align) go through memcpy, as LLVM loads with a lower alignment.
+- An internal function or global has LLVM's symbol (`app.f`), given by an asm label, so it can't clash with an exported
+  name of another link unit. cl.exe has no labels: for Windows the C name ends in `$` instead.
 - An extern C function is declared with C3's types, which differ from the C library's (`uint8_t *` for `char *`), so
   C calls it through a name of its own, __C3_EXT(sym), bound to the symbol by an asm label (c_runtime.h); cl.exe and
   wasm use the symbol itself.
@@ -50,6 +52,10 @@ Design:
   constructor attributes, also on every prototype as gcc drops the priority otherwise, or MSVC's .CRT$XC* table with
   LLVM's section names for Windows, where a finalizer registers itself with atexit. Where constructors have no
   priorities (AVR, tcc), each one runs the whole program's list, once and in order (__C3_RUN_INITS).
+- Typeids, faults, optional global faults and @dynamic methods have LLVM's layouts and symbols, so objects of both
+  backends link together. An @dynamic method is added to its type's list by a constructor, and an interface call
+  searches that list (__c3_find_method), so methods of other link units are found too. As any constructor, it needs a
+  startup code that runs them.
 - Every C3 link unit emits the runtime and std definitions, so they merge: weak under GNU, and under cl
   __declspec(selectany) data and __inline functions, which cl emits as pick-any COMDATs, as LLVM's weak_odr on Windows.
 - Function attributes (@inline, @noinline, @noreturn, @naked, @section) are c_runtime.h macros. @inline is
@@ -78,11 +84,23 @@ Known issues:
    - A thread local used as an operand is silently wrong: tcc accesses the wrong address, or loses the value written.
    - @naked functions do not compile: tcc ignores the naked attribute, and with a prologue their `ret` would crash.
    - `${:uid}` in an asm string does not compile: tcc has no `%=`.
+
+6. mingw's gcc: typeids can't get LLVM's symbols, so a type's typeid differs between its objects and LLVM's. Interface
+   calls work.
+
+7. tcc as the linker ignores constructors with a priority (`.init_array.N` sections), so interface methods in a library
+   built by another compiler are not found. Link with gcc or clang.
+
+8. tcc has no 16-bit floats and passes structs and C3 vectors of float16 or bfloat in integer registers, so calls with
+   them between its objects and those of other compilers get wrong values. Plain ones work.
 */
 
 static HTable c_decl_name_cache;
 static HTable c_positional_name_owner;
-static const char **c_statics_startup_functions;
+static HTable c_internal_symbols;
+// Names the source chose for a symbol: @cname, @export and extern declarations.
+static HTable c_chosen_names;
+static const char **c_startup_functions;
 
 const char *c_intern(const char *str)
 {
@@ -95,36 +113,60 @@ const char *c_intern(const char *str)
 	return symtab_add(str, len, fnv1a(str, len), &type);
 }
 
-static inline char c_sanitize_char(char c)
-{
-	if (c == '*') return 'p';
-	if (char_is_alphanum_(c)) return c;
-	return '_';
-}
-
 const char *c_sanitize_name(const char *name)
 {
 	if (!name) return "_anon";
-	const char *p = name;
-	while (*p && c_sanitize_char(*p) == *p) p++;
-	if (!*p) return c_intern(name);
-
 	scratch_buffer_push();
 	scratch_buffer_clear();
-	for (p = name; *p; p++)
+	for (const char *p = name; *p; p++)
 	{
-		if (*p == '.')
+		if (char_is_alphanum_(*p))
+		{
+			scratch_buffer_append_char(*p);
+		}
+		else if (*p == '.')
 		{
 			scratch_buffer_append("__");
 		}
+		else if (*p == ':')
+		{
+			scratch_buffer_append_char('_');
+		}
 		else
 		{
-			scratch_buffer_append_char(c_sanitize_char(*p));
+			scratch_buffer_printf("_x%02x", (unsigned char)*p);
 		}
 	}
 	const char *interned = scratch_buffer_interned();
 	scratch_buffer_pop();
 	return interned;
+}
+
+// c_sanitize_name for a dotted C3 name. No two names give the same identifier: a `_` that would read as part of a `__`
+// or of an escape is escaped too.
+const char *c_encode_name(const char *name)
+{
+	scratch_buffer_push();
+	scratch_buffer_clear();
+	char previous = '.';
+	for (const char *p = name; *p; p++)
+	{
+		char next = p[1];
+		bool is_ambiguous = previous == '_' || previous == '.' || next == '_' || next == '.' || !next
+		                    || (next == 'x' && char_is_hex(p[2]) && char_is_hex(p[3]));
+		if (*p == '_' && is_ambiguous)
+		{
+			scratch_buffer_append("_x5f");
+		}
+		else
+		{
+			scratch_buffer_append_char(*p);
+		}
+		previous = *p;
+	}
+	const char *encoded = c_sanitize_name(scratch_buffer_copy());
+	scratch_buffer_pop();
+	return encoded;
 }
 
 static inline bool c_is_builtin_symbol_collision(const char *name)
@@ -242,6 +284,30 @@ static const char *c_unique_positional_name(const char *name, Decl *decl)
 	return candidate;
 }
 
+// LLVM's symbol `name` for an asm label. gcc can't quote a function's, so bytes its assemblers reject, like those of
+// `float[<3>].cross`, become `$` and two hex digits. In AVR assembly `$` separates statements, so there it is a `.`.
+static const char *c_encode_symbol(const char *name, const char *suffix)
+{
+	char escape = compiler.platform.arch == ARCH_TYPE_AVR ? '.' : '$';
+	scratch_buffer_push();
+	scratch_buffer_clear();
+	if (compiler.platform.object_format == OBJ_FORMAT_MACHO) scratch_buffer_append_char('_');
+	for (const char *p = name; *p; p++)
+	{
+		if (char_is_alphanum_(*p) || *p == '.')
+		{
+			scratch_buffer_append_char(*p);
+			continue;
+		}
+		scratch_buffer_append_char(escape);
+		if (*p != '$') scratch_buffer_printf("%02x", (unsigned char)*p);
+	}
+	scratch_buffer_append(suffix);
+	const char *symbol = scratch_buffer_copy();
+	scratch_buffer_pop();
+	return symbol;
+}
+
 static const char *c_compute_decl_name(Decl *decl)
 {
 	if (c_decl_is_ext_function(decl))
@@ -285,8 +351,13 @@ static const char *c_compute_decl_name(Decl *decl)
 	bool positional = scratch_buffer_set_stable_extern_decl_name(decl, true);
 	char *str = scratch_buffer_copy();
 	scratch_buffer_pop();
-	const char *name = c_check_collision(c_sanitize_name(str));
-	return positional ? c_unique_positional_name(name, decl) : name;
+	if (decl->is_export) return c_check_collision(c_sanitize_name(str));
+	const char *name = c_encode_name(str);
+	if (htable_get(&c_chosen_names, (void *)name)) name = c_intern(str_printf("%s_x00", name));
+	const char *unique = positional ? c_unique_positional_name(name, decl) : name;
+	htable_set(&c_internal_symbols, decl, (void *)c_encode_symbol(str, unique + strlen(name)));
+	// cl.exe has no asm labels: a `$` keeps the name apart from any exported one, also of other link units.
+	return compiler.platform.os == OS_TYPE_WIN32 ? c_intern(str_printf("%s$", unique)) : unique;
 }
 
 const char *c_get_decl_name(Decl *decl)
@@ -300,11 +371,37 @@ const char *c_get_decl_name(Decl *decl)
 	return name;
 }
 
+// The LLVM backend's symbol for a function or global without a name chosen by the source, or NULL. It has a `.`, so no
+// exported name of another link unit is the same.
+const char *c_get_internal_symbol(Decl *decl)
+{
+	c_get_decl_name(decl);
+	return htable_get(&c_internal_symbols, c_decl_unwrap(decl));
+}
+
+// The label of a declaration with that symbol, or an empty string.
+const char *c_internal_symbol_label(Decl *decl)
+{
+	const char *symbol = c_get_internal_symbol(decl);
+	return symbol ? str_printf(" __asm__(\"%s\")", symbol) : "";
+}
+
 const char *c_get_enum_assoc_name(Decl *enum_decl, Decl *param)
 {
 	enum_decl = c_decl_unwrap(enum_decl);
 	param     = c_decl_unwrap(param);
-	return c_intern(str_printf("%s__assoc_%s", c_get_decl_name(enum_decl), (param && param->name) ? param->name : "_val"));
+	return c_intern(str_printf("__c3_assoc_%s__%s", c_get_decl_name(enum_decl), c_get_member_name(param)));
+}
+
+const char *c_get_member_name(Decl *member)
+{
+	return member && member->name ? c_encode_name(member->name) : "_anon";
+}
+
+// The variable holding the fault of an optional global.
+const char *c_get_global_fault_name(Decl *var)
+{
+	return c_intern(str_printf("__c3_optional_%s", c_get_decl_name(var)));
 }
 
 void c_write_bytes(GenContext *c, const uint8_t *bytes, size_t len)
@@ -686,14 +783,10 @@ static void c_traverse_decl(GenContext *c, Decl *d, CDeclVisitor visitor, void *
 	{
 		return;
 	}
-	// A method of an interface that is itself unused can still be called through an interface inheriting from it.
 	bool is_live = (!strip_unused() || d->is_live) &&
 	               !(d->decl_kind == DECL_FUNC && ((d->func_decl.attr_test && !compiler.build.build_test) ||
 	                                               (d->func_decl.attr_benchmark && !compiler.build.build_benchmark)));
-	if (!is_live && !(c->traverse_unused_interfaces && d->decl_kind == DECL_INTERFACE))
-	{
-		return;
-	}
+	if (!is_live) return;
 	visitor(c, d, userdata);
 
 	if (decl_has_members(d) && d->strukt.members)
@@ -796,6 +889,14 @@ static bool c_module_has_live_code(Module *module)
 	return false;
 }
 
+static void visit_chosen_names(GenContext *c, Decl *d, void *ud)
+{
+	if (!d->is_extern && !d->is_export && !(d->has_extname && d->extname)) return;
+	htable_set(&c_chosen_names, (void *)c_get_decl_name(d), d);
+	const char *asm_name = c_get_decl_asm_name(d);
+	if (asm_name) htable_set(&c_chosen_names, (void *)c_sanitize_name(asm_name), d);
+}
+
 // Libraries named by @link on used declarations.
 static void visit_links(GenContext *c, Decl *d, void *ud)
 {
@@ -855,11 +956,17 @@ static void c_emit_startup_function(GenContext *c, const char *linkage, const ch
 	PRINTF("__C3_INIT_ENTRY(%s, \".CRT$XCA00000\")\n", name);
 }
 
+// A function that runs before every @init.
+void c_add_startup_function(const char *name)
+{
+	vec_add(c_startup_functions, name);
+}
+
 // The startup function of a function's statics or an enum's associated values.
 void c_emit_statics_startup_function(GenContext *c, const char *name, CStartupInit *inits)
 {
 	c_emit_startup_function(c, "__C3_STATICS_INIT_FN ", name, inits);
-	vec_add(c_statics_startup_functions, name);
+	c_add_startup_function(name);
 }
 
 static void visit_global_def(GenContext *c, Decl *d, void *ud)
@@ -931,6 +1038,7 @@ static void c_try_emit_function_def(GenContext *c, Decl *decl, bool only_used)
 	}
 	htable_set(&c->emitted_func_defs, (void *)fname, (void *)1);
 	c_emit_function(c, decl);
+	if (decl->func_decl.attr_dynamic) c_emit_method_registration(c, decl);
 }
 
 static uint32_t c_structor_priority(Decl *fn)
@@ -1030,7 +1138,7 @@ void c_emit_unordered_structors(GenContext *c, const char *single_init_globals)
 		const char **names = NULL;
 		if (!finalizers)
 		{
-			FOREACH(const char *, name, c_statics_startup_functions) vec_add(names, name);
+			FOREACH(const char *, name, c_startup_functions) vec_add(names, name);
 			if (single_init_globals) vec_add(names, single_init_globals);
 			FOREACH(Module *, m, compiler.build.single_module == SINGLE_MODULE_ON ? NULL : compiler.context.module_list)
 			{
@@ -1038,9 +1146,12 @@ void c_emit_unordered_structors(GenContext *c, const char *single_init_globals)
 				if (name) vec_add(names, name);
 			}
 		}
-		FOREACH(Decl *, fn, c_collect_structors(finalizers)) vec_add(names, c_get_decl_name(fn));
 		PRINTF("void __C3_RUN_%s(void) {\n\tstatic bool done = false;\n\tif (done) return;\n\tdone = true;\n", finalizers ? "FINIS" : "INITS");
 		FOREACH(const char *, name, names) PRINTF("\textern void %s(void);\n\t%s();\n", name, name);
+		FOREACH(Decl *, fn, c_collect_structors(finalizers))
+		{
+			PRINTF("\textern void %s(void)%s;\n\t%s();\n", c_get_decl_name(fn), c_internal_symbol_label(fn), c_get_decl_name(fn));
+		}
 		PRINT("}\n");
 	}
 	PRINT("#endif\n\n");
@@ -1119,15 +1230,13 @@ static GenContext *c_gen_module(Module *module, int num)
 	htable_init(&c->emitted_global_decls, 4096);
 	htable_init(&c->used_type_set, 4096);
 
-	ByteBuffer type_decls, type_defs, decls, dispatchers, code;
+	ByteBuffer type_decls, type_defs, decls, code;
 	byte_buffer_init(&type_decls, 0);
 	byte_buffer_init(&decls, 0);
 	byte_buffer_init(&type_defs, 0);
-	byte_buffer_init(&dispatchers, 0);
 	byte_buffer_init(&code, 0);
 	c->type_decl_buffer = &type_decls;
 	c->decl_buffer      = &decls;
-	c->dispatch_buffer  = &dispatchers;
 	c->buffer           = &code;
 
 	bool only_used   = strip_unused();
@@ -1169,7 +1278,7 @@ static GenContext *c_gen_module(Module *module, int num)
 
 	if (!module) c_emit_unordered_structors(c, runtime_inits ? init_globals_name : NULL);
 
-	// The file: type declarations, the types its code names in full, other declarations, dispatchers, code.
+	// The file: type declarations, the types its code names in full, other declarations, code.
 	c->record_types = false;
 	c->buffer       = &type_defs;
 	FOREACH(Type *, t, c->used_types)
@@ -1180,11 +1289,10 @@ static GenContext *c_gen_module(Module *module, int num)
 	c->buffer           = NULL;
 	c->type_decl_buffer = NULL;
 	c->decl_buffer      = NULL;
-	c->dispatch_buffer  = NULL;
 	fputs("/* Generated by C3 Compiler */\n#include \"__c3_runtime.h\"\n\n", f);
-	ByteBuffer *parts[5] = { &type_decls, &type_defs, &decls, &dispatchers, &code };
+	ByteBuffer *parts[4] = { &type_decls, &type_defs, &decls, &code };
 	uint32_t line         = 3;
-	for (int i = 0; i < 5; i++)
+	for (int i = 0; i < 4; i++)
 	{
 		c_write_mapped_lines(f, c, (const char *)parts[i]->bytes.ptr, parts[i]->write_idx, &line);
 		byte_buffer_free(parts[i]);
@@ -1567,16 +1675,19 @@ void **c_gen(Module **modules, int module_count)
 	}
 	htable_init(&c_decl_name_cache, 16384);
 	htable_init(&c_positional_name_owner, 1024);
+	htable_init(&c_internal_symbols, 1024);
+	htable_init(&c_chosen_names, 4096);
 	c_type_names_init();
 	htable_init(&c_needed_typeids, 1024);
 	c_needed_typeids_vec = NULL;
 	c_recording_typeids = true;
 
-	c_statics_startup_functions = NULL;
+	c_startup_functions = NULL;
 	const char *dir = compiler.build.object_file_dir ? compiler.build.object_file_dir : ".";
 	scratch_buffer_clear();
 	scratch_buffer_append(dir);
 	dir_make_recursive(scratch_buffer_to_string());
+	c_traverse_all_modules(&(GenContext){0}, visit_chosen_names, NULL);
 	c_traverse_all_modules(&(GenContext){0}, visit_links, NULL);
 
 	bool will_compile = compiler.build.emit_object_files
