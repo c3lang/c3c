@@ -662,16 +662,23 @@ static inline TypeInfo *parse_vector_type_index(ParseContext *c, TypeInfo *type)
 	{
 		if (symstr(c) != kw_at_simd)
 		{
-			PRINT_ERROR_HERE("Only '@simd' is a valid attribute, found '%s'.", symstr(c));
-			return poisoned_type_info;
+			// An '@' macro name followed by '(' may follow a vector return type.
+			if (peek(c) != TOKEN_LPAREN)
+			{
+				PRINT_ERROR_HERE("Only '@simd' is a valid attribute, found '%s'.", symstr(c));
+				return poisoned_type_info;
+			}
 		}
-		if (vector->kind == TYPE_INFO_INFERRED_VECTOR)
+		else
 		{
-			PRINT_ERROR_HERE("The '@simd' attribute cannot be used on an inferred vector type.");
-			return poisoned_type_info;
+			if (vector->kind == TYPE_INFO_INFERRED_VECTOR)
+			{
+				PRINT_ERROR_HERE("The '@simd' attribute cannot be used on an inferred vector type.");
+				return poisoned_type_info;
+			}
+			advance(c);
+			vector->is_simd = true;
 		}
-		advance(c);
-		vector->is_simd = true;
 	}
 	RANGE_EXTEND_PREV(vector);
 	return vector;

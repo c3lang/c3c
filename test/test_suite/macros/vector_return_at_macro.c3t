@@ -1,0 +1,20 @@
+// #opt: --use-stdlib=no
+// #opt: --no-entry
+module test;
+
+alias HexColor = char[<4>];
+
+macro char[<4>] @hex_color() @const
+{
+	HexColor $c;
+	$for var $i = 0; $i < 4; $i++:
+		$c[$i] = 0xff;
+	$endfor
+	return $c;
+}
+
+fn int main()
+{
+	HexColor c = @hex_color();
+	return c[0] == 0xff ? 0 : 1;
+}
