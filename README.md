@@ -309,7 +309,116 @@ sudo dnf install c3
 
 **NixOS / Nix**
 
-You can access `c3c` via [flake.nix](./flake.nix), which will contain the latest commit of the compiler. To add `c3c` to your `flake.nix`, do the following:
+You can access `c3c` via [nix/overlay](./nix/overlay/default.nix), which will contain the current commit of the compiler. To add `c3` to your stable Nix project with `release.nix` + `overlay.nix` do the following:
+
+<details><summary>release.nix with overlay example</summary>
+
+```nix
+# release.nix
+# Entry point for your input pins & derivations to output
+let
+  # For demonstration purposes; prefer a ‘Nix input pinner’ in real world uses
+  # since these URLs are not stable over time
+  inputs = {
+    nixpkgs = fetchTarball "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst";
+    c3c = fetchTarball "https://github.com/c3lang/c3c/archive/refs/heads/master.tar.gz";
+  };
+
+  pkgs = import inputs.nixpkgs {
+    overlays = [
+      # c3c’s overlay
+      (import "${inputs.c3c}/nix/overlay")
+      # your project overlay(s) go here ↓
+      (import ./nix/overlay.nix)
+    ];
+  };
+in
+{
+  inherit (pkgs.our-demo)
+    hello-c3
+    default
+    shell
+    ;
+}
+```
+
+```nix
+# nix/package.nix
+{ lib, stdenv, c3c, writeText }:
+
+stdenv.mkDerivation {
+  pname = "demo";
+  version = "0-dev";
+
+  # Use `lib.fileset.unions [ … ]` for your real source directory
+  src = writeText "hello.c3" /* c3c */ ''
+    import std::io;
+    fn void main()
+    {
+        io::printn("Hello, world!");
+    }
+  '';
+
+  strictDeps = true;
+
+  nativeBuildInputs = [ c3c ];
+
+  dontUnpack = true;
+
+  # In production, it’s better to use a Makefile, or other build tool rather
+  # than executing the c3 compiler directly from Nix
+  buildPhase = ''
+    runHook preBuild
+    c3c compile -o hello "$src"
+    runHook postBuild
+  '';
+
+  installPhase = ''
+    runHook preInstall
+    install -Dm755 hello "$out/bin/hello"
+    runHook postInstall
+  '';
+}
+```
+
+```nix
+# nix/dev-shell.nix
+{ mkShell, nixfmt, hello-c3 }:
+
+mkShell {
+  name = "demo-c3";
+  inputsFrom = [ hello-c3 ];
+  packages = [ nixfmt ];
+}
+```
+
+```nix
+# nix/overlay.nix
+# Where you import/callPackage your packages
+final: _prev: {
+  our-demo = final.lib.makeScope final.newScope (self: {
+    hello-c3 = self.callPackage ./package.nix { };
+    shell = self.callPackage ./dev-shell.nix { };
+    default = self.hello-c3;
+  });
+}
+```
+
+Derive our default + shell Nix files from the release
+
+```nix
+# default.nix
+(import ./release.nix).default
+```
+
+```nix
+# shell.nix
+(import ./release.nix).shell
+```
+
+</details>
+
+If your Nix setup has `experimental-features = flakes` enabled, you can access `c3c` via [flake.nix](./flake.nix), which will contain the latest commit of the compiler. To add `c3c` to your `flake.nix`, do the following:
 
 <details><summary>flake.nix example</summary>
 
@@ -319,17 +428,23 @@ You can access `c3c` via [flake.nix](./flake.nix), which will contain the latest
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
     c3c.url = "github:c3lang/c3c";
-    # Those are desired if you don't want to copy extra nixpkgs
+    # Those are desired if you don’t want to copy extra nixpkgs
     c3c.inputs = {
       nixpkgs.follows = "nixpkgs";
       flake-utils.follows = "flake-utils";
     };
+    # alternatively, if you don’t want/need the flake-utils dependency:
+    # c3c.flake = false;
+    # …then import the overlay like the stable Nix example with:
+    # overlays = [ (import "${inputs.c3c}/nix/overlay") ];
   };
 
   outputs = { self, ... } @ inputs: inputs.flake-utils.lib.eachDefaultSystem (system:
     let
-      pkgs = import inputs.nixpkgs { inherit system; };
-      c3c = inputs.c3c.packages.${system}.c3c;
+      pkgs = import inputs.nixpkgs {
+        inherit system;
+        overlays = [ inputs.c3c.overlays.default ];
+      };
     in
     {
       devShells.default = pkgs.mkShell {
