@@ -406,10 +406,11 @@ static inline Expr *parse_asm_expr(ParseContext *c)
 }
 
 /*
- * asm_label | asm_stmt
+ * asm_label | asm_stmt | asm_emit
  * asm_label     ::= CONST_IDENT ':'
  * asm_stmt      ::= (IDENT | 'int') ('.' IDENT)* asm_expr_list? ';'
  * asm_expr_list ::= asm_expr (',' asm_expr)* ','?
+ * asm_emit      ::= 'emit' expr ';'
  */
 static inline Ast *parse_asm_stmt(ParseContext *c)
 {
@@ -441,6 +442,14 @@ static inline Ast *parse_asm_stmt(ParseContext *c)
 		scratch_buffer_printf("%s.%s", asm_stmt->asm_stmt.instruction, symstr(c));
 		asm_stmt->asm_stmt.instruction = scratch_buffer_interned();
 		advance_and_verify(c, TOKEN_IDENT);
+	}
+	if (asm_stmt->asm_stmt.instruction == kw_emit)
+	{
+		ASSIGN_EXPR_OR_RET(Expr *data, parse_expr(c), poisoned_ast);
+		vec_add(asm_stmt->asm_stmt.args, data);
+		CONSUME_EOS_OR_RET(poisoned_ast);
+		RANGE_EXTEND_PREV(asm_stmt);
+		return asm_stmt;
 	}
 	while (!try_consume(c, TOKEN_EOS))
 	{

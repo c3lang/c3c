@@ -56,6 +56,7 @@ const char *kw_bitsize;
 const char *kw_cname;
 const char *kw_description;
 const char *kw_drop;
+const char *kw_emit;
 const char *kw_excuse;
 const char *kw_generic_args;
 const char *kw_generic_qname;
@@ -228,6 +229,7 @@ void symtab_init(uint32_t capacity)
 	kw_default_value = KW_DEF("default_value");
 	kw_description = KW_DEF("description");
 	kw_drop = KW_DEF("drop");
+	kw_emit = KW_DEF("emit");
 	kw_excuse = KW_DEF("excuse");
 	kw_generic_args = KW_DEF("generic_args");
 	kw_generic_qname = KW_DEF("generic_qname");

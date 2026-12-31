@@ -2282,6 +2282,7 @@ extern const char *kw_cname;
 extern const char *kw_description;
 extern const char *kw_default_value;
 extern const char *kw_drop;
+extern const char *kw_emit;
 extern const char *kw_excuse;
 extern const char *kw_generic_args;
 extern const char *kw_generic_qname;

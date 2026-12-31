@@ -142,6 +142,23 @@ static void codegen_asm_arg(AsmInlineBlock *block, Expr *expr)
 	UNREACHABLE_VOID
 }
 
+static void codegen_asm_emit(Expr *data)
+{
+	const char *bytes = data->const_expr.bytes.ptr;
+	ArrayIndex len = data->const_expr.bytes.len;
+	for (ArrayIndex i = 0; i < len; i++)
+	{
+		// LLVM and gcc count a line as an instruction to see how far a branch is, so a line can't be longer than that.
+		if (i % 4)
+		{
+			scratch_buffer_printf(", %u", (uint8_t)bytes[i]);
+			continue;
+		}
+		scratch_buffer_printf(i ? "\n.byte %u" : ".byte %u", (uint8_t)bytes[i]);
+	}
+	scratch_buffer_append_char('\n');
+}
+
 const char *codegen_create_asm(Ast *ast)
 {
 	ASSERT(ast->ast_kind == AST_ASM_BLOCK_STMT);
@@ -154,6 +171,11 @@ const char *codegen_create_asm(Ast *ast)
 		{
 			codegen_asm_label(stmt->asm_label);
 			scratch_buffer_append(":\n");
+			continue;
+		}
+		if (stmt->asm_stmt.instruction == kw_emit)
+		{
+			codegen_asm_emit(stmt->asm_stmt.args[0]);
 			continue;
 		}
 		scratch_buffer_append(stmt->asm_stmt.instruction);

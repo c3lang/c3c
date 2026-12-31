@@ -96,7 +96,7 @@ static void c_emit_if_stmt(GenContext *c, Ast *stmt)
 	}
 	bool then_live = c->current_block_live;
 
-	bool else_live = false;
+	bool else_live = false; // NOLINT
 	if (else_body_id)
 	{
 		PRINT("} else {\n");
@@ -528,7 +528,7 @@ static void c_emit_block_exit_return(GenContext *c, Ast *stmt)
 	}
 
 	CCatch saved    = c->catch;
-	c->catch        = (CCatch){ exit->catch.label, error };
+	c->catch        = (CCatch){ .label = exit->catch.label, .fault = error };
 	int err_cleanup = 0;
 	if (stmt->return_stmt.cleanup_fail && ret_expr && IS_OPTIONAL(ret_expr))
 	{
@@ -579,7 +579,7 @@ static void c_emit_return(GenContext *c, Ast *stmt)
 		int e     = c_create_variable(c);
 		err       = str_printf("___var_%d", e);
 		PRINTF("c3fault_t %s = NULL;\n", err);
-		c->catch = (CCatch){ err_label, err };
+		c->catch = (CCatch){ .label = err_label, .fault = err };
 	}
 
 	CValue ret_val = {0};
@@ -642,10 +642,15 @@ static void c_emit_asm_template(GenContext *c, const char *template)
 	PRINT("\"");
 	while (*template)
 	{
-		size_t len = strcspn(template, "$%{}");
+		size_t len = strcspn(template, "\n$%{}");
 		c_emit_string_chars(c, template, (ArrayIndex)len);
 		template += len;
-		if (c_asm_try_consume(&template, "%"))
+		if (c_asm_try_consume(&template, "\n"))
+		{
+			// With everything in one string, clang is quadratic in the number of lines.
+			PRINT("\\n\"\n\"");
+		}
+		else if (c_asm_try_consume(&template, "%"))
 		{
 			PRINT("%%");
 		}
@@ -671,10 +676,10 @@ static void c_emit_asm_template(GenContext *c, const char *template)
 		}
 		else if (c_asm_try_consume(&template, "${"))
 		{
-			int len = (int)strspn(template, "0123456789");
-			ASSERT(len && template[len] == ':' && template[len + 2] == '}');
-			PRINTF("%%%c%.*s", template[len + 1], len, template);
-			template += len + 3;
+			int templen = (int)strspn(template, "0123456789");
+			ASSERT(templen && template[templen] == ':' && template[templen + 2] == '}');
+			PRINTF("%%%c%.*s", template[templen + 1], templen, template);
+			template += templen + 3;
 		}
 		else if (c_asm_try_consume(&template, "$"))
 		{
@@ -911,7 +916,7 @@ void c_emit_stmt(GenContext *c, Ast *stmt)
 		{
 			c_emit_stmt_chain(c, stmt->contbreak_stmt.defers);
 			Ast *target = astptr(stmt->contbreak_stmt.ast);
-			void *block = NULL;
+			void *block = NULL; // NOLINT
 			switch (target->ast_kind)
 			{
 				case AST_FOR_STMT:

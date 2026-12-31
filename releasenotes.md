@@ -54,6 +54,7 @@
 - Inline asm supports most x86/x64 instructions, including SSE, AVX and AVX-512 without masks. #3799
 - Inline asm supports many more AArch64 instructions, including floating point, NEON and atomics, and float variables as operands. #3799
 - Inline asm supports the standard RISC-V extensions, including floating point, atomics and vectors, and float variables as operands. #3799
+- Add `emit` to inline asm, placing the bytes of a constant in the code. #888
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721

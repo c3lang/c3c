@@ -1176,7 +1176,7 @@ assert_stmt
 	: ASSERT '(' expr_list opt_comma ')' ';'
 	;
 
-/* Inline asm, the attributes may be @pure, @align and @clobber(registers) */
+/* Inline asm, the attributes may be @pure, @align and @clobber(registers), 'emit' takes a single constant expression */
 
 asm_block_stmt
 	: ASM '(' expr ')' asm_attributes ';'
