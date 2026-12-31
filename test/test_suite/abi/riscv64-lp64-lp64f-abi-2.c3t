@@ -9,7 +9,7 @@ struct Large {
 // Scalars passed on the stack should not have signext/zeroext attributes
 // (they are anyext).
 
-typedef Char32V = char[<32>] @simd;
+typedef Char32V = char[<32:simd>];
 fn int f_scalar_stack_1(int a, int128 b, double c, int128 d, Char32V e, char f, ichar g, char h)
 {
 	return g + h;

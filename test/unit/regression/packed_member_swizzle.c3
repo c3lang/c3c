@@ -1,6 +1,7 @@
 module packed_member_swizzle;
 
-struct Pack @packed { char c; float[<4>] @simd v; int[<3>] w; }
+alias SimdVec = float[<4:simd>];
+struct Pack @packed { char c; SimdVec v; int[<3>] w; }
 
 fn void update() @test
 {

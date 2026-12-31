@@ -41,7 +41,7 @@ fn Tiny f_agg_tiny_ret()
 	return {1, 2, 3, 4};
 }
 
-typedef Char4 = char[<4>] @simd;
+typedef Char4 = char[<4:simd>];
 
 fn void f_vec_tiny_v4i8(Char4 x)
 {
@@ -54,7 +54,7 @@ fn Char4 f_vec_tiny_v4i8_ret()
 	return {1, 2, 3, 4};
 }
 
-typedef Int1 = int[<1>] @simd;
+typedef Int1 = int[<1:simd>];
 
 fn void f_vec_tiny_v1i32(Int1 x)
 {
@@ -80,7 +80,7 @@ fn void f_agg_small(Small x)
 
 fn Small f_agg_small_ret() { return {1, null}; }
 
-typedef Char8 = char[<8>] @simd;
+typedef Char8 = char[<8:simd>];
 fn void f_vec_small_v8i8(Char8 x)
 {
 	x[0] = x[7];
@@ -91,7 +91,7 @@ fn Char8 f_vec_small_v8i8_ret()
 	return {1, 2, 3, 4, 5, 6, 7, 8};
 }
 
-typedef Long1 = long[<1>] @simd;
+typedef Long1 = long[<1:simd>];
 fn void f_vec_small_v1i64(Long1 x)
 {
 	x[0] = 114;
@@ -139,7 +139,7 @@ fn Large f_agg_large_ret(int i, ichar j)
 	return {1, 2, 3, 4};
 }
 
-typedef Char16v = char[<16>] @simd;
+typedef Char16v = char[<16:simd>];
 fn void f_vec_large_v16i8(Char16v x)
 {
 	x[0] = x[7];

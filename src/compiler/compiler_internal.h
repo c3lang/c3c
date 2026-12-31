@@ -2317,6 +2317,7 @@ extern const char *kw_qname;
 extern const char *kw_return;
 extern const char *kw_self;
 extern const char *kw_set;
+extern const char *kw_simd;
 extern const char *kw_size;
 extern const char *kw_compiler_rt;
 extern const char *kw_std;

@@ -3,7 +3,7 @@
 
 module test;
 
-typedef Int16 = int[<16>] @simd;
+typedef Int16 = int[<16:simd>];
 fn void test(int[16] x, Int16 y)
 {
 	int a = x[4];

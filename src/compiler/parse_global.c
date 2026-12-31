@@ -656,20 +656,26 @@ static inline TypeInfo *parse_vector_type_index(ParseContext *c, TypeInfo *type)
 	else
 	{
 		ASSIGN_EXPR_OR_RET(vector->array.len, parse_expr(c), poisoned_type_info);
+		if (try_consume(c, TOKEN_COLON))
+		{
+			if (!tok_is(c, TOKEN_IDENT) || symstr(c) != kw_simd)
+			{
+				PRINT_ERROR_HERE("Expected 'simd' here");
+				return poisoned_type_info;
+			}
+			advance(c);
+			vector->is_simd = true;
+		}
 		CONSUME_OR_RET(TOKEN_RVEC, poisoned_type_info);
 	}
-	if (tok_is(c, TOKEN_AT_IDENT))
+	if (tok_is(c, TOKEN_AT_IDENT) && symstr(c) == kw_at_simd)
 	{
-		if (symstr(c) != kw_at_simd)
-		{
-			PRINT_ERROR_HERE("Only '@simd' is a valid attribute, found '%s'.", symstr(c));
-			return poisoned_type_info;
-		}
 		if (vector->kind == TYPE_INFO_INFERRED_VECTOR)
 		{
 			PRINT_ERROR_HERE("The '@simd' attribute cannot be used on an inferred vector type.");
 			return poisoned_type_info;
 		}
+		PRINT_DEPRECATED_AT_LOC(&c->span, "'@simd' is deprecated, use syntax like 'int[<4:simd>]' instead.");
 		advance(c);
 		vector->is_simd = true;
 	}

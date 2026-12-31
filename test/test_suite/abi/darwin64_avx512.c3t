@@ -3,8 +3,8 @@
 // #opt: --x86cpu=avx512
 module test;
 
-typedef Mm256 = float[<8>] @simd;
-typedef Mm512 = float[<16>] @simd;
+typedef Mm256 = float[<8:simd>];
+typedef Mm512 = float[<16:simd>];
 struct St512
 {
 	Mm512 m;

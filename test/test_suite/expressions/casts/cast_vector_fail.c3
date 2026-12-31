@@ -2,7 +2,8 @@
 // #opt: --no-entry
 module foo;
 import std;
-fn void test(float[<4>] @simd* x)
+alias Vec4 = float[<4:simd>];
+fn void test(Vec4* x)
 {}
 fn void test2(float[4]* x)
 {}
@@ -10,7 +11,7 @@ fn void test2(float[4]* x)
 fn int main(String[] args)
 {
 	float[4] a;
-	float[<4>] @simd b;
+	Vec4 b;
 	test(&a); // #error: Implicitly casting
 	test(&b);
 	test2(&a);

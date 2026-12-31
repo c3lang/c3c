@@ -576,7 +576,7 @@ type_suffix
 	| '[' expr ']'
 	| LVEC '*' RVEC
 	| LVEC expr RVEC %prec PREFER_SHIFT
-	| LVEC expr RVEC AT_IDENT /* @simd */
+	| LVEC expr ':' IDENT RVEC %prec PREFER_SHIFT
 	;
 
 type_no_generics

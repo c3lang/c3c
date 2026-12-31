@@ -1,8 +1,8 @@
 // #opt: --use-stdlib=no
 // #target: macos-aarch64
 module test;
-typedef Int8x16 = ichar[<16>] @simd;
-typedef Float32x4 = float[<4>] @simd;
+typedef Int8x16 = ichar[<16:simd>];
+typedef Float32x4 = float[<4:simd>];
 
 struct HFAv4
 {

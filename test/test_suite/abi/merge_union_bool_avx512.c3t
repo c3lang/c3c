@@ -3,7 +3,7 @@
 // #opt: --x86cpu=avx512
 module abi;
 
-typedef Bool64v = bool[<64>] @simd;
+typedef Bool64v = bool[<64:simd>];
 
 union Mask64
 {

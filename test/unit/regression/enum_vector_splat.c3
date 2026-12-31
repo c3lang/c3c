@@ -10,6 +10,8 @@ fn Colour[<2>] ret_splat(Colour c) => c;
 fn Colour[<3>] pass_through(Colour[<3>] v) => v;
 macro @mac_splat(Colour[<2>] v) => v;
 
+alias SimdColour = Colour[<4:simd>];
+
 fn void splat_assign() @test
 {
 	Colour[<2>] a = Colour.GREEN;
@@ -19,7 +21,7 @@ fn void splat_assign() @test
 	assert(a == { Colour.BLUE, Colour.BLUE });
 	Size[<2>] s = Size.LARGE;
 	assert(s == { Size.LARGE, Size.LARGE });
-	Colour[<4>] @simd sv = c;
+	SimdColour sv = c;
 	assert(sv == { Colour.BLUE, Colour.BLUE, Colour.BLUE, Colour.BLUE });
 }
 

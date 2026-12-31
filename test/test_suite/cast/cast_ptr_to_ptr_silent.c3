@@ -1,7 +1,7 @@
 // #opt: --use-stdlib=no
 module test;
 
-alias Vec4 = int[<4>] @simd;
+alias Vec4 = int[<4:simd>];
 typedef MyInt = int;
 
 // A silent probe ($defined) must give the same answer as the real conversion, and print nothing.

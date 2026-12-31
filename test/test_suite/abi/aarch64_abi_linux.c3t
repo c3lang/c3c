@@ -23,7 +23,7 @@ extern fn Aligned16 ret_aligned();
 fn void native_aligned(int i, Aligned16 a) {}
 
 // Homogeneous aggregates get a stack alignment on AAPCS.
-typedef Vec4 = int[<4>] @simd;
+typedef Vec4 = int[<4:simd>];
 struct Hfa2 { float a, b; }
 struct Hva { Vec4 v; }
 struct Hfa16 { float[4] a @align(16); }

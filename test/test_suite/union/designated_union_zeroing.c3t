@@ -1,7 +1,7 @@
 // #opt: --use-stdlib=no
 // #target: macos-x64
 module test;
-typedef Float2 = float[<2>] @simd;
+typedef Float2 = float[<2:simd>];
 union Rect
 {
 	struct { Float2 min, max; }

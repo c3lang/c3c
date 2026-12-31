@@ -351,7 +351,7 @@ const char *type_to_error_string(Type *type)
 		case TYPE_VECTOR:
 			return str_printf("%s[<%llu>]", type_to_error_string(type->array.base), (unsigned long long)type->array.len);
 		case TYPE_SIMD_VECTOR:
-			return str_printf("%s[<%llu>] @simd", type_to_error_string(type->array.base), (unsigned long long)type->array.len);
+			return str_printf("%s[<%llu:simd>]", type_to_error_string(type->array.base), (unsigned long long)type->array.len);
 		case TYPE_TYPEINFO:
 			return "typeinfo";
 		case TYPE_TYPEID:
@@ -423,7 +423,7 @@ static const char *type_to_error_string_with_path(Type *type)
 		case TYPE_VECTOR:
 			return str_printf("%s[<%llu>]", type_to_error_string_with_path(type->array.base), (unsigned long long)type->array.len);
 		case TYPE_SIMD_VECTOR:
-			return str_printf("%s[<%llu>] @simd", type_to_error_string_with_path(type->array.base), (unsigned long long)type->array.len);
+			return str_printf("%s[<%llu:simd>]", type_to_error_string_with_path(type->array.base), (unsigned long long)type->array.len);
 		case TYPE_TYPEINFO:
 			return "typeinfo";
 		case TYPE_TYPEID:
@@ -1380,7 +1380,7 @@ static Type *type_create_array(Type *element_type, ArrayIndex len, TypeKind kind
 			vec_arr->array.len = len;
 			break;
 		case TYPE_SIMD_VECTOR:
-			vec_arr = type_new(kind, str_printf("%s[<%llu>] @simd", element_type->name, (unsigned long long)len));
+			vec_arr = type_new(kind, str_printf("%s[<%llu:simd>]", element_type->name, (unsigned long long)len));
 			vec_arr->array.base = element_type;
 			vec_arr->array.len = len;
 			break;

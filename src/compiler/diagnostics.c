@@ -444,6 +444,14 @@ void sema_note_prev_at(SourceLocId loc, const char *message, ...)
 	va_end(args);
 }
 
+static void deprecation_hint(void)
+{
+	static bool deprecation_hint_shown = false;
+	if (compiler.build.lsp_output || compiler.build.test_output) return;
+	if (deprecation_hint_shown) return;
+	deprecation_hint_shown = true;
+	eprintf("HINT: You may use --warn-deprecation=no to silence deprecation warnings.\n\n");
+}
 void print_deprecation_at(SourceLocId loc, const char *message, ...)
 {
 	va_list args;
@@ -455,12 +463,7 @@ void print_deprecation_at(SourceLocId loc, const char *message, ...)
 	{
 		print_error_type_at(sourcelocptrzero(loc), buffer, compiler.build.warnings.deprecation == WARNING_WARN ? PRINT_TYPE_NOTE : PRINT_TYPE_ERROR);
 	}
-	static bool deprecation_hint = false;
-	if (!compiler.build.lsp_output && !deprecation_hint)
-	{
-		deprecation_hint = true;
-		eprintf("HINT: You may use --warn-deprecation=no to silence deprecation warnings.\n\n");
-	}
+	deprecation_hint();
 	va_end(args);
 }
 
@@ -475,12 +478,7 @@ void print_deprecation_at_loc(SourceLoc *loc, const char *message, ...)
 	{
 		print_error_type_at(loc, buffer, compiler.build.warnings.deprecation == WARNING_WARN ? PRINT_TYPE_NOTE : PRINT_TYPE_ERROR);
 	}
-	static bool deprecation_hint = false;
-	if (!compiler.build.lsp_output && !deprecation_hint)
-	{
-		deprecation_hint = true;
-		eprintf("HINT: You may use --warn-deprecation=no to silence deprecation warnings.\n\n");
-	}
+	deprecation_hint();
 	va_end(args);
 }
 

@@ -55,6 +55,7 @@
 - Inline asm supports many more AArch64 instructions, including floating point, NEON and atomics, and float variables as operands. #3799
 - Inline asm supports the standard RISC-V extensions, including floating point, atomics and vectors, and float variables as operands. #3799
 - Add `emit` to inline asm, placing the bytes of a constant in the code. #888
+- Add `int[<4:simd>]` syntax for SIMD vectors, `int[<4>] @simd` is deprecated. #3808
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -207,6 +208,7 @@
 - C backend: objects can now be mixed with LLVM ones. Faults, typeids, interface calls and `float16` / `bfloat` arguments did not work across them.
 - C backend: different internal names could become the same C name, or clash with an exported one.
 - Temporary escaping through a slice was not detected. #3805
+- `macro char[<4>] @foo()` parsed the macro name as an attribute on the vector type. #3808
 
 ### Stdlib changes
 - Add `process::DISCARD`.

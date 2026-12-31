@@ -92,6 +92,7 @@ const char *kw_return;
 const char *kw_returns;
 const char *kw_self;
 const char *kw_set;
+const char *kw_simd;
 const char *kw_size;
 const char *kw_std;
 const char *kw_compiler_rt;
@@ -260,6 +261,7 @@ void symtab_init(uint32_t capacity)
 	kw_qname = KW_DEF("qname");
 	kw_self = KW_DEF("self");
 	kw_set = KW_DEF("set");
+	kw_simd = KW_DEF("simd");
 	kw_size = KW_DEF("size");
 	kw_std = KW_DEF("std");
 	kw_tags = KW_DEF("tags");
