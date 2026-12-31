@@ -16,7 +16,6 @@ fn void? comparison_helper_32_to_16(Char32 c32, Char16[] expected_output)
 {
 	Char16[4] out;
 	sz len = conv::char32_to_utf16(c32, &out)!;
-	io::printfn("%s ->? %s -> %s %s (%s)", c32, expected_output, len, out[:len], out[:4]);
 	assert(len == expected_output.len, "Len does not match");
 	foreach (i, c : expected_output)
 	{
@@ -67,12 +66,25 @@ fn void test_char32_to_utf16_boundary() @test
 	comparison_helper_32_to_16(0x0000FFFF, { 0xFFFF })!!;
 	comparison_helper_32_to_16(0x0010FFFF, { 0xDBFF, 0xDFFF })!!;
 	// Other boundaries
-	// ... not sure actually? with just those two code units, what else is good?
-	// Other codepoints
 	comparison_helper_32_to_16(0x0000D7FF, { 0xD7FF })!!;
+	comparison_helper_32_to_16(0x0000E000, { 0xE000 })!!;
+	// Other codepoints
 	comparison_helper_32_to_16(0x0001FFFF, { 0xD83F, 0xDFFF })!!;
 	comparison_helper_32_to_16(0x00010437, { 0xD801, 0xDC37 })!!;
 	comparison_helper_32_to_16(0x00024B62, { 0xD852, 0xDF62 })!!;
+}
+
+fn void test_char32_to_utf16_errors() @test
+{
+	Char16[2] out;
+	// Outside of the Unicode range
+	assert(@catch(conv::char32_to_utf16(0x10FFFF + 1, &out)) == string::CONVERSION_FAILED);
+	// Buffer too small
+	assert(@catch(conv::char32_to_utf16('a', out[:0])) == string::CONVERSION_FAILED);
+	assert(@catch(conv::char32_to_utf16(0x10000, out[:1])) == string::CONVERSION_FAILED);
+	// Exact fit
+	assert(conv::char32_to_utf16(0xFFFF, out[:1])!! == 1);
+	assert(conv::char32_to_utf16(0x10000, out[:2])!! == 2);
 }
 
 fn void test_utf8_to_char32_boundary() @test

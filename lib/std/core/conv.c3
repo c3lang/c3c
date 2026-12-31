@@ -65,7 +65,7 @@ fn sz? char32_to_utf8(Char32 c, char[] output)
 			output[3] = (char)(0x80 | (c & 0x3F));
 			return 4;
 		default:
-			// 0x10FFFF and above is not defined.
+			// Above 0x10FFFF is not defined.
 			return string::CONVERSION_FAILED~;
 	}
 }
@@ -92,7 +92,7 @@ fn sz? char32_to_utf16(Char32 c, Char16[] output)
 			output[1] = (Char16) (UTF16_SURROGATE_LOW_VALUE | (c & UTF16_SURROGATE_CODEPOINT_MASK));
 			return 2;
 		default:
-			// 0x10FFFF and above is not defined.
+			// Above 0x10FFFF is not defined.
 			return string::CONVERSION_FAILED~;
 	}
 }
