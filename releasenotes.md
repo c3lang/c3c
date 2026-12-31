@@ -221,6 +221,7 @@
 - Optimizations to `String.to_double` and `String.to_float`.
 - Faster decimal integer parsing, `String.to_int` etc.
 - Allow blitting to a sub rectangle.
+- Add `conv::char32_to_utf16`. #3792
 
 ## 0.8.7 Change list
 
