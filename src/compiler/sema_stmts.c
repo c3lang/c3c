@@ -701,17 +701,23 @@ INLINE bool sema_check_not_stack_variable_escape(SemaContext *context, Expr *exp
 		                  "as the caller of the function won't modify the slice.");
 
 	}
-	// We only want && and &
+	// We only want &&, &, and slices
 	if (expr->expr_kind == EXPR_SUBSCRIPT_ADDR)
 	{
 		expr = exprptr(expr->subscript_expr.expr);
 		allow_pointer = true;
 		goto CHECK_ACCESS;
 	}
+	if (expr->expr_kind == EXPR_SLICE)
+	{
+		expr = exprptr(expr->slice_expr.expr);
+		allow_pointer = true;
+		goto CHECK_ACCESS;
+	}
 	if (expr->expr_kind != EXPR_UNARY) return true;
 	if (expr->unary_expr.operator == UNARYOP_TADDR)
 	{
-		RETURN_SEMA_ERROR(outer, "A pointer to a temporary value will be invalid once the function returns. Try copying the value to the heap or the temp memory instead.");
+		RETURN_SEMA_ERROR(outer, "A pointer or slice to a temporary value will be invalid once the function returns. Try copying the value to the heap or the temp memory instead.");
 	}
 	if (expr->unary_expr.operator != UNARYOP_ADDR) return true;
 	expr = expr->unary_expr.expr;
@@ -753,7 +759,7 @@ CHECK_ACCESS:
 		default:
 			return true;
 	}
-	RETURN_SEMA_ERROR(outer, "A pointer to a local variable will be invalid once the function returns. "
+	RETURN_SEMA_ERROR(outer, "A pointer or slice to a local variable will be invalid once the function returns. "
 					  "Allocate the data on the heap or temp memory to return a pointer.");
 }
 

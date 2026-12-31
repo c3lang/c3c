@@ -59,11 +59,11 @@ fn SpeakFn from_member(Bar b)
 fn int* member_of_local()
 {
 	Bar b;
-	return &b.x; // #error: A pointer to a local variable will be invalid
+	return &b.x; // #error: A pointer or slice to a local variable will be invalid once
 }
 
 fn Speaker* interface_member_of_local()
 {
 	Bar b;
-	return &b.speaker; // #error: A pointer to a local variable will be invalid
+	return &b.speaker; // #error: A pointer or slice to a local variable will be invalid once
 }

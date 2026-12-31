@@ -2313,6 +2313,11 @@ static bool sa_is_local_address(SAContext *c, Expr *expr)
 		return variable_index >= 0 && BIT_SET(c->state.holds_local_address, variable_index);
 	}
 	if (expr->expr_kind == EXPR_SUBSCRIPT_ADDR) return sa_is_inside_local_variable(expr);
+	if (expr->expr_kind == EXPR_SLICE)
+	{
+		Expr *sliced = exprptr(expr->slice_expr.expr);
+		return type_flatten(sliced->type)->type_kind == TYPE_ARRAY && sa_is_inside_local_variable(sliced);
+	}
 	if (expr->expr_kind != EXPR_UNARY) return false;
 	if (expr->unary_expr.operator == UNARYOP_TADDR) return true;
 	return expr->unary_expr.operator == UNARYOP_ADDR && sa_is_inside_local_variable(expr->unary_expr.expr);

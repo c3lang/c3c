@@ -205,6 +205,7 @@
 - Fixes to debug location after switches, null checks on arguments, temp variable codegen, dynamic dispatch. 
 - C backend: objects can now be mixed with LLVM ones. Faults, typeids, interface calls and `float16` / `bfloat` arguments did not work across them.
 - C backend: different internal names could become the same C name, or clash with an exported one.
+- Temporary escaping through a slice was not detected. #3805
 
 ### Stdlib changes
 - Add `process::DISCARD`.

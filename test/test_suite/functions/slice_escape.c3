@@ -3,7 +3,7 @@
 fn int* test()
 {
 	int[3] x = { 1, 2, 4 };
-	return (int[])&x; // #error: A pointer to a local variable will be invalid once the function returns. Allocate the data on the heap or temp memory to return a pointer
+	return (int[])&x; // #error: A pointer or slice to a local variable will be invalid once
 }
 fn int main(String[] args)
 {
