@@ -82,11 +82,12 @@ fn sz? char32_to_utf16(Char32 c, Char16[] output)
 	if (!output.len) return string::CONVERSION_FAILED~;
 	switch (true)
 	{
-		case c <= UTF16_SURROGATE_OFFSET:
+		case c < UTF16_SURROGATE_OFFSET:
 			output[0] = (Char16) c;
 			return 1;
 		case c <= 0x10FFFF:
 			if (output.len < 2) return string::CONVERSION_FAILED~;
+			c -= UTF16_SURROGATE_OFFSET;
 			output[0] = (Char16) (UTF16_SURROGATE_HIGH_VALUE | ((c >> UTF16_SURROGATE_BITS) & UTF16_SURROGATE_CODEPOINT_MASK));
 			output[1] = (Char16) (UTF16_SURROGATE_LOW_VALUE | (c & UTF16_SURROGATE_CODEPOINT_MASK));
 			return 2;

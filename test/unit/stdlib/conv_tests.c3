@@ -12,6 +12,18 @@ fn void? comparison_helper_32_to_8(Char32 c32, String expected_output)
 	}
 }
 
+fn void? comparison_helper_32_to_16(Char32 c32, Char16[] expected_output)
+{
+	Char16[4] out;
+	sz len = conv::char32_to_utf16(c32, &out)!;
+	io::printfn("%s ->? %s -> %s %s (%s)", c32, expected_output, len, out[:len], out[:4]);
+	assert(len == expected_output.len, "Len does not match");
+	foreach (i, c : expected_output)
+	{
+		assert(out[i] == c, "Expected other value");
+	}
+}
+
 fn void? comparison_helper_8_to_32(String in, Char32 c32)
 {
 	sz len = in.len;
@@ -44,6 +56,23 @@ fn void test_char32_ut8_boundary() @test
 	comparison_helper_32_to_8(0x0000e000, { 0xee, 0x80, 0x80 })!!;
 	comparison_helper_32_to_8(0x0000fffd, { 0xef, 0xbf, 0xbd })!!;
 
+}
+
+fn void test_char32_to_utf16_boundary() @test
+{
+	// First sequence per len
+	comparison_helper_32_to_16(0x00000000, { 0x0000 })!!;
+	comparison_helper_32_to_16(0x00010000, { 0xD800, 0xDC00 })!!;
+	// Last seq per len
+	comparison_helper_32_to_16(0x0000FFFF, { 0xFFFF })!!;
+	comparison_helper_32_to_16(0x0010FFFF, { 0xDBFF, 0xDFFF })!!;
+	// Other boundaries
+	// ... not sure actually? with just those two code units, what else is good?
+	// Other codepoints
+	comparison_helper_32_to_16(0x0000D7FF, { 0xD7FF })!!;
+	comparison_helper_32_to_16(0x0001FFFF, { 0xD83F, 0xDFFF })!!;
+	comparison_helper_32_to_16(0x00010437, { 0xD801, 0xDC37 })!!;
+	comparison_helper_32_to_16(0x00024B62, { 0xD852, 0xDF62 })!!;
 }
 
 fn void test_utf8_to_char32_boundary() @test
