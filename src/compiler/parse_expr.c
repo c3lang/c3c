@@ -102,7 +102,7 @@ static Expr *parse_rethrow_expr(ParseContext *c, Expr *left_side, SourceLoc *lhs
 	ASSERT(expr_ok(left_side));
 	advance_and_verify(c, TOKEN_BANG);
 	Expr *expr = expr_new_loc(EXPR_RETHROW, lhs_start);
-	expr->rethrow_expr.inner = left_side;
+	expr->inner_expr = left_side;
 	RANGE_EXTEND_PREV(expr);
 	return expr;
 }

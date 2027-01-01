@@ -1979,7 +1979,7 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 			}
 			return;
 		}
-		case EXPR_RETHROW:
+		case EXPR_THROW_HANDLING:
 		{
 			int err_var = c_create_variable(c);
 			const char *err = str_printf("___var_%d", err_var);
@@ -1988,26 +1988,15 @@ static void c_emit_expr_internal(GenContext *c, CValue *value, Expr *expr)
 			PRINTF("c3fault_t %s = NULL;\n", err);
 			CCatch saved = c->catch;
 			c->catch     = (CCatch){ guard_label, err };
-			*value = c_emit_rvalue(c, expr->rethrow_expr.inner);
+			*value = c_emit_rvalue(c, expr->throw_handling_expr.inner);
 			c->catch = saved;
 			PRINTF("goto __C3_LABEL_%d;\n", noerr_label);
 			c_emit_label(c, guard_label);
-			c_emit_cleanup(c, expr->rethrow_expr.cleanup, err);
-			if (expr->rethrow_expr.in_block)
-			{
-				CBlockExit *exit = (CBlockExit *)*expr->rethrow_expr.in_block;
-				ASSERT(exit->catch.label && "Optional evaluated without a catch target");
-				if (exit->catch.fault) PRINTF("%s = %s;\n", exit->catch.fault, err);
-				PRINTF("goto __C3_LABEL_%d;\n", exit->catch.label);
-			}
-			else
-			{
-				c_emit_fault_return(c, err);
-			}
+			c_emit_cleanup(c, expr->throw_handling_expr.handler, err);
 			c_emit_label(c, noerr_label);
 			// An inner expression of wildcard type always fails (`FAULT~!`), and sema gives the rethrow whatever type its
 			// context needs. Nothing reaches this point; the value only has to have that type.
-			if (type_no_optional(expr->rethrow_expr.inner->type)->canonical->type_kind == TYPE_WILDCARD)
+			if (type_no_optional(expr->throw_handling_expr.inner->type)->canonical->type_kind == TYPE_WILDCARD)
 			{
 				Type *type = c_safe_type_lower(expr->type);
 				if (type->type_kind == TYPE_VOID)

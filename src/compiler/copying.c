@@ -491,6 +491,7 @@ Expr *copy_expr(CopyStruct *c, Expr *source_expr)
 		case EXPR_SPLAT:
 		case EXPR_STRINGIFY:
 		case EXPR_PTR_ACCESS:
+		case EXPR_RETHROW:
 		case EXPR_VECTOR_TO_ARRAY:
 		case EXPR_SLICE_TO_VEC_ARRAY:
 		case EXPR_SCALAR_TO_VECTOR:
@@ -541,9 +542,9 @@ Expr *copy_expr(CopyStruct *c, Expr *source_expr)
 			return expr;
 		case EXPR_POISONED:
 			return expr;
-		case EXPR_RETHROW:
-			MACRO_COPY_EXPR(expr->rethrow_expr.inner);
-			MACRO_COPY_ASTID(expr->rethrow_expr.cleanup);
+		case EXPR_THROW_HANDLING:
+			MACRO_COPY_EXPR(expr->throw_handling_expr.inner);
+			MACRO_COPY_ASTID(expr->throw_handling_expr.handler);
 			return expr;
 		case EXPR_CONST:
 			return copy_const_expr(c, expr);

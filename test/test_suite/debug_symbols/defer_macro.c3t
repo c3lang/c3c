@@ -267,10 +267,10 @@ assign_optional:                                  ; preds = %entry
 after_check:                                      ; preds = %entry
   br label %noerr_block, !dbg !136
 guard_block:                                      ; preds = %assign_optional
-  br label %voiderr, !dbg !136
+  br label %voiderr, !dbg !129
 noerr_block:                                      ; preds = %after_check
-  %8 = load i64, ptr %retparam, align 8, !dbg !136
-  store i64 %8, ptr %len, align 8, !dbg !136
+  %8 = load i64, ptr %retparam, align 8, !dbg !129
+  store i64 %8, ptr %len, align 8, !dbg !129
   %9 = load ptr, ptr %out, align 8, !dbg !137
   %10 = call i64 @std.io.File.write_byte(ptr %9, i8 zeroext 10), !dbg !138
   %not_err8 = icmp eq i64 %10, 0, !dbg !138

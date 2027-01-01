@@ -885,6 +885,10 @@ static inline bool sema_expr_valid_try_expression(Expr *expr)
 		case EXPR_TYPECALL:
 		case EXPR_UNARY:
 			return false;
+		case EXPR_ACCESS_RESOLVED:
+		case EXPR_ADDR_CONVERSION:
+		case EXPR_ASM:
+		case EXPR_BENCHMARK_HOOK:
 		case EXPR_BITACCESS:
 		case EXPR_BUILTIN:
 		case EXPR_BUILTIN_ACCESS:
@@ -892,56 +896,52 @@ static inline bool sema_expr_valid_try_expression(Expr *expr)
 		case EXPR_COMPILER_CONST:
 		case EXPR_CONST:
 		case EXPR_DECL:
+		case EXPR_DEFAULT_ARG:
 		case EXPR_DESIGNATED_INITIALIZER_LIST:
 		case EXPR_DESIGNATOR:
+		case EXPR_ENUM_FROM_ORD:
 		case EXPR_EXPRESSION_LIST:
-		case EXPR_MACRO_BLOCK:
-		case EXPR_OPTIONAL:
+		case EXPR_EXT_TRUNC:
+		case EXPR_FLOAT_TO_INT:
 		case EXPR_FORCE_UNWRAP:
 		case EXPR_HASH_IDENT:
 		case EXPR_IDENTIFIER:
 		case EXPR_INITIALIZER_LIST:
+		case EXPR_INT_TO_BOOL:
+		case EXPR_INT_TO_FLOAT:
+		case EXPR_INT_TO_PTR:
 		case EXPR_LAMBDA:
+		case EXPR_MACRO_BLOCK:
 		case EXPR_MACRO_BODY_EXPANSION:
+		case EXPR_MAKE_SLICE:
+		case EXPR_MAYBE_DEREF:
 		case EXPR_NOP:
 		case EXPR_OPERATOR_CHARS:
-		case EXPR_RETHROW:
+		case EXPR_OPTIONAL:
+		case EXPR_PTR_ACCESS:
+		case EXPR_PTR_TO_INT:
+		case EXPR_RECAST:
 		case EXPR_RETVAL:
+		case EXPR_RVALUE:
+		case EXPR_SCALAR_TO_VECTOR:
 		case EXPR_SLICE:
 		case EXPR_SLICE_ASSIGN:
 		case EXPR_SLICE_COPY:
+		case EXPR_SLICE_LEN:
+		case EXPR_SLICE_TO_VEC_ARRAY:
 		case EXPR_STRINGIFY:
 		case EXPR_SUBSCRIPT:
-		case EXPR_SWIZZLE:
 		case EXPR_SUBSCRIPT_ADDR:
 		case EXPR_SUBSCRIPT_ASSIGN:
-		case EXPR_BENCHMARK_HOOK:
+		case EXPR_SWIZZLE:
 		case EXPR_TEST_HOOK:
+		case EXPR_THROW_HANDLING:
 		case EXPR_TRY:
 		case EXPR_TRY_UNWRAP_CHAIN:
 		case EXPR_TYPEID_INFO:
 		case EXPR_TYPEINFO:
-		case EXPR_ACCESS_RESOLVED:
-		case EXPR_ASM:
-		case EXPR_DEFAULT_ARG:
-		case EXPR_EXT_TRUNC:
-		case EXPR_INT_TO_BOOL:
-		case EXPR_VECTOR_TO_ARRAY:
-		case EXPR_SLICE_TO_VEC_ARRAY:
-		case EXPR_MAKE_SLICE:
-		case EXPR_SCALAR_TO_VECTOR:
-		case EXPR_PTR_ACCESS:
-		case EXPR_FLOAT_TO_INT:
-		case EXPR_INT_TO_FLOAT:
-		case EXPR_INT_TO_PTR:
-		case EXPR_PTR_TO_INT:
-		case EXPR_SLICE_LEN:
 		case EXPR_VECTOR_FROM_ARRAY:
-		case EXPR_RVALUE:
-		case EXPR_RECAST:
-		case EXPR_ADDR_CONVERSION:
-		case EXPR_ENUM_FROM_ORD:
-		case EXPR_MAYBE_DEREF:
+		case EXPR_VECTOR_TO_ARRAY:
 			return true;
 		case EXPR_TWO:
 			return sema_expr_valid_try_expression(expr->two_expr.last);

@@ -4197,7 +4197,7 @@ bool sema_analyse_optional_returns(SemaContext *context, Decl *contracts)
 		// Case 1 "io::read!"
 		if (expr->expr_kind == EXPR_RETHROW)
 		{
-			Expr *inner = expr->rethrow_expr.inner;
+			Expr *inner = expr->inner_expr;
 			// Not an rvalue, so just analyse it.
 			if (!sema_analyse_expr(context, inner, EVAL_PLAIN)) goto FAIL;
 			Decl *decl;

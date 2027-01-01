@@ -561,8 +561,8 @@ RETRY:
 		case EXPR_FORCE_UNWRAP:
 			expr = expr->inner_expr;
 			goto RETRY;
-		case EXPR_RETHROW:
-			expr = expr->rethrow_expr.inner;
+		case EXPR_THROW_HANDLING:
+			expr = expr->throw_handling_expr.inner;
 			goto RETRY;
 		case EXPR_UNARY:
 		{
