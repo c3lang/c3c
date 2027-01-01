@@ -2483,8 +2483,13 @@ bool target_cpu_level_add(CpuFeatures *features, const char *name)
 		default:
 			break;
 	}
-	for (int i = 0; i < CPU_FEATURE_WORDS; i++) features->bits[i] |= level_features.bits[i];
+	target_cpu_features_add(features, &level_features);
 	return level >= 0;
+}
+
+void target_cpu_features_add(CpuFeatures *features, CpuFeatures *added)
+{
+	for (int i = 0; i < CPU_FEATURE_WORDS; i++) features->bits[i] |= added->bits[i];
 }
 
 bool target_cpu_features_has(CpuFeatures *features, int feature)
@@ -2492,13 +2497,86 @@ bool target_cpu_features_has(CpuFeatures *features, int feature)
 	return features && cpu_features_contains(features, feature);
 }
 
+// Pairs of a feature and one it includes. The x86 ones are in x86_features_add_feature.
+static const int aarch64_implied_features[][2] = {
+	{ AARCH64_FEAT_RDM, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_NEON, AARCH64_FEAT_FP_ARMV8 },
+	{ AARCH64_FEAT_AES, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_ALTNZCV, AARCH64_FEAT_FLAGM },
+	{ AARCH64_FEAT_BF16, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_CCDP, AARCH64_FEAT_CCPP },
+	{ AARCH64_FEAT_COMPLXNUM, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_DOTPROD, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_FP16FML, AARCH64_FEAT_FULLFP16 },
+	{ AARCH64_FEAT_FP16FML, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_FPTOINT, AARCH64_FEAT_FP_ARMV8 },
+	{ AARCH64_FEAT_FULLFP16, AARCH64_FEAT_FP_ARMV8 },
+	{ AARCH64_FEAT_I8MM, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_JSCONV, AARCH64_FEAT_FP_ARMV8 },
+	{ AARCH64_FEAT_SHA2, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_SHA3, AARCH64_FEAT_SHA2 },
+	{ AARCH64_FEAT_SME, AARCH64_FEAT_BF16 },
+	{ AARCH64_FEAT_SME, AARCH64_FEAT_FULLFP16 },
+	{ AARCH64_FEAT_SME2, AARCH64_FEAT_SME },
+	{ AARCH64_FEAT_SME_F64F64, AARCH64_FEAT_SME },
+	{ AARCH64_FEAT_SME_I16I64, AARCH64_FEAT_SME },
+};
+
+static const int riscv_implied_features[][2] = {
+	{ RISCV_FEAT_A, RISCV_FEAT_ZAAMO },
+	{ RISCV_FEAT_A, RISCV_FEAT_ZALRSC },
+	{ RISCV_FEAT_B, RISCV_FEAT_ZBA },
+	{ RISCV_FEAT_B, RISCV_FEAT_ZBB },
+	{ RISCV_FEAT_B, RISCV_FEAT_ZBS },
+	{ RISCV_FEAT_C, RISCV_FEAT_ZCA },
+	{ RISCV_FEAT_D, RISCV_FEAT_F },
+	{ RISCV_FEAT_F, RISCV_FEAT_ZICSR },
+	{ RISCV_FEAT_M, RISCV_FEAT_ZMMUL },
+	{ RISCV_FEAT_V, RISCV_FEAT_D },
+	{ RISCV_FEAT_ZCD, RISCV_FEAT_D },
+	{ RISCV_FEAT_ZCD, RISCV_FEAT_ZCA },
+	{ RISCV_FEAT_ZCF, RISCV_FEAT_F },
+	{ RISCV_FEAT_ZCF, RISCV_FEAT_ZCA },
+	{ RISCV_FEAT_ZFA, RISCV_FEAT_F },
+};
+
+static void cpu_features_add_implied(CpuFeatures *features, const int implied[][2], int count)
+{
+	bool changed = true;
+	while (changed)
+	{
+		changed = false;
+		for (int i = 0; i < count; i++)
+		{
+			if (!cpu_features_contains(features, implied[i][0]) || cpu_features_contains(features, implied[i][1])) continue;
+			cpu_features_add_feature_single(features, implied[i][1]);
+			changed = true;
+		}
+	}
+}
+
+// The features a function with `features` is compiled with, including the program's.
+static CpuFeatures target_cpu_features_available(CpuFeatures *features)
+{
+	CpuFeatures available = compiler.platform.cpu_features;
+	if (features) target_cpu_features_add(&available, features);
+	if (asm_target_is_aarch64())
+	{
+		cpu_features_add_implied(&available, aarch64_implied_features, ELEMENTLEN(aarch64_implied_features));
+	}
+	else if (asm_target_is_riscv())
+	{
+		cpu_features_add_implied(&available, riscv_implied_features, ELEMENTLEN(riscv_implied_features));
+	}
+	return available;
+}
+
 bool target_cpu_features_missing(CpuFeatures *required, CpuFeatures *available)
 {
+	CpuFeatures present = target_cpu_features_available(available);
 	for (int i = 0; i < CPU_FEATURE_WORDS; i++)
 	{
-		uint64_t present = compiler.platform.cpu_features.bits[i];
-		if (available) present |= available->bits[i];
-		if (required->bits[i] & ~present) return true;
+		if (required->bits[i] & ~present.bits[i]) return true;
 	}
 	return false;
 }

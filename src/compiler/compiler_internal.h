@@ -2923,6 +2923,7 @@ bool target_cpu_feature_add(CpuFeatures *features, const char *name);
 bool target_cpu_feature_exists(const char *name);
 bool target_cpu_level_add(CpuFeatures *features, const char *name);
 bool target_cpu_level_exists(const char *name);
+void target_cpu_features_add(CpuFeatures *features, CpuFeatures *added);
 bool target_cpu_features_has(CpuFeatures *features, int feature);
 bool target_cpu_features_missing(CpuFeatures *required, CpuFeatures *available);
 const char *target_cpu_features_extend(CpuFeatures *features);
