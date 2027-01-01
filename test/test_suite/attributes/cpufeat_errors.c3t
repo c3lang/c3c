@@ -1,0 +1,23 @@
+// #target: linux-x64
+// #opt: --x86cpu=baseline
+module test;
+import std;
+
+fn void a1() @cpufeat {} // #error: '@cpufeat' requires a CPU feature
+fn void a2() @cpufeat(true) {} // #error: Expected a CPU feature after the condition
+fn void a3() @cpufeat("avxx") {} // #error: Unknown CPU feature 'avxx'
+fn void a4() @cpufeat(false, "avxx") {} // #error: Unknown CPU feature 'avxx'
+fn void a5() @cpufeat("dotprod") {} // #error: The CPU feature 'dotprod' does not exist on this target
+fn void a6() @cpufeat("soft-float") {} // #error: 'soft-float' changes the ABI
+fn void a7() @cpufeat(true, 1) {} // #error: Expected a compile time constant String
+
+fn void b1() @cputarget {} // #error: '@cputarget' requires a CPU level
+fn void b2() @cputarget("native") {} // #error: Unknown CPU level 'native'
+fn void b3() @cputarget("M1") {} // #error: The CPU level 'M1' does not exist on this target
+fn void b4() @cputarget("avx1", "sse4") {} // #error: '@cputarget' only takes a single CPU level
+fn void b5() @cputarget("avx2") {} // #error: Unknown CPU level 'avx2'
+
+macro m() @cpufeat("avx2") {} // #error: '@cpufeat' is not a valid macro attribute
+int g @cpufeat("avx2"); // #error: '@cpufeat' is not a valid global variable attribute
+
+fn void main() @cpufeat(env::AARCH64, "dotprod") {} // #error: The main function may not be marked '@cpufeat'

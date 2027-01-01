@@ -27,6 +27,7 @@ static int os_target_supports_float16(OsType os, ArchType arch);
 static int os_target_supports_vec(OsType os, ArchType arch, int bits, bool is_int);
 static void x86_features_from_host(CpuFeatures *cpu_features);
 static void x86_features_add_feature(CpuFeatures *cpu_features, X86Feature feature);
+static void apple_features_from_cpu(CpuFeatures *features, AppleCpuSet apple_cpu);
 static void cpu_features_add_feature_single(CpuFeatures *cpu_features, int feature);
 static void cpu_features_remove_feature(CpuFeatures *cpu_features, int feature);
 static void cpu_features_set_to_features(CpuFeatures enabled_features, CpuFeatures cpu_defaults, const bool *skip, const char *list[], int last);
@@ -70,7 +71,11 @@ static const char *arm_feature_name[] = {
 	[ARM_FEAT_VFP3] = "vfp3",
 	[ARM_FEAT_VFP3D16] = "vfp3d16",
 	[ARM_FEAT_VFP3D16SP] = "vfp3d16sp",
-	[ARM_FEAT_VFP3SP] = "vfp3sp"
+	[ARM_FEAT_VFP3SP] = "vfp3sp",
+	[ARM_FEAT_VFP4] = "vfp4",
+	[ARM_FEAT_VFP4D16] = "vfp4d16",
+	[ARM_FEAT_VFP4D16SP] = "vfp4d16sp",
+	[ARM_FEAT_VFP4SP] = "vfp4sp"
 };
 
 static const char *aarch64_feature_name[] = {
@@ -444,6 +449,14 @@ static void target_setup_apple_aarch64(CpuFeatures *features, bool is_mac, Apple
 	{
 		compiler.platform.cpu = apple_cpu_name[apple_cpu];
 	}
+	apple_features_from_cpu(features, apple_cpu);
+	return;
+ERR:
+	error_exit("apple-cpu '%s' is only valid when targeting %s.", apple_cpu_set[apple_cpu], is_mac ? "an iOS device" : "macOS or the iOS simulator");
+}
+
+static void apple_features_from_cpu(CpuFeatures *features, AppleCpuSet apple_cpu)
+{
 	switch (apple_cpu)
 	{
 		case APPLE_CPU_NATIVE:
@@ -502,9 +515,6 @@ static void target_setup_apple_aarch64(CpuFeatures *features, bool is_mac, Apple
 			break;
 	}
 	if (apple_cpu == APPLE_CPU_A18 || apple_cpu == APPLE_CPU_M4) cpu_features_remove_feature(features, AARCH64_FEAT_SSBS);
-	return;
-ERR:
-	error_exit("apple-cpu '%s' is only valid when targeting %s.", apple_cpu_set[apple_cpu], is_mac ? "an iOS device" : "macOS or the iOS simulator");
 }
 
 static inline void target_setup_aarch64_abi(void)
@@ -647,6 +657,8 @@ static inline void target_setup_arm_abi(void)
 static inline void target_setup_x86_abi(BuildTarget *target)
 {
 	compiler.platform.abi = ABI_X86;
+	compiler.platform.cpu_feature_names = x86_feature_name;
+	compiler.platform.cpu_feature_count = ELEMENTLEN(x86_feature_name);
 	compiler.platform.x86.use_soft_float = compiler.platform.float_abi == FLOAT_ABI_SOFT;
 	// Build target override.
 	if (target->feature.soft_float != SOFT_FLOAT_DEFAULT)
@@ -765,6 +777,9 @@ static void cpu_features_set_to_features(CpuFeatures enabled_features, CpuFeatur
 	}
 	if (scratch_buffer_len()) scratch_buffer_delete(1);
 	compiler.platform.features = scratch_buffer_copy();
+	compiler.platform.cpu_features = enabled_features;
+	compiler.platform.cpu_feature_names = list;
+	compiler.platform.cpu_feature_count = last + 1;
 }
 
 static void x86features_as_diff_to_scratch(CpuFeatures enabled_features, X86CpuSet set)
@@ -1316,7 +1331,6 @@ static inline void target_setup_x64_abi(BuildTarget *target)
 	{
 		compiler.platform.x64.pass_int128_vector_in_mem = true;
 	}
-	compiler.platform.x64.features = cpu_features;
 	if (cpu_features_contains(&cpu_features, X86_FEAT_AVX512F))
 	{
 		compiler.platform.x64.native_vector_size_avx = 64;
@@ -2269,6 +2283,37 @@ static void target_setup_wasm_abi(BuildTarget *target)
 	compiler.platform.width_vector = cpu_features_contains(&features, WASM_FEAT_SIMD128) ? 128 : 0;
 }
 
+static void riscv_features_from_cpu(CpuFeatures *features, RiscvCpuSet cpu)
+{
+	switch (cpu)
+	{
+		case RISCV_CPU_DEFAULT:
+			UNREACHABLE_VOID
+		case RISCV_CPU_RVI:
+			break;
+		case RISCV_CPU_RVGCV:
+			cpu_features_add_feature_single(features, RISCV_FEAT_V);
+			cpu_features_add_feature_single(features, RISCV_FEAT_ZFA);
+			FALLTHROUGH;
+		case RISCV_CPU_RVGC:
+			cpu_features_add_feature_single(features, RISCV_FEAT_D);
+			cpu_features_add_feature_single(features, RISCV_FEAT_ZICSR);
+			cpu_features_add_feature_single(features, RISCV_FEAT_ZIFENCEI);
+			cpu_features_add_feature_single(features, RISCV_FEAT_ZBA);
+			cpu_features_add_feature_single(features, RISCV_FEAT_ZBB);
+			cpu_features_add_feature_single(features, RISCV_FEAT_ZBS);
+			FALLTHROUGH;
+		case RISCV_CPU_RVIMAFC:
+			cpu_features_add_feature_single(features, RISCV_FEAT_F);
+			FALLTHROUGH;
+		case RISCV_CPU_RVIMAC:
+			cpu_features_add_feature_single(features, RISCV_FEAT_M);
+			cpu_features_add_feature_single(features, RISCV_FEAT_A);
+			cpu_features_add_feature_single(features, RISCV_FEAT_C);
+			break;
+	}
+}
+
 static void target_setup_riscv_abi(BuildTarget *target)
 {
 	compiler.platform.riscv.xlen = arch_pointer_bit_width(compiler.platform.os, compiler.platform.arch) / 8; // pointer width
@@ -2318,33 +2363,7 @@ static void target_setup_riscv_abi(BuildTarget *target)
 			break;
 	}
 	cpu_features_add_feature_single(&features, RISCV_FEAT_I);
-	switch (cpu)
-	{
-		case RISCV_CPU_DEFAULT:
-			UNREACHABLE_VOID
-		case RISCV_CPU_RVI:
-			break;
-		case RISCV_CPU_RVGCV:
-			cpu_features_add_feature_single(&features, RISCV_FEAT_V);
-			cpu_features_add_feature_single(&features, RISCV_FEAT_ZFA);
-			FALLTHROUGH;
-		case RISCV_CPU_RVGC:
-			cpu_features_add_feature_single(&features, RISCV_FEAT_D);
-			cpu_features_add_feature_single(&features, RISCV_FEAT_ZICSR);
-			cpu_features_add_feature_single(&features, RISCV_FEAT_ZIFENCEI);
-			cpu_features_add_feature_single(&features, RISCV_FEAT_ZBA);
-			cpu_features_add_feature_single(&features, RISCV_FEAT_ZBB);
-			cpu_features_add_feature_single(&features, RISCV_FEAT_ZBS);
-			FALLTHROUGH;
-		case RISCV_CPU_RVIMAFC:
-			cpu_features_add_feature_single(&features, RISCV_FEAT_F);
-			FALLTHROUGH;
-		case RISCV_CPU_RVIMAC:
-			cpu_features_add_feature_single(&features, RISCV_FEAT_M);
-			cpu_features_add_feature_single(&features, RISCV_FEAT_A);
-			cpu_features_add_feature_single(&features, RISCV_FEAT_C);
-			break;
-	}
+	riscv_features_from_cpu(&features, cpu);
 
 	if (abi >= RISCV_ABI_FLOAT)
 	{
@@ -2407,6 +2426,139 @@ static void update_cpu_features(const char *features, CpuFeatures *cpu_features,
 		OUTF("Unsupported feature flag: '%.*s', will be ignored.", (int)next.len, next.ptr);
 FOUND:;
 	}
+}
+
+bool target_cpu_feature_exists(const char *name)
+{
+	return str_findlist(name, ELEMENTLEN(x86_feature_name), x86_feature_name) >= 0
+		|| str_findlist(name, ELEMENTLEN(aarch64_feature_name), aarch64_feature_name) >= 0
+		|| str_findlist(name, ELEMENTLEN(arm_feature_name), arm_feature_name) >= 0
+		|| str_findlist(name, ELEMENTLEN(riscv_feature_name), riscv_feature_name) >= 0
+		|| str_findlist(name, ELEMENTLEN(wasm_feature_name), wasm_feature_name) >= 0;
+}
+
+bool target_cpu_feature_add(CpuFeatures *features, const char *name)
+{
+	int feature = str_findlist(name, compiler.platform.cpu_feature_count, compiler.platform.cpu_feature_names);
+	if (feature < 0) return false;
+	if (compiler.platform.cpu_feature_names == x86_feature_name)
+	{
+		x86_features_add_feature(features, (X86Feature)feature);
+	}
+	else
+	{
+		cpu_features_add_feature_single(features, feature);
+	}
+	return true;
+}
+
+bool target_cpu_level_exists(const char *name)
+{
+	return str_findlist(name, X86CPU_NATIVE, x86_cpu_set) >= 0
+		|| str_findlist(name, APPLE_CPU_NATIVE, apple_cpu_set) >= 0
+		|| str_findlist(name, ELEMENTLEN(riscv_cpu_set), riscv_cpu_set) >= 0;
+}
+
+bool target_cpu_level_add(CpuFeatures *features, const char *name)
+{
+	CpuFeatures level_features = cpu_feature_zero;
+	int level = -1;
+	switch (compiler.platform.arch)
+	{
+		case ARCH_TYPE_X86:
+		case ARCH_TYPE_X86_64:
+			level = str_findlist(name, X86CPU_NATIVE, x86_cpu_set);
+			if (level >= 0) x86features_from_cpu(&level_features, (X86CpuSet)level);
+			break;
+		case ARCH_TYPE_AARCH64:
+			if (!os_is_apple(compiler.platform.os)) break;
+			level = str_findlist(name, APPLE_CPU_NATIVE, apple_cpu_set);
+			if (level >= 0) apple_features_from_cpu(&level_features, (AppleCpuSet)level);
+			break;
+		case ARCH_TYPE_RISCV32:
+		case ARCH_TYPE_RISCV64:
+			level = str_findlist(name, ELEMENTLEN(riscv_cpu_set), riscv_cpu_set);
+			if (level >= 0) riscv_features_from_cpu(&level_features, (RiscvCpuSet)level);
+			break;
+		default:
+			break;
+	}
+	for (int i = 0; i < CPU_FEATURE_WORDS; i++) features->bits[i] |= level_features.bits[i];
+	return level >= 0;
+}
+
+bool target_cpu_features_has(CpuFeatures *features, int feature)
+{
+	return features && cpu_features_contains(features, feature);
+}
+
+bool target_cpu_features_missing(CpuFeatures *required, CpuFeatures *available)
+{
+	for (int i = 0; i < CPU_FEATURE_WORDS; i++)
+	{
+		uint64_t present = compiler.platform.cpu_features.bits[i];
+		if (available) present |= available->bits[i];
+		if (required->bits[i] & ~present) return true;
+	}
+	return false;
+}
+
+const char *target_cpu_features_extend(CpuFeatures *features)
+{
+	scratch_buffer_clear();
+	if (compiler.platform.features) scratch_buffer_append(compiler.platform.features);
+	for (int i = 0; i < compiler.platform.cpu_feature_count; i++)
+	{
+		if (!cpu_features_contains(features, i)) continue;
+		if (scratch_buffer_len()) scratch_buffer_append_char(',');
+		scratch_buffer_append_char('+');
+		scratch_buffer_append(compiler.platform.cpu_feature_names[i]);
+	}
+	return scratch_buffer_to_string();
+}
+
+const char *target_cpu_features_as_gnu(CpuFeatures *features)
+{
+	// Not accepted by gcc or clang, they are only left out of the generated C.
+	static const bool skip[X86_FEATURE_LAST + 1] = {
+		[X86_FEAT_AMX_TRANSPOSE] = true,
+		[X86_FEAT_AVX10_1] = true,
+		[X86_FEAT_AVX10_1_256] = true,
+		[X86_FEAT_AVX10_1_512] = true,
+		[X86_FEAT_AVX10_2] = true,
+		[X86_FEAT_AVX10_2_256] = true,
+		[X86_FEAT_AVX10_2_512] = true,
+		[X86_FEAT_AVX5124FMAPS] = true,
+		[X86_FEAT_AVX5124VNNIW] = true,
+		[X86_FEAT_AVX512BMM] = true,
+		[X86_FEAT_AVX512ER] = true,
+		[X86_FEAT_AVX512PF] = true,
+		[X86_FEAT_APX_CCMP] = true,
+		[X86_FEAT_APX_CF] = true,
+		[X86_FEAT_CMOV] = true,
+		[X86_FEAT_CMPXCHG8B] = true,
+		[X86_FEAT_APX_EGPR] = true,
+		[X86_FEAT_EVEX512] = true,
+		[X86_FEAT_INVPCID] = true,
+		[X86_FEAT_JMPABS] = true,
+		[X86_FEAT_APX_NDD] = true,
+		[X86_FEAT_APX_NF] = true,
+		[X86_FEAT_APX_PPX] = true,
+		[X86_FEAT_PREFETCHWT1] = true,
+		[X86_FEAT_APX_PUSH2POP2] = true,
+		[X86_FEAT_RDPRU] = true,
+		[X86_FEAT_VZEROUPPER] = true,
+		[X86_FEAT_X87] = true,
+		[X86_FEAT_APX_ZU] = true,
+	};
+	scratch_buffer_clear();
+	for (int i = 0; i <= X86_FEATURE_LAST; i++)
+	{
+		if (skip[i] || !cpu_features_contains(features, i)) continue;
+		if (scratch_buffer_len()) scratch_buffer_append_char(',');
+		scratch_buffer_append(x86_feature_name[i]);
+	}
+	return scratch_buffer_to_string();
 }
 
 static void _darwin_sdk_set_min_ver(DarwinSDK *sdk, int target)
@@ -2640,7 +2792,7 @@ void target_setup(BuildTarget *build_target)
 																	   compiler.platform.arch,
 																	   compiler.platform.environment_type,
 																	   compiler.platform.arm.variant,
-																	   &compiler.platform.x64.features);
+																	   &compiler.platform.cpu_features);
 	compiler.platform.align_max_tls = os_arch_max_alignment_of_tls(compiler.platform.os,
 																 compiler.platform.arch,
 																 compiler.platform.environment_type);

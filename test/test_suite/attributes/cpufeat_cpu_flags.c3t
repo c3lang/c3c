@@ -1,0 +1,22 @@
+// #target: linux-x64
+// #opt: --x86cpu=avx2-v1
+// #opt: --cpu-flags
+// #opt: -avx
+module test @export;
+fn void base() {}
+fn void feat() @cpufeat("avx2") {}
+fn void level() @cputarget("avx2-v1") {}
+
+/* #expect: test.ll
+
+define void @test__base() #0 {
+
+define void @test__feat() #1 {
+
+define void @test__level() #2 {
+
+attributes #0 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64-v3" "target-features"="-avx,+fsgsbase,+pclmul,+rdrnd,+xsaveopt" }
+
+attributes #1 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64-v3" "target-features"="-avx,+fsgsbase,+pclmul,+rdrnd,+xsaveopt,+avx,+avx2,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }
+
+attributes #2 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64-v3" "target-features"="-avx,+fsgsbase,+pclmul,+rdrnd,+xsaveopt,+avx,+avx2,+bmi,+bmi2,+cmov,+cx16,+cx8,+crc32,+f16c,+fma,+fsgsbase,+fxsr,+lzcnt,+mmx,+movbe,+pclmul,+popcnt,+rdrnd,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+xsave,+xsaveopt" }

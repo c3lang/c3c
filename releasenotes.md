@@ -56,6 +56,7 @@
 - Inline asm supports the standard RISC-V extensions, including floating point, atomics and vectors, and float variables as operands. #3799
 - Add `emit` to inline asm, placing the bytes of a constant in the code. #888
 - Add `int[<4:simd>]` syntax for SIMD vectors, `int[<4>] @simd` is deprecated. #3808
+- Add `@cpufeat` and `@cputarget` to compile a function with additional CPU features, e.g. `@cpufeat(env::X86_64, "avx2", "fma")` or `@cputarget(env::X86_64, "avx2-v1")`. #599
 
 ### Fixes
 - Compiler runs out of mem for some input to the wide string conversion functions #3721
@@ -209,6 +210,7 @@
 - C backend: different internal names could become the same C name, or clash with an exported one.
 - Temporary escaping through a slice was not detected. #3805
 - `macro char[<4>] @foo()` parsed the macro name as an attribute on the vector type. #3808
+- `$defined` on a call to a non-`@pure` function inside a `@pure` function was an error.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

@@ -1,0 +1,7 @@
+// #target: linux-x64
+module test;
+struct Foo @cpufeat("avx2") { int a; } // #error: '@cpufeat' is not a valid
+enum Abc @cputarget("avx1") { X } // #error: '@cputarget' is not a valid
+const int FOO @cpufeat("avx2") = 1; // #error: '@cpufeat' is not a valid
+macro @bar() @cputarget("avx1") {} // #error: '@cputarget' is not a valid macro attribute
+interface Baz { fn void run() @cpufeat("avx2"); } // #error: '@cpufeat' is not a valid

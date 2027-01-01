@@ -406,6 +406,7 @@ typedef struct
 	const char **links;
 	const char *section;
 	const char *wasm_module;
+	CpuFeatures *cpu_features;
 	SourceLocId overload;
 	Attr **source;
 } ResolvedAttrData;
@@ -2918,6 +2919,14 @@ const char *symtab_find(const char *symbol, uint32_t len, uint32_t fnv1hash, Tok
 void *llvm_target_machine_create(void);
 void codegen_setup_object_names(Module *module, const char **base_name, const char **ir_filename, const char **asm_filename, const char **object_filename, int part);
 void target_setup(BuildTarget *build_target);
+bool target_cpu_feature_add(CpuFeatures *features, const char *name);
+bool target_cpu_feature_exists(const char *name);
+bool target_cpu_level_add(CpuFeatures *features, const char *name);
+bool target_cpu_level_exists(const char *name);
+bool target_cpu_features_has(CpuFeatures *features, int feature);
+bool target_cpu_features_missing(CpuFeatures *required, CpuFeatures *available);
+const char *target_cpu_features_extend(CpuFeatures *features);
+const char *target_cpu_features_as_gnu(CpuFeatures *features);
 void print_x86cpu_options(void);
 void print_x86cpu_option(X86CpuSet set);
 int target_alloca_addr_space(void);
@@ -5161,6 +5170,12 @@ INLINE void const_init_set_type(ConstInitializer *init, Type *type)
 INLINE ResolvedAttrData *decl_get_resolved_attributes(Decl *decl)
 {
 	return decl->resolved_attributes ? decl->attrs_resolved : NULL;
+}
+
+INLINE CpuFeatures *decl_get_cpu_features(Decl *decl)
+{
+	ResolvedAttrData *attrs = decl_get_resolved_attributes(decl);
+	return attrs ? attrs->cpu_features : NULL;
 }
 
 INLINE ResolvedAttrData *decl_create_resolved_attributes(Decl *decl)

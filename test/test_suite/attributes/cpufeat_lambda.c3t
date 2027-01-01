@@ -1,0 +1,45 @@
+// #target: linux-x64
+// #opt: --x86cpu=baseline
+module test @export;
+alias FnInt = fn int(int);
+macro FnInt @lam() => fn int(int y) => y * 3;
+fn FnInt base() => @lam();
+fn FnInt base2() => @lam();
+fn FnInt hot() @cpufeat("avx2") => @lam();
+fn FnInt hot2() @cpufeat("avx2") => @lam();
+fn FnInt hotter() @cpufeat("avx2", "fma") => @lam();
+fn FnInt nested() @cpufeat("sha") => fn int(int x) { FnInt f = fn int(int y) => y + 1; return f(x); };
+
+/* #expect: test.ll
+
+define ptr @test__base() #0 {
+
+define ptr @test__base2() #0 {
+
+define ptr @test__hot() #1 {
+
+define ptr @test__hot2() #1 {
+
+define ptr @test__hotter() #2 {
+
+define ptr @test__nested() #3 {
+
+define internal i32 @"test.$lam$lambda1"(i32 %0) #0 {
+
+define internal i32 @"test.$lam$lambda2"(i32 %0) #1 {
+
+define internal i32 @"test.$lam$lambda3"(i32 %0) #1 {
+
+define internal i32 @"test.$lam$lambda4"(i32 %0) #2 {
+
+define internal i32 @"test.test.nested$lambda5$lambda6"(i32 %0) #3 {
+
+define internal i32 @"test.nested$lambda5"(i32 %0) #3 {
+
+attributes #0 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3" }
+
+attributes #1 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+avx,+avx2,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }
+
+attributes #2 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+avx,+avx2,+fma,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }
+
+attributes #3 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+sha,+sse,+sse2" }

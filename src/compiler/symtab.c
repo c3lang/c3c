@@ -478,6 +478,8 @@ void symtab_init(uint32_t capacity)
 	attribute_list[ATTRIBUTE_COMPACT] = KW_DEF("@compact");
 	attribute_list[ATTRIBUTE_CONST] = KW_DEF("@const");
 	attribute_list[ATTRIBUTE_CONSTINIT] = KW_DEF("@constinit");
+	attribute_list[ATTRIBUTE_CPUFEAT] = KW_DEF("@cpufeat");
+	attribute_list[ATTRIBUTE_CPUTARGET] = KW_DEF("@cputarget");
 	attribute_list[ATTRIBUTE_DEPRECATED] = KW_DEF("@deprecated");
 	attribute_list[ATTRIBUTE_DYNAMIC] = KW_DEF("@dynamic");
 	attribute_list[ATTRIBUTE_EXPORT] = KW_DEF("@export");

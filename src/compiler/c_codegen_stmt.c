@@ -776,15 +776,15 @@ static void c_append_asm_input(GenContext *c, char **list, AsmOperand *operand, 
 	}
 }
 
-static const char *c_asm_clobber_feature(int index)
+static const char *c_asm_clobber_feature(CpuFeatures *features, int index)
 {
 	switch (compiler.platform.arch)
 	{
 		case ARCH_TYPE_X86:
 		case ARCH_TYPE_X86_64:
-			if (index >= X86_MM0 && index <= X86_MM7) return "MMX";
-			if (index >= X86_XMM0 && index <= X86_XMM15) return "SSE";
-			if (index >= X86_XMM16 && index <= X86_K7) return "AVX512";
+			if (index >= X86_MM0 && index <= X86_MM7) return target_cpu_features_has(features, X86_FEAT_MMX) ? NULL : "MMX";
+			if (index >= X86_XMM0 && index <= X86_XMM15) return target_cpu_features_has(features, X86_FEAT_SSE) ? NULL : "SSE";
+			if (index >= X86_XMM16 && index <= X86_K7) return target_cpu_features_has(features, X86_FEAT_AVX512F) ? NULL : "AVX512";
 			if (index >= X86_TMM0 && index <= X86_TMM7) return "AMX";
 			if (index >= X86_R16 && index <= X86_R31) return "APX";
 			return NULL;
@@ -841,7 +841,7 @@ void c_emit_asm_block_stmt(GenContext *c, Ast *stmt)
 		if (!(block->clobbers.mask[i / 64] & (1ULL << (i % 64)))) continue;
 		const char *name = asm_clobber_by_index(i);
 		if (!name || (is_x86 && str_eq(name, "cc"))) continue;
-		const char *feature = c_asm_clobber_feature(i);
+		const char *feature = c_asm_clobber_feature(decl_get_cpu_features(c->cur_func_decl), i);
 		if (feature)
 		{
 			scratch_buffer_printf(" __C3_CLOBBER_%s(\"%s\")", feature, name);

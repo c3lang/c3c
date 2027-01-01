@@ -1,0 +1,40 @@
+// #target: linux-x64
+// #opt: --x86cpu=baseline
+module test @export;
+fn void f0() @cputarget("baseline") {}
+fn void f1() @cputarget("ssse3") {}
+fn void f2() @cputarget("sse4") {}
+fn void f3() @cputarget("avx1") {}
+fn void f4() @cputarget("avx2-v1") {}
+fn void f5() @cputarget("avx2-v2") {}
+fn void f6() @cputarget("avx512") {}
+
+/* #expect: test.ll
+
+define void @test__f0() #0 {
+
+define void @test__f1() #1 {
+
+define void @test__f2() #2 {
+
+define void @test__f3() #3 {
+
+define void @test__f4() #4 {
+
+define void @test__f5() #5 {
+
+define void @test__f6() #6 {
+
+attributes #0 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+cmov,+cx8,+fxsr,+mmx,+sse,+sse2" }
+
+attributes #1 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+cmov,+cx16,+cx8,+fxsr,+mmx,+sahf,+sse,+sse2,+sse3,+ssse3" }
+
+attributes #2 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+cmov,+cx16,+cx8,+crc32,+fxsr,+mmx,+popcnt,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }
+
+attributes #3 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+avx,+cmov,+cx16,+cx8,+crc32,+fxsr,+mmx,+pclmul,+popcnt,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+xsave" }
+
+attributes #4 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+avx,+avx2,+bmi,+bmi2,+cmov,+cx16,+cx8,+crc32,+f16c,+fma,+fsgsbase,+fxsr,+lzcnt,+mmx,+movbe,+pclmul,+popcnt,+rdrnd,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+xsave,+xsaveopt" }
+
+attributes #5 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+adx,+aes,+avx,+avx2,+bmi,+bmi2,+clflushopt,+cmov,+cx16,+cx8,+crc32,+f16c,+fma,+fsgsbase,+fxsr,+lzcnt,+mmx,+movbe,+pclmul,+popcnt,+prfchw,+rdrnd,+rdseed,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+xsave,+xsavec,+xsaveopt,+xsaves" }
+
+attributes #6 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+adx,+aes,+avx,+avx2,+avx512bf16,+avx512bitalg,+avx512bw,+avx512cd,+avx512dq,+avx512f,+avx512ifma,+avx512vbmi,+avx512vbmi2,+avx512vl,+avx512vpopcntdq,+avxvnni,+bmi,+bmi2,+clflushopt,+cmov,+cx16,+cx8,+crc32,+f16c,+fma,+fsgsbase,+fxsr,+gfni,+lzcnt,+mmx,+movbe,+pclmul,+pku,+popcnt,+prfchw,+rdpid,+rdrnd,+rdseed,+sahf,+sha,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+vaes,+vpclmulqdq,+xsave,+xsavec,+xsaveopt,+xsaves" }

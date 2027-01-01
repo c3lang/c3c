@@ -1,0 +1,19 @@
+module test;
+
+fn int impure() => 1;
+<* @pure *>
+fn int is_pure() => 1;
+
+<* @pure *>
+fn void pure()
+{
+	$assert !$defined(impure());
+	$assert $defined(is_pure());
+	$assert $defined(impure() @pure);
+	impure(); // #error: Only '@pure' functions may be called
+}
+
+fn void normal()
+{
+	$assert $defined(impure());
+}

@@ -1,0 +1,14 @@
+// #target: ios-aarch64
+module test @export;
+fn void f0() @cputarget("A12") {}
+fn void f1() @cputarget("M1") {}
+
+/* #expect: test.ll
+
+define void @test__f0() #0 {
+
+define void @test__f1() #1 {
+
+attributes #0 = { nounwind ssp uwtable "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+crc,+lse,+rdm,+fp-armv8,+neon,+aes,+ccpp,+complxnum,+fullfp16,+jsconv,+pauth,+ras,+rcpc,+sha2" }
+
+attributes #1 = { nounwind ssp uwtable "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-a7" "target-features"="+crc,+lse,+rdm,+fp-armv8,+neon,+aes,+altnzcv,+ccdp,+ccpp,+complxnum,+dit,+dotprod,+flagm,+fp16fml,+fptoint,+fullfp16,+jsconv,+pauth,+predres,+ras,+rcpc,+sb,+sha2,+sha3,+ssbs" }

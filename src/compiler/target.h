@@ -77,6 +77,9 @@ typedef struct
 #endif
 	const char *cpu;
 	const char *features;
+	CpuFeatures cpu_features;
+	const char **cpu_feature_names;
+	int cpu_feature_count;
 	const char *dylib_suffix;
 	Warnings warning;
 	ArchType arch;
@@ -107,7 +110,6 @@ typedef struct
 		} x86;
 		struct
 		{
-			CpuFeatures features;
 			int align_simd_default : 16;
 			bool win64_simd_as_array : 1;
 			bool soft_float : 1;

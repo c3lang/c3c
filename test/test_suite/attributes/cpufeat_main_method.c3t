@@ -1,0 +1,5 @@
+// #target: linux-x64
+module test;
+struct Foo { int a; }
+fn void Foo.main(&self) @cpufeat("avx2") {}
+fn void main() @cputarget(false, "avx1") {} // #error: The main function may not be marked '@cputarget'

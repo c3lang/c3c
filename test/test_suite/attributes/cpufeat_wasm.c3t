@@ -1,0 +1,6 @@
+// #target: wasm32
+module test;
+import std;
+
+fn void a() @cpufeat(env::X86_64, "avx2") @cputarget(env::X86_64, "avx2-v1") {}
+fn void b() @cpufeat("simd128") {} // #error: '@cpufeat' cannot be used on WASM

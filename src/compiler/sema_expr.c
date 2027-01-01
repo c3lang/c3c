@@ -2851,6 +2851,12 @@ static inline bool sema_has_require(DeclId doc_id)
 	return declptr(doc_id)->contracts_decl.requires != 0;
 }
 
+INLINE CpuFeatures *sema_current_cpu_features(SemaContext *context)
+{
+	Decl *function = context->call_env.current_function;
+	return function ? decl_get_cpu_features(function) : NULL;
+}
+
 static inline bool sema_call_analyse_func_invocation(SemaContext *context, Decl *decl,
 													 Type *type, Expr *expr, Expr *struct_var,
 													 bool optional, const char *name, bool *no_match_ref)
@@ -2868,6 +2874,7 @@ static inline bool sema_call_analyse_func_invocation(SemaContext *context, Decl 
 	};
 	if (context->call_env.pure && !sig->attrs.is_pure && !expr->call_expr.attr_pure)
 	{
+		if (no_match_ref) return *no_match_ref = true, false;
 		SEMA_ERROR(expr, "Only '@pure' functions may be called, you can override this with an attribute.");
 		return false;
 	}
@@ -2889,6 +2896,15 @@ static inline bool sema_call_analyse_func_invocation(SemaContext *context, Decl 
 		ASSERT(any_val->expr_kind == EXPR_PTR_ACCESS);
 		*any_val = *(any_val->inner_expr);
 	}
+	bool features_need_matching = (!expr->call_expr.is_pointer_call && !expr->call_expr.attr_force_noinline)
+		&& (expr->call_expr.attr_force_inline || decl->func_decl.attr_inline);
+	CpuFeatures *callee_features = features_need_matching ? decl_get_cpu_features(decl) : NULL;
+	if (callee_features && target_cpu_features_missing(callee_features, sema_current_cpu_features(context)))
+	{
+		if (no_match_ref) return *no_match_ref = true, false;
+		RETURN_SEMA_ERROR(expr, "'%s' cannot be inlined here, it uses CPU features that the caller does not have.", name);
+	}
+
 	expr->call_expr.function_contracts = 0;
 	DeclId contract_id = decl->docs;
 
@@ -11865,13 +11881,15 @@ static inline Decl *sema_find_cached_lambda(SemaContext *context, Type *func_typ
 
 	int cached = vec_size(original->func_decl.generated_lambda);
 	if (!cached) return NULL;
+	CpuFeatures *cpu_features = sema_current_cpu_features(context);
 	// If it has a function type, then we just use that for comparison.
 	if (func_type)
 	{
 		Type *raw = func_type->canonical->pointer->function.prototype->raw_type;
 		FOREACH(Decl *, candidate, original->func_decl.generated_lambda)
 		{
-			if (raw == candidate->type->function.prototype->raw_type &&
+			if (decl_get_cpu_features(candidate) == cpu_features &&
+				raw == candidate->type->function.prototype->raw_type &&
 				lambda_parameter_match(ct_lambda_parameters, candidate))
 			{
 				return candidate;
@@ -11897,7 +11915,8 @@ static inline Decl *sema_find_cached_lambda(SemaContext *context, Type *func_typ
 
 	FOREACH(Decl *, candidate, original->func_decl.generated_lambda)
 	{
-		if (sema_may_reuse_lambda(candidate, types) &&
+		if (decl_get_cpu_features(candidate) == cpu_features &&
+			sema_may_reuse_lambda(candidate, types) &&
 			lambda_parameter_match(ct_lambda_parameters, candidate))
 		{
 			return candidate;
@@ -12125,6 +12144,16 @@ static inline bool sema_expr_analyse_lambda(SemaContext *context, Type *target_t
 	if (erase_decl)
 	{
 		RETURN_SEMA_ERROR(decl, "`@if` can't be placed on a lambda.");
+	}
+	if (decl_get_cpu_features(decl))
+	{
+		RETURN_SEMA_ERROR(decl, "'@cpufeat' and '@cputarget' can't be placed on a lambda, it has the CPU features of the function it is in.");
+	}
+	CpuFeatures *cpu_features = sema_current_cpu_features(context);
+	if (cpu_features)
+	{
+		if (!decl->attrs_resolved) decl_create_resolved_attributes(decl);
+		decl->attrs_resolved->cpu_features = cpu_features;
 	}
 	if (!sema_analyse_function_signature(context, decl, NULL, sig->abi, sig)) return false;
 	if (flat && flat->pointer->function.prototype->raw_type != decl->type->function.prototype->raw_type)

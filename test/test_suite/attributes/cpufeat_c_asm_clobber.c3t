@@ -1,0 +1,18 @@
+// #target: linux-x64
+// #backend: c
+// #opt: --use-stdlib=no
+module test;
+fn void base() @export
+{
+	asm @align { call &callee; }
+}
+fn void hot() @export @cpufeat("avx512f")
+{
+	asm @align { call &callee; }
+}
+fn void callee() @export {}
+
+/* #expect: test.c
+
+: "memory", "cc", "rax", "rcx", "rdx", "rsp", "rsi", "rdi", "r8", "r9", "r10", "r11" __C3_CLOBBER_SSE("xmm0") __C3_CLOBBER_SSE("xmm1") __C3_CLOBBER_SSE("xmm2") __C3_CLOBBER_SSE("xmm3") __C3_CLOBBER_SSE("xmm4") __C3_CLOBBER_SSE("xmm5") __C3_CLOBBER_SSE("xmm6") __C3_CLOBBER_SSE("xmm7") __C3_CLOBBER_SSE("xmm8") __C3_CLOBBER_SSE("xmm9") __C3_CLOBBER_SSE("xmm10") __C3_CLOBBER_SSE("xmm11") __C3_CLOBBER_SSE("xmm12") __C3_CLOBBER_SSE("xmm13") __C3_CLOBBER_SSE("xmm14") __C3_CLOBBER_SSE("xmm15") __C3_CLOBBER_AVX512("xmm16") __C3_CLOBBER_AVX512("xmm17") __C3_CLOBBER_AVX512("xmm18") __C3_CLOBBER_AVX512("xmm19") __C3_CLOBBER_AVX512("xmm20") __C3_CLOBBER_AVX512("xmm21") __C3_CLOBBER_AVX512("xmm22") __C3_CLOBBER_AVX512("xmm23") __C3_CLOBBER_AVX512("xmm24") __C3_CLOBBER_AVX512("xmm25") __C3_CLOBBER_AVX512("xmm26") __C3_CLOBBER_AVX512("xmm27") __C3_CLOBBER_AVX512("xmm28") __C3_CLOBBER_AVX512("xmm29") __C3_CLOBBER_AVX512("xmm30") __C3_CLOBBER_AVX512("xmm31") __C3_CLOBBER_AVX512("k0") __C3_CLOBBER_AVX512("k1") __C3_CLOBBER_AVX512("k2") __C3_CLOBBER_AVX512("k3") __C3_CLOBBER_AVX512("k4") __C3_CLOBBER_AVX512("k5") __C3_CLOBBER_AVX512("k6") __C3_CLOBBER_AVX512("k7"), "st", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)" __C3_CLOBBER_MMX("mm0") __C3_CLOBBER_MMX("mm1") __C3_CLOBBER_MMX("mm2") __C3_CLOBBER_MMX("mm3") __C3_CLOBBER_MMX("mm4") __C3_CLOBBER_MMX("mm5") __C3_CLOBBER_MMX("mm6") __C3_CLOBBER_MMX("mm7") __C3_CLOBBER_AMX("tmm0") __C3_CLOBBER_AMX("tmm1") __C3_CLOBBER_AMX("tmm2") __C3_CLOBBER_AMX("tmm3") __C3_CLOBBER_AMX("tmm4") __C3_CLOBBER_AMX("tmm5") __C3_CLOBBER_AMX("tmm6") __C3_CLOBBER_AMX("tmm7") __C3_CLOBBER_APX("r16") __C3_CLOBBER_APX("r17") __C3_CLOBBER_APX("r18") __C3_CLOBBER_APX("r19") __C3_CLOBBER_APX("r20") __C3_CLOBBER_APX("r21") __C3_CLOBBER_APX("r22") __C3_CLOBBER_APX("r23") __C3_CLOBBER_APX("r24") __C3_CLOBBER_APX("r25") __C3_CLOBBER_APX("r26") __C3_CLOBBER_APX("r27") __C3_CLOBBER_APX("r28") __C3_CLOBBER_APX("r29") __C3_CLOBBER_APX("r30") __C3_CLOBBER_APX("r31"));
+: "memory", "cc", "rax", "rcx", "rdx", "rsp", "rsi", "rdi", "r8", "r9", "r10", "r11", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15", "xmm16", "xmm17", "xmm18", "xmm19", "xmm20", "xmm21", "xmm22", "xmm23", "xmm24", "xmm25", "xmm26", "xmm27", "xmm28", "xmm29", "xmm30", "xmm31", "k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "st", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)" __C3_CLOBBER_MMX("mm0") __C3_CLOBBER_MMX("mm1") __C3_CLOBBER_MMX("mm2") __C3_CLOBBER_MMX("mm3") __C3_CLOBBER_MMX("mm4") __C3_CLOBBER_MMX("mm5") __C3_CLOBBER_MMX("mm6") __C3_CLOBBER_MMX("mm7") __C3_CLOBBER_AMX("tmm0") __C3_CLOBBER_AMX("tmm1") __C3_CLOBBER_AMX("tmm2") __C3_CLOBBER_AMX("tmm3") __C3_CLOBBER_AMX("tmm4") __C3_CLOBBER_AMX("tmm5") __C3_CLOBBER_AMX("tmm6") __C3_CLOBBER_AMX("tmm7") __C3_CLOBBER_APX("r16") __C3_CLOBBER_APX("r17") __C3_CLOBBER_APX("r18") __C3_CLOBBER_APX("r19") __C3_CLOBBER_APX("r20") __C3_CLOBBER_APX("r21") __C3_CLOBBER_APX("r22") __C3_CLOBBER_APX("r23") __C3_CLOBBER_APX("r24") __C3_CLOBBER_APX("r25") __C3_CLOBBER_APX("r26") __C3_CLOBBER_APX("r27") __C3_CLOBBER_APX("r28") __C3_CLOBBER_APX("r29") __C3_CLOBBER_APX("r30") __C3_CLOBBER_APX("r31"));

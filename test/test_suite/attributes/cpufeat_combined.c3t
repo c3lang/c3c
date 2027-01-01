@@ -1,0 +1,67 @@
+// #target: linux-x64
+// #opt: --x86cpu=baseline
+module test @export;
+import std;
+struct Foo { int a; }
+interface Bar { fn void run(); }
+struct Baz (Bar) { int a; }
+attrmacro @Fast(on) = @cpufeat(on, "avx2");
+fn void base() {}
+fn void repeated() @cpufeat("avx") @cpufeat("sha") {}
+fn void several() @cpufeat("avx", "sha") {}
+fn void feat_and_level() @cputarget("avx1") @cpufeat("sha") {}
+fn void two_levels() @cputarget("sse4") @cputarget("ssse3") {}
+fn void disabled() @cpufeat(false, "avx2") @cputarget(false, "avx512") {}
+fn void other_arch() @cpufeat(env::AARCH64, "dotprod") @cputarget(env::AARCH64, "M1") {}
+fn void one_enabled() @cpufeat(env::AARCH64, "dotprod") @cpufeat(env::X86_64, "avx2") {}
+fn void user_on() @Fast(true) {}
+fn void user_off() @Fast(false) {}
+fn void inlined() @inline @cpufeat("avx2") {}
+fn void not_inlined() @noinline @cpufeat("avx2") {}
+fn void Foo.method(&self) @cpufeat("avx2") {}
+fn void Foo.main(&self) @cpufeat("avx2") {}
+fn void Baz.run(&self) @dynamic @cpufeat("avx2") {}
+
+/* #expect: test.ll
+
+define void @test__Foo__method(ptr %0) #0 {
+
+define void @test__Foo__main(ptr %0) #0 {
+
+define void @test__Baz__run(ptr %0) #0 {
+
+define void @test__base() #1 {
+
+define void @test__repeated() #2 {
+
+define void @test__several() #2 {
+
+define void @test__feat_and_level() #3 {
+
+define void @test__two_levels() #4 {
+
+define void @test__disabled() #1 {
+
+define void @test__other_arch() #1 {
+
+define void @test__one_enabled() #0 {
+
+define void @test__user_on() #0 {
+
+define void @test__user_off() #1 {
+
+define void @test__inlined() #0 {
+
+define void @test__not_inlined() #5 {
+
+attributes #0 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+avx,+avx2,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }
+
+attributes #1 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3" }
+
+attributes #2 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+avx,+sha,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }
+
+attributes #3 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+avx,+cmov,+cx16,+cx8,+crc32,+fxsr,+mmx,+pclmul,+popcnt,+sahf,+sha,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+xsave" }
+
+attributes #4 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+cmov,+cx16,+cx8,+crc32,+fxsr,+mmx,+popcnt,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }
+
+attributes #5 = { noinline nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+avx,+avx2,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }
