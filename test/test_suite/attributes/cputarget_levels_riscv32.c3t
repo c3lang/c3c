@@ -1,0 +1,29 @@
+// #target: linux-riscv32
+module test @export;
+fn void f0() @cputarget("rvi") {}
+fn void f1() @cputarget("rvimac") {}
+fn void f2() @cputarget("rvimafc") {}
+fn void f3() @cputarget("rvgc") {}
+fn void f4() @cputarget("rvgcv") {}
+
+/* #expect: test.ll
+
+define void @test__f0() #0 {
+
+define void @test__f1() #1 {
+
+define void @test__f2() #2 {
+
+define void @test__f3() #3 {
+
+define void @test__f4() #4 {
+
+attributes #0 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+32bit,+i" }
+
+attributes #1 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+32bit,+i,+a,+c,+m" }
+
+attributes #2 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+32bit,+i,+a,+c,+f,+m" }
+
+attributes #3 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+32bit,+i,+a,+c,+d,+f,+m,+zba,+zbb,+zbs,+zicsr,+zifencei" }
+
+attributes #4 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+32bit,+i,+a,+c,+d,+f,+m,+v,+zba,+zbb,+zbs,+zfa,+zicsr,+zifencei" }

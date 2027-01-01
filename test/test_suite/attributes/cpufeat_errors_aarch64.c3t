@@ -1,0 +1,9 @@
+// #target: linux-aarch64
+module test;
+import std;
+fn void a1() @cpufeat("dotprod", "sha2") {}
+fn void a2() @cpufeat("avx2") {} // #error: The CPU feature 'avx2' does not exist on this target
+fn void a3() @cpufeat("dotprod", "avx2") {} // #error: The CPU feature 'avx2' does not exist on this target
+fn void a4() @cputarget("M1") {} // #error: The CPU level 'M1' does not exist on this target
+fn void a5() @cputarget("avx1") {} // #error: The CPU level 'avx1' does not exist on this target
+fn void a6() @cputarget(env::X86_64, "avx1") @cputarget(env::DARWIN, "M1") {}

@@ -1,0 +1,3 @@
+// #target: wasm32
+module test;
+fn void a() @cputarget("avx1") {} // #error: '@cputarget' cannot be used on WASM

@@ -406,10 +406,16 @@ static const char *c_function_attrs(Decl *fn, bool is_definition)
 		int c_prio    = prio == MAX_PRIORITY ? MAX_PRIORITY : MIN((int)prio + 101, MAX_PRIORITY - 1);
 		attrs         = str_printf("__C3_%s(%d) ", fn->func_decl.attr_init ? "INIT" : "FINI", c_prio);
 	}
-	if (fn->func_decl.attr_inline && is_definition) attrs = str_printf("%s__C3_INLINE ", attrs);
+	CpuFeatures *cpu_features = decl_get_cpu_features(fn);
+	if (fn->func_decl.attr_inline && is_definition && !cpu_features) attrs = str_printf("%s__C3_INLINE ", attrs);
 	if (fn->func_decl.attr_noinline) attrs = str_printf("%s__C3_NOINLINE ", attrs);
 	if (fn->func_decl.signature.attrs.noreturn) attrs = str_printf("%s__C3_NORETURN ", attrs);
 	if (fn->func_decl.attr_naked) attrs = str_printf("%s__C3_NAKED ", attrs);
+	if (cpu_features && asm_target_is_x86())
+	{
+		const char *features = target_cpu_features_as_gnu(cpu_features);
+		if (features[0]) attrs = str_printf("%s__C3_CPU(\"%s\") ", attrs, features);
+	}
 	switch (fn->func_decl.interrupt)
 	{
 		case INTERRUPT_NONE:

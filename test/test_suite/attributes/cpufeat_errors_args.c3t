@@ -1,0 +1,14 @@
+// #target: linux-x64
+module test;
+int g = 1;
+const String NAME = "avx2";
+fn void a1() @cpufeat(NAME) {}
+fn void a2() @cpufeat("av" +++ "x2") {}
+fn void a3() @cpufeat(g == 1, "avx2") {} // #error: Expected a
+fn void a4() @cpufeat("avx2", true) {} // #error: Expected a
+fn void a5() @cpufeat("") {} // #error: Unknown CPU feature ''
+fn void a6() @cpufeat("+avx2") {} // #error: Unknown CPU feature '+avx2'
+fn void a7() @cpufeat("avx2,fma") {} // #error: Unknown CPU feature 'avx2,fma'
+fn void a8() @cpufeat("AVX2") {} // #error: Unknown CPU feature 'AVX2'
+fn void a9() @cputarget(true) {} // #error: Expected a CPU level after the condition
+fn void a10() @cputarget(true, "avx1", "sse4") {} // #error: '@cputarget' only takes a single CPU level

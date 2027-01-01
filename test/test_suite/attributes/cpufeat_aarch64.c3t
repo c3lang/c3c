@@ -1,0 +1,35 @@
+// #target: linux-aarch64
+module test;
+import std;
+alias FnInt = fn int(int);
+attrmacro @Hot = @cpufeat(env::X86_64, "avx2"), @cpufeat(env::AARCH64, "dotprod"), @cpufeat($feat(RISCV64), "zfa");
+macro int @lam(int x) { FnInt f = fn int(int y) => y * 3; return f(x); }
+
+fn int base(int x) => @lam(x);
+fn int hot(int x) @Hot => @lam(x);
+fn int target(int x) @cputarget(env::X86_64, "avx1") @cputarget($feat(RISCV64), "rvgcv") => x;
+
+fn void main()
+{
+	base(1);
+	hot(1);
+	target(1);
+}
+
+/* #expect: test.ll
+
+define i32 @test.base(i32 %0) #0 {
+
+define i32 @test.hot(i32 %0) #1 {
+
+define i32 @test.target(i32 %0) #0 {
+
+define void @test.main() #0 {
+
+define internal i32 @"test.$lam$lambda1"(i32 %0) #0 {
+
+define internal i32 @"test.$lam$lambda2"(i32 %0) #1 {
+
+attributes #0 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+crc,+lse,+rdm,+fp-armv8,+neon" }
+
+attributes #1 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+crc,+lse,+rdm,+fp-armv8,+neon,+dotprod" }

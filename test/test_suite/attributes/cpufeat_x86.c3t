@@ -1,0 +1,24 @@
+// #target: linux-x86
+module test @export;
+fn void base() {}
+fn void feat() @cpufeat("sse2") {}
+fn void feat_implied() @cpufeat("avx2") {}
+fn void level() @cputarget("sse4") {}
+
+/* #expect: test.ll
+
+define void @test__base() #0 {
+
+define void @test__feat() #1 {
+
+define void @test__feat_implied() #2 {
+
+define void @test__level() #3 {
+
+attributes #0 = { nounwind uwtable "no-trapping-math"="true" }
+
+attributes #1 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+sse,+sse2" }
+
+attributes #2 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+avx,+avx2,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }
+
+attributes #3 = { nounwind uwtable "no-trapping-math"="true" "target-features"="+cmov,+cx16,+cx8,+crc32,+fxsr,+mmx,+popcnt,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }

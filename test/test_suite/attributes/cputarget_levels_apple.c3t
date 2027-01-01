@@ -1,0 +1,49 @@
+// #target: macos-aarch64
+module test @export;
+fn void f0() @cputarget("A7") {}
+fn void f1() @cputarget("A12") {}
+fn void f2() @cputarget("A13") {}
+fn void f3() @cputarget("A14") {}
+fn void f4() @cputarget("A15") {}
+fn void f5() @cputarget("A16") {}
+fn void f6() @cputarget("A18") {}
+fn void f7() @cputarget("M1") {}
+fn void f8() @cputarget("M2") {}
+fn void f9() @cputarget("M3") {}
+fn void f10() @cputarget("M4") {}
+
+/* #expect: test.ll
+
+define void @test__f0() #0 {
+
+define void @test__f1() #1 {
+
+define void @test__f2() #2 {
+
+define void @test__f3() #3 {
+
+define void @test__f4() #4 {
+
+define void @test__f5() #4 {
+
+define void @test__f6() #5 {
+
+define void @test__f7() #3 {
+
+define void @test__f8() #4 {
+
+define void @test__f9() #4 {
+
+define void @test__f10() #5 {
+
+attributes #0 = { nounwind ssp uwtable(sync) "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-m1" "target-features"="+fp-armv8,+neon,+aes,+sha2" }
+
+attributes #1 = { nounwind ssp uwtable(sync) "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-m1" "target-features"="+crc,+lse,+rdm,+fp-armv8,+neon,+aes,+ccpp,+complxnum,+fullfp16,+jsconv,+pauth,+ras,+rcpc,+sha2" }
+
+attributes #2 = { nounwind ssp uwtable(sync) "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-m1" "target-features"="+crc,+lse,+rdm,+fp-armv8,+neon,+aes,+ccpp,+complxnum,+dit,+dotprod,+flagm,+fp16fml,+fullfp16,+jsconv,+pauth,+ras,+rcpc,+sha2,+sha3" }
+
+attributes #3 = { nounwind ssp uwtable(sync) "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-m1" "target-features"="+crc,+lse,+rdm,+fp-armv8,+neon,+aes,+altnzcv,+ccdp,+ccpp,+complxnum,+dit,+dotprod,+flagm,+fp16fml,+fptoint,+fullfp16,+jsconv,+pauth,+predres,+ras,+rcpc,+sb,+sha2,+sha3,+ssbs" }
+
+attributes #4 = { nounwind ssp uwtable(sync) "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-m1" "target-features"="+crc,+lse,+rdm,+fp-armv8,+neon,+aes,+altnzcv,+bf16,+bti,+ccdp,+ccpp,+complxnum,+dit,+dotprod,+flagm,+fp16fml,+fpac,+fptoint,+fullfp16,+i8mm,+jsconv,+pauth,+predres,+ras,+rcpc,+sb,+sha2,+sha3,+ssbs" }
+
+attributes #5 = { nounwind ssp uwtable(sync) "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="apple-m1" "target-features"="+crc,+lse,+rdm,+fp-armv8,+neon,+aes,+altnzcv,+bf16,+bti,+ccdp,+ccpp,+complxnum,+dit,+dotprod,+flagm,+fp16fml,+fpac,+fptoint,+fullfp16,+i8mm,+jsconv,+pauth,+predres,+ras,+rcpc,+sb,+sha2,+sha3,+sme,+sme2,+sme-f64f64,+sme-i16i64,+wfxt" }

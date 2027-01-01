@@ -1,0 +1,45 @@
+// #target: linux-x64
+// #opt: --x86cpu=baseline
+module test @export;
+struct Foo { int a; }
+fn int hot(int x) @inline @cpufeat("avx2") => x;
+fn int warm(int x) @cpufeat("avx2") => x;
+fn void nothing() @inline @cpufeat("avx2") {}
+fn int gen(Type x) <Type> @inline @cpufeat("avx2") => 1;
+fn int Foo.hot(&self) @inline @cpufeat("avx2") => self.a;
+alias hot_alias = hot;
+macro bool @has() => $defined(hot(1));
+
+fn void base(Foo* f)
+{
+	$assert !$defined(hot(1));
+	$assert !$defined(hot_alias(1));
+	$assert !$defined(nothing());
+	$assert !$defined(gen{int}(1));
+	$assert !$defined(f.hot());
+	$assert !$defined(warm(1) @inline);
+	$assert !@has();
+	$assert $defined(hot);
+	$assert $defined(hot(1) @noinline);
+	$assert $defined(warm(1));
+}
+
+fn void fast(Foo* f) @cputarget("avx2-v1")
+{
+	$assert $defined(hot(1));
+	$assert $defined(hot_alias(1));
+	$assert $defined(nothing());
+	$assert $defined(gen{int}(1));
+	$assert $defined(f.hot());
+	$assert $defined(warm(1) @inline);
+	$assert @has();
+}
+
+fn int choose(int x)
+{
+	$if $defined(hot(x)):
+		return hot(x);
+	$else
+		return warm(x);
+	$endif
+}

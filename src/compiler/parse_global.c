@@ -1492,7 +1492,16 @@ static inline bool parse_attribute_list(ParseContext *c, Attr ***attributes_ref,
 				*visibility_ref = visibility = parsed_visibility;
 				continue;
 			}
-			if (attr->attr_kind == ATTRIBUTE_TAG || attr->attr_kind == ATTRIBUTE_FEAT) goto ADD;
+			switch (attr->attr_kind)
+			{
+				case ATTRIBUTE_CPUFEAT:
+				case ATTRIBUTE_CPUTARGET:
+				case ATTRIBUTE_FEAT:
+				case ATTRIBUTE_TAG:
+					goto ADD;
+				default:
+					break;
+			}
 		}
 		const char *name = attr->name;
 		FOREACH(Attr *, other_attr, *attributes_ref)

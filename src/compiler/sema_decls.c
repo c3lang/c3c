@@ -3440,6 +3440,50 @@ INLINE bool sema_analyse_attribute_bool_const(SemaContext *context, Expr *expr)
 	return true;
 }
 
+static bool sema_update_cpu_features(SemaContext *context, ResolvedAttrData *attr_data, Attr *attr)
+{
+	bool is_level = attr->attr_kind == ATTRIBUTE_CPUTARGET;
+	const char *kind = is_level ? "CPU level" : "CPU feature";
+	Expr **args = attr->exprs;
+	int arg_count = vec_size(args);
+	if (!arg_count) RETURN_SEMA_ERROR(attr, "'%s' requires a %s, e.g. '%s(env::X86_64, \"%s\")'.", attr->name, kind, attr->name, is_level ? "avx2-v1" : "avx2");
+	if (!sema_analyse_expr_rvalue(context, args[0])) return false;
+	int start = 0;
+	bool enabled = true;
+	if (expr_is_const_bool(args[0]))
+	{
+		start = 1;
+		enabled = args[0]->const_expr.b;
+		if (arg_count == 1) RETURN_SEMA_ERROR(attr, "Expected a %s after the condition.", kind);
+	}
+	if (is_level && arg_count > start + 1) RETURN_SEMA_ERROR(args[start + 1], "'%s' only takes a single %s.", attr->name, kind);
+	if (enabled)
+	{
+		if (arch_is_wasm(compiler.platform.arch))
+		{
+			RETURN_SEMA_ERROR(attr, "'%s' cannot be used on WASM, where CPU features always apply to the entire module.", attr->name);
+		}
+		if (!compiler.platform.cpu_feature_names) RETURN_SEMA_ERROR(attr, "'%s' is not supported on this target.", attr->name);
+	}
+	for (int i = start; i < arg_count; i++)
+	{
+		Expr *arg = args[i];
+		if (!sema_analyse_attribute_string_const(context, arg)) return false;
+		const char *name = arg->const_expr.bytes.ptr;
+		bool exists = is_level ? target_cpu_level_exists(name) : target_cpu_feature_exists(name);
+		if (!exists) RETURN_SEMA_ERROR(arg, "Unknown %s '%s'.", kind, name);
+		if (!enabled) continue;
+		if (str_eq(name, "soft-float") || str_eq(name, "thumb-mode") || str_eq(name, "e") || str_eq(name, "32bit") || str_eq(name, "64bit"))
+		{
+			RETURN_SEMA_ERROR(arg, "'%s' changes the ABI or instruction set and cannot be set for a single function.", name);
+		}
+		if (!attr_data->cpu_features) attr_data->cpu_features = CALLOCS(CpuFeatures);
+		bool added = is_level ? target_cpu_level_add(attr_data->cpu_features, name) : target_cpu_feature_add(attr_data->cpu_features, name);
+		if (!added) RETURN_SEMA_ERROR(arg, "The %s '%s' does not exist on this target.", kind, name);
+	}
+	return true;
+}
+
 INLINE StackProtector stack_protector_from_string(const char *name)
 {
 	if (str_eq(name, "none")) return STACK_PROTECTOR_NONE;
@@ -3482,6 +3526,8 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 			[ATTRIBUTE_COMPACT] = ATTR_STRUCT | ATTR_UNION,
 			[ATTRIBUTE_CONST] = ATTR_MACRO,
 			[ATTRIBUTE_CONSTINIT] = ATTR_TYPEDEF | ATTR_ENUM,
+			[ATTRIBUTE_CPUFEAT] = ATTR_FUNC,
+			[ATTRIBUTE_CPUTARGET] = ATTR_FUNC,
 			[ATTRIBUTE_DEPRECATED] = (AttributeDomain)~(ATTR_CALL | ATTR_PARAM),
 			[ATTRIBUTE_DYNAMIC] = ATTR_FUNC,
 			[ATTRIBUTE_EXPORT] = ATTR_FUNC | ATTR_GLOBAL | ATTR_CONST | USER_DEFINED_TYPES | ATTR_ALIAS,
@@ -3543,7 +3589,8 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 	int args = vec_size(attr->exprs);
 
 	// Check that attributes aren't more than 1 on most attributes.
-	if (args > 1 && type != ATTRIBUTE_LINK && type != ATTRIBUTE_TAG && type != ATTRIBUTE_WASM && type != ATTRIBUTE_FEAT)
+	if (args > 1 && type != ATTRIBUTE_LINK && type != ATTRIBUTE_TAG && type != ATTRIBUTE_WASM && type != ATTRIBUTE_FEAT
+		&& type != ATTRIBUTE_CPUFEAT && type != ATTRIBUTE_CPUTARGET)
 	{
 		RETURN_SEMA_ERROR(attr->exprs[1], "Too many arguments for the attribute.");
 	}
@@ -3784,6 +3831,10 @@ static bool sema_analyse_attribute(SemaContext *context, ResolvedAttrData *attr_
 			sig_ref->attrs.format = val + 1;
 			return true;
 		}
+		case ATTRIBUTE_CPUFEAT:
+		case ATTRIBUTE_CPUTARGET:
+			if (decl->name == kw_main && !decl->func_decl.type_parent) RETURN_SEMA_ERROR(attr, "The main function may not be marked '%s'.", attr->name);
+			return sema_update_cpu_features(context, attr_data, attr);
 		case ATTRIBUTE_LINK:
 			if (args < 1) RETURN_SEMA_ERROR(attr, "'@link' requires at least one argument.");
 			Expr *cond = args > 1 ? attr->exprs[0] : NULL;
@@ -4169,7 +4220,7 @@ bool sema_analyse_attributes(SemaContext *context, Decl *decl, Attr **attrs, Att
 	if (*erase_decl) return true;
 	decl->resolved_attributes = true;
 	if (compiler.build.docgen) data.source = attrs;
-	if (data.tags || data.deprecated || data.links || data.section || data.overload || data.wasm_module || data.source)
+	if (data.tags || data.deprecated || data.links || data.section || data.overload || data.wasm_module || data.cpu_features || data.source)
 	{
 		ResolvedAttrData *copy = MALLOCS(ResolvedAttrData);
 		*copy = data;

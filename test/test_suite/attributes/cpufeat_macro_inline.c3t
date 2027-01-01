@@ -1,0 +1,7 @@
+// #target: linux-x64
+// #opt: --x86cpu=baseline
+module test;
+fn void hot() @inline @cpufeat("avx2") {}
+macro @call() { hot(); } // #error: 'hot' cannot be inlined here
+fn void ok() @cputarget("avx2-v1") { hot(); @call(); }
+fn void bad() { @call(); }

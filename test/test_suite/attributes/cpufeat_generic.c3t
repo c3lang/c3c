@@ -1,0 +1,22 @@
+// #target: linux-x64
+// #opt: --x86cpu=baseline
+module test @export;
+fn Type add(Type a, Type b) <Type> @cpufeat("avx2") => a + b;
+fn Type sub(Type a, Type b) <Type> => a - b;
+fn void run() @export
+{
+	add{int}(1, 2);
+	sub{int}(1, 2);
+}
+
+/* #expect: test.ll
+
+define void @test__run() #0 {
+
+define weak i32 @"test__add$int$"(i32 %0, i32 %1) #1 comdat {
+
+define weak i32 @"test__sub$int$"(i32 %0, i32 %1) #0 comdat {
+
+attributes #0 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3" }
+
+attributes #1 = { nounwind uwtable "no-trapping-math"="true" "target-cpu"="x86-64" "target-features"="-sse3,+avx,+avx2,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3" }

@@ -1,0 +1,27 @@
+// #target: linux-x64
+// #opt: --x86cpu=baseline
+module test;
+
+alias VoidFn = fn void();
+
+fn void hot() @inline @cpufeat("avx2") {}
+fn void hot2() @cpufeat("avx2") {}
+fn void inherits() @cpufeat("avx2", "fma") { hot(); hot2() @inline; }
+fn void no_inline() { hot() @noinline; hot2(); }
+
+fn void a1()
+{
+	hot(); // #error: 'hot' cannot be inlined here
+}
+fn void a2()
+{
+	hot2() @inline; // #error: 'hot2' cannot be inlined here
+}
+fn void a3() @cpufeat("avx")
+{
+	hot(); // #error: 'hot' cannot be inlined here
+}
+fn void b1()
+{
+	VoidFn f = fn void() @cpufeat("avx2") {}; // #error: can't be placed on a lambda
+}

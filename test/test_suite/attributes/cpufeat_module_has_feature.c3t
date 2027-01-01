@@ -1,0 +1,5 @@
+// #target: linux-x64
+// #opt: --x86cpu=avx2-v1
+module test;
+fn void hot() @inline @cpufeat("avx2") {}
+fn void base() { hot(); }

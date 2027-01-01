@@ -1,0 +1,7 @@
+// #target: linux-riscv64
+module test;
+fn void a1() @cpufeat("v") {}
+fn void a2() @cpufeat("e") {} // #error: 'e' changes the ABI
+fn void a3() @cpufeat("32bit") {} // #error: '32bit' changes the ABI
+fn void a4() @cpufeat("64bit") {} // #error: '64bit' changes the ABI
+fn void a5() @cputarget("avx2-v1") {} // #error: The CPU level 'avx2-v1' does not exist on this target

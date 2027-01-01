@@ -1486,6 +1486,11 @@ void llvm_append_function_attributes(GenContext *c, Decl *decl)
 	LLVMValueRef function = decl->backend_ref;
 	ABIArgInfo *ret_abi_info = prototype->ret_abi_info;
 	llvm_add_common_function_attributes(c, function);
+	CpuFeatures *cpu_features = decl_get_cpu_features(decl);
+	if (cpu_features)
+	{
+		llvm_attribute_add_string(c, function, "target-features", target_cpu_features_extend(cpu_features), -1);
+	}
 	llvm_emit_param_attributes(c, function, ret_abi_info, true, 0, 0, NULL);
 	llvm_emit_stack_protector_attributes(c, function, decl);
 	llvm_emit_stack_probe_attributes(c, function, decl);
