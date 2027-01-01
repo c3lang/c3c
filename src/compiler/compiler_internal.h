@@ -1217,9 +1217,8 @@ typedef struct
 typedef struct
 {
 	Expr *inner;
-	AstId cleanup;
-	BlockExit **in_block;
-} ExprGuard;
+	AstId handler;
+} ExprThrowHandling;
 
 
 typedef struct
@@ -1370,7 +1369,6 @@ struct Expr_
 		Decl *member_get_expr;                      // 8
 		OperatorOverload overload_expr;             // 4
 		ExprPointerOffset pointer_offset_expr;
-		ExprGuard rethrow_expr;                     // 16
 		ExprSliceAssign slice_assign_expr;          // 8
 		ExprSubscriptAssign subscript_assign_expr;
 		ExprSubscript subscript_expr;               // 12
@@ -1385,6 +1383,7 @@ struct Expr_
 		Expr** try_unwrap_chain_expr;               // 8
 		ExprTry try_expr;                          // 24
 		ExprUnresolvedTry unresolved_try_expr;     // 24
+		ExprThrowHandling throw_handling_expr;
 		TypeInfo *type_expr;                        // 8
 		TypeInfo *typeid_expr;                      // 8
 		ExprTypeidInfo typeid_info_expr;            // 8
@@ -2282,6 +2281,7 @@ extern const char *kw_cname;
 extern const char *kw_description;
 extern const char *kw_default_value;
 extern const char *kw_drop;
+extern const char *kw_emit;
 extern const char *kw_excuse;
 extern const char *kw_generic_args;
 extern const char *kw_generic_qname;
@@ -2316,6 +2316,7 @@ extern const char *kw_qname;
 extern const char *kw_return;
 extern const char *kw_self;
 extern const char *kw_set;
+extern const char *kw_simd;
 extern const char *kw_size;
 extern const char *kw_compiler_rt;
 extern const char *kw_std;
@@ -4389,6 +4390,7 @@ static inline void expr_set_loc(Expr *expr, SourceLocId loc)
 		case EXPR_POINTER_OFFSET:
 		case EXPR_POST_UNARY:
 		case EXPR_RETHROW:
+		case EXPR_THROW_HANDLING:
 		case EXPR_RETVAL:
 		case EXPR_SLICE:
 		case EXPR_SLICE_ASSIGN:

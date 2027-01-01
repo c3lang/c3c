@@ -44,11 +44,11 @@ fn Tiny f_agg_tiny_ret()
 	return {1, 2, 3, 4};
 }
 
-typedef Char4v = char[<4>] @simd;
-typedef Char8v = char[<8>] @simd;
-typedef Char16v = char[<16>] @simd;
-typedef Int1v = int[<1>] @simd;
-typedef Long1v = long[<1>] @simd;
+typedef Char4v = char[<4:simd>];
+typedef Char8v = char[<8:simd>];
+typedef Char16v = char[<16:simd>];
+typedef Int1v = int[<1:simd>];
+typedef Long1v = long[<1:simd>];
 
 fn void f_vec_tiny_v4i8(Char4v x)
 {

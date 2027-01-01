@@ -1,0 +1,21 @@
+// #target: linux-x64
+// #backend: c
+// #opt: --use-stdlib=no
+module test;
+faultdef VISIBLE;
+faultdef SECRET @obfuscate;
+faultdef HIDDEN @local;
+
+fn int? visible() @export => VISIBLE~;
+fn int? secret() @export => SECRET~;
+fn int? hidden() @export => HIDDEN~;
+
+/* #expect: __c3_runtime.c
+
+__asm__("test.VISIBLE") = { "test::VISIBLE", 13 };
+__asm__("test.SECRET") = { "<FAULT>", 7 };
+__asm__("test.HIDDEN.c_fault_symbols.4.10") = { "test::HIDDEN", 12 };
+
+/* #expect: test.c
+
+extern const c3string_t __c3_fault_test__VISIBLE __asm__("test.VISIBLE");

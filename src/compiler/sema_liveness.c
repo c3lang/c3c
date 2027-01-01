@@ -336,8 +336,10 @@ RETRY:
 			sema_trace_decl_liveness(m, declptr(expr->call_expr.func_ref));
 			return;
 		}
+		case EXPR_THROW_HANDLING:
+			expr = expr->throw_handling_expr.inner;
+			goto RETRY;
 		case EXPR_FORCE_UNWRAP:
-		case EXPR_RETHROW:
 		case EXPR_OPTIONAL:
 		case EXPR_VECTOR_TO_ARRAY:
 		case EXPR_SLICE_TO_VEC_ARRAY:

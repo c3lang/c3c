@@ -351,7 +351,7 @@ const char *type_to_error_string(Type *type)
 		case TYPE_VECTOR:
 			return str_printf("%s[<%llu>]", type_to_error_string(type->array.base), (unsigned long long)type->array.len);
 		case TYPE_SIMD_VECTOR:
-			return str_printf("%s[<%llu>] @simd", type_to_error_string(type->array.base), (unsigned long long)type->array.len);
+			return str_printf("%s[<%llu:simd>]", type_to_error_string(type->array.base), (unsigned long long)type->array.len);
 		case TYPE_TYPEINFO:
 			return "typeinfo";
 		case TYPE_TYPEID:
@@ -423,7 +423,7 @@ static const char *type_to_error_string_with_path(Type *type)
 		case TYPE_VECTOR:
 			return str_printf("%s[<%llu>]", type_to_error_string_with_path(type->array.base), (unsigned long long)type->array.len);
 		case TYPE_SIMD_VECTOR:
-			return str_printf("%s[<%llu>] @simd", type_to_error_string_with_path(type->array.base), (unsigned long long)type->array.len);
+			return str_printf("%s[<%llu:simd>]", type_to_error_string_with_path(type->array.base), (unsigned long long)type->array.len);
 		case TYPE_TYPEINFO:
 			return "typeinfo";
 		case TYPE_TYPEID:
@@ -1380,7 +1380,7 @@ static Type *type_create_array(Type *element_type, ArrayIndex len, TypeKind kind
 			vec_arr->array.len = len;
 			break;
 		case TYPE_SIMD_VECTOR:
-			vec_arr = type_new(kind, str_printf("%s[<%llu>] @simd", element_type->name, (unsigned long long)len));
+			vec_arr = type_new(kind, str_printf("%s[<%llu:simd>]", element_type->name, (unsigned long long)len));
 			vec_arr->array.base = element_type;
 			vec_arr->array.len = len;
 			break;
@@ -1672,7 +1672,7 @@ void type_setup(PlatformTarget *target)
 	type_create_alias("iptr", &t.iptr, type_int_signed_by_bitsize(target->width_pointer));
 
 	alignment_slice = MAX(type_abi_alignment(&t.voidstar), type_abi_alignment(t.usz.canonical));
-	size_slice = (int)(alignment_slice * 2);
+	size_slice = (int)type_size(&t.voidstar) * 2;
 	type_init("fault", &t.fault, TYPE_ANYFAULT, target->width_pointer, target->align_pointer);
 	type_chars = type_get_slice(type_char);
 	type_wildcard_optional = type_get_optional(type_wildcard);

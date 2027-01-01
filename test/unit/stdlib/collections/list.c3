@@ -32,7 +32,7 @@ fn void veclist()
     }
 }
 
-alias Vec4 = int[<4>] @simd;
+alias Vec4 = int[<4:simd>];
 fn void veclist_simd()
 {
 	List{Vec4} values;

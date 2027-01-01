@@ -2,8 +2,8 @@
 module std::test;
 import std::io;
 
-typedef Vc2 = float[<2>] @simd;
-typedef Vc4 = float[<4>] @simd;
+typedef Vc2 = float[<2:simd>];
+typedef Vc4 = float[<4:simd>];
 struct Matrix2x2
 {
 	union

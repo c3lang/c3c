@@ -1,7 +1,7 @@
 // #opt: --use-stdlib=no
 // #target: macos-x64
 module test;
-typedef Int2V = int[<2>] @simd;
+typedef Int2V = int[<2:simd>];
 
 fn Int2V foo(int x)
 {

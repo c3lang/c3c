@@ -844,7 +844,6 @@ static bool sema_binary_is_expr_lvalue(SemaContext *context, Expr *top_expr, Exp
 		case EXPR_PTR_ACCESS:
 		case EXPR_PTR_TO_INT:
 		case EXPR_RECAST:
-		case EXPR_RETHROW:
 		case EXPR_RETVAL:
 		case EXPR_RVALUE:
 		case EXPR_SCALAR_TO_VECTOR:
@@ -857,6 +856,7 @@ static bool sema_binary_is_expr_lvalue(SemaContext *context, Expr *top_expr, Exp
 		case EXPR_SUBSCRIPT_ADDR:
 		case EXPR_TERNARY:
 		case EXPR_TEST_HOOK:
+		case EXPR_THROW_HANDLING:
 		case EXPR_TRY:
 		case EXPR_TRY_UNWRAP_CHAIN:
 		case EXPR_TWO:
@@ -994,7 +994,6 @@ bool expr_may_ref(Expr *expr)
 		case EXPR_POINTER_OFFSET:
 		case EXPR_POISONED:
 		case EXPR_POST_UNARY:
-		case EXPR_RETHROW:
 		case EXPR_RETVAL:
 		case EXPR_SLICE_ASSIGN:
 		case EXPR_SLICE_COPY:
@@ -1002,6 +1001,7 @@ bool expr_may_ref(Expr *expr)
 		case EXPR_STRINGIFY:
 		case EXPR_TERNARY:
 		case EXPR_TEST_HOOK:
+		case EXPR_THROW_HANDLING:
 		case EXPR_TRY:
 		case EXPR_TRY_UNWRAP_CHAIN:
 		case EXPR_TYPEID_INFO:
@@ -3384,6 +3384,22 @@ static inline bool sema_analyse_macro_params(SemaContext *context, SemaContext *
 	return true;
 }
 
+static void sema_rewrite_throw_handling(Expr *expr, Expr *inner, AstId cleanup, BlockExit **block_exit)
+{
+	Expr *last_fault = expr_new(EXPR_LAST_FAULT, expr->loc);
+	last_fault->type = type_fault;
+	last_fault->resolve_status = RESOLVE_DONE;
+	Expr *fault = expr_new(EXPR_OPTIONAL, expr->loc);
+	fault->inner_expr = last_fault;
+	fault->type = type_get_optional(type_void);
+	fault->resolve_status = RESOLVE_DONE;
+	Ast *exit = new_ast(block_exit ? AST_BLOCK_EXIT_STMT : AST_RETURN_STMT, expr->loc);
+	exit->return_stmt.expr = fault;
+	exit->return_stmt.block_exit_ref = block_exit;
+	if (cleanup) ast_last(astptr(cleanup))->next = astid(exit);
+	expr->expr_kind = EXPR_THROW_HANDLING;
+	expr->throw_handling_expr = (ExprThrowHandling) { .inner = inner, .handler = cleanup ? cleanup : astid(exit) };
+}
 bool sema_expr_analyse_macro_call(SemaContext *context, Expr *call_expr, Expr *struct_var, Decl *decl,
 								  bool call_var_optional, bool *no_match_ref)
 {
@@ -3714,9 +3730,8 @@ NOT_CT:
 		Expr *value = inner;
 		if (optional_return)
 		{
-			value = expr_new_expr(EXPR_RETHROW, inner);
-			value->rethrow_expr.inner = inner;
-			value->rethrow_expr.in_block = block_exit;
+			value = expr_new_expr(EXPR_THROW_HANDLING, inner);
+			sema_rewrite_throw_handling(value, inner, 0, block_exit);
 			value->type = type_no_optional(rtype);
 			value->resolve_status = RESOLVE_DONE;
 		}
@@ -9865,7 +9880,7 @@ static bool sema_rewrite_slice_comparison(SemaContext *context, Expr *expr, Expr
 	{
 		Expr *expr_var = expr_variable(left_var);
 		Expr *rethrow = expr_new(EXPR_RETHROW, left->loc);
-		rethrow->rethrow_expr.inner = expr_var;
+		rethrow->inner_expr = expr_var;
 		context->active_scope.flags |= SCOPE_COMPARISON;
 		if (!sema_analyse_expr(context, rethrow, EVAL_PLAIN)) goto EXIT;
 		context->active_scope.flags &= ~SCOPE_COMPARISON;
@@ -9875,7 +9890,7 @@ static bool sema_rewrite_slice_comparison(SemaContext *context, Expr *expr, Expr
 	{
 		Expr *expr_var = expr_variable(right_var);
 		Expr *rethrow = expr_new(EXPR_RETHROW, right->loc);
-		rethrow->rethrow_expr.inner = expr_var;
+		rethrow->inner_expr = expr_var;
 		context->active_scope.flags |= SCOPE_COMPARISON;
 		if (!sema_analyse_expr(context, rethrow, EVAL_PLAIN)) goto EXIT;
 		context->active_scope.flags &= ~SCOPE_COMPARISON;
@@ -11288,7 +11303,7 @@ static inline bool sema_expr_analyse_rethrow(SemaContext *context, Expr *expr, T
 	{
 		RETURN_SEMA_ERROR(expr, "Rethrows using '!' is not allowed in contracts.");
 	}
-	Expr *inner = expr->rethrow_expr.inner;
+	Expr *inner = expr->inner_expr;
 	if (!sema_analyse_expr_rvalue(context, inner)) return false;
 
 	if (context->active_scope.in_defer) RETURN_SEMA_ERROR(expr, "Rethrows are not allowed inside of defers.");
@@ -11314,13 +11329,11 @@ static inline bool sema_expr_analyse_rethrow(SemaContext *context, Expr *expr, T
 			}
 		}
 		vec_add(context->block_returns, NULL);
-		expr->rethrow_expr.in_block = context->block_exit_ref;
-		expr->rethrow_expr.cleanup = context_get_defers(context, context->block_return_defer, false);
+		sema_rewrite_throw_handling(expr, inner, context_get_defers(context, context->block_return_defer, false), context->block_exit_ref);
 	}
 	else
 	{
-		expr->rethrow_expr.cleanup = context_get_defers(context, 0, false);
-		expr->rethrow_expr.in_block = NULL;
+		sema_rewrite_throw_handling(expr, inner, context_get_defers(context, 0, false), NULL);
 		if (context->rtype && context->rtype->type_kind != TYPE_OPTIONAL)
 		{
 			// Sometimes people write "int? foo = bar()!;" which is likely a mistake.
@@ -12406,8 +12419,8 @@ static inline bool sema_expr_analyse_ct_defined(SemaContext *context, Expr *expr
 					success = IS_OPTIONAL(main_expr->inner_expr);
 					break;
 			case EXPR_RETHROW:
-					if (!sema_analyse_expr_rvalue(active_context, main_expr->rethrow_expr.inner)) goto FAIL;
-					success = IS_OPTIONAL(main_expr->rethrow_expr.inner);
+					if (!sema_analyse_expr_rvalue(active_context, main_expr->inner_expr)) goto FAIL;
+					success = IS_OPTIONAL(main_expr->inner_expr);
 					break;
 			case EXPR_OPTIONAL:
 					if (!sema_expr_analyse_optional(active_context, main_expr, &failed))
@@ -12529,6 +12542,7 @@ static inline bool sema_expr_analyse_ct_defined(SemaContext *context, Expr *expr
 			case EXPR_SLICE_LEN:
 			case EXPR_VECTOR_FROM_ARRAY:
 			case EXPR_RVALUE:
+			case EXPR_THROW_HANDLING:
 			case EXPR_RECAST:
 			case EXPR_MAKE_ANY:
 			case EXPR_DISCARD:
@@ -12913,6 +12927,7 @@ static inline bool sema_analyse_expr_dispatch(SemaContext *context, Expr *expr, 
 		case EXPR_BUILTIN_ACCESS:
 		case EXPR_SLICE_COPY:
 		case EXPR_BITASSIGN:
+		case EXPR_THROW_HANDLING:
 			// Created during semantic analysis
 			UNREACHABLE
 		case EXPR_MACRO_BLOCK:
@@ -13395,6 +13410,7 @@ IDENT_CHECK:;
 		case EXPR_PTR_ACCESS:
 		case EXPR_PTR_TO_INT:
 		case EXPR_RETHROW:
+		case EXPR_THROW_HANDLING:
 		case EXPR_RETVAL:
 		case EXPR_RVALUE:
 		case EXPR_SCALAR_TO_VECTOR:

@@ -561,8 +561,8 @@ RETRY:
 		case EXPR_FORCE_UNWRAP:
 			expr = expr->inner_expr;
 			goto RETRY;
-		case EXPR_RETHROW:
-			expr = expr->rethrow_expr.inner;
+		case EXPR_THROW_HANDLING:
+			expr = expr->throw_handling_expr.inner;
 			goto RETRY;
 		case EXPR_UNARY:
 		{
@@ -2166,7 +2166,7 @@ static void cast_int_to_enum(Expr *expr, Type *type)
 		return;
 	}
 
-	Expr *inner = copy_expr_single(expr);
+	Expr *inner = expr_copy(expr);
 	expr->expr_kind = EXPR_ENUM_FROM_ORD;
 	expr->inner_expr = inner;
 	expr->type = type;

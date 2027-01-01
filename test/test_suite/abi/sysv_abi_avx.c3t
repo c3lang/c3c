@@ -17,8 +17,8 @@ fn void callit()
 	take_stringref(s);
 }
 
-typedef Mm256 = float[<8>] @simd;
-typedef Mm512 = float[<16>] @simd;
+typedef Mm256 = float[<8:simd>];
+typedef Mm512 = float[<16:simd>];
 extern fn Mm256 get_m256();
 extern fn void take_m256(Mm256 x);
 extern fn Mm512 get_m512();

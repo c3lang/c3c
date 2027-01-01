@@ -22,7 +22,7 @@ const char VERSION = 0x13;
 const bool USE_THREADING = !$feat(ARGON2_FORCE_SEQUENTIAL) && (env::POSIX || env::WIN32);
 
 <* Used for attempts at automatic C3 SIMD optimization with 256-bit vectors. *>
-typedef SimdVec @local = ulong[<4>] @simd;
+typedef SimdVec @local = ulong[<4:simd>];
 
 <* Values for this enumeration are sourced from the spec as variable `y` in the input configuration. *>
 constset Argon2Algorithm : inline uint

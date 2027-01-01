@@ -28,6 +28,12 @@ typedef enum
 	BE_PAIR,
 } BackendValueKind;
 
+typedef struct NullCheckPair_
+{
+	Decl *decl;
+	LLVMValueRef value;
+} NullCheckPair;
+
 typedef struct
 {
 	BackendValueKind kind : 5;

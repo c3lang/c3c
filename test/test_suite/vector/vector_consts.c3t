@@ -1,7 +1,7 @@
 // #target: macos-x64
 module foo;
 import std::math;
-typedef Char8 = inline char[<8>] @simd;
+typedef Char8 = inline char[<8:simd>];
 fn int x(Char8 a, Char8 b)
 {
 	bool[<8>] z = a.comp_eq(b);

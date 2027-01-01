@@ -6,7 +6,8 @@ struct Natural @packed { char a; char b; ushort c; uint d; }
 struct Unaligned @packed { char a; uint b @align(2); char c; }
 struct Wide @align(16) { int a; }
 struct Plain { char a; int b; }
-struct Vecs { int[<4>] v; int[<4>] @simd s; int[4] a; }
+alias SimdVec = int[<4:simd>];
+struct Vecs { int[<4>] v; SimdVec s; int[4] a; }
 
 Natural g_natural @export("g_natural") = { 1, 2, 3, 4 };
 Unaligned g_unaligned @export("g_unaligned") = { 5, 6, 7 };

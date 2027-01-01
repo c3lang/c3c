@@ -65,7 +65,34 @@ fn sz? char32_to_utf8(Char32 c, char[] output)
 			output[3] = (char)(0x80 | (c & 0x3F));
 			return 4;
 		default:
-			// 0x10FFFF and above is not defined.
+			// Above 0x10FFFF is not defined.
+			return string::CONVERSION_FAILED~;
+	}
+}
+
+<*
+ Convert a code point into 1-2 UTF16 characters.
+
+ @param c : `The utf32 codepoint to convert`
+ @param [out] output : `the resulting buffer`
+ @return? string::CONVERSION_FAILED
+*>
+fn sz? char32_to_utf16(Char32 c, Char16[] output)
+{
+	if (!output.len) return string::CONVERSION_FAILED~;
+	switch (true)
+	{
+		case c < UTF16_SURROGATE_OFFSET:
+			output[0] = (Char16) c;
+			return 1;
+		case c <= 0x10FFFF:
+			if (output.len < 2) return string::CONVERSION_FAILED~;
+			c -= UTF16_SURROGATE_OFFSET;
+			output[0] = (Char16) (UTF16_SURROGATE_HIGH_VALUE | ((c >> UTF16_SURROGATE_BITS) & UTF16_SURROGATE_CODEPOINT_MASK));
+			output[1] = (Char16) (UTF16_SURROGATE_LOW_VALUE | (c & UTF16_SURROGATE_CODEPOINT_MASK));
+			return 2;
+		default:
+			// Above 0x10FFFF is not defined.
 			return string::CONVERSION_FAILED~;
 	}
 }

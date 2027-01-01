@@ -3,7 +3,7 @@
 // #opt: --x86cpu=avx1
 module test;
 
-typedef Mm256 = float[<8>] @simd;
+typedef Mm256 = float[<8:simd>];
 struct St256
 {
     Mm256 m;
@@ -21,7 +21,7 @@ fn void f39() { f38(x38); f37(x37); }
 
 // CHECK: declare void @func40(%struct.t128* byval(%struct.t128) align 16)
 
-typedef Mm128 = float[<4>] @simd;
+typedef Mm128 = float[<4:simd>];
 struct Two128
 {
 	Mm128 m;
@@ -50,7 +50,7 @@ fn void func43(Sa s)
 }
 
 
-typedef Vec46 = float[<2>] @simd;
+typedef Vec46 = float[<2:simd>];
 extern fn void f46(Vec46 a, Vec46 b, Vec46 c, Vec46 d, Vec46 e, Vec46 f, Vec46 g, Vec46 h, Vec46 i, Vec46 j);
 fn void test46() { Vec46 x = {1,2}; f46(x,x,x,x,x,x,x,x,x,x); }
 
@@ -77,7 +77,7 @@ fn void test54()
 	test54_helper(x54, x54, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, (Complex) { 0, 1.0 });
 }
 
-typedef Mm512 = float[<16>] @simd;
+typedef Mm512 = float[<16:simd>];
 struct St512
 {
 	Mm512 m;

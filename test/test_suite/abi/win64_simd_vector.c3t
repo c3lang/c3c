@@ -2,8 +2,8 @@
 // #target: windows-x64
 module test;
 
-typedef Float4 = float[<4>] @simd;
-typedef Int4 = int[<4>] @simd;
+typedef Float4 = float[<4:simd>];
+typedef Int4 = int[<4:simd>];
 
 extern fn Float4 get_float4();
 extern fn Float4 add_float4(Float4 a, Float4 b);

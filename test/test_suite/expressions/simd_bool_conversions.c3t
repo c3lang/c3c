@@ -3,13 +3,14 @@
 module test;
 
 const N = 16;
-fn bool[<N>] @simd get_simd_bool_vec() => {};
+alias BoolVec = bool[<N:simd>];
+fn BoolVec get_simd_bool_vec() => {};
 fn bool[<N>] get_bool_vec() => {};
 
 fn int main()
 {
     bool[<N>] bool_vec = get_simd_bool_vec();
-    bool[<N>] @simd simd_bool_vec = get_bool_vec();
+    BoolVec simd_bool_vec = get_bool_vec();
     return 0;
 }
 

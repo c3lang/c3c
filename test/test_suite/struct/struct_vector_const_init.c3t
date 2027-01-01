@@ -1,7 +1,7 @@
 // #opt: --use-stdlib=no
 // #target: macos-x64
 module test;
-typedef Int4s = int[<4>] @simd;
+typedef Int4s = int[<4:simd>];
 typedef Int3 = int[<3>];
 struct Foo1
 {

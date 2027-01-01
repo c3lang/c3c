@@ -888,7 +888,7 @@ static inline void llvm_emit_pointer_offset(GenContext *c, BEValue *value, Expr 
 static void llvm_emit_member_addr(GenContext *c, BEValue *value, Decl *parent, Decl *member)
 {
 	ASSERT(member->resolve_status == RESOLVE_DONE);
-	Decl *found = NULL;
+	Decl *found = NULL; // NOLINT
 
 	do
 	{
@@ -903,7 +903,7 @@ static void llvm_emit_member_addr(GenContext *c, BEValue *value, Decl *parent, D
 				break;
 			case TYPE_STRUCT:
 				llvm_value_addr(c, value);
-				llvm_value_struct_gep(c, value, value, index);
+				llvm_value_struct_gep(c, value, value, (int)index);
 				break;
 			default:
 				UNREACHABLE_VOID
@@ -4467,7 +4467,7 @@ void llvm_emit_try_assign_try_catch(GenContext *c, bool is_try, BEValue *be_valu
 /**
  * This is the foo! instruction.
  */
-static inline void llvm_emit_rethrow_expr(GenContext *c, BEValue *be_value, Expr *expr)
+static inline void llvm_emit_throw_handling_expr(GenContext *c, BEValue *be_value, Expr *expr)
 {
 	LLVMBasicBlockRef guard_block = llvm_basic_block_new(c, "guard_block");
 	LLVMBasicBlockRef no_err_block = llvm_basic_block_new(c, "noerr_block");
@@ -4477,7 +4477,7 @@ static inline void llvm_emit_rethrow_expr(GenContext *c, BEValue *be_value, Expr
 
 	PUSH_CATCH_VAR_BLOCK(llvm_value_raw(error_var_ref), guard_block);
 
-	llvm_emit_folded_in_block(c, be_value, expr->rethrow_expr.inner);
+	llvm_emit_folded_in_block(c, be_value, expr->throw_handling_expr.inner);
 
 	// Restore.
 	POP_CATCH();
@@ -4492,21 +4492,9 @@ static inline void llvm_emit_rethrow_expr(GenContext *c, BEValue *be_value, Expr
 	if (llvm_emit_check_block_branch(c))
 	{
 		PUSH_DEFER_ERROR(llvm_value_raw(error_var_ref));
-		llvm_emit_statement_chain(c, expr->rethrow_expr.cleanup);
+		llvm_emit_statement_chain(c, expr->throw_handling_expr.handler);
 		POP_DEFER_ERROR();
-		if (expr->rethrow_expr.in_block)
-		{
-			BlockExit *exit = *expr->rethrow_expr.in_block;
-			if (exit->block_error_var)
-			{
-				llvm_store_to_ptr(c, exit->block_error_var, &error_var_ref);
-			}
-			llvm_emit_br(c, exit->block_optional_exit);
-		}
-		else
-		{
-			llvm_emit_return_abi(c, NULL, &error_var_ref);
-		}
+		llvm_emit_br(c, no_err_block);
 	}
 
 	if (emit_no_err) llvm_emit_block(c, no_err_block);
@@ -5677,6 +5665,7 @@ void llvm_emit_raw_call(GenContext *c, BEValue *result_value, FunctionPrototype 
 
 static LLVMValueRef llvm_emit_dynamic_search(GenContext *c, LLVMValueRef type_id_ptr, const char *selector)
 {
+	LLVMMetadataRef loc = LLVMGetCurrentDebugLocation2(c->builder);
 	LLVMTypeRef type = c->dyn_find_function_type;
 	LLVMValueRef func = c->dyn_find_function;
 	if (!c->dyn_find_function)
@@ -5800,6 +5789,7 @@ static LLVMValueRef llvm_emit_dynamic_search(GenContext *c, LLVMValueRef type_id
 	}
 	llvm_store_zero(c, &cache_type_id_ptr);
 	LLVMPositionBuilderAtEnd(c->builder, current_block);
+	LLVMSetCurrentDebugLocation2(c->builder, loc);
 	LLVMBasicBlockRef cache_miss = llvm_basic_block_new(c, "cache_miss");
 	LLVMBasicBlockRef cache_hit = llvm_basic_block_new(c, "cache_hit");
 	LLVMBasicBlockRef exit = llvm_basic_block_new(c, "");
@@ -7634,8 +7624,8 @@ void llvm_emit_expr(GenContext *c, BEValue *value, Expr *expr)
 		case EXPR_FORCE_UNWRAP:
 			llvm_emit_force_unwrap_expr(c, value, expr);
 			return;
-		case EXPR_RETHROW:
-			llvm_emit_rethrow_expr(c, value, expr);
+		case EXPR_THROW_HANDLING:
+			llvm_emit_throw_handling_expr(c, value, expr);
 			return;
 		case EXPR_IDENTIFIER:
 			llvm_value_set_decl(c, value, expr->ident_expr);

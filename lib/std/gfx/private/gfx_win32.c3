@@ -294,11 +294,13 @@ fn GfxPoint get_global_mouse()
 
 // --- GfxWindow
 
-fn void window_blit_surface(GfxWindow* win, GfxSurface* surface)
+fn void window_blit_surface(GfxWindow* win, GfxSurface* surface, GfxRect rect)
 {
-	GfxPoint blit = math::min(win.size, surface.size);
-	gfx::copy_image_data(surface.native.buffer, surface.size.x, blit.y, surface.native.format, surface.data, surface.format, surface.convert_fn);
-	win32::bitBlt(win.src.hdc, 0, 0, ...blit, surface.native.hdc_mem, 0, 0, win32::SRCCOPY);
+	int channels = surface.native.format.channels;
+	sz src_stride = (sz)surface.size.x * surface.format.channels;
+	sz dst_stride = ((sz)surface.size.x * channels + 3) & ~(sz)3; // DIB rows are 4-byte aligned
+	gfx::copy_image_rect(surface.native.buffer, dst_stride, surface.native.format, surface.data, src_stride, surface.format, rect, surface.convert_fn);
+	win32::bitBlt(win.src.hdc, ...rect.origin, ...rect.size, surface.native.hdc_mem, ...rect.origin, win32::SRCCOPY);
 }
 
 fn void? window_create_platform(GfxWindow* win, String name, GfxWindowFlags flags) => @pool()

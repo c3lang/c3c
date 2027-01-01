@@ -1,0 +1,40 @@
+// #target: macos-aarch64
+// #opt: --use-stdlib=no
+// #debuginfo: yes
+module test;
+
+interface Speak
+{
+	fn void speak();
+}
+
+extern fn void foo(int x);
+Speak s;
+
+fn void test()
+{
+	foo(1);
+	s.speak();
+	foo(2);
+}
+
+/* #expect: test.ll
+
+  call void @foo(i32 1), !dbg !21
+  %0 = load i64, ptr getelementptr inbounds (i8, ptr @test.s, i64 8), align 8, !dbg !22
+  %1 = inttoptr i64 %0 to ptr, !dbg !22
+  %2 = load ptr, ptr %.cachedtype, align 8, !dbg !22
+  %3 = icmp eq ptr %1, %2, !dbg !22
+  br i1 %3, label %cache_hit, label %cache_miss, !dbg !22
+
+  store ptr %4, ptr %.inlinecache, align 8, !dbg !22
+  store ptr %1, ptr %.cachedtype, align 8, !dbg !22
+
+  %5 = load ptr, ptr %.inlinecache, align 8, !dbg !22
+
+  call void %fn_phi(ptr %8), !dbg !22
+  call void @foo(i32 2), !dbg !23
+
+!21 = !DILocation(line: 13, column: 2, scope: !18)
+!22 = !DILocation(line: 14, column: 2, scope: !18)
+!23 = !DILocation(line: 15, column: 2, scope: !18)

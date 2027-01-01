@@ -368,7 +368,7 @@ static bool sema_asm_check_type(SemaContext *context, AsmArgType *arg_type, Expr
 }
 
 // Resolve the identifier in `foo`, `&foo` and `[&foo]`
-static inline Decl *sema_analyse_asm_ident(SemaContext *context, AsmInlineBlock *block, Expr *expr)
+static inline Decl *sema_analyse_asm_ident(SemaContext *context, Expr *expr)
 {
 	Expr *ident = exprptr(expr->expr_asm_arg.expr_id);
 	if (!sema_analyse_expr(context, ident, EVAL_PLAIN)) return NULL;
@@ -397,7 +397,7 @@ static inline Ast *sema_asm_label_from_ident(AsmInlineBlock *block, Expr *expr)
 // This is handling a plain foo
 static inline bool sema_check_asm_var(SemaContext *context, AsmInlineBlock *block, AsmArgType *arg_type, Expr *expr)
 {
-	Decl *decl = sema_analyse_asm_ident(context, block, expr);
+	Decl *decl = sema_analyse_asm_ident(context, expr);
 	if (!decl) return false;
 	if (decl->decl_kind == DECL_FUNC)
 	{
@@ -419,7 +419,7 @@ static inline bool sema_check_asm_memvar(SemaContext *context, AsmInlineBlock *b
 		expr->expr_asm_arg.label = label->asm_label;
 		return true;
 	}
-	Decl *decl = sema_analyse_asm_ident(context, block, expr);
+	Decl *decl = sema_analyse_asm_ident(context, expr);
 	if (!decl) return false;
 	if (decl->decl_kind == DECL_FUNC) RETURN_SEMA_ERROR(expr, "The memory of a function can't be accessed.");
 	if (arg_type->is_write)
@@ -447,7 +447,7 @@ static inline bool sema_check_asm_arg_addrof(SemaContext *context, AsmInlineBloc
 	{
 		RETURN_SEMA_ERROR(expr, "The address of a label can't be used here, use 'LABEL' to jump to it, or '[&LABEL]' for the memory at the label.");
 	}
-	Decl *decl = sema_analyse_asm_ident(context, block, expr);
+	Decl *decl = sema_analyse_asm_ident(context, expr);
 	if (!decl) return false;
 	Expr *addr = sema_asm_addr_of(context, exprptr(arg->expr_id));
 	if (!addr) return false;
@@ -678,9 +678,63 @@ static bool sema_check_asm_x64_high_byte(SemaContext *context, AsmInlineBlock *b
 	return true;
 }
 
+// Replaces the constant with its bytes in memory.
+static bool sema_analyse_asm_emit(SemaContext *context, AsmInlineBlock *block, Expr *data)
+{
+	if (!sema_analyse_ct_expr(context, data)) return false;
+	// The bytes might be a jump.
+	block->has_jumps = true;
+	Type *type = type_flatten(data->type);
+	ExprConst *value = &data->const_expr;
+	if (expr_is_const_bytes(data) || expr_is_const_string(data))
+	{
+
+		ArrayIndex len = type->type_kind == TYPE_ARRAY ? type->array.len : value->bytes.len + (expr_is_const_string(data) ? 1 : 0);
+		char *bytes = calloc_string(len + 1);
+		memcpy(bytes, value->bytes.ptr, len < value->bytes.len ? len : value->bytes.len);
+		value->const_kind = CONST_BYTES;
+		value->bytes.ptr = bytes;
+		value->bytes.len = len;
+		return true;
+	}
+	uint64_t words[2];
+	float f;
+	double d;
+	const void *memory;
+	if (expr_is_const_int(data))
+	{
+		words[0] = value->ixx.i.low;
+		words[1] = value->ixx.i.high;
+		memory = words;
+	}
+	else if (expr_is_const_float(data) && type->type_kind == TYPE_F32)
+	{
+		f = (float)value->fxx.f;
+		memory = &f;
+	}
+	else if (expr_is_const_float(data) && type->type_kind == TYPE_F64)
+	{
+		d = (double)value->fxx.f;
+		memory = &d;
+	}
+	else
+	{
+		RETURN_SEMA_ERROR(data, "'emit' expects a constant integer, float, double, string or bytes.");
+	}
+	int size = (int)type_size(type);
+	ASSERT(!compiler.platform.big_endian);
+	char *bytes = calloc_string(size);
+	memcpy(bytes, memory, size);
+	value->const_kind = CONST_BYTES;
+	value->bytes.ptr = bytes;
+	value->bytes.len = size;
+	return true;
+}
+
 static inline bool sema_analyse_asm_instruction(SemaContext *context, AsmInlineBlock *block, Ast *asm_stmt)
 {
 	Expr **args = asm_stmt->asm_stmt.args;
+	if (asm_stmt->asm_stmt.instruction == kw_emit) return sema_analyse_asm_emit(context, block, args[0]);
 	int arg_count = vec_size(args);
 	AsmInstruction *instr = asm_instr_by_name(asm_stmt->asm_stmt.instruction, arg_count);
 	if (!instr) RETURN_SEMA_ERROR(asm_stmt, "Unknown instruction for the current target.");

@@ -286,8 +286,18 @@ $else
 	const int F_SETFD = 2;
 	const int FD_CLOEXEC = 1;
 
-	CInt[2] stdinfd, stdoutfd, stderrfd;
+	CInt[2] stdinfd = {-1, -1};
+	CInt[2] stdoutfd = {-1, -1};
+	CInt[2] stderrfd = {-1, -1};
 	CFile stdin, stdout, stderr;
+
+	defer catch
+	{
+		foreach (fd : (CInt[6]){stdinfd[0], stdinfd[1], stdoutfd[0], stdoutfd[1], stderrfd[0], stderrfd[1]})
+		{
+			if (fd >= 0) libc::close(fd);
+		}
+	}
 
 	switch (in.action)
 	{

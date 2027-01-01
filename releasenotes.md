@@ -42,6 +42,7 @@
 - Inline asm can use names with paths.
 - `@naked` functions may only contain asm statements and compile time code.
 - Support for `elf-arm` (Cortex-M) on the C backend. `elf-xtensa` works with the C backend without LLVM support for it.
+- `@weaklink` is now supported on the C backend.
 - C backend: the generated C no longer includes `<stdint.h>`, `<stddef.h>` or `<stdbool.h>`.
 - Changing the stack or frame pointer in x86/x64 inline asm, for example with `push`, requires `asm @align`.
 - Inline asm adds compare, `lea`, shift and rotate instructions for x86/x64. #2485
@@ -53,6 +54,8 @@
 - Inline asm supports most x86/x64 instructions, including SSE, AVX and AVX-512 without masks. #3799
 - Inline asm supports many more AArch64 instructions, including floating point, NEON and atomics, and float variables as operands. #3799
 - Inline asm supports the standard RISC-V extensions, including floating point, atomics and vectors, and float variables as operands. #3799
+- Add `emit` to inline asm, placing the bytes of a constant in the code. #888
+- Add `int[<4:simd>]` syntax for SIMD vectors, `int[<4>] @simd` is deprecated. #3808
 - `--win-sdk` also takes `<sdk dir>;<vs dir>`. `--win-vs-dirs` is deprecated.
 - `--list-project-properties` was missing `emit-stdlib`, `win-debug`, `win64-simd-array` and `riscv-cpu`.
 
@@ -202,6 +205,12 @@
 - `std::gfx` windows on Wayland lost their title, app id and fullscreen state when hidden.
 - `gfx::wait` and `gfx::poll` ignored a lost Wayland connection.
 - `String.to_double` and `String.to_float` could round the last bit wrong for exact ties with many trailing zeros, and for negative subnormals.
+- `process::spawn` leaked pipe file descriptors on failure on POSIX. #3793
+- Fixes to debug location after switches, null checks on arguments, temp variable codegen, dynamic dispatch. 
+- C backend: objects can now be mixed with LLVM ones. Faults, typeids, interface calls and `float16` / `bfloat` arguments did not work across them.
+- C backend: different internal names could become the same C name, or clash with an exported one.
+- Temporary escaping through a slice was not detected. #3805
+- `macro char[<4>] @foo()` parsed the macro name as an attribute on the vector type. #3808
 - `c-sources` built with cl.exe or clang-cl ignored `wincrt`. With "none" they must now bring their own C runtime, or linking fails.
 - A library target's `wincrt` could be ignored.
 - Linking with `wincrt` "dynamic" could fail with a duplicate `__report_gsfailure`.
@@ -225,6 +234,8 @@
 - Optimizations to `String` methods: `index_of_char`, `rindex_of_char`, `index_of`, `rindex_of`, `convert_to_upper` and `convert_to_lower`.
 - Optimizations to `String.to_double` and `String.to_float`.
 - Faster decimal integer parsing, `String.to_int` etc.
+- Allow blitting to a sub rectangle.
+- Add `conv::char32_to_utf16`. #3792
 
 ## 0.8.7 Change list
 

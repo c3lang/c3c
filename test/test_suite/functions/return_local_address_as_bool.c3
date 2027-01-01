@@ -22,5 +22,5 @@ fn bool? as_optional()
 fn void* as_pointer()
 {
 	int x;
-	return (void*)&x; // #error: A pointer to a local variable will be invalid
+	return (void*)&x; // #error: A pointer or slice to a local variable will be invalid once
 }

@@ -350,3 +350,23 @@ fn void test_spawn_command_line_too_long_after_quoting() @test @feat(WIN32)
 	arg.append_char_repeat('"', 16383);
 	test::@error(process::spawn({ "cmd.exe", "/c", "rem", arg.str_view() }), process::COMMAND_LINE_TOO_LONG);
 }
+
+fn void test_spawn_failure_fd_leak() @feat(POSIX)
+{
+	int leaked;
+	for (int fd = 0; fd < 1024; fd++) if (os::fcntl((NativeSocket)fd, os::F_GETFD) != -1) leaked--;
+
+	for (int i = 0; i < 10; i++)
+	{
+		$if env::ANDROID:
+			// Bionic's posix_spawn doesn't report exec failures to the parent,
+			// so fail while setting up stderr instead.
+			test::@error(process::spawn({ "sh" }, err: process::bind(-1)), process::FAILED_TO_BIND_STDERR);
+		$else
+			test::@error(process::spawn({ "fake_command" }), process::FAILED_TO_START_PROCESS);
+		$endif
+	}
+
+	for (int fd = 0; fd < 1024; fd++) if (os::fcntl((NativeSocket)fd, os::F_GETFD) != -1) leaked++;
+	test::eq(leaked, 0);
+}

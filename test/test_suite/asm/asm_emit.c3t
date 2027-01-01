@@ -1,0 +1,60 @@
+// #target: linux-x64
+// #opt: --use-stdlib=no
+module test;
+
+const FOO = x"cafe";
+const ushort SHORT = 0x1234;
+
+macro @data($x)
+{
+	asm { emit $x; }
+}
+
+fn void constants() @export
+{
+	asm
+	{
+		nop;
+		emit x"62f174d95806";
+		emit 'a';
+		emit -2;
+		emit 5L;
+		emit (int128)-3;
+		emit 1.0f;
+		emit 1.0;
+		emit FOO;
+		emit SHORT;
+		nop;
+	}
+}
+
+fn void strings() @export
+{
+	asm
+	{
+		emit "abc";
+		emit (char[3])"abc";
+		emit (char[5])"abc";
+		emit "";
+	}
+	@data("mac");
+}
+
+fn int with_variable(int x) @export
+{
+	int y;
+	asm
+	{
+		movl y, 1;
+		emit x"90";
+		addl y, x;
+	}
+	return y;
+}
+
+/* #expect: test.ll
+
+asm sideeffect "nop \0A.byte 98, 241, 116, 217\0A.byte 88, 6\0A.byte 97\0A.byte 254, 255, 255, 255\0A.byte 5, 0, 0, 0\0A.byte 0, 0, 0, 0\0A.byte 253, 255, 255, 255\0A.byte 255, 255, 255, 255\0A.byte 255, 255, 255, 255\0A.byte 255, 255, 255, 255\0A.byte 0, 0, 128, 63\0A.byte 0, 0, 0, 0\0A.byte 0, 0, 240, 63\0A.byte 202, 254\0A.byte 52, 18\0Anop \0A", "~{memory},~{flags},~{dirflag},~{fpsr}"()
+asm sideeffect ".byte 97, 98, 99, 0\0A.byte 97, 98, 99\0A.byte 97, 98, 99, 0\0A.byte 0\0A.byte 0\0A", "~{memory},~{flags},~{dirflag},~{fpsr}"()
+asm sideeffect ".byte 109, 97, 99, 0\0A", "~{memory},~{flags},~{dirflag},~{fpsr}"()
+asm sideeffect "movl $$1, $0\0A.byte 144\0Aaddl $1, $0\0A", "=&r,r,0,~{cc},~{memory},~{flags},~{dirflag},~{fpsr}"(i32 %0, i32 %1)

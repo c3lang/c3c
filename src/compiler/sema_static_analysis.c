@@ -124,7 +124,7 @@ static void sa_join_state_if_optional_has_excuse(SAContext *c, SAState *state_if
 
 static SAValue sa_analyse_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_expr_that_maybe_has_excuse(SAContext *c, Expr *expr, SAState *state_if_optional_has_excuse);
-static SAValue sa_analyse_rethrow_expr(SAContext *c, Expr *expr);
+static SAValue sa_analyse_throw_handling_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_else_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_catch_expr(SAContext *c, Expr *expr);
 static SAValue sa_analyse_try_expr(SAContext *c, Expr *expr);
@@ -1064,8 +1064,8 @@ RETRY:;
 			c->state.optional_maybe_has_excuse = state_if_optional_has_excuse.optional_maybe_has_excuse;
 			return value;
 		}
-		case EXPR_RETHROW:
-			return sa_analyse_rethrow_expr(c, expr);
+		case EXPR_THROW_HANDLING:
+			return sa_analyse_throw_handling_expr(c, expr);
 		case EXPR_CATCH:
 			return sa_analyse_catch_expr(c, expr);
 		case EXPR_TRY:
@@ -1167,30 +1167,13 @@ static SAValue sa_analyse_expr_that_maybe_has_excuse(SAContext *c, Expr *expr, S
 	return value;
 }
 
-static SAValue sa_analyse_rethrow_expr(SAContext *c, Expr *expr)
+static SAValue sa_analyse_throw_handling_expr(SAContext *c, Expr *expr)
 {
 	SAState state_if_optional_has_excuse;
-	SAValue value = sa_analyse_expr_that_maybe_has_excuse(c, expr->rethrow_expr.inner, &state_if_optional_has_excuse);
+	SAValue value = sa_analyse_expr_that_maybe_has_excuse(c, expr->throw_handling_expr.inner, &state_if_optional_has_excuse);
 	SAState state_if_optional_has_value = c->state;
 	c->state = state_if_optional_has_excuse;
-	sa_analyse_stmt_chain(c, expr->rethrow_expr.cleanup);
-	int scope = FUNCTION_SCOPE;
-	if (expr->rethrow_expr.in_block)
-	{
-		SAInlinedCall *inlined_call = sa_find_inlined_call(c, expr->rethrow_expr.in_block);
-		if (!inlined_call)
-		{
-			c->skip_function = true;
-			return value;
-		}
-		sa_set_optional_maybe_has_excuse(c, inlined_call->state_if_optional_has_excuse);
-		scope = inlined_call->scope;
-	}
-	else
-	{
-		sa_report_stored_local_addresses(c);
-	}
-	sa_exit_to_scope(c, scope);
+	sa_analyse_stmt_chain(c, expr->throw_handling_expr.handler);
 	c->state = sa_join_states(state_if_optional_has_value, c->state);
 	c->state.optional_maybe_has_excuse = state_if_optional_has_excuse.optional_maybe_has_excuse;
 	return value;
@@ -2313,6 +2296,11 @@ static bool sa_is_local_address(SAContext *c, Expr *expr)
 		return variable_index >= 0 && BIT_SET(c->state.holds_local_address, variable_index);
 	}
 	if (expr->expr_kind == EXPR_SUBSCRIPT_ADDR) return sa_is_inside_local_variable(expr);
+	if (expr->expr_kind == EXPR_SLICE)
+	{
+		Expr *sliced = exprptr(expr->slice_expr.expr);
+		return type_flatten(sliced->type)->type_kind == TYPE_ARRAY && sa_is_inside_local_variable(sliced);
+	}
 	if (expr->expr_kind != EXPR_UNARY) return false;
 	if (expr->unary_expr.operator == UNARYOP_TADDR) return true;
 	return expr->unary_expr.operator == UNARYOP_ADDR && sa_is_inside_local_variable(expr->unary_expr.expr);

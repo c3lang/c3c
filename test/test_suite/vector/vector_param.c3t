@@ -2,7 +2,7 @@
 // #target: macos-x64
 module test;
 
-typedef Int4V = int[<4>] @simd;
+typedef Int4V = int[<4:simd>];
 
 fn void test(Int4V x)
 {

@@ -820,16 +820,19 @@ bool gencontext_print_llvm_ir(GenContext *context)
 
 INLINE LLVMValueRef llvm_emit_alloca_internal(GenContext *c, LLVMTypeRef type, int alignment, const char *name)
 {
+	LLVMMetadataRef loc = LLVMGetCurrentDebugLocation2(c->builder);
 	ASSERT(c->current_block);
 	ASSERT(LLVMGetTypeKind(type) != LLVMVoidTypeKind);
 	ASSERT(!llvm_is_global_eval(c));
 	ASSERT(alignment > 0);
-	LLVMBasicBlockRef current_block = LLVMGetInsertBlock(c->builder);
-	LLVMPositionBuilderBefore(c->builder, c->alloca_point);
+	LLVMBuilderRef b = c->builder;
+	LLVMBasicBlockRef current_block = LLVMGetInsertBlock(b);
+	LLVMPositionBuilderBefore(b, c->alloca_point);
 	ASSERT(LLVMGetTypeContext(type) == c->context);
-	LLVMValueRef alloca = LLVMBuildAlloca(c->builder, type, name);
+	LLVMValueRef alloca = LLVMBuildAlloca(b, type, name);
 	llvm_set_alignment(alloca, alignment);
-	LLVMPositionBuilderAtEnd(c->builder, current_block);
+	LLVMPositionBuilderAtEnd(b, current_block);
+	LLVMSetCurrentDebugLocation2(b, loc);
 	return alloca;
 }
 

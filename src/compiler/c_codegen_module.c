@@ -574,7 +574,9 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 		case CONST_FLOAT:
 			if (c_type_is_half(type))
 			{
-				PRINTF("{ 0x%04X }", (unsigned)c_float_const_bits(type, expr->const_expr.fxx.f));
+				PRINTF("__C3_%s_INIT(0x%04X, ", type->type_kind == TYPE_F16 ? "F16" : "BF16", (unsigned)c_float_const_bits(type, expr->const_expr.fxx.f));
+				c_emit_const_float_literal(c, expr->const_expr.fxx.f);
+				PRINT(")");
 				return;
 			}
 			c_emit_const_float_literal(c, expr->const_expr.fxx.f);
@@ -638,7 +640,7 @@ void c_emit_const_init_expr(GenContext *c, Expr *expr, Type *type)
 			if (expr->const_expr.fault)
 			{
 				const char *fsym = c_fault_ref(c, expr->const_expr.fault);
-				PRINTF("(c3fault_t)%s", fsym);
+				PRINTF("(c3fault_t)&%s", fsym);
 			}
 			else
 			{
@@ -710,6 +712,18 @@ void c_emit_enum_assoc_decl(GenContext *c, Decl *enum_decl, Decl *param)
 	c->buffer = prev;
 }
 
+// The fault of an optional global is the symbol `name.f`, as in the LLVM backend: objects of both may share it. An
+// internal one is only shared when weak. Otherwise it is `name..f`, as `app.x.f` may also be a function.
+static const char *c_global_fault_symbol(Decl *var)
+{
+	const char *internal = c_get_internal_symbol(var);
+	if (internal) return str_printf(decl_should_weaken(var) ? "%s.f" : "%s..f", internal);
+	const char *asm_name = c_decl_needs_asm_label(var) ? c_get_decl_asm_name(var) : c_get_decl_name(var);
+	bool is_verbatim     = var->extname && var->extname[0] == '\x01';
+	const char *prefix   = compiler.platform.object_format == OBJ_FORMAT_MACHO && !is_verbatim ? "_" : "";
+	return str_printf("%s%s.f", prefix, asm_name);
+}
+
 static void c_emit_global_decl_here(GenContext *c, Decl *var)
 {
 	if (!var || var->replacement || var->is_template)
@@ -747,7 +761,8 @@ static void c_emit_global_decl_here(GenContext *c, Decl *var)
 	const char *tname     = c_type_name(c, var_type);
 	const char *align_str = c_align_attr_str(var, var_type);
 	PRINT(c_decl_export_attrs(var, false));
-	PRINT(is_internal ? "static " : "extern ");
+	const char *linkage = is_internal ? "static " : (decl_may_be_missing(var) ? "extern __c3_weak_extern " : "extern ");
+	PRINT(linkage);
 	if (c_global_is_c_const(var))
 	{
 		PRINT("const ");
@@ -761,6 +776,7 @@ static void c_emit_global_decl_here(GenContext *c, Decl *var)
 	{
 		PRINTF(" __asm__(\"%s\")", c_get_decl_asm_name(var));
 	}
+	if (!is_internal) PRINT(c_internal_symbol_label(var));
 	PRINT(";\n");
 	if (is_internal)
 	{
@@ -768,7 +784,9 @@ static void c_emit_global_decl_here(GenContext *c, Decl *var)
 	}
 	else if (IS_OPTIONAL(var))
 	{
-		PRINTF("extern %sc3fault_t %s__f;\n", var->var.is_threadlocal ? "__c3_thread_local " : "", vname);
+		const char *symbol = c_global_fault_symbol(var);
+		PRINTF("%s%sc3fault_t %s __asm__(\"%s\");\n", linkage, var->var.is_threadlocal ? "__c3_thread_local " : "", c_get_global_fault_name(var), symbol);
+		if (compiler.platform.os == OS_TYPE_WIN32) PRINTF("__C3_ALTERNATE_NAME(\"%s\", \"%s\")\n", c_get_global_fault_name(var), symbol);
 	}
 }
 
@@ -794,7 +812,16 @@ void c_emit_global_def(GenContext *c, Decl *var)
 static void c_emit_global_fault_def(GenContext *c, Decl *var, const char *linkage)
 {
 	if (!IS_OPTIONAL(var)) return;
-	PRINTF("%s%sc3fault_t %s__f = NULL;\n", linkage, var->var.is_threadlocal ? "__c3_thread_local " : "", c_get_decl_name(var));
+	const char *name = c_get_global_fault_name(var);
+	PRINTF("%s%sc3fault_t %s", linkage, var->var.is_threadlocal ? "__c3_thread_local " : "", name);
+	if (c_global_is_internal(var))
+	{
+		PRINT(" = NULL;\n");
+		return;
+	}
+	const char *symbol = c_global_fault_symbol(var);
+	PRINTF(" __asm__(\"%s\") = NULL;\n", symbol);
+	if (compiler.platform.os == OS_TYPE_WIN32) PRINTF("__C3_ALTERNATE_NAME(\"%s\", \"%s\")\n", symbol, name);
 }
 
 static void c_emit_global_def_here(GenContext *c, Decl *var)
@@ -844,7 +871,7 @@ static void c_emit_global_def_here(GenContext *c, Decl *var)
 	{
 		PRINT("__c3_thread_local ");
 	}
-	PRINTF("%s%s %s = ", align_str, tname, vname);
+	PRINTF("%s%s %s%s = ", align_str, tname, vname, is_internal ? "" : c_internal_symbol_label(var));
 	c_write_bytes(c, init_buf.bytes.ptr, init_buf.write_idx);
 	PRINT(";\n");
 	byte_buffer_free(&init_buf);
@@ -857,257 +884,63 @@ static void c_emit_global_def_here(GenContext *c, Decl *var)
 	c_emit_global_fault_def(c, var, is_weak ? "__c3_linkonce " : "");
 }
 
-typedef struct
+static const char *c_method_selector(Decl *method, const char *macro)
 {
-	Decl *dyn_fn;
-	Decl ***out_impls;
-} DynamicImplSearch;
-
-static void c_find_dyn_impl_visitor(GenContext *c, Decl *m, void *ud)
-{
-	(void)c;
-	DynamicImplSearch *search = (DynamicImplSearch *)ud;
-	Decl *dyn_fn              = search->dyn_fn;
-	if (!m || m->decl_kind != DECL_FUNC || !m->name)
-	{
-		return;
-	}
-	// As in LLVM, only `@dynamic` methods can be reached through dynamic dispatch.
-	if (m->func_decl.attr_interface_method || !m->func_decl.attr_dynamic)
-	{
-		return;
-	}
-	if (strcmp(m->name, dyn_fn->name) != 0)
-	{
-		return;
-	}
-	if (strip_unused() && !m->is_live)
-	{
-		return;
-	}
-
-	Signature *dyn_sig  = &dyn_fn->func_decl.signature;
-	Signature *m_sig    = &m->func_decl.signature;
-	int dyn_param_count = vec_size(dyn_sig->params);
-	if (vec_size(m_sig->params) != dyn_param_count)
-	{
-		return;
-	}
-
-	Type *dyn_rtype = c_safe_type_lower(typeget(dyn_sig->rtype));
-
-	Type *m_rtype   = c_safe_type_lower(typeget(m_sig->rtype));
-
-	if (m_rtype != dyn_rtype && strcmp(c_type_name(NULL, m_rtype), c_type_name(NULL, dyn_rtype)) != 0)
-	{
-		return;
-	}
-	// The lowered types drop the optional, which changes how the function returns.
-	if (c_signature_ret(m_sig).optional != c_signature_ret(dyn_sig).optional)
-	{
-		return;
-	}
-
-	for (int p_i = 1; p_i < dyn_param_count; p_i++)
-	{
-		Type *pt1 = c_decl_type(dyn_sig->params[p_i]);
-		Type *pt2 = c_decl_type(m_sig->params[p_i]);
-		if (pt1 != pt2 && strcmp(c_type_name(NULL, pt1), c_type_name(NULL, pt2)) != 0)
-		{
-			return;
-		}
-	}
-
-	FOREACH(Decl *, existing, *(search->out_impls))
-	{
-		if (existing == m)
-		{
-			return;
-		}
-	}
-	vec_add(*(search->out_impls), m);
+	uint64_t words[2];
+	stable_identifier_hash(method->name, words);
+	return str_printf("%s(0x%" PRIx64 "ULL, 0x%" PRIx64 "ULL)", macro, words[1], words[0]);
 }
 
-static void c_emit_dynamic_dispatcher_here(GenContext *c, Decl *dyn_fn);
-
-void c_emit_dynamic_dispatcher(GenContext *c, Decl *dyn_fn)
+// The C expression finding the function that a call to `method` runs, or NULL.
+const char *c_find_method_str(CValue any, Decl *method)
 {
-	ByteBuffer *prev = c->buffer;
-	if (c->dispatch_buffer) c->buffer = c->dispatch_buffer;
-	c_emit_dynamic_dispatcher_here(c, dyn_fn);
-	c->buffer = prev;
+	return str_printf("__c3_find_method(___var_%d.typeid, %s)", any.var, c_method_selector(method, "__c3_u128_make"));
 }
 
-static void c_emit_dynamic_dispatcher_here(GenContext *c, Decl *dyn_fn)
+// Adds an @dynamic method to its type at startup, before any @init. Interface calls find it from there, also those of
+// other link units, compiled by either backend.
+void c_emit_method_registration(GenContext *c, Decl *method)
 {
-	if (!dyn_fn || !dyn_fn->name)
-	{
-		return;
-	}
-	dyn_fn = c_decl_unwrap(dyn_fn);
-	if (!dyn_fn || !dyn_fn->name)
-	{
-		return;
-	}
-
-	const char *fn_decl_name = c_get_decl_name(dyn_fn);
-	const char *disp_name    = c_intern(str_printf("__c3_dyn_%s", fn_decl_name));
-	if (htable_get(&c->decl_names, (void *)disp_name))
-	{
-		return;
-	}
-	htable_set(&c->decl_names, (void *)disp_name, (void *)1);
-
-	Decl **impls             = NULL;
-	DynamicImplSearch search = {.dyn_fn = dyn_fn, .out_impls = &impls};
-	// The method may be called through an interface inheriting from an unused one.
-	c->traverse_unused_interfaces = true;
-	c_traverse_all_modules(c, c_find_dyn_impl_visitor, &search);
-	c->traverse_unused_interfaces = false;
-
-	FOREACH(Decl *, impl, impls)
-	{
-		c_emit_function_decl(c, impl);
-	}
-
-	const char *resolve_name = c_intern(str_printf("__c3_dyn_resolve_%s", fn_decl_name));
-	htable_set(&c->decl_names, (void *)resolve_name, (void *)1);
-
-	PRINTF("static inline void *%s(c3typeid_t ___typeid) {\n", resolve_name);
-	PRINTF("\tif (!___typeid) { return NULL; }\n");
-	PRINTF("\tfor (c3typeid_t ___t = ___typeid; ___t != NULL; ___t = ___t->parentof) {\n");
-	FOREACH(Decl *, impl, impls)
-	{
-		Type *target_type        = c_get_method_target_type(impl);
-		const char *impl_fn_name = c_get_decl_name(impl);
-		if (target_type)
-		{
-			const char *tsym = c_typeid_ref(c, target_type);
-			PRINTF("\t\tif (___t == (c3typeid_t)&%s) { return (void *)&%s; }\n", tsym, impl_fn_name);
-		}
-	}
-	PRINTF("\t}\n");
-	PRINTF("\treturn NULL;\n");
-	PRINTF("}\n\n");
-
-	Signature *sig = &dyn_fn->func_decl.signature;
-	CRet ret       = c_signature_ret(sig);
-	// An optional value is written through ___ret_out, forwarded in front of self.
-	const char *ret_kw  = (ret.optional || ret.value) ? "return " : "";
-	const char *ret_out = (ret.optional && ret.value) ? "___ret_out, " : "";
-	int param_count    = vec_size(sig->params);
-	const char **names = NULL;
-	// The arguments forwarded after self: zero sized parameters are not passed.
-	const char *args = "";
-	for (int i = 0; i < param_count; i++)
-	{
-		vec_add(names, i ? str_printf("___p%d", i) : "___self");
-		Type *ptype = c_decl_type(sig->params[i]);
-		if (!i || (c_type_is_resolved(ptype) && type_size(ptype) == 0)) continue;
-		args = str_printf(c_param_is_split(ptype) ? "%s, ___p%d_ptr, ___p%d_len" : "%s, ___p%d", args, i, i);
-	}
-	PRINTF("static inline %s {\n", c_signature_str(c, sig, disp_name, (CSigOpts){ .names = names, .self_type = type_any }));
-
-	for (int pass = 0; pass < 2; pass++)
-	{
-		FOREACH(Decl *, impl, impls)
-		{
-			Type *target_type = c_get_method_target_type(impl);
-			c_emit_type_forward_decl(c, target_type);
-			Signature *m_sig  = &impl->func_decl.signature;
-			Decl *first_p     = (m_sig->params && vec_size(m_sig->params) > 0) ? m_sig->params[0] : NULL;
-			Type *first_ptype = first_p ? c_decl_type(first_p) : NULL;
-			if (first_ptype)
-			{
-				c_emit_type_forward_decl(c, first_ptype);
-			}
-			bool pass_by_val     = first_ptype && !type_is_pointer(first_ptype) && !c_param_by_ref(first_ptype);
-			const char *self_arg = pass_by_val
-			                           ? str_printf("*(%s*)___self.ptr", c_type_name(c, first_ptype))
-			                           : str_printf(c_param_by_ref(first_ptype) ? "(%s*)___self.ptr" : "(%s)___self.ptr", c_type_name(c, first_ptype));
-
-			const char *tsym         = c_typeid_ref(c, target_type);
-			const char *impl_fn_name = c_get_decl_name(impl);
-			if (pass == 0)
-			{
-				PRINTF("\tif ((c3typeid_t)___self.typeid == (c3typeid_t)&%s) {\n", tsym);
-			}
-			else
-			{
-				PRINTF("\tif (__c3_type_matches((c3typeid_t)___self.typeid, (c3typeid_t)&%s)) {\n", tsym);
-			}
-			PRINTF("\t\t%s%s(%s%s%s);\n", ret_kw, impl_fn_name, ret_out, self_arg, args);
-			if (!ret_kw[0]) PRINT("\t\treturn;\n");
-			PRINTF("\t}\n");
-		}
-	}
-
-	// Unreachable: the call checks first (c_emit_call_expr), with its location.
-	const char *saved_name = c->cur_func_name;
-	c->cur_func_name       = dyn_fn->name;
-	c_emit_panic_fn(c, PANIC_FN_NO_METHOD, dyn_fn->loc, &dyn_fn->name, NULL);
-	c->cur_func_name = saved_name;
-	if (ret.optional)
-	{
-		PRINT("\treturn NULL;\n");
-	}
-	else if (ret.value)
-	{
-		PRINTF("\treturn (%s)%s;\n", c_type_name(c, ret.value), c_type_zero_literal(ret.value));
-	}
-	PRINTF("}\n\n");
+	const char *fn_name = c_get_decl_name(method);
+	const char *type    = c_typeid_ref(c, decl_find_method_target(method)->type);
+	const char *prefix  = compiler.platform.object_format == OBJ_FORMAT_MACHO ? "_" : "";
+	scratch_buffer_clear();
+	scratch_buffer_set_extern_decl_name(method, true);
+	const char *symbol = scratch_buffer_copy();
+	PRINTF("__c3_linkonce __c3_method_t __c3_method_%s __C3_DOLLAR_SYM(\"%s$ct.dyn.%s\") = { (void *)%s, __C3_METHOD_UNREGISTERED, %s };\n",
+	       fn_name, prefix, symbol, fn_name, c_method_selector(method, "__C3_U128_INIT"));
+	const char *name = str_printf("__c3_register_%s", fn_name);
+	PRINTF("__C3_INIT(1) __C3_STATICS_INIT_FN void %s(void) { __c3_register_method(&%s, &__c3_method_%s); }\n", name, type, fn_name);
+	PRINTF("__C3_INIT_ENTRY(%s, \".CRT$XCA00001\")\n\n", name);
+	c_add_startup_function(name);
 }
 
 #include "c_runtime_header.h"
 
-// The parent (inline base) and inner (pointee, element, ...) types a typeid refers to; NULL when the kind has none.
-static void c_get_runtime_type_dependencies(Type *t, Type **out_parent, Type **out_inner)
+// The type a typeid's `inner` refers to; NULL when the kind has none.
+static Type *c_runtime_type_inner(Type *t)
 {
-	Type *parent = NULL;
-	if (t->type_kind == TYPE_TYPEDEF)
-	{
-		parent = t->decl->distinct->type;
-	}
-	else if (t->type_kind == TYPE_CONSTSET && t->decl->is_substruct)
-	{
-		parent = t->decl->enums.type_info->type;
-	}
-	else if (t->type_kind == TYPE_STRUCT && t->decl->is_substruct)
-	{
-		parent = t->decl->strukt.members[0]->type;
-	}
-
-	Type *inner = NULL;
 	switch (t->type_kind)
 	{
 		case TYPE_POINTER:
-			inner = t->pointer;
-			break;
+			return t->pointer;
 		case TYPE_SLICE:
 		case TYPE_ARRAY:
-		case TYPE_VECTOR:
-		case TYPE_SIMD_VECTOR:
-			inner = t->array.base;
-			break;
+		case TYPE_FLEXIBLE_ARRAY:
+		case ALL_VECTORS:
+			return t->array.base;
 		case TYPE_ENUM:
+			return type_base(t);
 		case TYPE_CONSTSET:
-			inner = enum_inner_type(t);
-			break;
 		case TYPE_TYPEDEF:
-			inner = t->decl->distinct->type;
-			break;
+			return type_inline(t);
 		case TYPE_BITSTRUCT:
-			inner = t->decl->strukt.container_type->type;
-			break;
+			return t->decl->strukt.container_type->type;
 		case TYPE_OPTIONAL:
-			inner = t->optional;
-			break;
+			return t->optional;
 		default:
-			break;
+			return NULL;
 	}
-
-	if (out_parent) *out_parent = parent;
-	if (out_inner) *out_inner = inner;
 }
 
 static void c_add_runtime_type_dep(HTable *emitted_types, Type ***all_types, Type *dep)
@@ -1115,9 +948,8 @@ static void c_add_runtime_type_dep(HTable *emitted_types, Type ***all_types, Typ
 	if (!dep) return;
 	// A typeid referenced by an emitted typeid must exist even when sema did not mark the type live.
 	if (!c_type_is_resolved(dep) || !c_type_has_typeid(dep)) return;
-	dep = c_unwrap_alias(dep);
+	dep = dep->canonical;
 	const char *sym = c_typeid_name(dep);
-	if (strcmp(sym, "__c3_typeid_void") == 0) return;
 	if (!htable_get(emitted_types, (void *)sym))
 	{
 		htable_set(emitted_types, (void *)sym, (void *)1);
@@ -1129,6 +961,7 @@ static Type **c_collect_runtime_types(HTable *emitted_types)
 {
 	htable_init(emitted_types, 4096);
 	Type **all_types = NULL;
+	c_add_runtime_type_dep(emitted_types, &all_types, type_void);
 
 	// Recorded typeids are referenced by emitted code, so liveness must not filter them.
 	bool use_recorded = strip_unused() && c_needed_typeids_vec;
@@ -1140,12 +973,8 @@ static Type **c_collect_runtime_types(HTable *emitted_types)
 
 	for (int i = 0; i < vec_size(all_types); i++)
 	{
-		Type *t = all_types[i];
-		Type *parent = NULL;
-		Type *inner  = NULL;
-		c_get_runtime_type_dependencies(t, &parent, &inner);
-		c_add_runtime_type_dep(emitted_types, &all_types, parent);
-		c_add_runtime_type_dep(emitted_types, &all_types, inner);
+		c_add_runtime_type_dep(emitted_types, &all_types, type_find_parent_type(all_types[i]));
+		c_add_runtime_type_dep(emitted_types, &all_types, c_runtime_type_inner(all_types[i]));
 	}
 
 	return all_types;
@@ -1218,9 +1047,15 @@ void c_emit_runtime_header(const char *dir)
 	fputs("void __C3_RUN_INITS(void);\nvoid __C3_RUN_FINIS(void);\n#endif\n\n", f);
 
 	// Program specific declarations go in the files using them, keeping this header constant.
-	fputs("extern const c3type_info_t __c3_typeid_void;\n\n", f);
+	const char *void_symbol = c_typeid_asm_name(type_void);
+	fprintf(f, "extern c3type_info_t __c3_typeid_void __C3_DOLLAR_SYM(\"%s\");\n%s\n", void_symbol, c_shared_name("__c3_typeid_void", void_symbol));
 
 	fclose(f);
+}
+
+static int c_enum_name_count(Type *type)
+{
+	return type->type_kind == TYPE_ENUM ? (int)vec_size(type->decl->enums.values) : 0;
 }
 
 GenContext *c_emit_runtime_c(const char *dir)
@@ -1245,62 +1080,62 @@ GenContext *c_emit_runtime_c(const char *dir)
 	fputs("/* Generated by C3 Compiler */\n", f);
 	fputs("#include \"__c3_runtime.h\"\n\n", f);
 	fputs("#if defined(__TINYC__)\n__attribute__((weak, visibility(\"hidden\"))) void *__dso_handle = (void *)&__dso_handle;\n#endif\n\n", f);
-	fputs("__c3_linkonce const c3type_info_t __c3_typeid_void = { .kind = 0, .parentof = NULL, .dtable = NULL, .size = 0, .inner = NULL, .len = 0, .name = \"void\", .names = NULL };\n", f);
 
 	HTable emitted_types;
 	Type **all_types = c_collect_runtime_types(&emitted_types);
 
-	// parentof and inner refer to each other.
+	// parentof and inner refer to each other. An enum's names are part of its type info, so it has a type of its own here.
 	FOREACH(Type *, t, all_types)
 	{
-		const char *sym = c_typeid_name(t);
-		if (strcmp(sym, "__c3_typeid_void") == 0) continue;
-		fprintf(f, "extern const c3type_info_t %s;\n", sym);
+		if (t->type_kind == TYPE_VOID) continue;
+		const char *sym       = c_typeid_name(t);
+		const char *type_name = "c3type_info_t";
+		if (c_enum_name_count(t))
+		{
+			type_name = str_printf("struct %s", sym);
+			fprintf(f, "%s { __C3_TYPE_INFO_FIELDS c3string_t names[%d]; };\n", type_name, c_enum_name_count(t));
+		}
+		const char *symbol = c_typeid_asm_name(t);
+		fprintf(f, "extern %s %s __C3_DOLLAR_SYM(\"%s\");\n%s", type_name, sym, symbol, c_shared_name(sym, symbol));
 	}
 
 	FOREACH(Type *, t, all_types)
 	{
-		const char *sym = c_typeid_name(t);
-		if (strcmp(sym, "__c3_typeid_void") == 0)
-		{
-			continue;
-		}
-		int kind               = type_get_introspection_kind(c_unwrap_alias(t)->type_kind);
-		Type *parent_type = NULL;
-		Type *inner_type  = NULL;
-		c_get_runtime_type_dependencies(t, &parent_type, &inner_type);
-		const char *parent_sym = parent_type ? str_printf("&%s", c_typeid_name(parent_type)) : "NULL";
-		const char *inner_sym  = inner_type  ? str_printf("&%s", c_typeid_name(inner_type))  : "NULL";
-		size_t sz              = c_get_type_size(t);
+		const char *sym   = c_typeid_name(t);
+		Type *parent_type = type_find_parent_type(t);
+		Type *inner_type  = c_runtime_type_inner(t);
+		int name_count    = c_enum_name_count(t);
 
 		size_t len = 0;
-		if (c_type_is_vec_or_arr(t))
+		switch (t->type_kind)
 		{
-			len = (size_t)t->array.len;
-		}
-		else if ((t->type_kind == TYPE_ENUM || t->type_kind == TYPE_CONSTSET) && t->decl && t->decl->enums.values)
-		{
-			len = (size_t)vec_size(t->decl->enums.values);
+			case TYPE_ARRAY:
+			case ALL_VECTORS:
+				len = t->array.len;
+				break;
+			case TYPE_ENUM:
+			case TYPE_CONSTSET:
+				len = vec_size(t->decl->enums.values);
+				break;
+			case TYPE_STRUCT:
+			case TYPE_UNION:
+				len = vec_size(t->decl->strukt.members);
+				break;
+			default:
+				break;
 		}
 
-		const char *name_str = t->name ? t->name : "anon";
-		int val_count        = (t->type_kind == TYPE_ENUM && t->decl && t->decl->enums.values && !t->decl->obfuscate)
-		                           ? vec_size(t->decl->enums.values)
-		                           : 0;
-
-		fprintf(f, "__c3_linkonce const c3type_info_t %s = { .kind = %d, .parentof = (const struct c3type_info__ *)%s, .dtable = NULL, .size = %zu, .inner = (const struct c3type_info__ *)%s, .len = %zu, .name = \"%s\", .names = ",
-		        sym, kind, parent_sym, sz, inner_sym, len, name_str);
-		if (!val_count)
+		fprintf(f, "__c3_linkonce %s%s %s = { .kind = %d, .parentof = %s%s, .size = %zu, .inner = %s%s, .len = %zu",
+		        name_count ? "struct " : "", name_count ? sym : "c3type_info_t", c_shared_def(sym), type_get_introspection_kind(t->type_kind),
+		        parent_type ? "(c3typeid_t)&" : "NULL", parent_type ? c_typeid_name(parent_type) : "", (size_t)type_size(t),
+		        inner_type ? "(c3typeid_t)&" : "NULL", inner_type ? c_typeid_name(inner_type) : "", len);
+		if (name_count) fputs(", .names = { ", f);
+		for (int i = 0; i < name_count; i++)
 		{
-			fputs("NULL };\n", f);
-			continue;
+			const char *name = t->decl->obfuscate ? str_printf(".enum.%d", i) : t->decl->enums.values[i]->name;
+			fprintf(f, "%s{ \"%s\", %zu }", i ? ", " : "", name, strlen(name));
 		}
-		fputs("(const c3string_t[]){ ", f);
-		FOREACH_IDX(i, Decl *, ev, t->decl->enums.values)
-		{
-			fprintf(f, "%s{ \"%s\", %zu }", i ? ", " : "", ev->name, strlen(ev->name));
-		}
-		fputs(" } };\n", f);
+		fputs(name_count ? " } };\n" : " };\n", f);
 	}
 
 	HTable emitted_fault_defs;
@@ -1325,7 +1160,8 @@ GenContext *c_emit_runtime_c(const char *dir)
 				const char *module_name = d->unit->module->name->module;
 				const char *last        = strrchr(module_name, ':');
 				const char *new_name    = str_printf("%s::%s", last ? last + 1 : module_name, d->name);
-				fprintf(f, "__c3_linkonce const char %s[] = \"%s\";\n", sym, new_name);
+				if (d->obfuscate) new_name = "<FAULT>";
+				fprintf(f, "__c3_linkonce const c3string_t %s __asm__(\"%s\") = { \"%s\", %zu };\n", c_shared_def(sym), c_fault_asm_name(d), new_name, strlen(new_name));
 			}
 		}
 	}

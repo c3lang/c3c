@@ -98,6 +98,7 @@ const char *expr_kind_to_string(ExprKind kind)
 		case EXPR_SWIZZLE: return "swizzle";
 		case EXPR_TERNARY: return "ternary";
 		case EXPR_TEST_HOOK: return "test_hook";
+		case EXPR_THROW_HANDLING: return "throw_handling";
 		case EXPR_TRY: return "try";
 		case EXPR_TRY_UNRESOLVED: return "try_unresolved";
 		case EXPR_TRY_UNWRAP_CHAIN: return "try_unwrap_chain";
@@ -312,42 +313,42 @@ RETRY:
 			if (op == BINARYOP_ADD && expr_is_const(left)) return expr_is_address_as_int(right);
 			return expr_is_const(right) && expr_is_address_as_int(left);
 		}
-		case EXPR_SWIZZLE:
-		case EXPR_RETVAL:
-		case EXPR_BUILTIN:
-		case EXPR_CT_EVAL:
 		case EXPR_BENCHMARK_HOOK:
-		case EXPR_TEST_HOOK:
+		case EXPR_BITACCESS:
 		case EXPR_BITASSIGN:
-		case EXPR_TYPECALL:
-		case EXPR_OPERATOR_CHARS:
-		case EXPR_STRINGIFY:
-		case EXPR_CT_DEFINED:
-		case EXPR_CT_REFLECT:
-		case EXPR_LAMBDA:
-		case EXPR_DECL:
+		case EXPR_BUILTIN:
+		case EXPR_BUILTIN_ACCESS:
 		case EXPR_CALL:
 		case EXPR_CATCH:
-		case EXPR_TRY:
-		case EXPR_TRY_UNWRAP_CHAIN:
-		case EXPR_POST_UNARY:
-		case EXPR_SLICE_ASSIGN:
-		case EXPR_SLICE_COPY:
-		case EXPR_SPLAT:
+		case EXPR_COND:
+		case EXPR_CT_DEFINED:
+		case EXPR_CT_EVAL:
+		case EXPR_CT_REFLECT:
+		case EXPR_DECL:
+		case EXPR_FLOAT_TO_INT:
+		case EXPR_INT_TO_FLOAT:
+		case EXPR_LAMBDA:
 		case EXPR_MACRO_BLOCK:
-		case EXPR_RETHROW:
+		case EXPR_MAYBE_DEREF:
 		case EXPR_MEMBER_GET:
 		case EXPR_MEMBER_SET:
-		case EXPR_BITACCESS:
-		case EXPR_COND:
+		case EXPR_OPERATOR_CHARS:
+		case EXPR_POST_UNARY:
 		case EXPR_PTR_ACCESS:
-		case EXPR_INT_TO_FLOAT:
-		case EXPR_FLOAT_TO_INT:
+		case EXPR_RETVAL:
+		case EXPR_SLICE_ASSIGN:
+		case EXPR_SLICE_COPY:
 		case EXPR_SLICE_LEN:
-		case EXPR_TWO:
-		case EXPR_BUILTIN_ACCESS:
-		case EXPR_MAYBE_DEREF:
 		case EXPR_SLICE_TO_VEC_ARRAY:
+		case EXPR_SPLAT:
+		case EXPR_STRINGIFY:
+		case EXPR_SWIZZLE:
+		case EXPR_TEST_HOOK:
+		case EXPR_THROW_HANDLING:
+		case EXPR_TRY:
+		case EXPR_TRY_UNWRAP_CHAIN:
+		case EXPR_TWO:
+		case EXPR_TYPECALL:
 		case EXPR_TYPEID_INFO:
 			return false;
 		case EXPR_MACRO_BODY_EXPANSION:
@@ -906,28 +907,28 @@ bool expr_is_pure(Expr *expr)
 			return expr_is_pure(expr->access_resolved_expr.parent);
 		case EXPR_POISONED:
 			UNREACHABLE
-		case EXPR_MACRO_BODY_EXPANSION:
 		case EXPR_CALL:
 		case EXPR_CATCH:
 		case EXPR_COND:
-		case EXPR_DESIGNATOR:
 		case EXPR_DECL:
-		case EXPR_OPTIONAL:
-		case EXPR_RETHROW:
+		case EXPR_DESIGNATED_INITIALIZER_LIST:
+		case EXPR_DESIGNATOR:
+		case EXPR_FORCE_UNWRAP:
 		case EXPR_HASH_IDENT:
+		case EXPR_INITIALIZER_LIST:
 		case EXPR_MACRO_BLOCK:
+		case EXPR_MACRO_BODY_EXPANSION:
 		case EXPR_NAMED_ARGUMENT:
 		case EXPR_NAMED_EVAL_ARGUMENT:
-		case EXPR_INITIALIZER_LIST:
-		case EXPR_DESIGNATED_INITIALIZER_LIST:
+		case EXPR_OPTIONAL:
 		case EXPR_POST_UNARY:
 		case EXPR_SLICE_ASSIGN:
 		case EXPR_SLICE_COPY:
 		case EXPR_SPLAT:
+		case EXPR_SUBSCRIPT_ASSIGN:
+		case EXPR_THROW_HANDLING:
 		case EXPR_TRY:
 		case EXPR_TRY_UNWRAP_CHAIN:
-		case EXPR_FORCE_UNWRAP:
-		case EXPR_SUBSCRIPT_ASSIGN:
 			return false;
 		case EXPR_EXPRESSION_LIST:
 		{
@@ -979,8 +980,8 @@ bool expr_is_simple(Expr *expr, bool to_float)
 	{
 		case EXPR_TERNARY:
 			return exprid_is_simple(expr->ternary_expr.else_expr, to_float) && exprid_is_simple(expr->ternary_expr.then_expr, to_float);
-		case EXPR_RETHROW:
-			expr = expr->rethrow_expr.inner;
+		case EXPR_THROW_HANDLING:
+			expr = expr->throw_handling_expr.inner;
 			goto RETRY;
 		default:
 			return true;
