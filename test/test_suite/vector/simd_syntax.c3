@@ -1,4 +1,5 @@
 // #opt: --use-stdlib=no
+// #opt: --no-entry
 const int LEN = 4;
 const bool WIDE = true;
 
