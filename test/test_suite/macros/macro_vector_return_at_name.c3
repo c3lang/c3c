@@ -1,4 +1,5 @@
 // #opt: --use-stdlib=no
+// #opt: --no-entry
 struct Foo { int a; }
 alias SimdVec = char[<4:simd>];
 typedef Aligned = char[<4>] @align(32);

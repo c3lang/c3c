@@ -4771,14 +4771,28 @@ static inline Decl *sema_create_synthetic_main(SemaContext *context, Decl *decl,
 	Decl *d = sema_find_symbol(context, kw_main_invoker);
 	if (!d)
 	{
+		const char *simple_main;
+		switch (sub_type)
+		{
+			case MAIN_SUBTYPE_WINMAIN:
+				simple_main = "'fn int wWinMain(void* instance, void* prev_instance, ushort* cmd_line, int show_cmd) @export @cname(\"wWinMain\")' "
+							  "together with '--no-entry --win-subsystem=windows'";
+				break;
+			case MAIN_SUBTYPE_WMAIN:
+				simple_main = "'fn int main(int argc, char** argv)'";
+				break;
+			default:
+				simple_main = "'fn int main()'";
+				break;
+		}
 		if (compiler.build.use_stdlib == USE_STDLIB_OFF)
 		{
 			SEMA_ERROR(decl, "With the standard library disabled and the forwarding macro '%s' not implemented, you may need to use a main function type that doesn't require "
-	"forwarding, such as 'fn int main()'.", kw_main_invoker);
+	"forwarding, such as %s.", kw_main_invoker, simple_main);
 			return poisoned_decl;
 		}
 		SEMA_ERROR(decl, "The stdlib seems to be missing the forwarding main macro '%s'; either provide an implementation or "
-				   "use a simpler main function type that doesn't require forwarding, such as 'fn int main()'.", kw_main_invoker);
+				   "use a simpler main function type that doesn't require forwarding, such as %s.", kw_main_invoker, simple_main);
 		return poisoned_decl;
 	}
 	Expr *invoker = expr_new(EXPR_IDENTIFIER, decl->loc);
