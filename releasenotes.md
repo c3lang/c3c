@@ -210,6 +210,8 @@
 - Temporary escaping through a slice was not detected. #3805
 - `macro char[<4>] @foo()` parsed the macro name as an attribute on the vector type. #3808
 - Passing a call with typed varargs and a `@require` to a typed `#expr` macro parameter could crash the compiler.
+- `(a = foo()) ?? 50` would lower incorrectly.
+- `fn int? sub(int n) => opt(n) - ops();` would compile incorrectly for optionals.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

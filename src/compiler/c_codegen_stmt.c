@@ -505,11 +505,14 @@ void c_emit_cleanup(GenContext *c, AstId cleanup, const char *fault)
 {
 	if (!cleanup) return;
 	const char *saved = c->defer_error_var;
+	CCatch saved_catch = c->catch;
 	if (fault) c->defer_error_var = fault;
+	c->catch = NO_CATCH;
 	PRINT("{\n");
 	c_emit_stmt_chain(c, cleanup);
 	PRINT("}\n");
 	c->defer_error_var = saved;
+	c->catch = saved_catch;
 }
 
 // Leave a macro block, as llvm_emit_block_exit_return.

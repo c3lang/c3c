@@ -170,7 +170,7 @@ void c_optional_assign_begin(GenContext *c, COptionalAssign *assign, const char 
 		return;
 	}
 	assign->after = c_create_label(c);
-	if (c->catch.fault) assign->rejump = c_create_label(c);
+	if (c->catch.label) assign->rejump = c_create_label(c);
 	c->catch = (CCatch){ assign->rejump ? assign->rejump : assign->after, fault_ref };
 }
 

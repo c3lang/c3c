@@ -82,7 +82,7 @@ after_check4:                                     ; preds = %voiderr
 
 assign_optional8:                                 ; preds = %after_check4
   store i64 %optval6, ptr %w.f, align 8
-  br label %after_assign11
+  br label %optional_assign_jump
 
 after_check9:                                     ; preds = %after_check4
   %4 = load i32, ptr %z, align 4
@@ -93,7 +93,10 @@ after_check9:                                     ; preds = %after_check4
   store i64 0, ptr %w.f, align 8
   br label %after_assign11
 
-after_assign11:                                   ; preds = %after_check9, %assign_optional8
+optional_assign_jump:                             ; preds = %assign_optional8
+  br label %after_assign11
+
+after_assign11:                                   ; preds = %optional_assign_jump, %after_check9
   %optval12 = load i64, ptr %w.f, align 8
   %not_err13 = icmp eq i64 %optval12, 0
   br i1 %not_err13, label %after_check14, label %voiderr15

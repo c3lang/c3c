@@ -83,7 +83,7 @@ entry:
 
 assign_optional:                                  ; preds = %entry
   store i64 %optval, ptr %e.f, align 8
-  br label %after_assign
+  br label %optional_assign_jump
 
 after_check:                                      ; preds = %entry
   %3 = load i8, ptr %xf, align 1
@@ -92,6 +92,9 @@ after_check:                                      ; preds = %entry
   store i64 0, ptr %e.f, align 8
   br label %after_assign
 
-after_assign:                                     ; preds = %after_check, %assign_optional
+optional_assign_jump:                             ; preds = %assign_optional
+  br label %after_assign
+
+after_assign:                                     ; preds = %optional_assign_jump, %after_check
   ret void
 }

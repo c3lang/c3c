@@ -94,7 +94,7 @@ cond.rhs13:                                       ; preds = %after_assign
 
 assign_optional16:                                ; preds = %cond.rhs13
   store i64 %optval14, ptr %y.f, align 8
-  br label %after_assign20
+  br label %optional_assign_jump
 
 after_check17:                                    ; preds = %cond.rhs13
   %10 = load ptr, ptr %x, align 8
@@ -106,7 +106,10 @@ cond.phi18:                                       ; preds = %after_check17, %con
   store i64 0, ptr %y.f, align 8
   br label %after_assign20
 
-after_assign20:                                   ; preds = %cond.phi18, %assign_optional16
+optional_assign_jump:                             ; preds = %assign_optional16
+  br label %after_assign20
+
+after_assign20:                                   ; preds = %optional_assign_jump, %cond.phi18
   %11 = load ptr, ptr %a, align 8
   %i2nb21 = icmp eq ptr %11, null
   br i1 %i2nb21, label %cond.lhs22, label %cond.rhs27
@@ -118,7 +121,7 @@ cond.lhs22:                                       ; preds = %after_assign20
 
 assign_optional25:                                ; preds = %cond.lhs22
   store i64 %optval23, ptr %y.f, align 8
-  br label %after_assign34
+  br label %optional_assign_jump34
 
 after_check26:                                    ; preds = %cond.lhs22
   %12 = load ptr, ptr %x, align 8
@@ -131,7 +134,7 @@ cond.rhs27:                                       ; preds = %after_assign20
 
 assign_optional30:                                ; preds = %cond.rhs27
   store i64 %optval28, ptr %y.f, align 8
-  br label %after_assign34
+  br label %optional_assign_jump34
 
 after_check31:                                    ; preds = %cond.rhs27
   %13 = load ptr, ptr %x, align 8
@@ -141,75 +144,87 @@ cond.phi32:                                       ; preds = %after_check31, %aft
   %val33 = phi ptr [ %12, %after_check26 ], [ %13, %after_check31 ]
   store ptr %val33, ptr %y, align 8
   store i64 0, ptr %y.f, align 8
-  br label %after_assign34
+  br label %after_assign35
 
-after_assign34:                                   ; preds = %cond.phi32, %assign_optional30, %assign_optional25
+optional_assign_jump34:                           ; preds = %assign_optional30, %assign_optional25
+  br label %after_assign35
+
+after_assign35:                                   ; preds = %optional_assign_jump34, %cond.phi32
   %14 = load ptr, ptr %a, align 8
-  %i2nb35 = icmp eq ptr %14, null
-  br i1 %i2nb35, label %cond.lhs36, label %cond.rhs41
+  %i2nb36 = icmp eq ptr %14, null
+  br i1 %i2nb36, label %cond.lhs37, label %cond.rhs42
 
-cond.lhs36:                                       ; preds = %after_assign34
-  %optval37 = load i64, ptr %x.f, align 8
-  %not_err38 = icmp eq i64 %optval37, 0
-  br i1 %not_err38, label %after_check40, label %assign_optional39
+cond.lhs37:                                       ; preds = %after_assign35
+  %optval38 = load i64, ptr %x.f, align 8
+  %not_err39 = icmp eq i64 %optval38, 0
+  br i1 %not_err39, label %after_check41, label %assign_optional40
 
-assign_optional39:                                ; preds = %cond.lhs36
-  store i64 %optval37, ptr %y.f, align 8
-  br label %after_assign43
+assign_optional40:                                ; preds = %cond.lhs37
+  store i64 %optval38, ptr %y.f, align 8
+  br label %optional_assign_jump44
 
-after_check40:                                    ; preds = %cond.lhs36
+after_check41:                                    ; preds = %cond.lhs37
   %15 = load ptr, ptr %x, align 8
-  br label %cond.phi42
+  br label %cond.phi43
 
-cond.rhs41:                                       ; preds = %after_assign34
+cond.rhs42:                                       ; preds = %after_assign35
   store i64 ptrtoint (ptr @test.FOO to i64), ptr %y.f, align 8
-  br label %after_assign43
+  br label %optional_assign_jump44
 
-cond.phi42:                                       ; preds = %after_check40
+cond.phi43:                                       ; preds = %after_check41
   store ptr %15, ptr %y, align 8
   store i64 0, ptr %y.f, align 8
-  br label %after_assign43
+  br label %after_assign45
 
-after_assign43:                                   ; preds = %cond.phi42, %cond.rhs41, %assign_optional39
+optional_assign_jump44:                           ; preds = %cond.rhs42, %assign_optional40
+  br label %after_assign45
+
+after_assign45:                                   ; preds = %optional_assign_jump44, %cond.phi43
   %16 = load ptr, ptr %a, align 8
-  %i2nb44 = icmp eq ptr %16, null
-  br i1 %i2nb44, label %cond.lhs45, label %cond.rhs46
+  %i2nb46 = icmp eq ptr %16, null
+  br i1 %i2nb46, label %cond.lhs47, label %cond.rhs48
 
-cond.lhs45:                                       ; preds = %after_assign43
+cond.lhs47:                                       ; preds = %after_assign45
   store i64 ptrtoint (ptr @test.FOO to i64), ptr %y.f, align 8
-  br label %after_assign52
+  br label %optional_assign_jump54
 
-cond.rhs46:                                       ; preds = %after_assign43
-  %optval47 = load i64, ptr %x.f, align 8
-  %not_err48 = icmp eq i64 %optval47, 0
-  br i1 %not_err48, label %after_check50, label %assign_optional49
+cond.rhs48:                                       ; preds = %after_assign45
+  %optval49 = load i64, ptr %x.f, align 8
+  %not_err50 = icmp eq i64 %optval49, 0
+  br i1 %not_err50, label %after_check52, label %assign_optional51
 
-assign_optional49:                                ; preds = %cond.rhs46
-  store i64 %optval47, ptr %y.f, align 8
-  br label %after_assign52
+assign_optional51:                                ; preds = %cond.rhs48
+  store i64 %optval49, ptr %y.f, align 8
+  br label %optional_assign_jump54
 
-after_check50:                                    ; preds = %cond.rhs46
+after_check52:                                    ; preds = %cond.rhs48
   %17 = load ptr, ptr %x, align 8
-  br label %cond.phi51
+  br label %cond.phi53
 
-cond.phi51:                                       ; preds = %after_check50
+cond.phi53:                                       ; preds = %after_check52
   store ptr %17, ptr %y, align 8
   store i64 0, ptr %y.f, align 8
-  br label %after_assign52
+  br label %after_assign55
 
-after_assign52:                                   ; preds = %cond.phi51, %assign_optional49, %cond.lhs45
+optional_assign_jump54:                           ; preds = %assign_optional51, %cond.lhs47
+  br label %after_assign55
+
+after_assign55:                                   ; preds = %optional_assign_jump54, %cond.phi53
   %18 = load ptr, ptr %a, align 8
-  %i2nb53 = icmp eq ptr %18, null
-  br i1 %i2nb53, label %cond.lhs54, label %cond.rhs55
+  %i2nb56 = icmp eq ptr %18, null
+  br i1 %i2nb56, label %cond.lhs57, label %cond.rhs58
 
-cond.lhs54:                                       ; preds = %after_assign52
+cond.lhs57:                                       ; preds = %after_assign55
   store i64 ptrtoint (ptr @test.FOO to i64), ptr %y.f, align 8
-  br label %after_assign57
+  br label %optional_assign_jump60
 
-cond.rhs55:                                       ; preds = %after_assign52
+cond.rhs58:                                       ; preds = %after_assign55
   store i64 ptrtoint (ptr @test.BAR to i64), ptr %y.f, align 8
-  br label %after_assign57
+  br label %optional_assign_jump60
 
-after_assign57:                                   ; preds = %cond.rhs55, %cond.lhs54
+optional_assign_jump60:                           ; preds = %cond.rhs58, %cond.lhs57
+  br label %after_assign61
+
+after_assign61:                                   ; preds = %optional_assign_jump60
   ret void
 }
