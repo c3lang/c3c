@@ -209,6 +209,7 @@
 - C backend: different internal names could become the same C name, or clash with an exported one.
 - Temporary escaping through a slice was not detected. #3805
 - `macro char[<4>] @foo()` parsed the macro name as an attribute on the vector type. #3808
+- Passing a call with typed varargs and a `@require` to a typed `#expr` macro parameter could crash the compiler.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

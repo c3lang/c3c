@@ -1,11 +1,7 @@
 #include "compiler_internal.h"
 
-#define SCOPE_FIXUP_START do { CopyFixup *current = c->current_fixup;
-#define SCOPE_FIXUP_END c->current_fixup = current; } while (0)
-
 static inline void copy_const_initializer(CopyStruct *c, ConstInitializer **initializer_ref);
 static inline void copy_reg_ref(CopyStruct *c, void *original, void *result);
-static inline void *fixup(CopyStruct *c, void *original);
 INLINE void fixup_decl(CopyStruct *c, Decl **decl_ref);
 INLINE void fixup_declid(CopyStruct *c, DeclId *declid_ref);
 INLINE ConstInitializer **copy_const_initializer_list(CopyStruct *c, ConstInitializer **initializer_list);
@@ -31,44 +27,59 @@ static inline void copy_reg_ref(CopyStruct *c, void *original, void *result)
 	}
 }
 
-static inline void *fixup(CopyStruct *c, void *original)
+static inline void *fixup(CopyStruct *c, void *original, void *ref, CopyRefKind kind)
 {
-	CopyFixup *fixup_entry = c->current_fixup;
-	CopyFixup *first = &c->fixups[0];
-	while (fixup_entry != first)
+	for (CopyFixup *entry = c->current_fixup; entry != c->fixups;)
 	{
-		fixup_entry--;
-		if (original == fixup_entry->original)
+		--entry;
+		if (entry->original == original) return entry->new_ptr;
+	}
+	// Not found
+	CopyLate late = { original, ref, (int)(c->current_fixup - c->fixups), kind };
+	vec_add(c->late, late);
+	return NULL;
+}
+
+static void copy_fixup_late(CopyStruct *c)
+{
+	int len = vec_size(c->late);
+	for (int i = 0; i < len; i++)
+	{
+		CopyLate late = c->late[i];
+		for (CopyFixup *entry = c->current_fixup; entry != &c->fixups[late.seen];)
 		{
-			return fixup_entry->new_ptr;
+			--entry;
+			if (entry->original != late.original) continue;
+			switch (late.kind)
+			{
+				case COPY_REF_DECL: *(Decl **)late.ref = entry->new_ptr; break;
+				case COPY_REF_DECLID: *(DeclId *)late.ref = declid(entry->new_ptr); break;
+				case COPY_REF_ASTID: *(AstId *)late.ref = astid(entry->new_ptr); break;
+			}
+			break;
 		}
 	}
-	return NULL;
+	vec_resize(c->late, 0);
 }
 
 INLINE void fixup_decl(CopyStruct *c, Decl **decl_ref)
 {
-	Decl *old = *decl_ref;
-	if (!old) return;
-	Decl *new_decl = fixup(c, old);
-	if (new_decl) *decl_ref = new_decl;
+	if (!*decl_ref) return;
+	Decl *decl = fixup(c, *decl_ref, decl_ref, COPY_REF_DECL);
+	if (decl) *decl_ref = decl;
 }
 
 INLINE void fixup_declid(CopyStruct *c, DeclId *declid_ref)
 {
-	DeclId id = *declid_ref;
-	if (!id) return;
-	Decl *decl = declptr(id);
-	decl = fixup(c, decl);
+	if (!*declid_ref) return;
+	Decl *decl = fixup(c, declptr(*declid_ref), declid_ref, COPY_REF_DECLID);
 	if (decl) *declid_ref = declid(decl);
 }
 
 INLINE void fixup_astid(CopyStruct *c, AstId *astid_ref)
 {
-	AstId id = *astid_ref;
-	if (!id) return;
-	Ast *ast = astptr(id);
-	ast = fixup(c, ast);
+	if (!*astid_ref) return;
+	Ast *ast = fixup(c, astptr(*astid_ref), astid_ref, COPY_REF_ASTID);
 	if (ast) *astid_ref = astid(ast);
 }
 
@@ -200,7 +211,7 @@ Expr **copy_exprlist_macro(Expr **source_expr_list)
 	return list;
 }
 
-void copy_range(CopyStruct *c, Range *range)
+static void copy_range(CopyStruct *c, Range *range)
 {
 	switch (range->range_type)
 	{
@@ -281,7 +292,7 @@ INLINE Expr *copy_const_expr(CopyStruct *c, Expr *expr)
 		case CONST_ENUM:
 			fixup_decl(c, &expr->const_expr.enum_val);
 			break;
-		case CONST_BYTES:
+		case CONST_BYTES:  // NOLINT
 		case CONST_STRING:
 			// Assume this is never modified.
 			break;
@@ -764,23 +775,19 @@ RETRY:
 		case AST_FOR_STMT:
 		case AST_CT_FOR_STMT:
 			copy_reg_ref(c, source, ast);
-			SCOPE_FIXUP_START
-				copy_flow(c, ast);
-				MACRO_COPY_EXPRID(ast->for_stmt.init);
-				MACRO_COPY_EXPRID(ast->for_stmt.cond);
-				MACRO_COPY_ASTID(ast->for_stmt.body);
-				MACRO_COPY_EXPRID(ast->for_stmt.incr);
-			SCOPE_FIXUP_END;
+			copy_flow(c, ast);
+			MACRO_COPY_EXPRID(ast->for_stmt.init);
+			MACRO_COPY_EXPRID(ast->for_stmt.cond);
+			MACRO_COPY_ASTID(ast->for_stmt.body);
+			MACRO_COPY_EXPRID(ast->for_stmt.incr);
 			break;
 		case AST_FOREACH_STMT:
 			copy_reg_ref(c, source, ast);
-			SCOPE_FIXUP_START
-				copy_flow(c, ast);
-				MACRO_COPY_EXPRID(ast->foreach_stmt.enumeration);
-				MACRO_COPY_DECLID(ast->foreach_stmt.index);
-				MACRO_COPY_DECLID(ast->foreach_stmt.variable);
-				MACRO_COPY_ASTID(ast->foreach_stmt.body);
-			SCOPE_FIXUP_END;
+			copy_flow(c, ast);
+			MACRO_COPY_EXPRID(ast->foreach_stmt.enumeration);
+			MACRO_COPY_DECLID(ast->foreach_stmt.index);
+			MACRO_COPY_DECLID(ast->foreach_stmt.variable);
+			MACRO_COPY_ASTID(ast->foreach_stmt.body);
 			break;
 		case AST_IF_STMT:
 			// We don't scope "if" for the simple reason that it might introduce a wrapper alias.
@@ -813,11 +820,9 @@ RETRY:
 			break;
 		case AST_SWITCH_STMT:
 			copy_reg_ref(c, source, ast);
-			SCOPE_FIXUP_START
-				copy_flow(c, ast);
-				MACRO_COPY_EXPRID(ast->switch_stmt.cond);
-				MACRO_COPY_AST_LIST(ast->switch_stmt.cases);
-			SCOPE_FIXUP_END;
+			copy_flow(c, ast);
+			MACRO_COPY_EXPRID(ast->switch_stmt.cond);
+			MACRO_COPY_AST_LIST(ast->switch_stmt.cases);
 			break;
 	}
 	assign_to = &ast->next;
@@ -846,6 +851,7 @@ void copy_begin(void)
 void copy_end(void)
 {
 	ASSERT(copy_struct.copy_in_use);
+	copy_fixup_late(&copy_struct);
 	copy_struct.copy_in_use = false;
 }
 
@@ -1007,7 +1013,6 @@ TypeInfo *copy_type_info(CopyStruct *c, TypeInfo *source)
 	switch (source->kind)
 	{
 		case TYPE_INFO_POISON:
-			return copy;
 		case TYPE_INFO_CT_IDENTIFIER:
 		case TYPE_INFO_IDENTIFIER:
 			return copy;
@@ -1093,7 +1098,6 @@ Decl *copy_decl(CopyStruct *c, Decl *decl)
 	switch (decl->decl_kind)
 	{
 		case DECL_POISONED:
-			break;
 		case DECL_ERASED:
 			break;
 		case DECL_GENERIC:
