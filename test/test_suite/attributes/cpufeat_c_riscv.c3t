@@ -1,0 +1,31 @@
+// #target: linux-riscv64
+// #backend: c
+// #opt: --use-stdlib=no
+module test;
+fn void base() @export
+{
+	asm { call &callee; }
+}
+fn void several() @export @cpufeat("v", "zfa") {}
+fn void level() @export @cputarget("rvgcv") {}
+fn void vector() @export @cpufeat("v")
+{
+	asm { call &callee; }
+}
+fn float round(float value) @export @cpufeat("zfa")
+{
+	float result;
+	asm { fround.s result, value; }
+	return result;
+}
+fn void callee() @export {}
+
+/* #expect: test.c
+
+extern void test__base(void);
+__C3_CPU("arch=+v,+zfa") extern void test__several(void);
+__C3_CPU("arch=+a,+c,+d,+f,+m,+v,+zba,+zbb,+zbs,+zfa,+zicsr,+zifencei") extern void test__level(void);
+__C3_CPU("arch=+v") extern void test__vector(void);
+__C3_CPU("arch=+zfa") extern float test__round(float);
+: "memory", "x1", "x5", "x6", "x7", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x28", "x29", "x30", "x31" __C3_CLOBBER_RVF("f0") __C3_CLOBBER_RVF("f1") __C3_CLOBBER_RVF("f2") __C3_CLOBBER_RVF("f3") __C3_CLOBBER_RVF("f4") __C3_CLOBBER_RVF("f5") __C3_CLOBBER_RVF("f6") __C3_CLOBBER_RVF("f7") __C3_CLOBBER_RVF("f10") __C3_CLOBBER_RVF("f11") __C3_CLOBBER_RVF("f12") __C3_CLOBBER_RVF("f13") __C3_CLOBBER_RVF("f14") __C3_CLOBBER_RVF("f15") __C3_CLOBBER_RVF("f16") __C3_CLOBBER_RVF("f17") __C3_CLOBBER_RVF("f28") __C3_CLOBBER_RVF("f29") __C3_CLOBBER_RVF("f30") __C3_CLOBBER_RVF("f31") __C3_CLOBBER_RVV("v0") __C3_CLOBBER_RVV("v1") __C3_CLOBBER_RVV("v2") __C3_CLOBBER_RVV("v3") __C3_CLOBBER_RVV("v4") __C3_CLOBBER_RVV("v5") __C3_CLOBBER_RVV("v6") __C3_CLOBBER_RVV("v7") __C3_CLOBBER_RVV("v8") __C3_CLOBBER_RVV("v9") __C3_CLOBBER_RVV("v10") __C3_CLOBBER_RVV("v11") __C3_CLOBBER_RVV("v12") __C3_CLOBBER_RVV("v13") __C3_CLOBBER_RVV("v14") __C3_CLOBBER_RVV("v15") __C3_CLOBBER_RVV("v16") __C3_CLOBBER_RVV("v17") __C3_CLOBBER_RVV("v18") __C3_CLOBBER_RVV("v19") __C3_CLOBBER_RVV("v20") __C3_CLOBBER_RVV("v21") __C3_CLOBBER_RVV("v22") __C3_CLOBBER_RVV("v23") __C3_CLOBBER_RVV("v24") __C3_CLOBBER_RVV("v25") __C3_CLOBBER_RVV("v26") __C3_CLOBBER_RVV("v27") __C3_CLOBBER_RVV("v28") __C3_CLOBBER_RVV("v29") __C3_CLOBBER_RVV("v30") __C3_CLOBBER_RVV("v31"));
+: "memory", "x1", "x5", "x6", "x7", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x28", "x29", "x30", "x31", "f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f10", "f11", "f12", "f13", "f14", "f15", "f16", "f17", "f28", "f29", "f30", "f31", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31");

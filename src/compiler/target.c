@@ -2602,50 +2602,6 @@ const char *target_cpu_features_extend(CpuFeatures *features)
 	return scratch_buffer_to_string();
 }
 
-const char *target_cpu_features_as_gnu(CpuFeatures *features)
-{
-	// Not accepted by gcc or clang, they are only left out of the generated C.
-	static const bool skip[X86_FEATURE_LAST + 1] = {
-		[X86_FEAT_AMX_TRANSPOSE] = true,
-		[X86_FEAT_AVX10_1] = true,
-		[X86_FEAT_AVX10_1_256] = true,
-		[X86_FEAT_AVX10_1_512] = true,
-		[X86_FEAT_AVX10_2] = true,
-		[X86_FEAT_AVX10_2_256] = true,
-		[X86_FEAT_AVX10_2_512] = true,
-		[X86_FEAT_AVX5124FMAPS] = true,
-		[X86_FEAT_AVX5124VNNIW] = true,
-		[X86_FEAT_AVX512BMM] = true,
-		[X86_FEAT_AVX512ER] = true,
-		[X86_FEAT_AVX512PF] = true,
-		[X86_FEAT_APX_CCMP] = true,
-		[X86_FEAT_APX_CF] = true,
-		[X86_FEAT_CMOV] = true,
-		[X86_FEAT_CMPXCHG8B] = true,
-		[X86_FEAT_APX_EGPR] = true,
-		[X86_FEAT_EVEX512] = true,
-		[X86_FEAT_INVPCID] = true,
-		[X86_FEAT_JMPABS] = true,
-		[X86_FEAT_APX_NDD] = true,
-		[X86_FEAT_APX_NF] = true,
-		[X86_FEAT_APX_PPX] = true,
-		[X86_FEAT_PREFETCHWT1] = true,
-		[X86_FEAT_APX_PUSH2POP2] = true,
-		[X86_FEAT_RDPRU] = true,
-		[X86_FEAT_VZEROUPPER] = true,
-		[X86_FEAT_X87] = true,
-		[X86_FEAT_APX_ZU] = true,
-	};
-	scratch_buffer_clear();
-	for (int i = 0; i <= X86_FEATURE_LAST; i++)
-	{
-		if (skip[i] || !cpu_features_contains(features, i)) continue;
-		if (scratch_buffer_len()) scratch_buffer_append_char(',');
-		scratch_buffer_append(x86_feature_name[i]);
-	}
-	return scratch_buffer_to_string();
-}
-
 static void _darwin_sdk_set_min_ver(DarwinSDK *sdk, int target)
 {
 	if (sdk->min_deploy_target.major < target) sdk->min_deploy_target = (Version) { target, 0 };
