@@ -2539,9 +2539,22 @@ static const int riscv_implied_features[][2] = {
 	{ RISCV_FEAT_ZFA, RISCV_FEAT_F },
 };
 
-static void cpu_features_add_implied(CpuFeatures *features, const int implied[][2], int count)
+// Only for checks: gcc 14 doesn't know all the implied RISC-V names, so they can't be in the features themselves.
+static void cpu_features_add_implied(CpuFeatures *features)
 {
-	bool changed = true;
+	const int (*implied)[2] = NULL;
+	int count = 0;
+	if (asm_target_is_aarch64())
+	{
+		implied = aarch64_implied_features;
+		count = ELEMENTLEN(aarch64_implied_features);
+	}
+	else if (asm_target_is_riscv())
+	{
+		implied = riscv_implied_features;
+		count = ELEMENTLEN(riscv_implied_features);
+	}
+	bool changed = count > 0;
 	while (changed)
 	{
 		changed = false;
@@ -2559,15 +2572,17 @@ static CpuFeatures target_cpu_features_available(CpuFeatures *features)
 {
 	CpuFeatures available = compiler.platform.cpu_features;
 	if (features) target_cpu_features_add(&available, features);
-	if (asm_target_is_aarch64())
-	{
-		cpu_features_add_implied(&available, aarch64_implied_features, ELEMENTLEN(aarch64_implied_features));
-	}
-	else if (asm_target_is_riscv())
-	{
-		cpu_features_add_implied(&available, riscv_implied_features, ELEMENTLEN(riscv_implied_features));
-	}
+	cpu_features_add_implied(&available);
 	return available;
+}
+
+// Whether `features` has `feature`, directly or through another one.
+bool target_cpu_features_has_implied(CpuFeatures *features, int feature)
+{
+	if (!features) return false;
+	CpuFeatures all = *features;
+	cpu_features_add_implied(&all);
+	return cpu_features_contains(&all, feature);
 }
 
 bool target_cpu_features_missing(CpuFeatures *required, CpuFeatures *available)
