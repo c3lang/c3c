@@ -2904,6 +2904,19 @@ static inline bool sema_call_analyse_func_invocation(SemaContext *context, Decl 
 		if (no_match_ref) return *no_match_ref = true, false;
 		RETURN_SEMA_ERROR(expr, "'%s' cannot be inlined here, it uses CPU features that the caller does not have.", name);
 	}
+	// A vector larger than the registers is returned in several of them, so both sides need the same register size.
+	Type *rtype = typeget(sig->rtype);
+	if (!features_need_matching && !expr->call_expr.is_pointer_call && !type_is_optional(rtype) && type_flatten(rtype)->type_kind == TYPE_SIMD_VECTOR)
+	{
+		int return_size = (int)type_size(rtype);
+		int caller_size = target_cpu_features_vector_size(sema_current_cpu_features(context));
+		int callee_size = target_cpu_features_vector_size(decl_get_cpu_features(decl));
+		if (MIN(return_size, caller_size) != MIN(return_size, callee_size))
+		{
+			if (no_match_ref) return *no_match_ref = true, false;
+			RETURN_SEMA_ERROR(expr, "'%s' cannot be called here, the caller's CPU features make it expect the returned %s in other registers.", name, type_quoted_error_string(rtype));
+		}
+	}
 
 	expr->call_expr.function_contracts = 0;
 	DeclId contract_id = decl->docs;
@@ -3000,7 +3013,6 @@ END_CONTRACT:
 SKIP_CONTRACTS:
 	expr->call_expr.has_optional_arg = optional;
 
-	Type *rtype = typeget(type->function.signature->rtype);
 	if (!type_is_void(rtype))
 	{
 		bool is_optional_return = type_is_optional(rtype);

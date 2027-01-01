@@ -707,6 +707,14 @@ static bool cpu_features_contains(CpuFeatures *cpu_features, int feature)
 	return !!(cpu_features->bits[feature / 64] & (1ULL << (feature % 64)));
 }
 
+// In bytes, 0 without vector registers.
+static int x86_vector_register_size(CpuFeatures *cpu_features)
+{
+	if (cpu_features_contains(cpu_features, X86_FEAT_AVX512F)) return 64;
+	if (cpu_features_contains(cpu_features, X86_FEAT_AVX)) return 32;
+	return cpu_features_contains(cpu_features, X86_FEAT_SSE) ? 16 : 0;
+}
+
 static CpuFeatures x86_features_from_cpu(X86CpuSet set)
 {
 	CpuFeatures features = cpu_feature_zero;
@@ -1331,20 +1339,11 @@ static inline void target_setup_x64_abi(BuildTarget *target)
 	{
 		compiler.platform.x64.pass_int128_vector_in_mem = true;
 	}
-	if (cpu_features_contains(&cpu_features, X86_FEAT_AVX512F))
+	int vector_size = x86_vector_register_size(&cpu_features);
+	if (vector_size)
 	{
-		compiler.platform.x64.native_vector_size_avx = 64;
-		compiler.platform.x64.align_simd_default = 512;
-	}
-	else if (cpu_features_contains(&cpu_features, X86_FEAT_AVX))
-	{
-		compiler.platform.x64.native_vector_size_avx = 32;
-		compiler.platform.x64.align_simd_default = 256;
-	}
-	else if (cpu_features_contains(&cpu_features, X86_FEAT_SSE))
-	{
-		compiler.platform.x64.native_vector_size_avx = 16;
-		compiler.platform.x64.align_simd_default = 128;
+		compiler.platform.x64.native_vector_size_avx = vector_size;
+		compiler.platform.x64.align_simd_default = vector_size * 8;
 	}
 	compiler.platform.width_vector = cpu_features_contains(&cpu_features, X86_FEAT_SOFT_FLOAT) ? 0 : compiler.platform.x64.align_simd_default;
 }
@@ -2579,6 +2578,14 @@ bool target_cpu_features_missing(CpuFeatures *required, CpuFeatures *available)
 		if (required->bits[i] & ~present.bits[i]) return true;
 	}
 	return false;
+}
+
+// The size of the largest vector returned in a single register.
+int target_cpu_features_vector_size(CpuFeatures *features)
+{
+	if (!asm_target_is_x86()) return 16;
+	CpuFeatures available = target_cpu_features_available(features);
+	return MAX(x86_vector_register_size(&available), 16);
 }
 
 const char *target_cpu_features_extend(CpuFeatures *features)

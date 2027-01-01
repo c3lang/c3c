@@ -2928,6 +2928,7 @@ bool target_cpu_features_has(CpuFeatures *features, int feature);
 bool target_cpu_features_missing(CpuFeatures *required, CpuFeatures *available);
 const char *target_cpu_features_extend(CpuFeatures *features);
 const char *target_cpu_features_as_gnu(CpuFeatures *features);
+int target_cpu_features_vector_size(CpuFeatures *features);
 void print_x86cpu_options(void);
 void print_x86cpu_option(X86CpuSet set);
 int target_alloca_addr_space(void);
