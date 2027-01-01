@@ -497,6 +497,18 @@ static const char *c_cpu_attrs(CpuFeatures *features)
 	return clang_list[0] ? str_printf("%s__C3_CPU_CLANG(\"%s\") ", attrs, clang_list) : attrs;
 }
 
+// Whether the C compiler can't enable any of `features` for a single function, and the program doesn't have them either.
+bool c_compiler_ignores_cpu_features(CpuFeatures *features)
+{
+	if (!target_cpu_features_missing(features, NULL)) return false;
+	const char *cc = find_c_compiler();
+	bool is_clang = cc_is_clang(cc);
+	if (cc_is_tcc(cc) || (cc_is_msvc(cc) && !is_clang)) return true;
+	// A plain `cc` may be clang, which knows all that gcc does.
+	bool is_gcc = !is_clang && strstr(cc, "gcc");
+	return !c_cpu_feature_list(features, is_gcc ? c_gcc_feature_names() : compiler.platform.cpu_feature_names)[0];
+}
+
 // The attributes of function `fn` (c_runtime.h). gcc drops a constructor's priority unless every declaration has it;
 // __C3_INLINE is only on the definition, as an always-inline call to a body in another file fails to compile.
 static const char *c_function_attrs(Decl *fn, bool is_definition)

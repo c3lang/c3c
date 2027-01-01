@@ -5188,6 +5188,7 @@ INLINE ResolvedAttrData *decl_create_resolved_attributes(Decl *decl)
 const char *find_c_compiler(void);
 bool cc_is_msvc(const char *cc);
 bool cc_is_tcc(const char *cc);
+bool c_compiler_ignores_cpu_features(CpuFeatures *features);
 bool cc_is_clang(const char *cc);
 
 void print_build_env(void);
