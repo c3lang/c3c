@@ -2962,6 +2962,23 @@ WindowsSDK *windows_get_sdk(void);
 // This string may be in the scratch buffer
 const char *windows_cross_compile_library(const char *arch);
 
+typedef struct
+{
+	WinLibSource source;
+	const char *dirs[3];
+} WindowsLibs;
+
+typedef struct
+{
+	const char *cl_flag;
+	const char *libs[4];
+} WindowsCrt;
+
+extern const WindowsCrt windows_crts[];
+const char *windows_arch_name(void);
+WindowsLibs windows_find_libs(void);
+WinCrtLinking windows_crt_linking(void);
+
 void c_abi_func_create(Signature *sig, FunctionPrototype *proto, Expr **vaargs);
 
 bool token_is_any_type(TokenType type);

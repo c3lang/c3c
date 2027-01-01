@@ -19,7 +19,7 @@ static const char *concat_file_arg = "/";
 #define add_concat_quote_arg(arg_, arg2_) do { vec_add(*args_ref, concat_quote_arg); vec_add(*args_ref, (arg_)); vec_add(*args_ref, (arg2_)); } while(0)
 
 
-static char *assemble_linker_command(const char **args, bool extra_quote);
+static char *assemble_linker_command(const char **args);
 static int assemble_link_arguments(const char **arguments, int len);
 
 static inline bool is_no_pie(RelocModel reloc)
@@ -77,22 +77,37 @@ static const char *win_subsystem_name(WinSubsystem subsystem)
 	}
 }
 
+static void linker_add_windows_lib_dirs(const char ***args_ref)
+{
+	WindowsLibs libs = windows_find_libs();
+	bool is_silent = compiler.build.silent || compiler.build.quiet;
+	if (libs.source == WIN_LIB_SOURCE_NONE)
+	{
+		const char **archs = NULL;
+		vec_add(archs, windows_arch_name());
+		BuildOptions options = {
+			.verbosity_level = is_silent ? -1 : 0,
+			.fetch_accept_license = false,
+			.fetch_sdk_archs = archs,
+		};
+		fetch_winsdk(&options);
+		libs = windows_find_libs();
+		if (libs.source == WIN_LIB_SOURCE_NONE) error_exit("Windows applications cannot be cross compiled without --win-sdk.");
+	}
+	if (libs.source == WIN_LIB_SOURCE_FETCHED && !is_silent) OUTF("Using MSVC SDK at: %s\n", libs.dirs[0]);
+	for (int i = 0; i < 3 && libs.dirs[i]; i++)
+	{
+		if (!file_is_dir(libs.dirs[i])) error_exit("The Windows library directory '%s' was not found.", libs.dirs[i]);
+		add_concat_quote_arg("/LIBPATH:", libs.dirs[i]);
+	}
+}
+
 static void linker_setup_windows(const char ***args_ref, Linker linker_type UNUSED, const char *output_file)
 {
 	add_concat_arg("/SUBSYSTEM:", win_subsystem_name(compiler.build.win.subsystem));
 	if (link_libc()) linking_add_link(&compiler.linking, "dbghelp");
 	add_plain_arg(compiler.platform.arch == ARCH_TYPE_ARM ? "/MACHINE:ARM" : compiler.platform.arch == ARCH_TYPE_AARCH64 ? "/MACHINE:ARM64" 
 		: compiler.platform.arch == ARCH_TYPE_X86 ? "/MACHINE:X86" : "/MACHINE:X64");
-	const char *suffix = NULL;
-	switch (compiler.platform.arch)
-	{
-		case ARCH_TYPE_ARM: suffix = "arm"; break;
-		case ARCH_TYPE_AARCH64: suffix = "arm64"; break;
-		case ARCH_TYPE_X86_64: suffix = "x64"; break;
-		case ARCH_TYPE_X86: suffix = "x86"; break;
-		default: break;
-	}
-	bool is_debug = false;
 	switch (compiler.build.debug_info)
 	{
 		case DEBUG_INFO_NOT_SET:
@@ -103,108 +118,18 @@ static void linker_setup_windows(const char ***args_ref, Linker linker_type UNUS
 		case DEBUG_INFO_LINE_TABLES:
 		case DEBUG_INFO_FULL:
 			add_plain_arg("/DEBUG:FULL");
-			is_debug = true;
 			break;
 		default:
 			UNREACHABLE_VOID
 	}
 	if (!link_libc()) return;
-	bool link_with_dynamic_debug_libc = true;
-#if !PLATFORM_WINDOWS
-	// The debug version of libc is usually not available on target machines,
-	// so we do not link with debug dll versions of libc.
-	link_with_dynamic_debug_libc = false;
-#endif
-	WinCrtLinking crt_linking = compiler.build.win.crt_linking;
-	FOREACH(Library *, library, compiler.build.library_list)
-	{
-		WinCrtLinking wincrt = library->target_used->win_crt;
-		if (wincrt == WIN_CRT_DEFAULT || wincrt == crt_linking) continue;
-		if (crt_linking != WIN_CRT_DEFAULT)
-		{
-			WARNING("Mismatch between CRT linking in library %s and previously selected type.", library->dir);
-			continue;
-		}
-		crt_linking = wincrt;
-	}
+	WinCrtLinking crt_linking = windows_crt_linking();
 
-	if (!compiler.build.win.sdk && !compiler.build.win.vs_dirs)
-	{
-		const char *path = suffix ? windows_cross_compile_library(suffix) : NULL;
-		if (!path && !windows_get_sdk())
-		{
-			const char **auto_archs = NULL;
-			if (suffix) vec_add(auto_archs, suffix);
-			BuildOptions options = {
-				.verbosity_level = (compiler.build.silent || compiler.build.quiet) ? -1 : 0,
-				.fetch_accept_license = false,
-				.fetch_sdk_archs = auto_archs,
-			};
-			fetch_winsdk(&options);
-			path = suffix ? windows_cross_compile_library(suffix) : NULL;
-		}
-		// Note that path here may be allocated on the string scratch buffer.
-		if (path)
-		{
-			if (!compiler.build.quiet && !compiler.build.silent)
-			{
-				OUTF("Using MSVC SDK at: %s\n", path);
-			}
-
-			if (suffix)
-			{
-				char *full_path = file_append_path(path, suffix);
-				if (file_exists(full_path))
-				{
-					compiler.build.win.sdk = full_path;
-					// If we only use the msvc cross compile on windows, we
-					// avoid linking with dynamic debug dlls.
-					link_with_dynamic_debug_libc = false;
-				}
-			}
-		}
-	}
 	if (compiler.build.win.def)
 	{
 		add_concat_quote_arg("/def:", compiler.build.win.def);
 	}
-	if (compiler.build.win.sdk)
-	{
-		add_concat_quote_arg("/LIBPATH:", compiler.build.win.sdk);
-	}
-	else
-	{
-		if (compiler.build.win.vs_dirs)
-		{
-			const char *c = strstr(compiler.build.win.vs_dirs, ";");
-			int len = (int)(c - compiler.build.win.vs_dirs);
-			if (!c || !len) error_exit("''win-vs-dirs' override was invalid.");
-			char *um = str_printf("%.*s\\um\\%s", len, compiler.build.win.vs_dirs, suffix);
-			char *ucrt = str_printf("%.*s\\ucrt\\%s", len, compiler.build.win.vs_dirs, suffix);
-			c++;
-			if (!file_is_dir(um) || !file_is_dir(ucrt) || !file_is_dir(c))
-			{
-				error_exit("''win-vs-dirs' override paths were not valid.");
-			}
-			add_concat_quote_arg("/LIBPATH:", um);
-			add_concat_quote_arg("/LIBPATH:", ucrt);
-			add_concat_quote_arg("/LIBPATH:", c);
-		}
-		else
-		{
-			WindowsSDK *windows_sdk = windows_get_sdk();
-			if (!windows_sdk) error_exit("Windows applications cannot be cross compiled without --win-sdk.");
-
-			if (!file_is_dir(windows_sdk->vs_library_path)) error_exit("Failed to find windows sdk.");
-
-			char *um = str_printf("%s\\um\\%s", windows_sdk->windows_sdk_path, suffix);
-			char *ucrt = str_printf("%s\\ucrt\\%s", windows_sdk->windows_sdk_path, suffix);
-
-			add_concat_quote_arg("/LIBPATH:", um);
-			add_concat_quote_arg("/LIBPATH:", ucrt);
-			add_concat_quote_arg("/LIBPATH:", windows_sdk->vs_library_path);
-		}
-	}
+	linker_add_windows_lib_dirs(args_ref);
 
 	// Link sanitizer runtime libraries
 	const char *compiler_path = find_executable_path();
@@ -254,41 +179,7 @@ static void linker_setup_windows(const char ***args_ref, Linker linker_type UNUS
 	// Do not link any.
 	if (crt_linking == WIN_CRT_NONE) return;
 
-	if (crt_linking == WIN_CRT_DEFAULT)
-	{
-		// When cross compiling we might not have the relevant debug libraries.
-		// if so, then exclude them.
-		crt_linking = is_debug && link_with_dynamic_debug_libc ? WIN_CRT_DYNAMIC_DEBUG : WIN_CRT_DYNAMIC;
-	}
-
-	if (crt_linking == WIN_CRT_STATIC_DEBUG)
-	{
-		linking_add_link(&compiler.linking, "libucrtd");
-		linking_add_link(&compiler.linking, "libvcruntimed");
-		linking_add_link(&compiler.linking, "libcmtd");
-		linking_add_link(&compiler.linking, "libcpmtd");
-	}
-	else if (crt_linking == WIN_CRT_STATIC)
-	{
-		linking_add_link(&compiler.linking, "libucrt");
-		linking_add_link(&compiler.linking, "libvcruntime");
-		linking_add_link(&compiler.linking, "libcmt");
-		linking_add_link(&compiler.linking, "libcpmt");
-	}
-	else if (crt_linking == WIN_CRT_DYNAMIC_DEBUG)
-	{
-		linking_add_link(&compiler.linking, "ucrtd");
-		linking_add_link(&compiler.linking, "vcruntimed");
-		linking_add_link(&compiler.linking, "msvcrtd");
-		linking_add_link(&compiler.linking, "msvcprtd");
-	}
-	else
-	{
-		linking_add_link(&compiler.linking, "ucrt");
-		linking_add_link(&compiler.linking, "vcruntime");
-		linking_add_link(&compiler.linking, "msvcrt");
-		linking_add_link(&compiler.linking, "msvcprt");
-	}
+	for (int i = 0; i < 4; i++) linking_add_link(&compiler.linking, windows_crts[crt_linking].libs[i]);
 
 	add_plain_arg("/NOLOGO");
 }
@@ -1242,16 +1133,16 @@ static int assemble_link_arguments(const char **arguments, int len)
 }
 
 #if !LLVM_AVAILABLE && PLATFORM_WINDOWS
-static const char *find_msvc_linker(void)
+static const char *find_msvc_tool(const char *name)
 {
 	WindowsSDK *sdk = windows_get_sdk();
 	if (sdk && sdk->cl_path)
 	{
 		char *dir = file_get_dir(sdk->cl_path);
-		char *link = file_append_path(dir, "link.exe");
-		if (file_exists(link)) return link;
+		char *tool = file_append_path(dir, name);
+		if (file_exists(tool)) return tool;
 	}
-	return "link.exe";
+	return name;
 }
 #endif
 
@@ -1293,10 +1184,11 @@ static bool link_exe(const char *output_file, const char **files_to_link, int fi
 	success = lld_link(args);
 	if (!success) error = "the built-in linker (lld) failed";
 #elif PLATFORM_WINDOWS
-	vec_insert_first(args, find_msvc_linker());
-	const char *cmd = assemble_linker_command(args, true);
+	vec_insert_first(args, find_msvc_tool("link.exe"));
+	vec_insert_first(args, quote_arg);
+	const char *cmd = assemble_linker_command(args);
 	if (compiler.build.print_linking) puts(cmd);
-	success = (system(cmd) == 0);
+	success = run_cmd(cmd);
 	if (!success) error = "link.exe failed";
 #else
 	success = false;
@@ -1330,10 +1222,9 @@ bool obj_format_linking_supported(ObjectFormatType format_type)
 
 }
 
-static char *assemble_linker_command(const char **args, bool extra_quote)
+static char *assemble_linker_command(const char **args)
 {
 	scratch_buffer_clear();
-	if (extra_quote) scratch_buffer_append_char('"');
 	int count = vec_size(args);
 	for (int i = 0; i < count; i++)
 	{
@@ -1366,7 +1257,6 @@ static char *assemble_linker_command(const char **args, bool extra_quote)
 		}
 		scratch_buffer_append(arg);
 	}
-	if (extra_quote) scratch_buffer_append_char('"');
 	return scratch_buffer_to_string();
 }
 
@@ -1414,9 +1304,9 @@ void platform_linker(const char *output_file, const char **files, int file_count
 	}
 
 	linker_setup(&parts, files, file_count, output_file, linker_type, &compiler.linking);
-	const char *output = assemble_linker_command(parts, PLATFORM_WINDOWS);
+	const char *output = assemble_linker_command(parts);
 	if (compiler.build.print_linking) puts(output);
-	if (system(output) != 0) // NOLINT
+	if (!run_cmd(output))
 	{
 		error_exit("Failed to link executable '%s' using command '%s'.\n", output_file, output);
 	}
@@ -1424,11 +1314,10 @@ void platform_linker(const char *output_file, const char **files, int file_count
 	{
 		// Create .dSYM
 		scratch_buffer_clear();
-		scratch_buffer_printf("dsymutil -arch %s \"", arch_to_linker_arch(compiler.platform.arch));
-		scratch_buffer_append_in_quote(output_file);
-		scratch_buffer_append("\"");
+		scratch_buffer_printf("dsymutil -arch %s ", arch_to_linker_arch(compiler.platform.arch));
+		scratch_buffer_append_cmd_argument(output_file);
 		if (compiler.build.print_linking) puts(scratch_buffer_to_string());
-		if (system(scratch_buffer_to_string()) != 0) // NOLINT
+		if (!run_cmd(scratch_buffer_to_string()))
 		{
 			OUTN("Failed to create .dSYM files, debugging will be impacted.");
 		}
@@ -1538,7 +1427,7 @@ const char *cc_compiler(const char *cc, const char *file, const char *out_name, 
 	}
 #endif
 
-	const char *output = assemble_linker_command(parts, PLATFORM_WINDOWS);
+	const char *output = assemble_linker_command(parts);
 
 	char *cmd = strdup(output);
 	lock_release();
@@ -1548,7 +1437,7 @@ const char *cc_compiler(const char *cc, const char *file, const char *out_name, 
 		puts(cmd);
 	}
 	DEBUG_LOG("Compiling c sources using '%s'", cmd);
-	if (system(cmd) != 0) // NOLINT
+	if (!run_cmd(cmd))
 	{
 		fprintf(stderr, "Failed to compile c sources using command '%s'.\n", cmd);
 		out_name = NULL;
@@ -1581,10 +1470,10 @@ bool dynamic_lib_linker(const char *output_file, const char **files, int file_co
 
 	if (compiler.build.linker_type == LINKER_TYPE_CUSTOM)
 	{
-		const char *command = assemble_linker_command(args, PLATFORM_WINDOWS);
+		const char *command = assemble_linker_command(args);
 		if (compiler.build.print_linking) puts(command);
 		DEBUG_LOG("Linker arguments: %s to %d", command, compiler.platform.object_format);
-		if (system(command) != 0) // NOLINT
+		if (!run_cmd(command))
 		{
 			error_exit("Failed to create a dynamic library using command '%s'.", command);
 		}
@@ -1607,13 +1496,7 @@ static const char *find_archiver(void)
 	ar = getenv("AR");
 	if (ar && *ar) return ar;
 #if PLATFORM_WINDOWS
-	WindowsSDK *sdk = windows_get_sdk();
-	if (sdk && sdk->vs_library_path)
-	{
-		char *lib = file_append_path(sdk->vs_library_path, "lib.exe");
-		if (file_exists(lib)) return lib;
-	}
-	return "lib.exe";
+	return find_msvc_tool("lib.exe");
 #else
 	return "ar";
 #endif
@@ -1654,9 +1537,9 @@ bool static_lib_linker(const char *output_file, const char **files, int file_cou
 	if (is_lib_exe) add_concat_quote_arg("/OUT:", output_file);
 	else add_quote_arg(output_file);
 	for (int i = 0; i < file_count; i++) add_quote_arg(files[i]);
-	const char *cmd = assemble_linker_command(parts, PLATFORM_WINDOWS);
+	const char *cmd = assemble_linker_command(parts);
 	if (compiler.build.print_linking) puts(cmd);
-	return system(cmd) == 0;
+	return run_cmd(cmd);
 #endif
 }
 

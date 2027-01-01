@@ -286,10 +286,10 @@ static void usage(bool full)
 	print_opt("--print-input", "Print inputted C3 files to stdout.");
 	print_opt("-M <file>", "Write Makefile dependency rules to <file>.");
 	PRINTF("");
-	print_opt("--win-sdk <dir>", "Set the directory for Windows system library files for cross compilation.");
+	print_opt("--win-sdk <dir>[;<dir>]", "Set the directory for Windows system library files, or the Windows SDK and Visual Studio library directories.");
 	print_opt("--wincrt=<option>", "Windows CRT linking: none, static-debug, static, dynamic-debug (default if debug info enabled), dynamic (default).");
 	print_opt("--windef <file>", "Use Windows 'def' file for function exports instead of 'dllexport'.");
-	print_opt("--win-vs-dirs <dir>;<dir>", "Override Windows VS detection.");
+	print_opt("--win-vs-dirs <dir>;<dir>", "Deprecated, use --win-sdk.");
 	print_opt("--win-subsystem=<subsystem>", "Windows subsystem: console (default), windows (default if @winmain present), native, posix, boot, efi-app, efi-boot, efi-rom or efi-runtime.");
 	PRINTF("");
 	print_opt("--macos-sdk <dir>", "Set the directory for the MacOS SDK for cross compilation.");
@@ -1808,12 +1808,9 @@ static void parse_option(BuildOptions *options) // NOLINT
 			}
 			if (match_longopt("win-sdk"))
 			{
-				if (options->win.vs_dirs)
-				{
-					error_exit("error: --win-sdk cannot be combined with --win-vs-dirs.");
-				}
 				if (at_end() || next_is_opt()) error_exit("error: --win-sdk needs a directory.");
-				options->win.sdk = unchecked_dir(options, next_arg());
+				const char *sdk = next_arg();
+				options->win.sdk = strchr(sdk, ';') ? sdk : unchecked_dir(options, sdk);
 				return;
 			}
 			if ((argopt = match_argopt("trust"))) // NOLINT
@@ -1834,12 +1831,9 @@ static void parse_option(BuildOptions *options) // NOLINT
 			}
 			if (match_longopt("win-vs-dirs"))
 			{
-				if (options->win.sdk)
-				{
-					error_exit("error: --win-vs-dirs cannot be combined with --win-sdk.");
-				}
 				if (at_end() || next_is_opt()) error_exit("error: --win-vs-dirs needs to followed by the directories.");
-				options->win.vs_dirs = next_arg();
+				if (!silence_deprecation) WARNING("'--win-vs-dirs' is deprecated, use '--win-sdk' instead.");
+				options->win.sdk = next_arg();
 				return;
 			}
 			if ((argopt = match_argopt("win-subsystem"))) // NOLINT

@@ -617,7 +617,7 @@ void resolve_libraries(BuildTarget *build_target)
 		{
 			if (build_target->win.crt_linking == WIN_CRT_DEFAULT)
 			{
-				build_target->win.crt_linking = library->win_crt;
+				build_target->win.crt_linking = target->win_crt;
 			}
 			else if (target->win_crt != build_target->win.crt_linking)
 			{

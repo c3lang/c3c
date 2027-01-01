@@ -206,7 +206,6 @@ typedef struct BuildOptions_
 	{
 		const char *sdk;
 		const char *def;
-		const char *vs_dirs;
 		WinSubsystem subsystem;
 		WinCrtLinking crt_linking;
 	} win;
@@ -607,7 +606,7 @@ typedef struct
 	{
 		const char *sdk;
 		const char *def;
-		const char *vs_dirs;
+		const char *vs_lib_dir;
 		WinSubsystem subsystem;
 		WinCrtLinking crt_linking;
 	} win;

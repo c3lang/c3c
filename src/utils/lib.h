@@ -121,6 +121,7 @@ const char **target_expand_source_names(const char *base_dir, const char** dirs,
 char * execute_cmd(const char *cmd, bool ignore_failure, const char *stdin_string, size_t limit);
 
 bool execute_cmd_failable(const char *cmd, char **result, const char *stdin_string, size_t limit);
+bool run_cmd(const char *cmd);
 void *cmalloc(size_t size);
 void *ccalloc(size_t size, size_t elements);
 void memory_init(size_t max_mem);
@@ -215,7 +216,6 @@ void scratch_buffer_append_signed_int(int64_t i);
 void scratch_buffer_append_double(double d);
 void scratch_buffer_append_shell_escaped(const char *string);
 void scratch_buffer_append_cmd_argument(const char *string);
-void scratch_buffer_append_native_safe_path(const char *data, int len);
 UNUSED void scratch_buffer_append_unsigned_int(uint64_t i);
 void scratch_buffer_printf(const char *format, ...);
 char *scratch_buffer_to_string(void);

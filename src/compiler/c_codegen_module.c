@@ -983,7 +983,7 @@ static Type **c_collect_runtime_types(HTable *emitted_types)
 void c_emit_runtime_header(const char *dir)
 {
 	const char *header_path = file_append_path(dir, "__c3_runtime.h");
-	FILE *f                 = fopen(header_path, "wb");
+	FILE *f                 = file_open_write(header_path);
 	if (!f)
 	{
 		error_exit("Failed to open output runtime header '%s'.", header_path);
@@ -1062,7 +1062,7 @@ GenContext *c_emit_runtime_c(const char *dir)
 {
 	const char *base_name  = "__c3_runtime";
 	const char *c_filename = file_append_path(dir, "__c3_runtime.c");
-	FILE *f                = fopen(c_filename, "wb");
+	FILE *f                = file_open_write(c_filename);
 	if (!f)
 	{
 		error_exit("Failed to open output runtime C file '%s'.", c_filename);
