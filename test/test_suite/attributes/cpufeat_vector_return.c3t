@@ -1,0 +1,45 @@
+// #target: linux-x64
+// #opt: --x86cpu=baseline
+module test;
+alias Int4 = int[<4:simd>];
+alias Int8 = int[<8:simd>];
+alias Int16 = int[<16:simd>];
+alias ReturnInt8 = fn Int8();
+fn Int4 four() @cpufeat("avx512f") => {};
+fn Int8 eight() @cpufeat("avx2") => {};
+fn Int16 sixteen() @cpufeat("avx512f") => {};
+fn Int8 base() => {};
+fn Int8 base_inline() @inline => {};
+fn Int8? optional() @cpufeat("avx2") { return (Int8){}; }
+fn int[<8>] not_simd() @cpufeat("avx2") => {};
+
+fn void allowed()
+{
+	four();
+	optional()!!;
+	not_simd();
+	base();
+	ReturnInt8 callback = &base;
+	callback();
+	$assert !$defined(eight());
+}
+fn void hot() @cpufeat("avx")
+{
+	eight();
+	base_inline();
+	base() @inline;
+	base(); // #error: 'base' cannot be called here
+}
+fn void hotter() @cpufeat("avx512f")
+{
+	eight();
+	sixteen();
+}
+fn void wrong_eight()
+{
+	eight(); // #error: 'eight' cannot be called here
+}
+fn void wrong_sixteen() @cpufeat("avx2")
+{
+	sixteen(); // #error: 'sixteen' cannot be called here
+}

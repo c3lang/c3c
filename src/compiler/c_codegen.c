@@ -61,6 +61,9 @@ Design:
 - Function attributes (@inline, @noinline, @noreturn, @naked, @section) are c_runtime.h macros. @inline is
   clang's always_inline and cl.exe's __forceinline only on the definition; gcc fails to compile an always_inline
   call it can't inline, which LLVM's per-call always-inline never does. A naked function holds only its asm.
+- @cpufeat and @cputarget are GNU target attributes, with C3's names for clang. gcc's names differ on AArch64, so there
+  each gets its own list. Sema warns when the C compiler can't enable a feature for a single function (cl.exe, tcc, gcc
+  on ARM): the function is then compiled for the program's CPU.
 - c_runtime.h includes no C library headers for its types: a cross compiler may have none or find the host's.
 - Atomics are the GNU __atomic builtins, always seq_cst. c_runtime.h maps them to tcc's builtins, MSVC
   intrinsics or C11 <stdatomic.h>.

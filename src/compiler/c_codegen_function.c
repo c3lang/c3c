@@ -394,6 +394,121 @@ bool c_emit_function_decl(GenContext *c, Decl *fn)
 	return emitted;
 }
 
+// gcc has no name for the missing ones.
+static const char *c_gcc_aarch64_feature_name[AARCH64_FEATURE_LAST + 1] = {
+	[AARCH64_FEAT_CRC] = "crc",
+	[AARCH64_FEAT_LSE] = "lse",
+	[AARCH64_FEAT_RDM] = "rdma",
+	[AARCH64_FEAT_FP_ARMV8] = "fp",
+	[AARCH64_FEAT_NEON] = "simd",
+	[AARCH64_FEAT_AES] = "aes",
+	[AARCH64_FEAT_ALTNZCV] = "flagm2",
+	[AARCH64_FEAT_BF16] = "bf16",
+	[AARCH64_FEAT_COMPLXNUM] = "fcma",
+	[AARCH64_FEAT_DOTPROD] = "dotprod",
+	[AARCH64_FEAT_FLAGM] = "flagm",
+	[AARCH64_FEAT_FP16FML] = "fp16fml",
+	[AARCH64_FEAT_FPTOINT] = "frintts",
+	[AARCH64_FEAT_FULLFP16] = "fp16",
+	[AARCH64_FEAT_I8MM] = "i8mm",
+	[AARCH64_FEAT_JSCONV] = "jscvt",
+	[AARCH64_FEAT_PAUTH] = "pauth",
+	[AARCH64_FEAT_PREDRES] = "predres",
+	[AARCH64_FEAT_RCPC] = "rcpc",
+	[AARCH64_FEAT_SB] = "sb",
+	[AARCH64_FEAT_SHA2] = "sha2",
+	[AARCH64_FEAT_SHA3] = "sha3",
+	[AARCH64_FEAT_SME] = "sme",
+	[AARCH64_FEAT_SME2] = "sme2",
+	[AARCH64_FEAT_SME_F64F64] = "sme-f64f64",
+	[AARCH64_FEAT_SME_I16I64] = "sme-i16i64",
+	[AARCH64_FEAT_SSBS] = "ssbs",
+	[AARCH64_FEAT_WFXT] = "wfxt",
+};
+
+// The names gcc has for the target's CPU features. On ARM it only selects a whole architecture or FPU.
+static const char **c_gcc_feature_names(void)
+{
+	if (asm_target_is_x86() || asm_target_is_riscv()) return compiler.platform.cpu_feature_names;
+	return asm_target_is_aarch64() ? c_gcc_aarch64_feature_name : NULL;
+}
+
+// The argument of the GNU target attribute, empty if it can't enable any of the features.
+static const char *c_cpu_feature_list(CpuFeatures *features, const char **names)
+{
+	// Not accepted by gcc or clang, they are only left out of the generated C.
+	static const bool x86_skip[X86_FEATURE_LAST + 1] = {
+		[X86_FEAT_AMX_TF32] = true,
+		[X86_FEAT_AMX_TRANSPOSE] = true,
+		[X86_FEAT_AVX10_1] = true,
+		[X86_FEAT_AVX10_1_256] = true,
+		[X86_FEAT_AVX10_1_512] = true,
+		[X86_FEAT_AVX10_2] = true,
+		[X86_FEAT_AVX10_2_256] = true,
+		[X86_FEAT_AVX10_2_512] = true,
+		[X86_FEAT_AVX5124FMAPS] = true,
+		[X86_FEAT_AVX5124VNNIW] = true,
+		[X86_FEAT_AVX512BMM] = true,
+		[X86_FEAT_AVX512ER] = true,
+		[X86_FEAT_AVX512PF] = true,
+		[X86_FEAT_APX_CCMP] = true,
+		[X86_FEAT_APX_CF] = true,
+		[X86_FEAT_CMOV] = true,
+		[X86_FEAT_CMPXCHG8B] = true,
+		[X86_FEAT_APX_EGPR] = true,
+		[X86_FEAT_EVEX512] = true,
+		[X86_FEAT_INVPCID] = true,
+		[X86_FEAT_JMPABS] = true,
+		[X86_FEAT_APX_NDD] = true,
+		[X86_FEAT_APX_NF] = true,
+		[X86_FEAT_APX_PPX] = true,
+		[X86_FEAT_PREFETCHWT1] = true,
+		[X86_FEAT_APX_PUSH2POP2] = true,
+		[X86_FEAT_RDPRU] = true,
+		[X86_FEAT_VZEROUPPER] = true,
+		[X86_FEAT_X87] = true,
+		[X86_FEAT_APX_ZU] = true,
+	};
+	if (!names) return "";
+	bool is_x86 = asm_target_is_x86();
+	bool is_riscv = asm_target_is_riscv();
+	bool has_plus = is_riscv || names == c_gcc_aarch64_feature_name;
+	scratch_buffer_clear();
+	for (int i = 0; i < compiler.platform.cpu_feature_count; i++)
+	{
+		if (!names[i] || !target_cpu_features_has(features, i)) continue;
+		if ((is_x86 && x86_skip[i]) || (is_riscv && i == RISCV_FEAT_RELAX)) continue;
+		if (scratch_buffer_len()) scratch_buffer_append_char(',');
+		else if (is_riscv) scratch_buffer_append("arch=");
+		if (has_plus) scratch_buffer_append_char('+');
+		scratch_buffer_append(names[i]);
+	}
+	return scratch_buffer_copy();
+}
+
+static const char *c_cpu_attrs(CpuFeatures *features)
+{
+	const char **gcc_names = c_gcc_feature_names();
+	const char **clang_names = compiler.platform.cpu_feature_names;
+	const char *clang_list = c_cpu_feature_list(features, clang_names);
+	if (gcc_names == clang_names) return clang_list[0] ? str_printf("__C3_CPU(\"%s\") ", clang_list) : "";
+	const char *gcc_list = c_cpu_feature_list(features, gcc_names);
+	const char *attrs = gcc_list[0] ? str_printf("__C3_CPU_GCC(\"%s\") ", gcc_list) : "";
+	return clang_list[0] ? str_printf("%s__C3_CPU_CLANG(\"%s\") ", attrs, clang_list) : attrs;
+}
+
+// Whether the C compiler can't enable any of `features` for a single function, and the program doesn't have them either.
+bool c_compiler_ignores_cpu_features(CpuFeatures *features)
+{
+	if (!target_cpu_features_missing(features, NULL)) return false;
+	const char *cc = find_c_compiler();
+	bool is_clang = cc_is_clang(cc);
+	if (cc_is_tcc(cc) || (cc_is_msvc(cc) && !is_clang)) return true;
+	// A plain `cc` may be clang, which knows all that gcc does.
+	bool is_gcc = !is_clang && strstr(cc, "gcc");
+	return !c_cpu_feature_list(features, is_gcc ? c_gcc_feature_names() : compiler.platform.cpu_feature_names)[0];
+}
+
 // The attributes of function `fn` (c_runtime.h). gcc drops a constructor's priority unless every declaration has it;
 // __C3_INLINE is only on the definition, as an always-inline call to a body in another file fails to compile.
 static const char *c_function_attrs(Decl *fn, bool is_definition)
@@ -411,11 +526,7 @@ static const char *c_function_attrs(Decl *fn, bool is_definition)
 	if (fn->func_decl.attr_noinline) attrs = str_printf("%s__C3_NOINLINE ", attrs);
 	if (fn->func_decl.signature.attrs.noreturn) attrs = str_printf("%s__C3_NORETURN ", attrs);
 	if (fn->func_decl.attr_naked) attrs = str_printf("%s__C3_NAKED ", attrs);
-	if (cpu_features && asm_target_is_x86())
-	{
-		const char *features = target_cpu_features_as_gnu(cpu_features);
-		if (features[0]) attrs = str_printf("%s__C3_CPU(\"%s\") ", attrs, features);
-	}
+	if (cpu_features) attrs = str_printf("%s%s", attrs, c_cpu_attrs(cpu_features));
 	switch (fn->func_decl.interrupt)
 	{
 		case INTERRUPT_NONE:

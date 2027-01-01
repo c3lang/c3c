@@ -1,0 +1,16 @@
+// #target: linux-aarch64
+module test;
+fn void sme() @inline @cpufeat("sme") {}
+fn void fullfp16() @inline @cpufeat("fullfp16") {}
+fn void sha2() @inline @cpufeat("sha2") {}
+fn void flagm() @inline @cpufeat("flagm") {}
+fn void ccpp() @inline @cpufeat("ccpp") {}
+fn void from_sme2() @cpufeat("sme2") { sme(); fullfp16(); }
+fn void from_sha3() @cpufeat("sha3") { sha2(); }
+fn void from_altnzcv() @cpufeat("altnzcv") { flagm(); }
+fn void from_ccdp() @cpufeat("ccdp") { ccpp(); }
+fn void not_reversed() @cpufeat("sha2")
+{
+	$assert !$defined(sme());
+	sme(); // #error: 'sme' cannot be inlined here
+}

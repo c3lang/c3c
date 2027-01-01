@@ -1,0 +1,16 @@
+// #target: linux-riscv64
+// #opt: --riscv-cpu=rvi
+// #opt: --riscv-abi=int-only
+module test;
+fn void single() @inline @cpufeat("f") {}
+fn void zicsr() @inline @cpufeat("zicsr") {}
+fn void zba() @inline @cpufeat("zba") {}
+fn void zca() @inline @cpufeat("zca") {}
+fn void from_v() @cpufeat("v") { single(); zicsr(); }
+fn void from_zfa() @cpufeat("zfa") { single(); }
+fn void from_b() @cpufeat("b") { zba(); }
+fn void from_zcd() @cpufeat("zcd") { zca(); single(); }
+fn void not_reversed() @cpufeat("zba")
+{
+	single(); // #error: 'single' cannot be inlined here
+}

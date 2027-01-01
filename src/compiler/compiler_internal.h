@@ -2923,10 +2923,12 @@ bool target_cpu_feature_add(CpuFeatures *features, const char *name);
 bool target_cpu_feature_exists(const char *name);
 bool target_cpu_level_add(CpuFeatures *features, const char *name);
 bool target_cpu_level_exists(const char *name);
+void target_cpu_features_add(CpuFeatures *features, CpuFeatures *added);
 bool target_cpu_features_has(CpuFeatures *features, int feature);
+bool target_cpu_features_has_implied(CpuFeatures *features, int feature);
 bool target_cpu_features_missing(CpuFeatures *required, CpuFeatures *available);
 const char *target_cpu_features_extend(CpuFeatures *features);
-const char *target_cpu_features_as_gnu(CpuFeatures *features);
+int target_cpu_features_vector_size(CpuFeatures *features);
 void print_x86cpu_options(void);
 void print_x86cpu_option(X86CpuSet set);
 int target_alloca_addr_space(void);
@@ -5187,6 +5189,7 @@ INLINE ResolvedAttrData *decl_create_resolved_attributes(Decl *decl)
 const char *find_c_compiler(void);
 bool cc_is_msvc(const char *cc);
 bool cc_is_tcc(const char *cc);
+bool c_compiler_ignores_cpu_features(CpuFeatures *features);
 bool cc_is_clang(const char *cc);
 
 void print_build_env(void);

@@ -1,0 +1,24 @@
+// #target: linux-aarch64
+// #backend: c
+// #opt: --use-stdlib=no
+module test;
+fn void base() @export {}
+fn void same() @export @cpufeat("dotprod", "sha3") {}
+fn void renamed() @export @cpufeat("jsconv", "altnzcv", "fptoint") {}
+fn void clang_only() @export @cpufeat("bti") {}
+fn void other() @export @cpufeat(false, "dotprod") {}
+fn int convert(double value) @export @cpufeat("jsconv")
+{
+	int result;
+	asm { fjcvtzs result, value; }
+	return result;
+}
+
+/* #expect: test.c
+
+extern void test__base(void);
+__C3_CPU_GCC("+dotprod,+sha3") __C3_CPU_CLANG("dotprod,sha3") extern void test__same(void);
+__C3_CPU_GCC("+flagm2,+frintts,+jscvt") __C3_CPU_CLANG("altnzcv,fptoint,jsconv") extern void test__renamed(void);
+__C3_CPU_CLANG("bti") extern void test__clang_only(void);
+extern void test__other(void);
+__C3_CPU_GCC("+jscvt") __C3_CPU_CLANG("jsconv") extern int32_t test__convert(double);

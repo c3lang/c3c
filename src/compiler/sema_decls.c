@@ -3477,9 +3477,15 @@ static bool sema_update_cpu_features(SemaContext *context, ResolvedAttrData *att
 		{
 			RETURN_SEMA_ERROR(arg, "'%s' changes the ABI or instruction set and cannot be set for a single function.", name);
 		}
-		if (!attr_data->cpu_features) attr_data->cpu_features = CALLOCS(CpuFeatures);
-		bool added = is_level ? target_cpu_level_add(attr_data->cpu_features, name) : target_cpu_feature_add(attr_data->cpu_features, name);
+		CpuFeatures features = { { 0 } };
+		bool added = is_level ? target_cpu_level_add(&features, name) : target_cpu_feature_add(&features, name);
 		if (!added) RETURN_SEMA_ERROR(arg, "The %s '%s' does not exist on this target.", kind, name);
+		if (!attr_data->cpu_features) attr_data->cpu_features = CALLOCS(CpuFeatures);
+		target_cpu_features_add(attr_data->cpu_features, &features);
+		if (compiler.build.backend == BACKEND_C && c_compiler_ignores_cpu_features(&features))
+		{
+			sema_warning_at(arg->loc, "The C compiler '%s' can't enable '%s' for a single function, it is ignored.", find_c_compiler(), name);
+		}
 	}
 	return true;
 }

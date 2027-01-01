@@ -1,0 +1,15 @@
+// #target: linux-x64
+// #backend: c
+// #opt: --use-stdlib=no
+module test;
+fn void known() @export @cpufeat("avx2") {}
+fn void partly() @export @cpufeat("avx2", "rdpru") {} // #warning: can't enable 'rdpru' for a single function
+fn void ignored() @export @cpufeat("rdpru") {} // #warning: can't enable 'rdpru' for a single function
+fn void skipped() @export @cpufeat(false, "rdpru") {}
+
+/* #expect: test.c
+
+__C3_CPU("avx,avx2,sse,sse2,sse3,sse4.1,sse4.2,ssse3") extern void test__known(void);
+__C3_CPU("avx,avx2,sse,sse2,sse3,sse4.1,sse4.2,ssse3") extern void test__partly(void);
+extern void test__ignored(void);
+extern void test__skipped(void);

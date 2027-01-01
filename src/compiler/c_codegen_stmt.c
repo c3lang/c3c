@@ -793,8 +793,9 @@ static const char *c_asm_clobber_feature(CpuFeatures *features, int index)
 			return index >= AARCH64_P0 && index <= AARCH64_FFR ? "SVE" : NULL;
 		case ARCH_TYPE_RISCV32:
 		case ARCH_TYPE_RISCV64:
-			if (index >= RISCV_F0 && index <= RISCV_F31) return "RVF";
-			return index >= RISCV_V0 && index <= RISCV_V31 ? "RVV" : NULL;
+			if (index >= RISCV_F0 && index <= RISCV_F31) return target_cpu_features_has_implied(features, RISCV_FEAT_F) ? NULL : "RVF";
+			if (index >= RISCV_V0 && index <= RISCV_V31) return target_cpu_features_has(features, RISCV_FEAT_V) ? NULL : "RVV";
+			return NULL;
 		default:
 			return NULL;
 	}

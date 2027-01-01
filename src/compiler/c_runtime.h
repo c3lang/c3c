@@ -220,6 +220,13 @@ void abort(void);
 #define __C3_NAKED __attribute__((naked))
 #define __C3_INTERRUPT(kind) __attribute__((kind))
 #define __C3_CPU(features) __attribute__((target(features)))
+#if defined(__clang__)
+#define __C3_CPU_GCC(features)
+#define __C3_CPU_CLANG(features) __C3_CPU(features)
+#else
+#define __C3_CPU_GCC(features) __C3_CPU(features)
+#define __C3_CPU_CLANG(features)
+#endif
 #define __C3_SECTION_FN(name) __attribute__((section(name)))
 #define __C3_SECTION_VAR(name) __attribute__((section(name)))
 // The constraint for a function used by name in inline asm. gcc rejects "s" and "S" for a function that may be in another library.
@@ -277,6 +284,8 @@ void abort(void);
 #define __C3_NAKED __declspec(naked)
 #define __C3_INTERRUPT(kind) __c3_interrupt_is_not_supported_by_this_compiler
 #define __C3_CPU(features)
+#define __C3_CPU_GCC(features)
+#define __C3_CPU_CLANG(features)
 #define __C3_SECTION_FN(name) __declspec(code_seg(name))
 #define __C3_SECTION_VAR(name) __pragma(section(name, read, write)) __declspec(allocate(name))
 #else
@@ -286,6 +295,8 @@ void abort(void);
 #define __C3_NAKED extern int __c3_naked[__c3_naked_is_not_supported_by_this_compiler];
 #define __C3_INTERRUPT(kind) __c3_interrupt_is_not_supported_by_this_compiler
 #define __C3_CPU(features)
+#define __C3_CPU_GCC(features)
+#define __C3_CPU_CLANG(features)
 #define __C3_SECTION_FN(name)
 #define __C3_SECTION_VAR(name)
 #endif

@@ -707,6 +707,14 @@ static bool cpu_features_contains(CpuFeatures *cpu_features, int feature)
 	return !!(cpu_features->bits[feature / 64] & (1ULL << (feature % 64)));
 }
 
+// In bytes, 0 without vector registers.
+static int x86_vector_register_size(CpuFeatures *cpu_features)
+{
+	if (cpu_features_contains(cpu_features, X86_FEAT_AVX512F)) return 64;
+	if (cpu_features_contains(cpu_features, X86_FEAT_AVX)) return 32;
+	return cpu_features_contains(cpu_features, X86_FEAT_SSE) ? 16 : 0;
+}
+
 static CpuFeatures x86_features_from_cpu(X86CpuSet set)
 {
 	CpuFeatures features = cpu_feature_zero;
@@ -1331,20 +1339,11 @@ static inline void target_setup_x64_abi(BuildTarget *target)
 	{
 		compiler.platform.x64.pass_int128_vector_in_mem = true;
 	}
-	if (cpu_features_contains(&cpu_features, X86_FEAT_AVX512F))
+	int vector_size = x86_vector_register_size(&cpu_features);
+	if (vector_size)
 	{
-		compiler.platform.x64.native_vector_size_avx = 64;
-		compiler.platform.x64.align_simd_default = 512;
-	}
-	else if (cpu_features_contains(&cpu_features, X86_FEAT_AVX))
-	{
-		compiler.platform.x64.native_vector_size_avx = 32;
-		compiler.platform.x64.align_simd_default = 256;
-	}
-	else if (cpu_features_contains(&cpu_features, X86_FEAT_SSE))
-	{
-		compiler.platform.x64.native_vector_size_avx = 16;
-		compiler.platform.x64.align_simd_default = 128;
+		compiler.platform.x64.native_vector_size_avx = vector_size;
+		compiler.platform.x64.align_simd_default = vector_size * 8;
 	}
 	compiler.platform.width_vector = cpu_features_contains(&cpu_features, X86_FEAT_SOFT_FLOAT) ? 0 : compiler.platform.x64.align_simd_default;
 }
@@ -2483,8 +2482,13 @@ bool target_cpu_level_add(CpuFeatures *features, const char *name)
 		default:
 			break;
 	}
-	for (int i = 0; i < CPU_FEATURE_WORDS; i++) features->bits[i] |= level_features.bits[i];
+	target_cpu_features_add(features, &level_features);
 	return level >= 0;
+}
+
+void target_cpu_features_add(CpuFeatures *features, CpuFeatures *added)
+{
+	for (int i = 0; i < CPU_FEATURE_WORDS; i++) features->bits[i] |= added->bits[i];
 }
 
 bool target_cpu_features_has(CpuFeatures *features, int feature)
@@ -2492,15 +2496,111 @@ bool target_cpu_features_has(CpuFeatures *features, int feature)
 	return features && cpu_features_contains(features, feature);
 }
 
+// Pairs of a feature and one it includes. The x86 ones are in x86_features_add_feature.
+static const int aarch64_implied_features[][2] = {
+	{ AARCH64_FEAT_RDM, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_NEON, AARCH64_FEAT_FP_ARMV8 },
+	{ AARCH64_FEAT_AES, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_ALTNZCV, AARCH64_FEAT_FLAGM },
+	{ AARCH64_FEAT_BF16, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_CCDP, AARCH64_FEAT_CCPP },
+	{ AARCH64_FEAT_COMPLXNUM, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_DOTPROD, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_FP16FML, AARCH64_FEAT_FULLFP16 },
+	{ AARCH64_FEAT_FP16FML, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_FPTOINT, AARCH64_FEAT_FP_ARMV8 },
+	{ AARCH64_FEAT_FULLFP16, AARCH64_FEAT_FP_ARMV8 },
+	{ AARCH64_FEAT_I8MM, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_JSCONV, AARCH64_FEAT_FP_ARMV8 },
+	{ AARCH64_FEAT_SHA2, AARCH64_FEAT_NEON },
+	{ AARCH64_FEAT_SHA3, AARCH64_FEAT_SHA2 },
+	{ AARCH64_FEAT_SME, AARCH64_FEAT_BF16 },
+	{ AARCH64_FEAT_SME, AARCH64_FEAT_FULLFP16 },
+	{ AARCH64_FEAT_SME2, AARCH64_FEAT_SME },
+	{ AARCH64_FEAT_SME_F64F64, AARCH64_FEAT_SME },
+	{ AARCH64_FEAT_SME_I16I64, AARCH64_FEAT_SME },
+};
+
+static const int riscv_implied_features[][2] = {
+	{ RISCV_FEAT_A, RISCV_FEAT_ZAAMO },
+	{ RISCV_FEAT_A, RISCV_FEAT_ZALRSC },
+	{ RISCV_FEAT_B, RISCV_FEAT_ZBA },
+	{ RISCV_FEAT_B, RISCV_FEAT_ZBB },
+	{ RISCV_FEAT_B, RISCV_FEAT_ZBS },
+	{ RISCV_FEAT_C, RISCV_FEAT_ZCA },
+	{ RISCV_FEAT_D, RISCV_FEAT_F },
+	{ RISCV_FEAT_F, RISCV_FEAT_ZICSR },
+	{ RISCV_FEAT_M, RISCV_FEAT_ZMMUL },
+	{ RISCV_FEAT_V, RISCV_FEAT_D },
+	{ RISCV_FEAT_ZCD, RISCV_FEAT_D },
+	{ RISCV_FEAT_ZCD, RISCV_FEAT_ZCA },
+	{ RISCV_FEAT_ZCF, RISCV_FEAT_F },
+	{ RISCV_FEAT_ZCF, RISCV_FEAT_ZCA },
+	{ RISCV_FEAT_ZFA, RISCV_FEAT_F },
+};
+
+// Only for checks: gcc 14 doesn't know all the implied RISC-V names, so they can't be in the features themselves.
+static void cpu_features_add_implied(CpuFeatures *features)
+{
+	const int (*implied)[2] = NULL;
+	int count = 0;
+	if (asm_target_is_aarch64())
+	{
+		implied = aarch64_implied_features;
+		count = ELEMENTLEN(aarch64_implied_features);
+	}
+	else if (asm_target_is_riscv())
+	{
+		implied = riscv_implied_features;
+		count = ELEMENTLEN(riscv_implied_features);
+	}
+	bool changed = count > 0;
+	while (changed)
+	{
+		changed = false;
+		for (int i = 0; i < count; i++)
+		{
+			if (!cpu_features_contains(features, implied[i][0]) || cpu_features_contains(features, implied[i][1])) continue;
+			cpu_features_add_feature_single(features, implied[i][1]);
+			changed = true;
+		}
+	}
+}
+
+// The features a function with `features` is compiled with, including the program's.
+static CpuFeatures target_cpu_features_available(CpuFeatures *features)
+{
+	CpuFeatures available = compiler.platform.cpu_features;
+	if (features) target_cpu_features_add(&available, features);
+	cpu_features_add_implied(&available);
+	return available;
+}
+
+// Whether `features` has `feature`, directly or through another one.
+bool target_cpu_features_has_implied(CpuFeatures *features, int feature)
+{
+	if (!features) return false;
+	CpuFeatures all = *features;
+	cpu_features_add_implied(&all);
+	return cpu_features_contains(&all, feature);
+}
+
 bool target_cpu_features_missing(CpuFeatures *required, CpuFeatures *available)
 {
+	CpuFeatures present = target_cpu_features_available(available);
 	for (int i = 0; i < CPU_FEATURE_WORDS; i++)
 	{
-		uint64_t present = compiler.platform.cpu_features.bits[i];
-		if (available) present |= available->bits[i];
-		if (required->bits[i] & ~present) return true;
+		if (required->bits[i] & ~present.bits[i]) return true;
 	}
 	return false;
+}
+
+// The size of the largest vector returned in a single register.
+int target_cpu_features_vector_size(CpuFeatures *features)
+{
+	if (!asm_target_is_x86()) return 16;
+	CpuFeatures available = target_cpu_features_available(features);
+	return MAX(x86_vector_register_size(&available), 16);
 }
 
 const char *target_cpu_features_extend(CpuFeatures *features)
@@ -2513,50 +2613,6 @@ const char *target_cpu_features_extend(CpuFeatures *features)
 		if (scratch_buffer_len()) scratch_buffer_append_char(',');
 		scratch_buffer_append_char('+');
 		scratch_buffer_append(compiler.platform.cpu_feature_names[i]);
-	}
-	return scratch_buffer_to_string();
-}
-
-const char *target_cpu_features_as_gnu(CpuFeatures *features)
-{
-	// Not accepted by gcc or clang, they are only left out of the generated C.
-	static const bool skip[X86_FEATURE_LAST + 1] = {
-		[X86_FEAT_AMX_TRANSPOSE] = true,
-		[X86_FEAT_AVX10_1] = true,
-		[X86_FEAT_AVX10_1_256] = true,
-		[X86_FEAT_AVX10_1_512] = true,
-		[X86_FEAT_AVX10_2] = true,
-		[X86_FEAT_AVX10_2_256] = true,
-		[X86_FEAT_AVX10_2_512] = true,
-		[X86_FEAT_AVX5124FMAPS] = true,
-		[X86_FEAT_AVX5124VNNIW] = true,
-		[X86_FEAT_AVX512BMM] = true,
-		[X86_FEAT_AVX512ER] = true,
-		[X86_FEAT_AVX512PF] = true,
-		[X86_FEAT_APX_CCMP] = true,
-		[X86_FEAT_APX_CF] = true,
-		[X86_FEAT_CMOV] = true,
-		[X86_FEAT_CMPXCHG8B] = true,
-		[X86_FEAT_APX_EGPR] = true,
-		[X86_FEAT_EVEX512] = true,
-		[X86_FEAT_INVPCID] = true,
-		[X86_FEAT_JMPABS] = true,
-		[X86_FEAT_APX_NDD] = true,
-		[X86_FEAT_APX_NF] = true,
-		[X86_FEAT_APX_PPX] = true,
-		[X86_FEAT_PREFETCHWT1] = true,
-		[X86_FEAT_APX_PUSH2POP2] = true,
-		[X86_FEAT_RDPRU] = true,
-		[X86_FEAT_VZEROUPPER] = true,
-		[X86_FEAT_X87] = true,
-		[X86_FEAT_APX_ZU] = true,
-	};
-	scratch_buffer_clear();
-	for (int i = 0; i <= X86_FEATURE_LAST; i++)
-	{
-		if (skip[i] || !cpu_features_contains(features, i)) continue;
-		if (scratch_buffer_len()) scratch_buffer_append_char(',');
-		scratch_buffer_append(x86_feature_name[i]);
 	}
 	return scratch_buffer_to_string();
 }
