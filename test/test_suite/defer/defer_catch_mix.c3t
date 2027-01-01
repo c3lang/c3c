@@ -297,7 +297,8 @@ noerr_block:                                      ; preds = %after_check
   br i1 %not_err6, label %after_check8, label %assign_optional7
 assign_optional7:                                 ; preds = %noerr_block
   store i64 %optval, ptr %buffer.f, align 8
-  br label %after_assign
+  br label %optional_assign_jump
+
 after_check8:                                     ; preds = %noerr_block
   %16 = load ptr, ptr %buffer, align 8
   %ptradd10 = getelementptr inbounds i8, ptr %buffer, i64 8
@@ -307,12 +308,17 @@ after_check8:                                     ; preds = %noerr_block
   br i1 %not_err11, label %after_check13, label %assign_optional12
 assign_optional12:                                ; preds = %after_check8
   store i64 %18, ptr %buffer.f, align 8
-  br label %after_assign
+  br label %optional_assign_jump
+
 after_check13:                                    ; preds = %after_check8
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %buffer, ptr align 8 %retparam9, i64 16, i1 false)
   store i64 0, ptr %buffer.f, align 8
   br label %after_assign
-after_assign:                                     ; preds = %after_check13, %assign_optional12, %assign_optional7
+
+optional_assign_jump:                             ; preds = %assign_optional12, %assign_optional7
+  br label %after_assign
+
+after_assign:                                     ; preds = %optional_assign_jump, %after_check13
   ret void
 }
 

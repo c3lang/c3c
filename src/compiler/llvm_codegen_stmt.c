@@ -146,7 +146,9 @@ void llvm_emit_local_decl(GenContext *c, Decl *decl, BEValue *value)
 		llvm_value_set_decl_address(c, value, decl);
 		// Pretend to be normal.
 		value->kind = BE_ADDRESS;
+		PUSH_CLEAR_CATCH();
 		BEValue res = llvm_emit_assign_expr(c, value, NULL, decl->var.init_expr, decl->var.optional_ref, true);
+		POP_CATCH();
 		if (!is_optional && (res.kind == BE_PAIR || llvm_value_raw(res)))
 		{
 			*value = res;
@@ -1277,7 +1279,7 @@ static inline void llvm_emit_assert_stmt(GenContext *c, Ast *ast)
 		BEValue value;
 		llvm_emit_expr(c, &value, assert_expr);
 		llvm_value_rvalue(c, &value);
-		if (!c->current_block) return;
+		RETURN_ON_EMPTY_BLOCK_VOID();
 		LLVMBasicBlockRef on_fail = llvm_basic_block_new(c, "assert_fail");
 		LLVMBasicBlockRef on_ok = llvm_basic_block_new(c, "assert_ok");
 		ASSERT(value.kind == BE_BOOLEAN);

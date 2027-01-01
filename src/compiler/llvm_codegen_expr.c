@@ -155,7 +155,7 @@ BEValue llvm_emit_assign_expr(GenContext *c, BEValue *ref, Expr *ref_expr, Expr 
 		assert(!ref_expr);
 		assign_block = llvm_basic_block_new(c, "after_assign");
 		ASSERT(optional);
-		if (c->catch.fault)
+		if (c->catch.block)
 		{
 			c->catch.block = rejump_block = llvm_basic_block_new(c, "optional_assign_jump");
 		}
@@ -244,8 +244,11 @@ AFTER_STORE:;
 		if (rejump_block)
 		{
 			llvm_emit_block(c, rejump_block);
-			LLVMValueRef error = llvm_load_abi_alignment(c, type_fault, optional, "reload_err");
-			llvm_store_to_ptr_raw(c, c->catch.fault, error, type_fault);
+			if (c->catch.fault)
+			{
+				LLVMValueRef error = llvm_load_abi_alignment(c, type_fault, optional, "reload_err");
+				llvm_store_to_ptr_raw(c, c->catch.fault, error, type_fault);
+			}
 			llvm_emit_br(c, c->catch.block);
 		}
 		llvm_emit_block(c, assign_block);

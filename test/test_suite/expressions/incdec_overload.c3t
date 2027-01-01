@@ -143,7 +143,7 @@ voiderr32:                                        ; preds = %after_check31, %aft
 
 assign_optional35:                                ; preds = %voiderr32
   store i64 %optval33, ptr %x.f, align 8
-  br label %after_assign37
+  br label %optional_assign_jump
 
 after_check36:                                    ; preds = %voiderr32
   %9 = load i32, ptr %.anon22, align 4
@@ -151,6 +151,9 @@ after_check36:                                    ; preds = %voiderr32
   store i64 0, ptr %x.f, align 8
   br label %after_assign37
 
-after_assign37:                                   ; preds = %after_check36, %assign_optional35
+optional_assign_jump:                             ; preds = %assign_optional35
+  br label %after_assign37
+
+after_assign37:                                   ; preds = %optional_assign_jump, %after_check36
   ret void
 }

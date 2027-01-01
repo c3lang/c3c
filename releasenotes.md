@@ -211,6 +211,9 @@
 - C backend: different internal names could become the same C name, or clash with an exported one.
 - Temporary escaping through a slice was not detected. #3805
 - `macro char[<4>] @foo()` parsed the macro name as an attribute on the vector type. #3808
+- Passing a call with typed varargs and a `@require` to a typed `#expr` macro parameter could crash the compiler.
+- `(a = foo()) ?? 50` would lower incorrectly.
+- `fn int? sub(int n) => opt(n) - ops();` would compile incorrectly for optionals.
 - `c-sources` built with cl.exe or clang-cl ignored `wincrt`. With "none" they must now bring their own C runtime, or linking fails.
 - A library target's `wincrt` could be ignored.
 - Linking with `wincrt` "dynamic" could fail with a duplicate `__report_gsfailure`.

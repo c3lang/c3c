@@ -2039,10 +2039,26 @@ typedef struct
 	void *new_ptr;
 } CopyFixup;
 
+typedef enum
+{
+	COPY_REF_DECL,
+	COPY_REF_DECLID,
+	COPY_REF_ASTID,
+} CopyRefKind;
+
+typedef struct
+{
+	void *original;
+	void *ref;
+	int seen;
+	CopyRefKind kind;
+} CopyLate;
+
 typedef struct CopyStruct_
 {
 	CopyFixup fixups[MAX_FIXUPS];
 	CopyFixup *current_fixup;
+	CopyLate *late;
 	bool single_static;
 	bool copy_in_use;
 	bool is_template;
