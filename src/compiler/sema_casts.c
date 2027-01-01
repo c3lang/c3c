@@ -2166,7 +2166,7 @@ static void cast_int_to_enum(Expr *expr, Type *type)
 		return;
 	}
 
-	Expr *inner = copy_expr_single(expr);
+	Expr *inner = expr_copy(expr);
 	expr->expr_kind = EXPR_ENUM_FROM_ORD;
 	expr->inner_expr = inner;
 	expr->type = type;

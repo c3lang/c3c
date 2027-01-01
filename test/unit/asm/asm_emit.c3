@@ -28,7 +28,7 @@ fn void instruction_x64() @feat(X86_64)
 	test::eq(x, 42);
 }
 
-fn void data() @feat(AARCH64)
+fn void data() @feat(AARCH64 & !OPENBSD) // OpenBSD code is execute-only
 {
 	char* text;
 	asm
@@ -44,7 +44,7 @@ fn void data() @feat(AARCH64)
 	test::eq(mem::load((float*)(text + 12), 1), 1.5f);
 }
 
-fn void data_x64() @feat(X86_64)
+fn void data_x64() @feat(X86_64 & !OPENBSD) // OpenBSD code is execute-only
 {
 	char* text;
 	asm
