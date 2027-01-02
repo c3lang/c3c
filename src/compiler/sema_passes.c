@@ -1082,7 +1082,8 @@ void sema_analysis_pass_lambda(Module *module)
 		SemaContext context;
 		sema_context_init(&context, unit);
 		vec_pop(module->lambdas_to_evaluate);
-		if (analyse_func_body(&context, lambda))
+		// It is an alias if it turned out to equal another lambda.
+		if (analyse_func_body(&context, lambda) && lambda->decl_kind == DECL_FUNC)
 		{
 			vec_add(unit->lambdas, lambda);
 		}

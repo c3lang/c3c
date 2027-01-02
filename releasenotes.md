@@ -212,6 +212,7 @@
 - Passing a call with typed varargs and a `@require` to a typed `#expr` macro parameter could crash the compiler.
 - `(a = foo()) ?? 50` would lower incorrectly.
 - `fn int? sub(int n) => opt(n) - ops();` would compile incorrectly for optionals.
+- Lambdas in macros could link to the wrong function across separately compiled libraries, or after a partial rebuild using `-M`, as they were numbered in instantiation order. They are now named by their position in the source, their signature and the compile time values they use.
 
 ### Stdlib changes
 - Add `process::DISCARD`.

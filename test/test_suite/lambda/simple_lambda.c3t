@@ -27,12 +27,12 @@ entry:
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd, align 8
   %1 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 2, ptr %varargslots, i64 1)
-  %2 = call i32 @simple_lambda.xy(ptr @"simple_lambda.main$lambda2")
+  %2 = call i32 @simple_lambda.xy(ptr @"simple_lambda.main$lambda2$fn0$int")
   store i32 %2, ptr %y, align 4
 
 define internal i32 @"simple_lambda.main$lambda1"() #0 {
 
-define internal i32 @"simple_lambda.main$lambda2"() #0 {
+define internal i32 @"simple_lambda.main$lambda2$fn0$int"() #0 {
 entry:
   ret i32 3
 }

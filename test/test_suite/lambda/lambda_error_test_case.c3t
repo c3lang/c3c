@@ -21,7 +21,7 @@ fn void ex(MyFunc func = fn () => true)
 
 /* #expect: main.sub.ll
 
-define zeroext i8 @"main.sub.main$lambda1"() #0 {
+define zeroext i8 @"main.sub.ex$lambda1$fn0$bool"() #0 {
 entry:
   ret i8 1
 }

@@ -11860,6 +11860,166 @@ INLINE bool lambda_parameter_match(Decl **ct_lambda_params, Decl *candidate)
 	return true;
 }
 
+static void lambda_append_decl_name(Decl *decl)
+{
+	if (scratch_buffer_set_stable_extern_decl_name(decl, false))
+	{
+		scratch_buffer_append_lambda_path(decl->unit->file);
+	}
+}
+
+// A function type's display name doesn't qualify the types in its signature.
+static void lambda_append_type(Type *type)
+{
+	type = type->canonical;
+	if (type->type_kind == TYPE_FUNC_PTR) type = type->pointer;
+	if (type->type_kind != TYPE_FUNC_RAW)
+	{
+		type_mangle_introspect_name_with(type, lambda_append_decl_name);
+		return;
+	}
+	Signature *sig = type->function.prototype->raw_type->function.signature;
+	scratch_buffer_printf("fn%u%s$", (unsigned)vec_size(sig->params), sig->variadic == VARIADIC_RAW ? "v" : "");
+	lambda_append_type(typeget(sig->rtype));
+	FOREACH(Decl *, param, sig->params)
+	{
+		scratch_buffer_append_char('$');
+		lambda_append_type(param->type);
+	}
+}
+
+// Before body analysis the name includes all captures, since another lambda may
+// already refer to it. Afterwards (original == NULL) only the reads matter.
+void sema_set_lambda_name(SemaContext *context, Decl *lambda, Decl *original)
+{
+	if (lambda->has_extname) return;
+	scratch_buffer_clear();
+	scratch_buffer_append(lambda->name);
+	if (original)
+	{
+		scratch_buffer_append_char('$');
+		lambda_append_type(lambda->type);
+		lambda->name = scratch_buffer_interned();
+	}
+	FOREACH(Decl *, param, lambda->func_decl.lambda_ct_parameters)
+	{
+		if (!original && !param->var.is_read) continue;
+		scratch_buffer_printf("$$%s$", param->name + 1);
+		Expr *expr = param->var.init_expr;
+		if (!expr)
+		{
+			scratch_buffer_append("undef");
+			continue;
+		}
+		if (!expr_is_const(expr)) goto EXPANSION;
+		ExprConst *value = &expr->const_expr;
+		if (expr_is_const_typeid(expr))
+		{
+			scratch_buffer_append("t$");
+			lambda_append_type(value->typeid);
+			continue;
+		}
+		if (value->const_kind == CONST_MEMBER)
+		{
+			Decl *member = value->member.decl;
+			if (!member->loc || !member->type) goto EXPANSION;
+			scratch_buffer_append_lambda_path(source_file_by_id(sourcelocptr(member->loc)->file_id));
+			scratch_buffer_append_decl_pos(member);
+			scratch_buffer_printf("_%llu$", (unsigned long long)value->member.offset);
+			lambda_append_type(member->type);
+			continue;
+		}
+		if (value->const_kind == CONST_REFLECTION || value->const_kind == CONST_UNTYPED_LIST) goto EXPANSION;
+		lambda_append_type(type_no_optional(expr->type));
+		scratch_buffer_append_char('_');
+		switch (value->const_kind)
+		{
+			case CONST_BOOL:
+				scratch_buffer_append_char(value->b ? 't' : 'f');
+				break;
+			case CONST_INTEGER:
+				if (value->ixx.i.high) scratch_buffer_printf("x%llx_", (unsigned long long)value->ixx.i.high);
+				scratch_buffer_append_unsigned_int(value->ixx.i.low);
+				break;
+			case CONST_FLOAT:
+				scratch_buffer_printf("%.32s", sha256_hex((const char *)&value->fxx.f, sizeof(value->fxx.f)));
+				break;
+			case CONST_STRING:
+			case CONST_BYTES:
+				scratch_buffer_printf("%.32s", sha256_hex(value->bytes.ptr, value->bytes.len));
+				break;
+			case CONST_ENUM:
+				scratch_buffer_append(value->enum_val->name);
+				break;
+			case CONST_FAULT:
+				if (value->fault) lambda_append_decl_name(decl_flatten(value->fault));
+				else scratch_buffer_append("null");
+				break;
+			case CONST_POINTER:
+				scratch_buffer_append_unsigned_int(value->ptr);
+				break;
+			case CONST_REF:
+			{
+				Decl *ref = decl_flatten(value->global_ref);
+				if (!ref->name || (ref->decl_kind == DECL_VAR && ref->var.kind != VARDECL_GLOBAL)) goto EXPANSION;
+				lambda_append_decl_name(ref);
+				break;
+			}
+			default:
+				goto EXPANSION;
+		}
+	}
+	lambda->extname = scratch_buffer_interned();
+	if (original) return;
+
+	// Deferred bodies can differ only in unused arguments. Reuse an already
+	// analysed specialization of the same source lambda in this unit.
+	FOREACH(Decl *, other, lambda->unit->lambdas)
+	{
+		if (other->extname != lambda->extname) continue;
+		// $expand creates a fresh virtual file each time. Its name already
+		// includes both the expansion location and the expanded text.
+		if (other->loc != lambda->loc && source_file_by_id(sourcelocptr(lambda->loc)->file_id)->kind != FILE_KIND_TEXT) continue;
+		if (other->type->function.prototype->raw_type != lambda->type->function.prototype->raw_type) continue;
+		if (!lambda_parameter_match(lambda->func_decl.lambda_ct_parameters, other)) continue;
+		DepContext *deps = compiler.context.dep_context;
+		if (deps)
+		{
+			DependenceNode *user = dep_begin(deps, dep_add_decl(deps, lambda));
+			dep_use_generated(deps, other);
+			dep_end(deps, user);
+		}
+		lambda->decl_kind = DECL_ALIAS;
+		lambda->define_decl = (DefineDecl){ .alias = other };
+		return;
+	}
+	return;
+
+EXPANSION:
+	// For non-reusable captures keep the name assigned at the call site.
+	if (!original) return;
+	scratch_buffer_clear();
+	scratch_buffer_append(lambda->name);
+	scratch_buffer_append("$$at");
+	if (context->call_env.current_function) lambda_append_decl_name(context->call_env.current_function);
+	for (InliningSpan *span = context->inlined_at; span; span = span->prev)
+	{
+		if (!span->loc) continue;
+		SourceLoc *loc = sourcelocptr(span->loc);
+		scratch_buffer_append_lambda_path(source_file_by_id(loc->file_id));
+		scratch_buffer_printf(".%u.%u", (unsigned)loc->row, (unsigned)loc->col);
+	}
+	// Count only repetitions of this site, e.g. in a compile-time loop.
+	int len = scratch_buffer_len();
+	unsigned n = 0;
+	FOREACH(Decl *, other, original->func_decl.generated_lambda)
+	{
+		if (other->extname && !strncmp(other->extname, scratch_buffer_to_string(), len) && other->extname[len] == '$') n++;
+	}
+	scratch_buffer_printf("$%u", n);
+	lambda->extname = scratch_buffer_interned();
+}
+
 static inline Decl *sema_find_cached_lambda(SemaContext *context, Type *func_type, Decl *original, Decl **ct_lambda_parameters)
 {
 
@@ -11871,6 +12031,7 @@ static inline Decl *sema_find_cached_lambda(SemaContext *context, Type *func_typ
 		Type *raw = func_type->canonical->pointer->function.prototype->raw_type;
 		FOREACH(Decl *, candidate, original->func_decl.generated_lambda)
 		{
+			candidate = decl_flatten(candidate);
 			if (raw == candidate->type->function.prototype->raw_type &&
 				lambda_parameter_match(ct_lambda_parameters, candidate))
 			{
@@ -11897,6 +12058,7 @@ static inline Decl *sema_find_cached_lambda(SemaContext *context, Type *func_typ
 
 	FOREACH(Decl *, candidate, original->func_decl.generated_lambda)
 	{
+		candidate = decl_flatten(candidate);
 		if (sema_may_reuse_lambda(candidate, types) &&
 			lambda_parameter_match(ct_lambda_parameters, candidate))
 		{
@@ -12067,6 +12229,7 @@ static inline bool sema_expr_analyse_lambda(SemaContext *context, Type *target_t
 		}
 		RETURN_SEMA_ERROR(decl, "A lambda may not use C-style vaargs.");
 	}
+	bool is_inferred = !sig->rtype;
 	if (!sig->rtype)
 	{
 		if (!to_sig) goto FAIL_NO_INFER;
@@ -12080,44 +12243,36 @@ static inline bool sema_expr_analyse_lambda(SemaContext *context, Type *target_t
 	{
 		if (param->var.type_info) continue;
 		if (!to_sig) goto FAIL_NO_INFER;
+		is_inferred = true;
 		param->var.type_info = type_info_id_new_base(to_sig->params[i]->type, param->loc);
 	}
+	Module *source_module = decl->unit->module;
 	CompilationUnit *unit = decl->unit = context->unit;
-	ASSERT_SPAN(expr, !decl->name);
 	scratch_buffer_clear();
-	scratch_buffer_append_module(unit->module, false);
-	scratch_buffer_append(".");
-	switch (context->call_env.kind)
+	if (unit->module != source_module)
 	{
-		case CALL_ENV_GLOBAL_INIT:
-			scratch_buffer_append("$global");
-			break;
-		case CALL_ENV_FUNCTION:
-		case CALL_ENV_FUNCTION_STATIC:
-			if (context->current_macro)
-			{
-				if (context->current_macro->name[0] == '@')
-				{
-					scratch_buffer_append_char('$');
-					scratch_buffer_append(&context->current_macro->name[1]);
-				}
-				else
-				{
-					scratch_buffer_append(context->current_macro->name);
-				}
-			}
-			else
-			{
-				scratch_buffer_append(context->call_env.current_function->name);
-			}
-			break;
-		case CALL_ENV_ATTR:
-			scratch_buffer_append("$attr");
-			break;
+		// A default argument is instantiated in the module of the caller.
+		scratch_buffer_append_module(unit->module, false);
+		scratch_buffer_append_char('.');
 	}
-	scratch_buffer_append("$lambda");
-	scratch_buffer_append_unsigned_int(++unit->module->lambda_count);
-	decl->name = scratch_buffer_copy();
+	if (decl->name)
+	{
+		scratch_buffer_append(decl->name);
+	}
+	else
+	{
+		// From $expand, $include or $exec in a function. The source may differ for each use, so
+		// the position doesn't identify it, but the text does.
+		SourceLoc *loc = sourcelocptr(expr->loc);
+		scratch_buffer_append_module(source_module, false);
+		scratch_buffer_append(".$expand");
+		scratch_buffer_append_lambda_path(source_file_by_id(loc->file_id));
+		scratch_buffer_append_decl_pos(decl);
+		const char *text = source_file_by_id(loc->file_id)->contents + loc->offset;
+		scratch_buffer_printf("$lambda$%.32s", sha256_hex(text, loc->length));
+	}
+	if (context->generic_instance) scratch_buffer_append(context->generic_instance->instance_decl.cname_suffix);
+	decl->name = scratch_buffer_interned();
 	decl->extname = decl->name;
 	decl->type = type_new_func(decl, sig);
 	bool erase_decl = false;
@@ -12135,6 +12290,10 @@ static inline bool sema_expr_analyse_lambda(SemaContext *context, Type *target_t
 	}
 	decl->func_decl.lambda_ct_parameters = ct_lambda_parameters;
 	decl->func_decl.is_lambda = true;
+	if (is_inferred || context->current_macro || vec_size(ct_lambda_parameters))
+	{
+		sema_set_lambda_name(context, decl, original);
+	}
 	if (context_is_macro(context) || !context->call_env.current_function)
 	{
 		decl->func_decl.in_macro = true;
@@ -12171,10 +12330,11 @@ static inline bool sema_expr_analyse_lambda(SemaContext *context, Type *target_t
 			if (multiple) vec_add(original->func_decl.generated_lambda, decl);
 			return decl_poison(decl);
 		}
-		vec_add(unit->lambdas, decl);
+		if (decl->decl_kind == DECL_FUNC) vec_add(unit->lambdas, decl);
 	}
 
 	expr->type = type_get_func_ptr(decl->type);
+	decl = decl_flatten(decl);
 	expr->resolve_status = RESOLVE_DONE;
 	expr_rewrite_const_ref(expr, decl);
 	// If it's a distinct type we have to make a cast.

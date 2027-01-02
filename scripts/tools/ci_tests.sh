@@ -261,6 +261,29 @@ run_staticlib_tests() {
     fi
 }
 
+run_lambda_mix_tests() {
+    local MY_WORK_DIR="$WORK_DIR/lambda_mix"
+    mkdir -p "$MY_WORK_DIR"
+
+    echo "--- Running Lambda Mix Tests ---"
+    if [[ "$OS_MODE" != "mac" && "$OS_MODE" != "linux" ]]; then return; fi
+
+    # Partial rebuilds mix objects from different compilations, so lambda names may not depend on the file order.
+    cd "$ROOT_DIR/resources/testfragments/lambda_mix"
+    local LIBS=()
+    if [[ "$OS_MODE" == "linux" ]]; then LIBS=(-ldl -lm -lpthread); fi
+    MY_WORK_DIR="$WORK_DIR/lambda_mix/xy" run_c3c compile-only --single-module=no main.c3 a/same.c3 b/same.c3
+    MY_WORK_DIR="$WORK_DIR/lambda_mix/yx" run_c3c compile-only --single-module=no main.c3 b/same.c3 a/same.c3
+    cd "$MY_WORK_DIR"
+    for caller in xy yx; do
+        for rest in xy yx; do
+            echo "Linking the callers of $caller with the rest of $rest"
+            cc $(find $caller -name 'lambda_mix.o') $(find $rest -name '*.o' ! -name 'lambda_mix.o') "${LIBS[@]}" -o mix
+            ./mix
+        done
+    done
+}
+
 run_sourcelib_tests() {
     local MY_WORK_DIR="$WORK_DIR/sourcelib"
     mkdir -p "$MY_WORK_DIR"
@@ -552,6 +575,7 @@ run_parallel dynlib run_dynlib_tests
 run_parallel staticlib run_staticlib_tests
 run_parallel testproject run_testproject
 run_parallel sourcelib run_sourcelib_tests
+run_parallel lambda_mix run_lambda_mix_tests
 run_parallel http run_http_server_tests
 
 # These never use the iOS target, the macOS run covers them

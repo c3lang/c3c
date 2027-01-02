@@ -20,12 +20,12 @@ macro test1b(bool $a = ...) => $defined($a) ??? $a : false;
 define i32 @main() #0 {
 entry:
   %x = alloca i8, align 1
-  %0 = call i8 @"test.test1a$lambda1"()
+  %0 = call i8 @"test.test1a$lambda1$fn0$bool$$a$bool_t"()
   store i8 %0, ptr %x, align 1
   ret i32 0
 }
 
-define internal zeroext i8 @"test.test1a$lambda1"() #0 {
+define internal zeroext i8 @"test.test1a$lambda1$fn0$bool$$a$bool_t"() #0 {
 entry:
   ret i8 1
 }

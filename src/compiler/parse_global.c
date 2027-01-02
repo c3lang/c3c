@@ -3701,6 +3701,50 @@ END:
 }
 
 
+// Name lambdas `<module>.<owner>$lambda<n>`, where n is the position in the owner, so that
+// a name only depends on the source of the owner.
+static void name_lambdas(ParseContext *c, Decl *owner)
+{
+	if (!vec_size(c->lambdas)) return;
+	while (owner->decl_kind == DECL_GROUP && vec_size(owner->decls)) owner = owner->decls[0];
+	scratch_buffer_clear();
+	scratch_buffer_append_module(c->unit->module, false);
+	scratch_buffer_append_char('.');
+	if (decl_is_fn_macro(owner) && owner->func_decl.type_parent)
+	{
+		// The type isn't resolved yet, use the source text.
+		SourceLoc *loc = sourcelocptr(type_infoptr(owner->func_decl.type_parent)->loc);
+		const char *text = source_file_by_id(loc->file_id)->contents + loc->offset;
+		for (uint32_t i = 0; i < loc->length; i++)
+		{
+			if (char_is_whitespace(text[i])) continue;
+			scratch_buffer_append_char(char_is_alphanum_(text[i]) ? text[i] : '$');
+		}
+		scratch_buffer_append_char('.');
+	}
+	const char *name = owner->name;
+	if (name && name[0] == '@')
+	{
+		scratch_buffer_append_char('$');
+		name++;
+	}
+	scratch_buffer_append(name ? name : "$global");
+	// Other files may have a declaration with the same name.
+	if (!name || owner->visibility == VISIBLE_LOCAL)
+	{
+		scratch_buffer_append_lambda_path(c->unit->file);
+		scratch_buffer_append_decl_pos(owner);
+	}
+	scratch_buffer_append("$lambda");
+	int len = scratch_buffer_len();
+	FOREACH_IDX(i, Decl *, lambda, c->lambdas)
+	{
+		scratch_buffer_set_len(len);
+		scratch_buffer_append_unsigned_int(i + 1);
+		lambda->name = scratch_buffer_interned();
+	}
+}
+
 /**
  * top_level_statement ::= struct_declaration | enum_declaration | fault_declaration | const_declaration
  *                       | global_declaration | macro_declaration | func_definition | typedef_declaration
@@ -3710,7 +3754,7 @@ END:
  *
  * @return Decl* or a poison value if parsing failed
  */
-Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
+static Decl *parse_top_level_statement_internal(ParseContext *c, ParseContext **context_out)
 {
 	c->contracts = (ContractDescription){ .first = 0 };
 	if (!parse_contracts(c, &c->contracts)) return poisoned_decl;
@@ -3948,4 +3992,12 @@ Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
 CONTRACT_NOT_ALLOWED:
 	print_error_at(c->contracts.first, "Contracts are only used for modules, functions and macros.");
 	return poisoned_decl;
+}
+
+Decl *parse_top_level_statement(ParseContext *c, ParseContext **context_out)
+{
+	c->lambdas = NULL;
+	Decl *decl = parse_top_level_statement_internal(c, context_out);
+	if (decl && decl_ok(decl)) name_lambdas(c, decl);
+	return decl;
 }

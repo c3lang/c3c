@@ -236,6 +236,7 @@ typedef struct
 	char *name;
 	char *dir_path;
 	const char *full_path;
+	const char *lambda_path_suffix;
 } File;
 
 
@@ -1705,7 +1706,6 @@ typedef struct Module_
 	Decl **benchmarks;
 	Decl **tests;
 	Decl **lambdas_to_evaluate;
-	int lambda_count;
 	InliningSpan inlined_at;
 } Module;
 
@@ -1861,6 +1861,7 @@ typedef struct ParseContext_
 	CompilationUnit *unit;
 	Lexer lexer;
 	ContractDescription contracts;
+	Decl **lambdas; // Lambdas in the current top level declaration.
 } ParseContext;
 
 typedef struct
@@ -2675,6 +2676,7 @@ bool decl_is_global_ref(Decl *decl);
 void scratch_buffer_set_extern_decl_name(Decl *decl, bool clear);
 bool scratch_buffer_set_stable_extern_decl_name(Decl *decl, bool clear);
 void scratch_buffer_append_decl_pos(Decl *decl);
+void scratch_buffer_append_lambda_path(File *file);
 
 // --- Expression functions
 
