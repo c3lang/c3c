@@ -25,87 +25,83 @@ static inline void mangle_type_param(Type *type, bool mangled)
 		scratch_buffer_append(type->name);
 	}
 }
+
+bool sema_append_parameter_value(Expr *param, bool mangled)
+{
+	ExprConst *value = &param->const_expr;
+	switch (value->const_kind)
+	{
+		case CONST_BOOL:
+			if (mangled) scratch_buffer_append_char(value->b ? 't' : 'f');
+			else scratch_buffer_append(value->b ? "true" : "false");
+			break;
+		case CONST_INTEGER:
+		{
+			Type *type = type_flatten(param->type);
+			char *start = scratch_buffer_end_ptr();
+			if (type->type_kind == TYPE_I128 || type->type_kind == TYPE_U128)
+			{
+				scratch_buffer_append(int_to_str(value->ixx, 10, false));
+			}
+			else if (type_is_signed(type))
+			{
+				scratch_buffer_append_signed_int((int64_t)value->ixx.i.low);
+			}
+			else
+			{
+				scratch_buffer_append_unsigned_int(value->ixx.i.low);
+			}
+			if (mangled && *start == '-') *start = '_';
+			break;
+		}
+		case CONST_ENUM:
+			scratch_buffer_append(value->enum_val->name);
+			break;
+		case CONST_FAULT:
+			scratch_buffer_append(value->fault ? value->fault->name : "null");
+			break;
+		case CONST_FLOAT:
+			scratch_buffer_printf("%.32s", sha256_hex((const char *)&value->fxx.f, sizeof(value->fxx.f)));
+			break;
+		case CONST_STRING:
+		case CONST_BYTES:
+			scratch_buffer_printf("%.32s", sha256_hex(value->bytes.ptr, value->bytes.len));
+			break;
+		case CONST_POINTER:
+			scratch_buffer_append_unsigned_int(value->ptr);
+			break;
+		default:
+			return false;
+	}
+	return true;
+}
+
 static void sema_generate_parameter_suffix_to_scratch(Expr **params, bool mangled)
 {
 	scratch_buffer_clear();
 	scratch_buffer_append(mangled ? "$" : "{");
 	FOREACH_IDX(j, Expr *, param, params)
 	{
-		if (j != 0)
-		{
-			scratch_buffer_append(mangled ? "$" : ", ");
-		}
+		if (j != 0) scratch_buffer_append(mangled ? "$" : ", ");
 		if (expr_is_const_typeid(param))
 		{
 			mangle_type_param(param->const_expr.typeid, mangled);
+			continue;
 		}
-		else
+		Type *type = param->type->canonical;
+		if (type->type_kind == TYPE_TYPEDEF)
 		{
-			Type *type = param->type->canonical;
-			if (type->type_kind == TYPE_TYPEDEF)
-			{
-				mangle_type_param(type, mangled);
-				scratch_buffer_append(mangled ? "$" : ", ");
-				type = type_flatten(type);
-			}
-			if (type == type_bool)
-			{
-				if (mangled)
-				{
-					scratch_buffer_append_char(param->const_expr.b ? 't' : 'f');
-				}
-				else
-				{
-					scratch_buffer_append(param->const_expr.b ? "true" : "false");
-				}
-			}
-			else if (type->type_kind == TYPE_ENUM)
-			{
-				Decl *enumm = param->const_expr.enum_val;
-				type_mangle_introspect_name_to_buffer(enumm->type->canonical);
-				scratch_buffer_append(mangled ? "_" : ":");
-				scratch_buffer_append(enumm->name);
-			}
-			else if (type->type_kind == TYPE_ANYFAULT)
-			{
-				Decl *fault = param->const_expr.fault;
-				if (fault)
-				{
-					type_mangle_introspect_name_to_buffer(fault->type->canonical);
-					scratch_buffer_append(mangled ? "_" : ":");
-					scratch_buffer_append(fault->name);
-				}
-				else
-				{
-					scratch_buffer_append("null");
-				}
-			}
-			else
-			{
-				char *maybe_neg = scratch_buffer_end_ptr();
-				if (type->type_kind == TYPE_I128 || type->type_kind == TYPE_U128)
-				{
-					char *str = int_to_str(param->const_expr.ixx, 10, false);
-					scratch_buffer_append(str);
-				}
-				else
-				{
-					if (type_is_signed(type))
-					{
-						scratch_buffer_append_signed_int((int64_t)param->const_expr.ixx.i.low);
-					}
-					else
-					{
-						scratch_buffer_append_unsigned_int(param->const_expr.ixx.i.low);
-					}
-				}
-				if (mangled)
-				{
-					// Replace - with _
-					if (maybe_neg[0] == '-') maybe_neg[0] = '_';
-				}
-			}
+			mangle_type_param(type, mangled);
+			scratch_buffer_append(mangled ? "$" : ", ");
 		}
+		ExprConst *value = &param->const_expr;
+		if (value->const_kind == CONST_ENUM || (value->const_kind == CONST_FAULT && value->fault))
+		{
+			Decl *decl = value->const_kind == CONST_ENUM ? value->enum_val : value->fault;
+			type_mangle_introspect_name_to_buffer(decl->type->canonical);
+			scratch_buffer_append(mangled ? "_" : ":");
+		}
+		if (!sema_append_parameter_value(param, mangled)) UNREACHABLE_VOID
 	}
 	scratch_buffer_append(mangled ? "$" : "}");
 }

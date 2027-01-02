@@ -11868,7 +11868,6 @@ static void lambda_append_decl_name(Decl *decl)
 	}
 }
 
-// A function type's display name doesn't qualify the types in its signature.
 static void lambda_append_type(Type *type)
 {
 	type = type->canonical;
@@ -11888,8 +11887,6 @@ static void lambda_append_type(Type *type)
 	}
 }
 
-// Before body analysis the name includes all captures, since another lambda may
-// already refer to it. Afterwards (original == NULL) only the reads matter.
 void sema_set_lambda_name(SemaContext *context, Decl *lambda, Decl *original)
 {
 	if (lambda->has_extname) return;
@@ -11932,53 +11929,21 @@ void sema_set_lambda_name(SemaContext *context, Decl *lambda, Decl *original)
 		if (value->const_kind == CONST_REFLECTION || value->const_kind == CONST_UNTYPED_LIST) goto EXPANSION;
 		lambda_append_type(type_no_optional(expr->type));
 		scratch_buffer_append_char('_');
-		switch (value->const_kind)
+		if (value->const_kind == CONST_REF || (value->const_kind == CONST_FAULT && value->fault))
 		{
-			case CONST_BOOL:
-				scratch_buffer_append_char(value->b ? 't' : 'f');
-				break;
-			case CONST_INTEGER:
-				if (value->ixx.i.high) scratch_buffer_printf("x%llx_", (unsigned long long)value->ixx.i.high);
-				scratch_buffer_append_unsigned_int(value->ixx.i.low);
-				break;
-			case CONST_FLOAT:
-				scratch_buffer_printf("%.32s", sha256_hex((const char *)&value->fxx.f, sizeof(value->fxx.f)));
-				break;
-			case CONST_STRING:
-			case CONST_BYTES:
-				scratch_buffer_printf("%.32s", sha256_hex(value->bytes.ptr, value->bytes.len));
-				break;
-			case CONST_ENUM:
-				scratch_buffer_append(value->enum_val->name);
-				break;
-			case CONST_FAULT:
-				if (value->fault) lambda_append_decl_name(decl_flatten(value->fault));
-				else scratch_buffer_append("null");
-				break;
-			case CONST_POINTER:
-				scratch_buffer_append_unsigned_int(value->ptr);
-				break;
-			case CONST_REF:
-			{
-				Decl *ref = decl_flatten(value->global_ref);
-				if (!ref->name || (ref->decl_kind == DECL_VAR && ref->var.kind != VARDECL_GLOBAL)) goto EXPANSION;
-				lambda_append_decl_name(ref);
-				break;
-			}
-			default:
-				goto EXPANSION;
+			Decl *ref = decl_flatten(value->const_kind == CONST_REF ? value->global_ref : value->fault);
+			if (!ref->name || (ref->decl_kind == DECL_VAR && ref->var.kind != VARDECL_GLOBAL)) goto EXPANSION;
+			lambda_append_decl_name(ref);
+			continue;
 		}
+		if (!sema_append_parameter_value(expr, true)) goto EXPANSION;
 	}
 	lambda->extname = scratch_buffer_interned();
 	if (original) return;
 
-	// Deferred bodies can differ only in unused arguments. Reuse an already
-	// analysed specialization of the same source lambda in this unit.
 	FOREACH(Decl *, other, lambda->unit->lambdas)
 	{
 		if (other->extname != lambda->extname) continue;
-		// $expand creates a fresh virtual file each time. Its name already
-		// includes both the expansion location and the expanded text.
 		if (other->loc != lambda->loc && source_file_by_id(sourcelocptr(lambda->loc)->file_id)->kind != FILE_KIND_TEXT) continue;
 		if (other->type->function.prototype->raw_type != lambda->type->function.prototype->raw_type) continue;
 		if (!lambda_parameter_match(lambda->func_decl.lambda_ct_parameters, other)) continue;
@@ -11996,7 +11961,6 @@ void sema_set_lambda_name(SemaContext *context, Decl *lambda, Decl *original)
 	return;
 
 EXPANSION:
-	// For non-reusable captures keep the name assigned at the call site.
 	if (!original) return;
 	scratch_buffer_clear();
 	scratch_buffer_append(lambda->name);
@@ -12009,7 +11973,6 @@ EXPANSION:
 		scratch_buffer_append_lambda_path(source_file_by_id(loc->file_id));
 		scratch_buffer_printf(".%u.%u", (unsigned)loc->row, (unsigned)loc->col);
 	}
-	// Count only repetitions of this site, e.g. in a compile-time loop.
 	int len = scratch_buffer_len();
 	unsigned n = 0;
 	FOREACH(Decl *, other, original->func_decl.generated_lambda)

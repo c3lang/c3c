@@ -22,8 +22,6 @@ static const char *relative_source_path(File *file, const char *root)
 	return file_path_relative_to(file->full_path, dir);
 }
 
-// A file stem and position alone cannot distinguish a/same.c3 from b/same.c3.
-// Use the logical path, independent of file contents and compilation order.
 void scratch_buffer_append_lambda_path(File *file)
 {
 	if (!file->lambda_path_suffix)
