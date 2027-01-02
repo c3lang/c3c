@@ -430,13 +430,15 @@ fn CInt? Process.join(&self) @feat(POSIX)
 		libc::fclose(self.stdin_file);
 		self.stdin_file = null;
 	}
-	CInt status;
-	if (self.child && self.child != posix::waitpid(self.child, &status, 0)) return PROCESS_JOIN_FAILED~;
-
-	self.child = 0;
-	self.is_alive = false;
-
-	return self.return_status = posix::wIFEXITED(status) ? posix::wEXITSTATUS(status) : libc::EXIT_FAILURE;
+	if (self.child)
+	{
+		CInt status;
+		if (self.child != posix::waitpid(self.child, &status, 0)) return PROCESS_JOIN_FAILED~;
+		self.child = 0;
+		self.is_alive = false;
+		self.return_status = posix::wIFEXITED(status) ? posix::wEXITSTATUS(status) : libc::EXIT_FAILURE;
+	}
+	return self.return_status;
 }
 
 fn File Process.stdout(&self)
@@ -488,11 +490,14 @@ fn bool Process.destroy(&self)
 
 fn void? Process.terminate(&self)
 {
-	$if env::WIN32:
-		if (!win32::terminateProcess(self.hProcess, 99)) return PROCESS_TERMINATION_FAILED~;
-	$else
-		if (posix::kill(self.child, 9)) return PROCESS_TERMINATION_FAILED~;
-	$endif
+	if (self.is_alive)
+	{
+		$if env::WIN32:
+			if (!win32::terminateProcess(self.hProcess, 99)) return PROCESS_TERMINATION_FAILED~;
+		$else
+			if (posix::kill(self.child, 9)) return PROCESS_TERMINATION_FAILED~;
+		$endif
+	}
 }
 
 <*

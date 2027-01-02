@@ -370,3 +370,37 @@ fn void test_spawn_failure_fd_leak() @feat(POSIX)
 	for (int fd = 0; fd < 1024; fd++) if (os::fcntl((NativeSocket)fd, os::F_GETFD) != -1) leaked++;
 	test::eq(leaked, 0);
 }
+
+fn void test_process_terminate_after_join()
+{
+	String[] command;
+	$if env::WIN32:
+		command = { "cmd.exe", "/c", "exit 0" };
+	$else
+		command = { "sh" };
+	$endif
+	Process ps = process::spawn(command)!!;
+	defer (void)ps.destroy();
+	ps.join()!!;
+	ps.terminate()!!;
+}
+
+fn void test_process_is_running_keeps_exit_code() @feat(POSIX)
+{
+	Process ps = process::spawn({ "sh" })!!;
+	defer (void)ps.destroy();
+	test::eq(ps.is_running()!!, true);
+	ps.write_stdin("exit 42\n")!!;
+	while (ps.is_running()!!);
+	test::eq(ps.join()!!, 42);
+}
+
+fn void test_process_is_running_after_terminate() @feat(POSIX)
+{
+	Process ps = process::spawn({ "sh" })!!;
+	defer (void)ps.destroy();
+	test::eq(ps.is_running()!!, true);
+	ps.terminate()!!;
+	while (ps.is_running()!!);
+	test::eq(ps.join()!!, libc::EXIT_FAILURE);
+}
