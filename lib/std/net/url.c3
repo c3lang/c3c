@@ -247,8 +247,7 @@ alias UrlQueryValueList = List{String};
 
 struct UrlQueryValues
 {
-	inline HashMap{String, UrlQueryValueList} map;
-	UrlQueryValueList key_order;
+	inline OrderedMap{String, UrlQueryValueList} map;
 }
 
 <*
@@ -270,7 +269,6 @@ fn UrlQueryValues parse_query(Allocator allocator, String query)
 {
 	UrlQueryValues vals;
 	vals.map.init(allocator);
-	vals.key_order.init(allocator);
 
 	Splitter raw_vals = query.tokenize("&");
 	while (try String rv = raw_vals.next())
@@ -306,7 +304,6 @@ fn UrlQueryValues* UrlQueryValues.add(&self, String key, String value)
 		UrlQueryValueList new_list;
 		new_list.init_with_array(self.allocator, { value_copy });
 		(*self)[key] = new_list;
-		self.key_order.push(key.copy(self.allocator));
 	}
 	return self;
 }
@@ -317,14 +314,12 @@ fn sz? UrlQueryValues.to_format(&self, Formatter* f) @dynamic
 {
 	sz len;
 	sz i;
-	foreach (key: self.key_order)
+	self.map.@each_entry(; entry)
 	{
 		@stack_mem(128; Allocator mem)
 		{
-			String encoded_key = encode(mem, key, QUERY);
-			UrlQueryValueList? values = self.map.get(key);
-			if (catch values) continue;
-			foreach (value : values)
+			String encoded_key = encode(mem, entry.key, QUERY);
+			foreach (value : entry.value)
 			{
 				if (i > 0) len += f.print("&")!;
 				len += f.print(encoded_key)!;
@@ -336,7 +331,7 @@ fn sz? UrlQueryValues.to_format(&self, Formatter* f) @dynamic
 				i++;
 			}
 		};
-	}
+	};
 	return len;
 }
 
@@ -349,9 +344,6 @@ fn void UrlQueryValues.free(&self)
 		values.free();
 	};
 	self.map.free();
-
-	foreach (&key: self.key_order) key.free(self.allocator);
-	self.key_order.free();
 }
 
 <*
