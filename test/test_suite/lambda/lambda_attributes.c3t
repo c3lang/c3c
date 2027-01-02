@@ -9,14 +9,14 @@ IntFn lambda_naked @export = fn () @naked { asm("ret"); };
 /* #expect: test.ll
 
 ; Function Attrs: naked noinline nounwind uwtable
-define internal i32 @"test.$global$lambda2"() #0 {
+define internal i32 @"test.lambda_naked$lambda1$fn0$int"() #0 {
 entry:
   call void asm sideeffect "ret", "~{flags},~{dirflag},~{fpsr}"()
   unreachable
 }
 
 ; Function Attrs: nounwind ssp uwtable
-define internal i32 @"test.$global$lambda1"() #1 {
+define internal i32 @"test.lambda$lambda1$fn0$int"() #1 {
 entry:
   ret i32 1
 }

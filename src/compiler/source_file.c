@@ -15,6 +15,32 @@ File *source_file_by_id(FileId file)
 	return compiler.context.loaded_sources[file];
 }
 
+static const char *relative_source_path(File *file, const char *root)
+{
+	char dir[PATH_MAX + 1];
+	if (!root || !realpath(root, dir)) return NULL;
+	return file_path_relative_to(file->full_path, dir);
+}
+
+void scratch_buffer_append_lambda_path(File *file)
+{
+	if (!file->lambda_path_suffix)
+	{
+		const char *path = relative_source_path(file, compiler.context.lib_dir);
+		if (path) path = str_printf("std:%s", path);
+		FOREACH(Library *, lib, compiler.build.library_list)
+		{
+			if (path) break;
+			path = relative_source_path(file, lib->dir);
+			if (path) path = str_printf("lib:%s:%s", lib->provides, path);
+		}
+		if (!path) path = relative_source_path(file, compiler.build.project_dir ? compiler.build.project_dir : compiler.base_dir);
+		if (!path) path = file->full_path;
+		file->lambda_path_suffix = str_printf(".%.32s", sha256_hex(path, strlen(path)));
+	}
+	scratch_buffer_append(file->lambda_path_suffix);
+}
+
 File *source_file_text_load(const char *filename, char *content)
 {
 	File *file = CALLOCS(File);

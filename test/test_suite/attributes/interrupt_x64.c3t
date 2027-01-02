@@ -29,6 +29,6 @@ define dso_local x86_intrcc void @test.breakpoint(ptr byval(%Frame) %0) #1
 define dso_local x86_intrcc void @test.page_fault(ptr byval(%Frame) %0, i64 %1) #2
 define dso_local x86_intrcc void @test.opaque(ptr byval(i8) %0)
 define dso_local void @test.plain(ptr %0)
-define internal x86_intrcc void @"test.get$lambda1"(ptr byval(%Frame) %0)
+define internal x86_intrcc void @"test.get$lambda1$fn1$void$p$test.Frame"(ptr byval(%Frame) %0)
 attributes #1 = { noredzone nounwind uwtable "c3-interrupt"="test.breakpoint" "disable-tail-calls"="true"
 attributes #2 = { noredzone nounwind uwtable "c3-interrupt"="test.page_fault" "disable-tail-calls"="true"

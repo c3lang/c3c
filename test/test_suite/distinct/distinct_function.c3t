@@ -28,7 +28,7 @@ fn void main()
   store ptr @test.func, ptr %a, align 8
   store ptr @test.func, ptr %b, align 8
   store ptr @test.func, ptr %b2, align 8
-  store ptr @"test.main$lambda1", ptr %b3, align 8
+  store ptr @"test.main$lambda1$fn1$void$p$int", ptr %b3, align 8
   store ptr @test.func, ptr %c, align 8
   %0 = load ptr, ptr %c, align 8
   call void %0(ptr null)

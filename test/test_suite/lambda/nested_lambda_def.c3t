@@ -46,33 +46,33 @@ macro Callback get_callback2()
 
 /* #expect: abc.ll
 
-@abc.main.F = internal unnamed_addr constant ptr @"bar.get_callback$lambda1", align 8
-  %0 = call i32 @abc.xy(ptr @"bar.get_callback$lambda1")
-  %1 = call i32 @abc.xy(ptr @"bar.get_callback$lambda1")
-declare i32 @"bar.get_callback$lambda1"()
+@abc.main.F = internal unnamed_addr constant ptr @"bar.get_callback$lambda1$fn0$int", align 8
+  %0 = call i32 @abc.xy(ptr @"bar.get_callback$lambda1$fn0$int")
+  %1 = call i32 @abc.xy(ptr @"bar.get_callback$lambda1$fn0$int")
+declare i32 @"bar.get_callback$lambda1$fn0$int"()
 
 // #expect: foo.ll
 
-define i32 @"foo.get_callback2$lambda2"() #0 {
+define i32 @"foo.get_callback2$lambda1$fn0$int"() #0 {
   %1 = load i32, ptr @foo.xz, align 4
 
-define i32 @"foo.get_callback$lambda1"() #0 {
-  %0 = call i32 @"bar.get_callback2$lambda2"()
+define i32 @"foo.get_callback$lambda1$fn0$int"() #0 {
+  %0 = call i32 @"bar.get_callback2$lambda1$fn0$int"()
 
-declare i32 @"bar.get_callback2$lambda2"()
+declare i32 @"bar.get_callback2$lambda1$fn0$int"()
 
 // #expect: bar.ll
 
-define i32 @"bar.get_callback2$lambda2"() #0 {
+define i32 @"bar.get_callback2$lambda1$fn0$int"() #0 {
 entry:
-  %0 = call i32 @"foo.get_callback2$lambda2"()
+  %0 = call i32 @"foo.get_callback2$lambda1$fn0$int"()
   ret i32 %0
 }
-define i32 @"bar.get_callback$lambda1"() #0 {
+define i32 @"bar.get_callback$lambda1$fn0$int"() #0 {
 entry:
-  %0 = call i32 @"foo.get_callback$lambda1"()
+  %0 = call i32 @"foo.get_callback$lambda1$fn0$int"()
   ret i32 %0
 
-declare i32 @"foo.get_callback2$lambda2"() #0
-declare i32 @"foo.get_callback$lambda1"() #0
+declare i32 @"foo.get_callback2$lambda1$fn0$int"() #0
+declare i32 @"foo.get_callback$lambda1$fn0$int"() #0
 

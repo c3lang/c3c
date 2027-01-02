@@ -103,6 +103,7 @@ void sema_analysis_pass_functions(Module *module);
 void sema_analysis_pass_interface_and_weak_sym(Module *module);
 
 void sema_analysis_pass_lambda(Module *module);
+void sema_set_lambda_name(SemaContext *context, Decl *lambda, Decl *original);
 void sema_analyze_stage(Module *module, AnalysisStage stage);
 void sema_trace_liveness(void);
 void sema_static_analysis(void);
@@ -149,6 +150,7 @@ void cast_promote_vararg(Expr *arg);
 Type *cast_numeric_arithmetic_promotion(Type *type);
 void cast_to_int_to_max_bit_size(Expr *lhs, Expr *rhs, Type *left_type, Type *right_type);
 bool sema_decl_if_cond(SemaContext *context, Decl *decl);
+bool sema_append_parameter_value(Expr *param, bool mangled);
 Decl *sema_generate_parameterized_identifier(SemaContext *context, Decl *generic, Decl *alias, Expr **params,
                                              Decl **param_decls, const char *suffix, const char *csuffix, SourceLocId invocation_loc, SourceLocId loc);
 Decl *sema_analyse_parameterized_identifier(SemaContext *context, Path *decl_path, const char *name, SourceLocId loc,

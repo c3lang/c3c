@@ -424,6 +424,8 @@ static Expr *parse_lambda(ParseContext *c, Expr *left, SourceLoc *lhs_span UNUSE
 	func->decl_kind = DECL_FUNC;
 	func->visibility = VISIBLE_LOCAL;
 	func->func_decl.generated_lambda = NULL;
+	func->unit = c->unit;
+	vec_add(c->lambdas, func);
 	TypeInfo *return_type = NULL;
 
 	// Two possibilities: "fn ()" and "fn int()"

@@ -34,40 +34,40 @@ fn int main()
 @.str.13 = private unnamed_addr constant [4 x i8] c"int\00", align 1
 
 define i32 @main() #0 {
-  store ptr @"test.main$lambda1", ptr %x, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_1$$Type$t$double", ptr %x, align 8
   %0 = load ptr, ptr %x, align 8
   call void %0()
-  store ptr @"test.main$lambda2", ptr %x1, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_1$$Type$t$int", ptr %x1, align 8
   %1 = load ptr, ptr %x1, align 8
   call void %1()
-  store ptr @"test.main$lambda1", ptr %x2, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_1$$Type$t$double", ptr %x2, align 8
   %2 = load ptr, ptr %x2, align 8
   call void %2()
-  store ptr @"test.main$lambda3", ptr %x3, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_2$$Type$t$int", ptr %x3, align 8
   %3 = load ptr, ptr %x3, align 8
   call void %3()
-  store ptr @"test.main$lambda4", ptr %x4, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_2$$Type$t$double", ptr %x4, align 8
   %4 = load ptr, ptr %x4, align 8
   call void %4()
-  store ptr @"test.main$lambda3", ptr %x5, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_2$$Type$t$int", ptr %x5, align 8
   %5 = load ptr, ptr %x5, align 8
   call void %5()
-  store ptr @"test.main$lambda5", ptr %x6, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_3$$Type$t$double", ptr %x6, align 8
   %6 = load ptr, ptr %x6, align 8
   call void %6()
-  store ptr @"test.main$lambda6", ptr %x7, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_3$$Type$t$int", ptr %x7, align 8
   %7 = load ptr, ptr %x7, align 8
   call void %7()
-  store ptr @"test.main$lambda5", ptr %x8, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_3$$Type$t$double", ptr %x8, align 8
   %8 = load ptr, ptr %x8, align 8
   call void %8()
-  store ptr @"test.main$lambda7", ptr %x9, align 8
+  store ptr @"test.main$lambda1$fn0$void$$x$int_4$$Type$t$int", ptr %x9, align 8
   %9 = load ptr, ptr %x9, align 8
   call void %9()
   ret i32 0
 }
 
-define internal void @"test.main$lambda1"() #0 {
+define internal void @"test.main$lambda1$fn0$void$$x$int_1$$Type$t$double"() #0 {
   store ptr %taddr, ptr %varargslots, align 16
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd, align 8
@@ -79,7 +79,7 @@ define internal void @"test.main$lambda1"() #0 {
   %ptradd4 = getelementptr inbounds i8, ptr %ptradd3, i64 8
   store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd4, align 8
   %0 = call i64 @std.io.printfn(ptr %retparam, ptr @.str, i64 5, ptr %varargslots, i64 2)
-define internal void @"test.main$lambda2"() #0 {
+define internal void @"test.main$lambda1$fn0$void$$x$int_1$$Type$t$int"() #0 {
   store ptr %taddr, ptr %varargslots, align 16
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd, align 8
@@ -91,7 +91,7 @@ define internal void @"test.main$lambda2"() #0 {
   %ptradd4 = getelementptr inbounds i8, ptr %ptradd3, i64 8
   store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd4, align 8
   %0 = call i64 @std.io.printfn(ptr %retparam, ptr @.str.2, i64 5, ptr %varargslots, i64 2)
-define internal void @"test.main$lambda3"() #0 {
+define internal void @"test.main$lambda1$fn0$void$$x$int_2$$Type$t$int"() #0 {
   store ptr %taddr, ptr %varargslots, align 16
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd, align 8
@@ -103,7 +103,7 @@ define internal void @"test.main$lambda3"() #0 {
   %ptradd4 = getelementptr inbounds i8, ptr %ptradd3, i64 8
   store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd4, align 8
   %0 = call i64 @std.io.printfn(ptr %retparam, ptr @.str.4, i64 5, ptr %varargslots, i64 2)
-define internal void @"test.main$lambda4"() #0 {
+define internal void @"test.main$lambda1$fn0$void$$x$int_2$$Type$t$double"() #0 {
   store ptr %taddr, ptr %varargslots, align 16
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd, align 8
@@ -115,7 +115,7 @@ define internal void @"test.main$lambda4"() #0 {
   %ptradd4 = getelementptr inbounds i8, ptr %ptradd3, i64 8
   store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd4, align 8
   %0 = call i64 @std.io.printfn(ptr %retparam, ptr @.str.6, i64 5, ptr %varargslots, i64 2)
-define internal void @"test.main$lambda5"() #0 {
+define internal void @"test.main$lambda1$fn0$void$$x$int_3$$Type$t$double"() #0 {
   store ptr %taddr, ptr %varargslots, align 16
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd, align 8
@@ -127,7 +127,7 @@ define internal void @"test.main$lambda5"() #0 {
   %ptradd4 = getelementptr inbounds i8, ptr %ptradd3, i64 8
   store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd4, align 8
   %0 = call i64 @std.io.printfn(ptr %retparam, ptr @.str.8, i64 5, ptr %varargslots, i64 2)
-define internal void @"test.main$lambda6"() #0 {
+define internal void @"test.main$lambda1$fn0$void$$x$int_3$$Type$t$int"() #0 {
   store ptr %taddr, ptr %varargslots, align 16
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd, align 8
@@ -139,7 +139,7 @@ define internal void @"test.main$lambda6"() #0 {
   %ptradd4 = getelementptr inbounds i8, ptr %ptradd3, i64 8
   store i64 ptrtoint (ptr @"$ct.String" to i64), ptr %ptradd4, align 8
   %0 = call i64 @std.io.printfn(ptr %retparam, ptr @.str.10, i64 5, ptr %varargslots, i64 2)
-define internal void @"test.main$lambda7"() #0 {
+define internal void @"test.main$lambda1$fn0$void$$x$int_4$$Type$t$int"() #0 {
   store ptr %taddr, ptr %varargslots, align 16
   %ptradd = getelementptr inbounds i8, ptr %varargslots, i64 8
   store i64 ptrtoint (ptr @"$ct.int" to i64), ptr %ptradd, align 8

@@ -3782,6 +3782,7 @@ NEXT:
 		}
 	}
 	if (dep_context) dep_end(dep_context, previous_user);
+	if (is_lambda) sema_set_lambda_name(context, func, NULL);
 	return true;
 }
 

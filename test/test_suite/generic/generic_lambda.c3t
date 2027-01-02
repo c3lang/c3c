@@ -19,7 +19,7 @@ macro void test()
 
 /* #expect: foo.ll
 
-define weak ptr @"foo.test{int}$lambda1"() #0 {
+define weak ptr @"foo.test$lambda1$int$$fn0$p$int"() #0 {
 entry:
   %0 = call ptr @std.core.mem.calloc(i64 4) #1
   ret ptr %0
